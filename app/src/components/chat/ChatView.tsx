@@ -1,6 +1,7 @@
-// The Chat view of a Claude tab: the conversation, the tool cards, what Claude asks, and a box to write to it. The
-// terminal stays underneath, untouched; this only reads Claude's file and types into its session.
-import { ArrowDown, Check, ChevronDown, Copy, FileText, ListTodo, Pencil, Search, SquareTerminal, Wrench } from 'lucide-react'
+// The Chat view of a Claude or ChatGPT tab: the conversation, the tool cards, what the agent asks, and a box to write
+// to it. The terminal stays underneath, untouched; this only reads the agent's file and types into its session.
+// What differs between agents (its name, its / commands, Claude's model and mode switches) is in agents.ts.
+import { ArrowDown, Brain, Check, ChevronDown, Copy, FileText, ListTodo, Pencil, Search, SquareTerminal, Wrench } from 'lucide-react'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { useGo } from '../../nav'
@@ -10,9 +11,10 @@ import { splitHits } from '../reader/hits'
 import { TextFind } from '../reader/TextFind'
 import { useToast } from '../useToast'
 import type { Tab } from '../terminals/tabs'
+import { chatAgentOf, CHAT_AGENTS } from './agents'
 import { arrive, rises, type Arrivals } from './arrivals'
 import { isEcho, loadDraft, saveDraft, type Sent } from './draft'
-import { blocks, COMMANDS, EFFORTS, inline, items, MODELS, MODES, needsTerminal, starting, toolHolds, type Item, type Mode, type Piece } from './model'
+import { blocks, EFFORTS, inline, items, MODELS, MODES, needsTerminal, starting, toolHolds, type Item, type Mode, type Piece } from './model'
 import { pend, pendingNote, pends, settle, type Pending } from './pending'
 import { openSpot } from './openSpot'
 import type { Spot } from './paths'
@@ -27,6 +29,8 @@ const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-redu
 const Find = createContext('')
 // a path in a reply, clicked: opens in Code on the chat's cluster, from the chat's folder
 const Open = createContext<(s: Spot) => void>(() => {})
+// the agent's name, for what the chat says ("Copy ChatGPT's reply")
+const Who = createContext('Claude')
 
 /** Text with what you look for marked. */
 function Hl({ text }: { text: string }) {
@@ -69,9 +73,10 @@ function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) 
 }
 
 function Prose({ text, rise }: { text: string; rise: string }) {
+  const who = useContext(Who)
   return (
     <div className={`group relative flex flex-col gap-2 pr-16 leading-[1.6]${rise}`}>
-      <CopyButton text={text} label="Copy Claude's reply" />
+      <CopyButton text={text} label={`Copy ${who}'s reply`} />
       {blocks(text).map((b, i) => b.code
         ? <div key={i} className="group/code relative">
             <pre className="m-0 overflow-x-auto rounded-lg bg-inset px-3 py-2 font-mono text-[13px]"><Hl text={b.text} /></pre>
@@ -97,7 +102,7 @@ function Prose({ text, rise }: { text: string; rise: string }) {
 }
 
 const ICON: Record<string, typeof FileText> = { Read: FileText, Edit: Pencil, MultiEdit: Pencil, Write: Pencil,
-  Bash: SquareTerminal, Grep: Search, Glob: Search, TodoWrite: ListTodo }
+  Patch: Pencil, Bash: SquareTerminal, Grep: Search, Glob: Search, TodoWrite: ListTodo, Thinking: Brain }
 
 function ToolCard({ t, rise }: { t: Tool; rise: string }) {
   const [open, setOpen] = useState(false)
@@ -192,6 +197,8 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
   const toast = useToast()
   const go = useGo()
   const { state, send, key, stop, background, mode } = useChat(tab, shown)
+  const agent = chatAgentOf(tab.session) ?? CHAT_AGENTS[0]
+  const who = agent.name
   const [switching, setSwitching] = useState<Mode | null>(null)  // a mode switch on its way (a few presses)
   const [draft, setDraft] = useState(() => loadDraft(tab))  // what you typed comes back with the view
   const [slash, setSlash] = useState(false)
@@ -332,7 +339,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
     if (p) { setPending((ps) => [...ps, p]); setNow(p.at) }
     // not sent (a question or a menu is open): your text comes back to the box, never lost, and its copy goes
     const keep = (e: Error) => { setDraft((d) => d.trim() ? d : t); if (p) drop(p); fail(e) }
-    if (needsTerminal(t)) {
+    if (needsTerminal(t, agent.commands)) {
       void send(t).then(onTerminal).catch(keep)
       toast('That command opens a menu: answer it in the terminal')
     } else {
@@ -344,19 +351,21 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
   }
   const command = (c: string) => {
     setSlash(false)
-    if (c !== '/model' && c !== '/effort') submit(c)
+    if (!agent.controls || (c !== '/model' && c !== '/effort')) submit(c)  // ChatGPT's /model: its menu, in the terminal
     else if (!draft.trim()) setDraft(c + ' ')
     else toast(`Your message stays in the box. Pick ${c === '/model' ? 'a model' : 'an effort'} at the top instead`)
   }
 
   return (
     <Find.Provider value={q}>
+    <Who.Provider value={who}>
     <Open.Provider value={(s) => void openSpot(tab.cluster, state.cwd, s, go, (t) => toast(t))}>
     <div className="absolute inset-0 z-[6] flex flex-col bg-view">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-4 py-2">
         {toggle}
         {title}
         <span className="flex-1" />
+        {agent.controls && <>
         <Menu label="Model" value={model} choices={MODELS} note="Sends /model to Claude."
           onPick={(v) => { setModel(v); send(`/model ${v}`).catch(fail) }} />
         <Menu label="Effort" value={effort} choices={EFFORTS} note="Sends /effort to Claude."
@@ -375,6 +384,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
               {m.label}</button>
           ))}
         </div>
+        </>}
       </div>
 
       <div className="relative min-h-0 flex-1">
@@ -402,10 +412,11 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
               <div className="mt-3"><button onClick={onTerminal} className="h-8 rounded-lg border border-line-strong px-3 hover:bg-hover">Open the terminal</button></div>
             </div>
           )}
-          {state.waiting && !state.unknown && <div className="py-10 text-center text-sm text-dim">Waiting for Claude to start…</div>}
+          {state.waiting && !state.unknown && <div className="py-10 text-center text-sm text-dim">
+            {screen?.box && agent.ready ? agent.ready : agent.waiting}</div>}
           {!state.waiting && wait && (
             <div className="flex items-center justify-center gap-2 py-6 text-sm text-dim">
-              <span className="size-2 animate-pulse rounded-full bg-[var(--color-orange)]" />Claude is starting…
+              <span className="size-2 animate-pulse rounded-full bg-[var(--color-orange)]" />{who} is starting…
             </div>
           )}
           {state.trimmed && <div className="text-center text-xs text-dim">Earlier messages are in the terminal</div>}
@@ -415,7 +426,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
               return (
                 <div key={it.id} className={`flex max-w-[78%] flex-col items-end gap-1 self-end${rise(it.id)}`}>
                   <div className="rounded-2xl border border-dashed border-line-strong px-4 py-2.5 whitespace-pre-wrap text-dim"><Hl text={it.text} /></div>
-                  <span className="text-xs text-dim">Stopped before Claude answered · sent again below</span>
+                  <span className="text-xs text-dim">Stopped before {who} answered · sent again below</span>
                 </div>
               )
             }
@@ -431,7 +442,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
           {left.map((p) => (  // yours, on its way: dimmed until Claude's file has it, then that one stands here
             <div key={p.id} className="chat-in flex max-w-[78%] flex-col items-end gap-1 self-end">
               <div className="rounded-2xl bg-control px-4 py-2.5 whitespace-pre-wrap opacity-60"><Hl text={p.text} /></div>
-              <span className="text-xs text-dim">{pendingNote(p, !!screen?.busy, now)}</span>
+              <span className="text-xs text-dim">{pendingNote(p, !!screen?.busy, now, who)}</span>
             </div>
           ))}
           {ask && (
@@ -450,10 +461,10 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
           )}
           {screen?.busy && (
             <div className="chat-fade flex items-center gap-2 text-sm text-dim">
-              <span className="typing" aria-hidden="true"><span /><span /><span /></span>Claude is working
+              <span className="typing" aria-hidden="true"><span /><span /><span /></span>{who} is working
               <button onClick={() => { sent.current = null; stop().catch(fail) }} className="ml-2 rounded-md border border-line-strong px-2 py-0.5 text-xs hover:bg-hover">Stop</button>
               {screen.background && (
-                <button onClick={() => background().catch(fail)} title="Ctrl+B: the command goes on in the background and Claude carries on"
+                <button onClick={() => background().catch(fail)} title={`Ctrl+B: the command goes on in the background and ${who} carries on`}
                   className="rounded-md border border-line-strong px-2 py-0.5 text-xs hover:bg-hover">Run in background</button>
               )}
             </div>
@@ -476,7 +487,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
           {slash && (
             <div role="menu" aria-label="Commands"
               className="menu-in absolute bottom-full left-0 z-30 mb-2 w-96 rounded-xl bg-raised p-1.5 shadow-[var(--shadow-menu)]">
-              {COMMANDS.map((c) => (
+              {agent.commands.map((c) => (
                 <button key={c.name} role="menuitem" onClick={() => command(c.name)}
                   className="flex w-full items-baseline gap-3 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-hover">
                   <span className="w-20 shrink-0 font-mono text-accent-text">{c.name}</span><span className="text-dim">{c.note}</span>
@@ -487,18 +498,18 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
           )}
           {given && (
             <div className="mb-2 flex items-center gap-2 rounded-lg bg-accent-soft px-3 py-1.5 text-sm">
-              <span className="min-w-0 flex-1">Claude gave your message back, unsent. Edit it below and send: it
-                replaces what is in Claude's box.</span>
+              <span className="min-w-0 flex-1">{who} gave your message back, unsent. Edit it below and send: it
+                replaces what is in {who}'s box.</span>
               {draft.trim() !== given.trim() && (
                 <button onClick={() => setDraft(given)}
                   className="shrink-0 rounded-md border border-line-strong bg-window px-2 py-0.5 text-xs hover:bg-hover">
-                  Edit Claude's copy</button>
+                  Edit {who}'s copy</button>
               )}
             </div>
           )}
           <div className="flex flex-col gap-2 rounded-2xl border border-line-strong bg-window px-3 py-2.5">
-            <label htmlFor={`msg-${tab.key}`} className="sr-only">Message Claude</label>
-            <textarea id={`msg-${tab.key}`} rows={2} value={draft} placeholder="Message Claude"
+            <label htmlFor={`msg-${tab.key}`} className="sr-only">Message {who}</label>
+            <textarea id={`msg-${tab.key}`} rows={2} value={draft} placeholder={`Message ${who}`}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }}
               className="resize-none bg-transparent leading-[21px] outline-none placeholder:text-faint" />
@@ -515,6 +526,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
       </div>
     </div>
     </Open.Provider>
+    </Who.Provider>
     </Find.Provider>
   )
 }

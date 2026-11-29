@@ -37,5 +37,5 @@ export function pend(text: string, items: Item[], waiting: Pending[], at: number
 }
 
 /** What the dimmed copy says under it. Claude takes a message sent while it works only between two steps. */
-export const pendingNote = (p: Pending, busy: boolean, now: number) =>
-  busy && now - p.at >= QUEUED_MS ? 'Waiting for Claude…' : 'Sending…'
+export const pendingNote = (p: Pending, busy: boolean, now: number, who = 'Claude') =>
+  busy && now - p.at >= QUEUED_MS ? `Waiting for ${who}…` : 'Sending…'

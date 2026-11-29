@@ -1,5 +1,6 @@
-// The Chat view's data: what chat.read sends (hpc_hub/agents/chat_view.py) turned into what the view draws. Every
-// string here came from the cluster: it is shown as text, never as HTML.
+// The Chat view's data: what chat.read sends (hpc_hub/agents/chat_view.py for Claude, chat_codex.py for ChatGPT, all
+// in one shape: chat_agents.py) turned into what the view draws. Every string here came from the cluster: it is
+// shown as text, never as HTML.
 
 import { findPaths, spot, type Spot } from './paths'
 
@@ -55,6 +56,19 @@ export function diff(before: string, after: string): DiffLine[] {
   ]
 }
 
+/** A unified diff's hunks (Codex's edits: "@@ -3,2 +3,2 @@", then " same", "-gone", "+new") as lines to draw. */
+export function hunks(text: string): DiffLine[] {
+  const out: DiffLine[] = []
+  for (const line of text.split('\n')) {
+    if (line.startsWith('@@')) { if (out.length) out.push({ kind: 'same', text: '⋯' }); continue }  // the next hunk
+    if (line.startsWith('\\')) continue  // "\ No newline at end of file"
+    if (line.startsWith('+')) out.push({ kind: 'add', text: line.slice(1) })
+    else if (line.startsWith('-')) out.push({ kind: 'del', text: line.slice(1) })
+    else if (line) out.push({ kind: 'same', text: line.slice(1) })
+  }
+  return out
+}
+
 /** How a tool call reads in a card: its verb, what it worked on, and a line more. */
 export function describe(name: string, input: Record<string, unknown>, cwd = ''):
   { verb: string; target: string; detail: string; diff: DiffLine[] | null; todos: Todo[] | null } {
@@ -79,6 +93,20 @@ export function describe(name: string, input: Record<string, unknown>, cwd = '')
     case 'WebFetch': return { ...plain, verb: 'Read', target: str(input.url) }
     case 'WebSearch': return { ...plain, verb: 'Searched the web for', target: str(input.query) }
     case 'Task': case 'Agent': return { ...plain, verb: 'Asked a helper', target: str(input.description) }
+    case 'Patch': {  // ChatGPT's file changes: added with its content, updated with its hunks, or deleted
+      const moved = input.move_path ? `moved to ${shortPath(str(input.move_path), cwd)}` : ''
+      if (input.change === 'delete') return { ...plain, verb: 'Deleted', target: path, detail: moved }
+      if (input.change === 'add') {
+        const lines = str(input.content).replace(/\n$/, '').split('\n')
+        return { ...plain, verb: 'Wrote', target: path, detail: `${lines.length} lines`,
+          diff: lines.slice(0, 40).map((text) => ({ kind: 'add' as const, text })) }
+      }
+      return { ...plain, verb: 'Edited', target: path, detail: moved, diff: input.diff ? hunks(str(input.diff)) : null }
+    }
+    case 'Thinking': {  // a summary of the agent's reasoning, when it writes one
+      const text = str(input.text)
+      return { ...plain, verb: 'Thought', target: text.split('\n')[0].replace(/\*\*/g, '').slice(0, 120), detail: text }
+    }
     case 'TodoWrite': {
       const todos = (Array.isArray(input.todos) ? input.todos : []) as Record<string, unknown>[]
       return { ...plain, verb: 'To do', target: '', todos: todos.map((t) => ({ text: str(t.content),
@@ -249,7 +277,10 @@ export const MODES: { value: Mode; label: string; note: string }[] = [
   { value: 'auto', label: 'Auto', note: 'Goes ahead; asks only when a step looks risky' },
 ]
 
-export const COMMANDS = [
+// now: shows in the chat (false: opens a menu, or shows only in the terminal); newChat: starts a new chat file
+export type Command = { name: string; note: string; now: boolean; newChat?: boolean }
+
+export const COMMANDS: Command[] = [
   { name: '/compact', note: 'Shorten the conversation to free context', now: true },
   { name: '/clear', note: 'Start fresh in this session', now: true, newChat: true },
   { name: '/cost', note: 'What this session has used', now: true },
@@ -258,11 +289,21 @@ export const COMMANDS = [
   { name: '/effort', note: 'Choose how hard Claude thinks', now: false },
 ]
 
+// ChatGPT's (Codex's) own: /status, /diff and /model show only in its terminal
+export const CODEX_COMMANDS: Command[] = [
+  { name: '/compact', note: 'Shorten the conversation to free context', now: true },
+  { name: '/new', note: 'Start a new chat in this session', now: true, newChat: true },
+  { name: '/init', note: 'Write an AGENTS.md for this folder', now: true },
+  { name: '/status', note: 'What this session uses', now: false },
+  { name: '/diff', note: 'The changes in this folder', now: false },
+  { name: '/model', note: 'Choose the model and its effort', now: false },
+]
+
 /** A slash command HPC Hub can't show (it opens a menu in the terminal): the view switches to the terminal. */
-export function needsTerminal(text: string): boolean {
+export function needsTerminal(text: string, commands: Command[] = COMMANDS): boolean {
   const cmd = text.trim().split(/\s+/)[0]
   if (!cmd.startsWith('/')) return false
-  const known = COMMANDS.find((c) => c.name === cmd)
+  const known = commands.find((c) => c.name === cmd)
   if (!known) return true
   return !known.now && text.trim() === cmd  // /model alone opens its menu; /model opus does not
 }

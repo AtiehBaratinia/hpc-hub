@@ -6,7 +6,8 @@ import '@xterm/xterm/css/xterm.css'
 import { useGo } from '../../nav'
 import { ChatTitle } from '../chat/ChatTitle'
 import { ChatView } from '../chat/ChatView'
-import { isClaudeTab, lastView, rememberView } from '../chat/tabs'
+import { chatAgentOf } from '../chat/agents'
+import { lastView, rememberView } from '../chat/tabs'
 import { chatState } from '../chat/useChat'
 import { setActiveCluster } from '../clusters/active'
 import { Button } from '../ui/Button'
@@ -20,22 +21,24 @@ import { Popover } from './Popover'
 import { start, type Tab } from './tabs'
 import { copy, paste, rightClickPastes } from './xterm'
 
-/** One tab's terminal. A Claude tab can show as a chat too (Chat | Terminal); plain: only ever the terminal (the Code
- * page's panel, 2026-11-22 owner: "the terminal should be just terminal, not terminal and chat"). */
+/** One tab's terminal. A Claude or ChatGPT tab can show as a chat too (Chat | Terminal); plain: only ever the
+ * terminal (the Code page's panel, 2026-11-22 owner: "the terminal should be just terminal, not terminal and
+ * chat"). */
 export function TerminalView({ tab, shown, rail = false, plain = false }: { tab: Tab; shown: boolean; rail?: boolean
   plain?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
   const toast = useToast()
   const go = useGo()
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
-  const claude = !plain && isClaudeTab(tab) && tab.cluster !== ''
-  const [view, setViewState] = useState<'chat' | 'terminal'>(() => claude ? lastView() : 'terminal')
+  const agent = !plain && tab.cluster !== '' ? chatAgentOf(tab.session) : null  // Claude's, ChatGPT's (chat/agents.ts)
+  const chats = !!agent
+  const [view, setViewState] = useState<'chat' | 'terminal'>(() => chats ? lastView() : 'terminal')
   const setView = (v: 'chat' | 'terminal') => {
     rememberView(v)
     setViewState(v)
     if (v === 'terminal') requestAnimationFrame(() => { tab.fit.fit(); tab.term.focus() })
   }
-  const chat = claude && view === 'chat'
+  const chat = chats && view === 'chat'
 
   useEffect(() => {
     const box = host.current!
@@ -61,7 +64,7 @@ export function TerminalView({ tab, shown, rail = false, plain = false }: { tab:
 
   useEffect(() => { if (shown && !chat) tab.term.focus() }, [shown, tab, chat])
 
-  const toggle = claude && (
+  const toggle = chats && (
     <div role="group" aria-label="View" className="flex shrink-0 rounded-lg border border-line-strong p-0.5">
       {(['chat', 'terminal'] as const).map((v) => (
         <button key={v} aria-pressed={view === v} onClick={() => setView(v)}
@@ -70,7 +73,7 @@ export function TerminalView({ tab, shown, rail = false, plain = false }: { tab:
       ))}
     </div>
   )
-  const title = claude && <ChatTitle tab={tab} cwd={chatState(tab.key).cwd} />
+  const title = agent && <ChatTitle tab={tab} name={agent.name} cwd={chatState(tab.key).cwd} />
 
   const terminal = <div ref={host} className="min-h-0 flex-1 bg-view py-1 pl-2"
     onContextMenu={(e) => {
@@ -88,7 +91,7 @@ export function TerminalView({ tab, shown, rail = false, plain = false }: { tab:
           <IconButton icon={X} label="Dismiss" size={14} onClick={() => dismiss(tab, b.id)} />
         </div>
       ))}
-      {claude && !chat && (
+      {chats && !chat && (
         <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-2">{toggle}{title}</div>
       )}
       <div className="relative flex min-h-0 flex-1 flex-col">

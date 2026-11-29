@@ -42,7 +42,7 @@ describe('while Claude starts, and while a mode switch is on its way', () => {
   it('says Claude is starting', () => {
     expect(view).toContain('const wait = starting(screen)')
     expect(view).toMatch(/\{!state\.waiting && wait && \(/)
-    expect(view).toContain('Claude is starting…')
+    expect(view).toContain('{who} is starting…')  // Claude's or ChatGPT's name
   })
 
   it('the mode buttons wait for Claude, and the one clicked pulses until the switch is done', () => {
@@ -57,12 +57,12 @@ describe('stopping and editing a message (2026-11-22 report: messages ran togeth
     expect(view).toContain("const inBox = screen?.draft ?? ''")
     expect(view).toContain("const given = echo ? '' : inBox")  // not the message just sent, on its way in
     expect(view).toMatch(/setDraft\(\(d\) => d\.trim\(\) \? d : given\)/)  // never over what you are writing
-    expect(view).toContain("Claude gave your message back, unsent.")
+    expect(view).toContain("{who} gave your message back, unsent.")
     expect(view).toContain("onClick={() => setDraft(given)}")
   })
   it('every message shows; one stopped and sent again is marked, never left out', () => {
     expect(view).toContain('items(state.events, state.cwd, given, state.links)')
-    expect(view).toContain('Stopped before Claude answered · sent again below')
+    expect(view).toContain('Stopped before {who} answered · sent again below')
   })
   it('Stop goes through chat.stop (Esc only while Claude works), and a message not sent comes back to the box', () => {
     expect(view).toContain('stop().catch(fail)')
@@ -80,7 +80,7 @@ describe('the chat feels live', () => {
     expect(view).toContain('settle(pending, shownItems, given, now)')
     expect(view).toContain('{left.map((p) => (')
     expect(view).toContain('opacity-60')
-    expect(view).toContain('pendingNote(p, !!screen?.busy, now)')
+    expect(view).toContain('pendingNote(p, !!screen?.busy, now, who)')
   })
 
   it('follows the end whenever the chat grows, not only on a new item, and sending always goes there', () => {
@@ -114,6 +114,6 @@ describe('the chat feels live', () => {
     expect(view).toContain('<ToolCard key={it.id} t={it} rise={rise(it.id)} />')
     expect(view).toContain('<Prose key={it.id} text={it.text} rise={rise(it.id)} />')
     expect(view).toContain('${rise(askId)}')
-    expect(view).toContain('<span className="typing" aria-hidden="true"><span /><span /><span /></span>Claude is working')
+    expect(view).toContain('<span className="typing" aria-hidden="true"><span /><span /><span /></span>{who} is working')
   })
 })

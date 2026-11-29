@@ -53,12 +53,35 @@ function read({ offset }: { offset: number }): ReadAnswer {
     events: [...EVENTS, ...after, ...said] }
 }
 
+// a ChatGPT tab's chat in the demo: Codex's steps, as chat_codex.py reads them from its rollout
+const CODEX_CWD = '/home/jdoe/project/climate-model'
+const CODEX: ChatEvent[] = [
+  { kind: 'user', id: 'um-1', text: 'Why does the 2027 forecast step take twice as long as last week?' },
+  { kind: 'text', id: 'msg-1', text: "I'll compare the two runs' timings." },
+  { kind: 'tool', id: 'exec-1', name: 'Bash', input: { command: 'grep -h "step time" logs/forecast-*.out | tail -n 4' } },
+  { kind: 'result', id: 'exec-1-r', tool: 'exec-1', error: false,
+    text: 'last week  step time 41 s  (8 ranks)\nthis week  step time 87 s  (4 ranks)' },
+  { kind: 'tool', id: 'exec-2-0', name: 'Patch', input: { file_path: `${CODEX_CWD}/forecast.sbatch`, change: 'update',
+    diff: '@@ -2,3 +2,3 @@\n #SBATCH --time=04:00:00\n-#SBATCH --ntasks=4\n+#SBATCH --ntasks=8\n #SBATCH --mem-per-cpu=4G' } },
+  { kind: 'result', id: 'exec-2-0-r', tool: 'exec-2-0', error: false, text: '' },
+  { kind: 'text', id: 'msg-2', text: 'This week ran on **4 ranks** instead of 8, so each step took twice as long. I set `--ntasks=8` in `forecast.sbatch` again.' },
+]
+const codexRead = ({ offset }: { offset: number }): ReadAnswer => offset >= 0
+  ? { file: '~/.codex/sessions/rollout-demo.jsonl', offset, size: offset, trimmed: false, cwd: CODEX_CWD, events: [] }
+  : { file: '~/.codex/sessions/rollout-demo.jsonl', offset: 4000, size: 4000, trimmed: false, cwd: CODEX_CWD, events: CODEX }
+const codex = (session: string) => session.startsWith('hpchub-codex-')
+
 export const answers: Record<string, unknown> = {
-  'chat.read': read,
+  'chat.read': (a: { session: string; offset: number }) => codex(a.session) ? codexRead(a) : read(a),
   'chat.where': () => ({ chat_id: '3f2a9c1e-1111-4222-8333-444455556666', folder: '/home/jdoe/thesis' }),
-  'chat.screen': (): Screen => ({ busy: Date.now() < busyUntil, mode, ask: answered ? null : ASK }),
+  'chat.screen': ({ session }: { session: string }): Screen => codex(session)
+    ? { busy: false, mode: 'ask', ask: null, ready: true, box: true, draft: '' }
+    : { busy: Date.now() < busyUntil, mode, ask: answered ? null : ASK },
   'chat.key': ({ key }: { key: string }) => { if (/^[1-3]$/.test(key)) answered = key; return null },
-  'chat.send': ({ text }: { text: string }) => { say(text); return { replaced: false } },
+  'chat.send': ({ text, session }: { text: string; session: string }) => {
+    if (!codex(session)) say(text)
+    return { replaced: false }
+  },
   'chat.stop': () => ({ stopped: false }),
   'chat.mode': ({ mode: m }: { mode: Screen['mode'] }): Screen => { mode = m; return { busy: false, mode, ask: answered ? null : ASK } },
 }

@@ -1,9 +1,10 @@
-// One Claude tab's chat while it is shown: the conversation read on from where the last read stopped, and what
+// One Claude or ChatGPT tab's chat while it is shown: the conversation read on from where the last read stopped, and what
 // waits on you, every couple of seconds. Kept per tab, so switching to the terminal and back loses nothing.
 import { useCallback, useEffect, useState } from 'react'
 
 import { call } from '../../rpc'
 import type { Tab } from '../terminals/tabs'
+import { chatAgentOf } from './agents'
 import { COMMANDS, type Mode, type ReadAnswer, type Screen } from './model'
 import { empty, merge, type State } from './state'
 
@@ -51,7 +52,8 @@ export function useChat(tab: Tab, shown: boolean) {
    * is cleared first (chat.send), so your message never runs into it. */
   const send = async (text: string) => {
     await call('chat.send', { ...where, text })
-    if (COMMANDS.find((c) => c.newChat && text.trim().startsWith(c.name))) {
+    const commands = chatAgentOf(tab.session)?.commands ?? COMMANDS
+    if (commands.find((c) => c.newChat && text.trim().startsWith(c.name))) {
       put({ ...chatState(tab.key), since: Date.now() })
     }
   }
