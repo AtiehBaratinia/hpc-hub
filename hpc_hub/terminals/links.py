@@ -77,10 +77,35 @@ def find_links(text: str, node: str = "") -> list[Link]:
         if link.url not in seen and link.kind != OTHER:
             seen.add(link.url)
             out.append(link)
-    for m in PAGE_RE.finditer(URL_RE.sub(" ", text)):
-        if m.group(1) not in seen:
-            seen.add(m.group(1))
-            out.append(Link(PAGE, m.group(1)))
+    for path in page_paths(URL_RE.sub(" ", text)):
+        if path not in seen:
+            seen.add(path)
+            out.append(Link(PAGE, path))
+    return out
+
+
+WRAPPED_RE = re.compile(r"(?:^|\s)([\w.+@~-]*/[\w.+@~/-]*)$")  # a line ending in a piece of a path
+
+
+def page_paths(text: str) -> list[str]:
+    """The .html paths in text. A long path the screen wrapped (".../proj/.claude" then "/worktrees/a.html" on the next
+    line) is put back together: a page at the start of a line takes the path piece ending a full line above it."""
+    lines = text.splitlines()
+    wide = max((len(x.rstrip()) for x in lines), default=0)
+    out = []
+    for i, line in enumerate(lines):
+        for m in PAGE_RE.finditer(line):
+            path, j = m.group(1), i - 1
+            while not line[:m.start()].strip() and j >= 0:
+                prev = lines[j].rstrip()
+                piece = WRAPPED_RE.search(prev)
+                if not piece or len(prev) < wide * 0.8:  # a line that ended early wasn't wrapped
+                    break
+                path = piece.group(1) + path
+                if prev[:piece.start(1)].strip():  # the path starts on that line
+                    break
+                line, j = prev, j - 1
+            out.append(path)
     return out
 
 

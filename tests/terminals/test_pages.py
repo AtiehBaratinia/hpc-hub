@@ -114,3 +114,38 @@ def test_a_relative_page_not_in_the_session_folder_is_found_below_it(tmp_path):
     assert run("other.html").stdout.strip() == str(tmp_path / "other.html")
     missing = run("docs/none.html")
     assert missing.returncode != 0 and "No such file: docs/none.html" in missing.stderr
+
+
+# 2026-11-29 report: a long page path the terminal wrapped opened only its second half ("/worktrees/...")
+
+def test_a_page_path_the_screen_wrapped_is_put_back_together():
+    text = ("  The page with every result is ready, open it from /scratch/jdoe/proj/.claude\n"
+            "  /worktrees/draft-a/docs/results.html and it is self-contained.")
+    assert [x.url for x in links.find_links(text)] == ["/scratch/jdoe/proj/.claude/worktrees/draft-a/docs/results.html"]
+
+
+def test_a_path_wrapped_over_three_lines_and_mid_name():
+    text = ("Open it: /scratch/jdoe/some/long/folder/name\n"
+            "/that/keeps/going/and/going/on/its/own/line\n"
+            "s/draft-a/docs/results.html")
+    assert [x.url for x in links.find_links(text)] == [
+        "/scratch/jdoe/some/long/folder/name/that/keeps/going/and/going/on/its/own/lines/draft-a/docs/results.html"]
+
+
+def test_a_page_after_a_short_line_is_not_joined_to_it():
+    text = ("Wrote two files into /scratch/jdoe/proj and checked both of them twice over\n"
+            "cd ~/a\n"
+            "docs/index.html is the main page")
+    assert [x.url for x in links.find_links(text)] == ["docs/index.html"]
+
+
+def test_a_page_after_a_line_of_words_stays_as_it_is():
+    text = ("This line is long and full of words but does not end with any piece of a path\n"
+            "/scratch/jdoe/proj/docs/results.html")
+    assert [x.url for x in links.find_links(text)] == ["/scratch/jdoe/proj/docs/results.html"]
+
+
+def test_a_page_in_the_middle_of_a_line_is_not_joined():
+    text = ("Something long here that fills the line and ends in a folder /scratch/jdoe/proj\n"
+            "see /scratch/jdoe/proj/docs/results.html")
+    assert [x.url for x in links.find_links(text)] == ["/scratch/jdoe/proj/docs/results.html"]
