@@ -117,6 +117,8 @@ GNU_TOOLS = {
     *(f"terminals/test_pages.py::{t}" for t in (  # realpath -e
         "test_fetch", "test_fetch_follows_links", "test_same_folder_names_kept_apart",
         "test_a_relative_page_not_in_the_session_folder_is_found_below_it")),
+    *(f"api/test_terminals.py::{t}" for t in (  # realpath -e
+        "test_code_opens_a_page_by_its_full_path_with_its_files", "test_code_page_that_is_gone_says_so")),
 }
 
 
