@@ -461,7 +461,8 @@ mod tests {
         let setup = lib.find(".setup(|app|").unwrap();
         let begin = lib.find("quickfix::QuickFix>>().inner() {").unwrap();
         assert!(single < setup && setup < begin, "begin runs in setup, after a second copy has handed over");
-        let pick_src = &include_str!("quickfix.rs")[include_str!("quickfix.rs").find("fn pick(").unwrap()..];
+        let src = include_str!("quickfix.rs").replace("\r\n", "\n"); // a Windows checkout has CRLF
+        let pick_src = &src[src.find("fn pick(").unwrap()..];
         assert!(!pick_src[..pick_src.find("\n}\n").unwrap()].contains("fs::write"), "choosing writes nothing");
     }
 
