@@ -5,7 +5,8 @@ import type { EditorHandle } from './editor/CodeEditor'
 
 type Keys = { saveNow: () => void; build: () => void; toPdf: (line: number) => void }
 
-/** Ctrl+S, Ctrl+Enter (or B) and Ctrl+J outside the editor too. */
+/** Ctrl+S, Ctrl+Enter (or B) and Ctrl+J outside the editor too. On document, so it runs before pageGuard's
+ *  preventDefault on window. */
 export function useProjectKeys(keys: Keys, editor: RefObject<EditorHandle | null>) {
   const latest = useLatest(keys)
   useEffect(() => {
@@ -16,7 +17,7 @@ export function useProjectKeys(keys: Keys, editor: RefObject<EditorHandle | null
       else if (k === 'enter' || k === 'b') { e.preventDefault(); latest.current.build() }
       else if (k === 'j' && editor.current) { e.preventDefault(); latest.current.toPdf(editor.current.line()) }
     }
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
   }, [editor, latest])
 }
