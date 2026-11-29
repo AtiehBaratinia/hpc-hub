@@ -34,7 +34,7 @@ describe("the tree's right-click menu on a file", () => {
     expect(menu.flat().map((i) => i.label)).toEqual(['Download to this computer'])
   })
   it('opens on right-click of a file, not a folder', () => {
-    expect(tree).toContain('onContextMenu={folder ? undefined')
+    expect(tree).toContain('onContextMenu={folder || !onBrowse || !onDownload ? undefined')
     expect(tree).toContain('fileMenu(menu.path, { browse: () => onBrowse(menu.path), download: () => onDownload(menu.path)')
     expect(pane).toContain('onBrowse={onBrowse} onDownload={onDownload}')
   })

@@ -26,8 +26,8 @@ export function Tree({ cluster, root, head, current, onOpen, onOther, onBrowse, 
   current: string | null                    // the open file's path, highlighted
   onOpen: (path: string) => void
   onOther: (path: string) => void           // not text: open it in Files instead
-  onBrowse: (path: string) => void          // a page, in this computer's browser
-  onDownload: (path: string) => void
+  onBrowse?: (path: string) => void         // a page, in this computer's browser; with onDownload, a right-click menu
+  onDownload?: (path: string) => void
 }) {
   const [nodes, setNodes] = useState<Record<string, Node>>({})
   const [open, setOpen] = useState<Set<string>>(new Set())
@@ -85,7 +85,7 @@ export function Tree({ cluster, root, head, current, onOpen, onOther, onBrowse, 
         <div key={path}>
           <button type="button" title={path}
             onClick={() => (folder ? toggle(path) : opens(e) ? onOpen(path) : onOther(path))}
-            onContextMenu={folder ? undefined
+            onContextMenu={folder || !onBrowse || !onDownload ? undefined
               : (ev) => { ev.preventDefault(); setMenu({ x: ev.clientX, y: ev.clientY, path }) }}
             className={`flex h-7 w-full items-center gap-1.5 truncate rounded-md pr-2 text-left text-sm
               transition-colors duration-90 hover:bg-hover ${current === path ? 'bg-selected font-semibold' : ''}
@@ -112,7 +112,7 @@ export function Tree({ cluster, root, head, current, onOpen, onOther, onBrowse, 
         <IconButton icon={RefreshCw} label="Refresh" small onClick={refresh} />
       </div>
       <div className="min-h-0 flex-1 overflow-auto px-1 pb-2">{rows(root, 0)}</div>
-      {menu && <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}
+      {menu && onBrowse && onDownload && <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}
         sections={fileMenu(menu.path, { browse: () => onBrowse(menu.path), download: () => onDownload(menu.path) })} />}
     </div>
   )
