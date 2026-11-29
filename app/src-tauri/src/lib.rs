@@ -67,9 +67,6 @@ pub fn run() {
         .manage(pty::Ptys::default())
         .manage(fix)
         .setup(|app| {
-            if let Some(fix) = app.state::<Option<quickfix::QuickFix>>().inner() {
-                fix.begin(); // this copy runs: a second one has handed over and quit before setup
-            }
             screen_fit::fit_main(app.handle()); // before it shows: never taller than the room above the taskbar
             window_crash::watch(app); // the window comes back when the process drawing it dies
             let backend = backend::start(app.handle())?;

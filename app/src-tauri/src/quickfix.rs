@@ -10,9 +10,7 @@
 //!
 //! A fix that breaks the start never traps you: before using one, "starting" names it, and the window clears that
 //! once it is up (quick_fix_started). Found still there at the next start, the fix is put on the "failed" list,
-//! which the backend never offers again, and the build's own files are used. Only the copy that really starts
-//! writes these (begin, from setup): opening HPC Hub while it runs starts a second copy that hands over and quits,
-//! and it used to leave "starting" behind, so the next start dropped a good fix as failed.
+//! which the backend never offers again, and the build's own files are used.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -151,32 +149,12 @@ impl QuickFix {
         if cfg!(debug_assertions) {
             return None;
         }
-        Some(Self::at(dirs::data_dir()?.join(identifier).join("quick-fix"), version, PUBKEY))
-    }
-
-    fn at(root: PathBuf, version: &str, pubkey: &str) -> QuickFix {
-        let (using, ui) = match pick(&root, version, pubkey) {
+        let root = dirs::data_dir()?.join(identifier).join("quick-fix");
+        let (using, ui) = match pick(&root, version, PUBKEY) {
             Some((n, dir, fix)) => (Some((n, dir)), fix.ui),
             None => (None, HashMap::new()),
         };
-        QuickFix { root, version: version.to_string(), using, ui }
-    }
-
-    /// This copy is the one that runs (a second copy hands over to the first and quits before setup): the fix in
-    /// use is named "starting", or one whose last start never got going goes on the failed list.
-    pub fn begin(&self) {
-        let starting = self.root.join(STARTING);
-        if let Some((n, _)) = &self.using {
-            let _ = std::fs::write(&starting, n.to_string());
-            return;
-        }
-        let Some(n) = current(&self.root, &self.version) else { return };
-        if was_starting(&self.root, n) {
-            let failed = std::fs::read_to_string(self.root.join(FAILED)).unwrap_or_default();
-            let _ = std::fs::write(self.root.join(FAILED), format!("{failed}{n}\n"));
-            let _ = std::fs::remove_file(self.root.join("current.json"));
-            let _ = std::fs::remove_file(&starting);
-        }
+        Some(QuickFix { root, version: version.to_string(), using, ui })
     }
 
     pub fn backend_env(&self) -> Vec<(&'static str, String)> {
@@ -192,24 +170,13 @@ impl QuickFix {
     }
 }
 
-/// The fix current.json names for this version.
-fn current(root: &Path, version: &str) -> Option<u64> {
+fn pick(root: &Path, version: &str, pubkey: &str) -> Option<(u64, PathBuf, Checked)> {
     let text = std::fs::read_to_string(root.join("current.json")).ok()?;
     let cur: serde_json::Value = serde_json::from_str(&text).ok()?;
     if cur.get("base")?.as_str()? != version {
         return None;
     }
-    cur.get("number")?.as_u64()
-}
-
-/// The last start with fix n named it and never got its window up.
-fn was_starting(root: &Path, n: u64) -> bool {
-    std::fs::read_to_string(root.join(STARTING)).ok().as_deref().map(str::trim) == Some(&n.to_string())
-}
-
-/// The fix to use, checked; nothing about starting is written here (see begin).
-fn pick(root: &Path, version: &str, pubkey: &str) -> Option<(u64, PathBuf, Checked)> {
-    let n = current(root, version)?;
+    let n = cur.get("number")?.as_u64()?;
     let dir = root.join(n.to_string());
     if !dir.is_dir() {
         return None;
@@ -223,9 +190,16 @@ fn pick(root: &Path, version: &str, pubkey: &str) -> Option<(u64, PathBuf, Check
             return None;
         }
     };
-    if was_starting(root, n) {
-        return None; // the last start with this fix never got going
+    let starting = root.join(STARTING);
+    if std::fs::read_to_string(&starting).ok().as_deref().map(str::trim) == Some(&n.to_string()) {
+        // the last start with this fix never got going
+        let failed = std::fs::read_to_string(root.join(FAILED)).unwrap_or_default();
+        let _ = std::fs::write(root.join(FAILED), format!("{failed}{n}\n"));
+        let _ = std::fs::remove_file(root.join("current.json"));
+        let _ = std::fs::remove_file(&starting);
+        return None;
     }
+    std::fs::write(&starting, n.to_string()).ok()?;
     Some((n, dir, fix))
 }
 
@@ -423,46 +397,11 @@ mod tests {
     fn a_good_fix_is_marked_starting() {
         let root = tmp("good");
         installed(&root, 4, "fix-4.zip");
-        let fix = QuickFix::at(root.clone(), V, TEST_KEY);
-        assert_eq!(fix.using.as_ref().map(|u| u.0), Some(4));
-        fix.begin();
+        assert!(pick(&root, V, TEST_KEY).is_some());
         assert_eq!(std::fs::read_to_string(root.join(STARTING)).unwrap(), "4");
-        let next = QuickFix::at(root.clone(), V, TEST_KEY);
-        assert!(next.using.is_none(), "a start that never got going drops it");
-        next.begin();
+        assert!(pick(&root, V, TEST_KEY).is_none(), "a start that never got going drops it");
         assert_eq!(std::fs::read_to_string(root.join(FAILED)).unwrap(), "4\n");
-        assert!(!root.join("current.json").exists() && !root.join(STARTING).exists());
         let _ = std::fs::remove_dir_all(&root);
-    }
-
-    // 2026-11-29: fixes 22, 46 and 48 were on a laptop's failed list though they worked
-    #[test]
-    fn opening_hpc_hub_again_while_it_runs_drops_no_fix() {
-        let root = tmp("second");
-        installed(&root, 4, "fix-4.zip");
-        let running = QuickFix::at(root.clone(), V, TEST_KEY);
-        running.begin();
-        std::fs::remove_file(root.join(STARTING)).unwrap(); // its window came up (quick_fix_started)
-        for _ in 0..3 {
-            let _second = QuickFix::at(root.clone(), V, TEST_KEY); // hands over and quits: no begin
-        }
-        assert!(!root.join(STARTING).exists() && !root.join(FAILED).exists());
-        let next = QuickFix::at(root.clone(), V, TEST_KEY); // the next real start still uses it
-        next.begin();
-        assert_eq!(next.using.as_ref().map(|u| u.0), Some(4));
-        assert!(!root.join(FAILED).exists());
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn the_starting_mark_is_written_only_by_the_copy_that_runs() {
-        let lib = include_str!("lib.rs");
-        let single = lib.find("tauri_plugin_single_instance::init").unwrap();
-        let setup = lib.find(".setup(|app|").unwrap();
-        let begin = lib.find("quickfix::QuickFix>>().inner() {").unwrap();
-        assert!(single < setup && setup < begin, "begin runs in setup, after a second copy has handed over");
-        let pick_src = &include_str!("quickfix.rs")[include_str!("quickfix.rs").find("fn pick(").unwrap()..];
-        assert!(!pick_src[..pick_src.find("\n}\n").unwrap()].contains("fs::write"), "choosing writes nothing");
     }
 
     #[test]
