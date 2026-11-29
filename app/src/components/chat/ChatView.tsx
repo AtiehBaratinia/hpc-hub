@@ -122,7 +122,7 @@ function ToolCard({ t, rise }: { t: Tool; rise: string }) {
       </div>
     )
   }
-  const body = t.diff || t.result !== null || t.detail
+  const body = t.diff || !!t.result?.trim() || t.detail  // an empty result (Cursor keeps none) opens to nothing
   const shown = open || (!!q && toolHolds(t, q))
   return (
     <div className={`overflow-hidden rounded-xl border bg-card ${t.error ? 'border-bad/50' : 'border-line'}${rise}`}>

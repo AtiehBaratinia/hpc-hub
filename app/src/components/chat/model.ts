@@ -307,6 +307,16 @@ export const AGY_COMMANDS: Command[] = [
   { name: '/model', note: 'Choose the model', now: false },
 ]
 
+// Cursor's (cursor-agent's) own: /clear starts a new chat file; /model, /usage and /resume show only in its terminal
+export const CURSOR_COMMANDS: Command[] = [
+  { name: '/summarize', note: 'Shorten the conversation to free context', now: true },
+  { name: '/clear', note: 'Start a new chat in this session', now: true, newChat: true },
+  { name: '/commit', note: 'Ask Cursor to stage and commit the changes', now: true },
+  { name: '/usage', note: 'What your plan has used', now: false },
+  { name: '/resume', note: 'Go back to an earlier chat', now: false },
+  { name: '/model', note: 'Choose the model', now: false },
+]
+
 /** A slash command HPC Hub can't show (it opens a menu in the terminal): the view switches to the terminal. */
 export function needsTerminal(text: string, commands: Command[] = COMMANDS): boolean {
   const cmd = text.trim().split(/\s+/)[0]

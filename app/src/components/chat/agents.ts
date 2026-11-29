@@ -1,7 +1,7 @@
 // The agents whose tabs have a Chat view (Chat | Terminal), told by the tab's tmux name, and what differs between
 // their chats. The server reads each agent's own chat file and screen into the same events and screen
 // (hpc_hub/agents/chat_agents.py, which says how to add an agent there); here it needs only an entry below.
-import { AGY_COMMANDS, COMMANDS, CODEX_COMMANDS, type Command } from './model'
+import { AGY_COMMANDS, COMMANDS, CODEX_COMMANDS, CURSOR_COMMANDS, type Command } from './model'
 
 export type ChatAgent = {
   id: string
@@ -23,6 +23,9 @@ export const CHAT_AGENTS: ChatAgent[] = [
   { id: 'agy', prefix: 'hpchub-agy-', name: 'Antigravity', controls: false, commands: AGY_COMMANDS,
     waiting: 'Waiting for Antigravity to start…',
     ready: 'Write to Antigravity below: the chat shows here from your first message.' },
+  { id: 'cursor', prefix: 'hpchub-cursor-', name: 'Cursor', controls: false, commands: CURSOR_COMMANDS,
+    waiting: 'Waiting for Cursor to start…',
+    ready: 'Write to Cursor below: the chat shows here from your first message.' },
 ]
 
 /** The agent of a tab with a Chat view; null for any other tab. */
