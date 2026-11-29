@@ -70,8 +70,11 @@ for path in glob.glob(os.path.join(root, "*", "*", "*", "rollout-*.jsonl")):
     except ValueError:
         ts = int(time.mktime(time.strptime(m.group(1), "%Y-%m-%dT%H-%M-%S")))  # the name has local time
     cwd = meta.get("cwd") if isinstance(meta.get("cwd"), str) else ""
-    home = os.path.expanduser("~")
-    shown = path.replace(home, "~", 1) if path.startswith(home + os.sep) else path
+    shown = path  # as ~/.codex/sessions/..., also when home is a link (root is where it leads)
+    for home in (os.path.expanduser("~"), os.path.realpath(os.path.expanduser("~"))):
+        if path.startswith(home + os.sep):
+            shown = "~" + path[len(home):]
+            break
     found.append({"id": str(meta.get("id") or cid), "ts": ts, "mtime": mtime, "cwd": cwd, "path": shown})
 print(json.dumps({"start": start, "end": end, "now": now, "chats": found}))
 '''

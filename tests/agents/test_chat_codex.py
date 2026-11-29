@@ -55,6 +55,7 @@ def test_it_keeps_only_what_the_view_shows_and_reads_on_from_where_it_stopped(ho
     assert ("event_msg", "token_count") not in kinds
     assert all("base_instructions" not in json.dumps(d) for d in first["lines"])  # instructions never travel
     assert "tools.exec_command" not in json.dumps(first)  # Codex's JavaScript cells and their output: left out
+    assert json.dumps(first).count("slurmstepd: error: oom_kill") == 1  # a command's output travels once
     with open(f, "w") as out:
         out.write(whole)
     nxt = run(h, file=SHOWN, offset=first["offset"])
@@ -96,7 +97,12 @@ def test_after_new_it_follows_the_newer_chat_in_the_same_folder(home):
     os.utime(newer, (1804001000, 1804001000))
     os.utime(other, (1804002000, 1804002000))
     got = run(h, file=SHOWN, offset=500, since=1804000500)
-    assert got["file"].endswith(newer.name) and got["offset"] == newer.stat().st_size
+    assert got["file"] == f"~/.codex/sessions/2027/03/02/{newer.name}" and got["offset"] == newer.stat().st_size
+    # a home that is a link (as on some clusters): the file still reads as ~/.codex/..., where the link leads
+    link = h / "home-link"
+    link.symlink_to(h)
+    got = run(link, file=SHOWN, offset=500, since=1804000500)
+    assert got["file"] == f"~/.codex/sessions/2027/03/02/{newer.name}"
 
 
 # -- the items ---------------------------------------------------------------------------------------------------
@@ -199,6 +205,17 @@ def test_the_tabs_file_is_found_once_then_read_on(home, monkeypatch):
     assert got["events"][0] == {"kind": "user", "id": "um-1", "text": "Why did the k=80 run fail?"}
     again = chat_codex.read(Remote(h), "hpchub-codex-1700001-143000", got["file"], got["offset"])
     assert again["events"] == [] and looks == ["hpchub-codex-1700001-143000"]  # read on: no second look
+
+
+def test_the_lookup_names_the_file_as_the_reader_takes_it(home):
+    h, day = home
+    shutil.copy(ITEMS, day / NAME)
+    link = h / "home-link"
+    link.symlink_to(h)
+    for where in (h, link):  # a resumed chat's tab: its name ends in the chat id's start
+        found = codex_where.find(Remote(where), "hpchub-codex-01b0aa11")
+        assert found.path == SHOWN and found.cwd == "/home/jdoe/survey"
+        assert run(where, file=found.path)["file"] == SHOWN
 
 
 def test_until_codex_writes_it_waits_and_looks_only_now_and_then(monkeypatch):

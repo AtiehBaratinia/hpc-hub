@@ -73,6 +73,13 @@ def kept(d):
     if kind == "compacted":
         return {"type": kind}
     if kind == "event_msg" and p.get("type") in EVENTS:
+        it = p.get("item")
+        if isinstance(it, dict) and it.get("type") == "CommandExecution":  # its output once, not three times
+            for k in ("formatted_output", "parsed_cmd") + (("stdout", "stderr") if "aggregated_output" in it else ()):
+                it.pop(k, None)
+        if isinstance(it, dict) and isinstance(it.get("results"), list):  # a web search: what it found, not the text
+            it["results"] = [dict((k, r.get(k)) for k in ("title", "url"))
+                             for r in it["results"] if isinstance(r, dict)]
         return d
     if kind == "response_item" and p.get("type") in ITEMS:
         if p.get("name") in SKIP:
@@ -128,8 +135,11 @@ for raw in data[skip:done].split(b"\n"):
         d = shrink(d)
         d["at"] = here_at  # where the line starts in the file: the items' ids
         lines.append(d)
-home = os.path.expanduser("~")
-shown = path.replace(home, "~", 1) if path.startswith(home + os.sep) else path
+shown = path  # as ~/.codex/sessions/..., also when home is a link (a newer file is found where it leads)
+for home in (os.path.expanduser("~"), os.path.realpath(os.path.expanduser("~"))):
+    if path.startswith(home + os.sep):
+        shown = "~" + path[len(home):]
+        break
 print(json.dumps({"file": shown, "offset": start + done, "size": size, "trimmed": trimmed, "reset": reset,
                   "lines": lines}))
 '''
