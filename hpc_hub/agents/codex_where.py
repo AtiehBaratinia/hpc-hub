@@ -70,7 +70,9 @@ for path in glob.glob(os.path.join(root, "*", "*", "*", "rollout-*.jsonl")):
     except ValueError:
         ts = int(time.mktime(time.strptime(m.group(1), "%Y-%m-%dT%H-%M-%S")))  # the name has local time
     cwd = meta.get("cwd") if isinstance(meta.get("cwd"), str) else ""
-    found.append({"id": str(meta.get("id") or cid), "ts": ts, "mtime": mtime, "cwd": cwd})
+    home = os.path.expanduser("~")
+    shown = path.replace(home, "~", 1) if path.startswith(home + os.sep) else path
+    found.append({"id": str(meta.get("id") or cid), "ts": ts, "mtime": mtime, "cwd": cwd, "path": shown})
 print(json.dumps({"start": start, "end": end, "now": now, "chats": found}))
 '''
 
@@ -81,6 +83,7 @@ class Rollout:
     ts: int  # when Codex started the chat
     mtime: int  # when it last wrote to it
     cwd: str
+    path: str = ""  # the file, ~/.codex/sessions/..., for the Chat view (agents/chat_codex.py)
 
 
 def parse_tab(session: str) -> tuple[str, str]:
@@ -142,9 +145,9 @@ def pick(tag: str, chats: list[Rollout], start: int, end: int, folder: str = "",
     return best[1] if best else None
 
 
-def where(ssh: SshMaster, session: str, title: str = "", tz: tzinfo | None = None) -> dict:
-    """{chat_id, folder} of an ended ChatGPT tab, for codex resume in the same folder. title: the tab's, which
-    names its folder."""
+def find(ssh: SshMaster, session: str, title: str = "", tz: tzinfo | None = None) -> Rollout | None:
+    """The chat of a ChatGPT tab (running or ended), or None while Codex has saved none for it. title: the tab's,
+    which names its folder."""
     job, tag = parse_tab(session)
     res = ssh.run(f"python3 -c {shlex.quote(SCRIPT)} {shlex.quote(tag)} {shlex.quote(job)}", timeout=60)
     try:
@@ -157,10 +160,16 @@ def where(ssh: SshMaster, session: str, title: str = "", tz: tzinfo | None = Non
         start, end = now - 3 * 86400, now
     elif not end:  # the job still runs (the tab ended, the job didn't)
         end = now
-    chats = [Rollout(str(c.get("id", "")), int(c.get("ts") or 0), int(c.get("mtime") or 0), str(c.get("cwd") or ""))
+    chats = [Rollout(str(c.get("id", "")), int(c.get("ts") or 0), int(c.get("mtime") or 0), str(c.get("cwd") or ""),
+                     str(c.get("path") or ""))
              for c in data.get("chats") or [] if isinstance(c, dict) and c.get("id")]
-    found = pick(tag, chats, start, end, folder_of(title), tz)
+    return pick(tag, chats, start, end, folder_of(title), tz)
+
+
+def where(ssh: SshMaster, session: str, title: str = "", tz: tzinfo | None = None) -> dict:
+    """{chat_id, folder} of an ended ChatGPT tab, for codex resume in the same folder. title: the tab's, which
+    names its folder."""
+    found = find(ssh, session, title, tz)
     if not found:
         raise RuntimeError(NONE)
     return {"chat_id": found.id, "folder": found.cwd}
-

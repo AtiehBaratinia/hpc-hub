@@ -1,0 +1,333 @@
+"""The Chat view of a ChatGPT tab (agents/chat_codex.py): Codex's rollout file read a piece at a time, in both shapes
+Codex writes, as the items Claude's chat has; and what waits on you from Codex's screen. Made-up home, chats and
+screens; the reader runs in bash as it would on the cluster."""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from hpc_hub.agents import chat_codex, codex_where
+
+pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the reader runs on the cluster's Linux")
+HERE = Path(__file__).parent
+ITEMS = HERE / "chats" / "codex-items.jsonl"  # Codex 0.15x on: item_completed events
+CALLS = HERE / "chats" / "codex-calls.jsonl"  # older Codex: function_call and user_message / agent_message
+NAME = "rollout-2027-03-02T14-30-00-01b0aa11-0000-7000-8000-000000000001.jsonl"
+SHOWN = f"~/.codex/sessions/2027/03/02/{NAME}"
+
+
+@pytest.fixture
+def home(tmp_path):
+    day = tmp_path / ".codex" / "sessions" / "2027" / "03" / "02"
+    day.mkdir(parents=True)
+    return tmp_path, day
+
+
+def run(home, **args) -> dict:
+    out = subprocess.run(["bash", "-c", chat_codex.read_command(**args)], capture_output=True, text=True,
+                         env={**os.environ, "HOME": str(home)})
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+def lines_of(path: Path) -> list[dict]:
+    return [json.loads(x) for x in path.read_text().splitlines()]
+
+
+# -- reading the file --------------------------------------------------------------------------------------------
+
+def test_it_keeps_only_what_the_view_shows_and_reads_on_from_where_it_stopped(home):
+    h, day = home
+    f = day / NAME
+    whole = ITEMS.read_text()
+    cut = whole.index('"type": "Extension"')
+    cut = whole.rindex("\n", 0, cut) + 1
+    f.write_text(whole[:cut] + whole[cut:cut + 40])  # Codex is still writing a line
+    first = run(h, file=SHOWN)
+    assert first["file"] == SHOWN and not first["trimmed"] and first["offset"] == cut
+    kinds = {(d["type"], (d.get("payload") or {}).get("type")) for d in first["lines"]}
+    assert ("response_item", "message") not in kinds and ("response_item", "reasoning") not in kinds
+    assert ("event_msg", "token_count") not in kinds
+    assert all("base_instructions" not in json.dumps(d) for d in first["lines"])  # instructions never travel
+    assert "tools.exec_command" not in json.dumps(first)  # Codex's JavaScript cells and their output: left out
+    with open(f, "w") as out:
+        out.write(whole)
+    nxt = run(h, file=SHOWN, offset=first["offset"])
+    assert nxt["offset"] == f.stat().st_size
+    assert [d["payload"]["item"]["type"] for d in nxt["lines"] if d["type"] == "event_msg"] == \
+        ["Extension", "ImageView", "ContextCompaction", "AgentMessage"]
+    assert {"type": "compacted", "at": whole.index('{"timestamp": "2027-03-02T14:30:19')} in nxt["lines"]
+    assert all(d["at"] >= first["offset"] for d in nxt["lines"])
+
+
+def test_a_long_chat_shows_its_end_first_and_a_huge_string_is_cut(home, monkeypatch):
+    h, day = home
+    monkeypatch.setattr(chat_codex, "READ_MAX", 3000)
+    monkeypatch.setattr(chat_codex, "STRING_MAX", 40)
+    msg = {"type": "event_msg", "payload": {"type": "agent_message", "message": "z" * 200}}
+    (day / NAME).write_text("".join(json.dumps(msg) + "\n" for _ in range(100)))
+    got = run(h, file=SHOWN)
+    assert got["trimmed"] and 0 < len(got["lines"]) < 100
+    assert got["lines"][0]["payload"]["message"].startswith("z" * 40 + "\n[160 more characters]")
+
+
+def test_only_codex_rollouts_are_read(home):
+    h, day = home
+    (h / "notes.jsonl").write_text('{"type": "event_msg"}\n')
+    assert run(h, file="~/notes.jsonl") == {"waiting": True}
+    assert run(h, file="~/.codex/sessions/2027/03/02/../../../../notes.jsonl") == {"waiting": True}
+    assert run(h, file="") == {"waiting": True}
+
+
+def test_after_new_it_follows_the_newer_chat_in_the_same_folder(home):
+    h, day = home
+    shutil.copy(ITEMS, day / NAME)
+    os.utime(day / NAME, (1804000000, 1804000000))
+    newer = day / "rollout-2027-03-02T15-00-00-01b0aa22-0000-7000-8000-000000000002.jsonl"
+    other = day / "rollout-2027-03-02T15-01-00-01b0aa33-0000-7000-8000-000000000003.jsonl"
+    meta = lambda cwd: json.dumps({"type": "session_meta", "payload": {"cwd": cwd}}) + "\n"  # noqa: E731
+    newer.write_text(meta("/home/jdoe/survey"))
+    other.write_text(meta("/home/jdoe/conf2027"))  # some other tab's, in another folder
+    os.utime(newer, (1804001000, 1804001000))
+    os.utime(other, (1804002000, 1804002000))
+    got = run(h, file=SHOWN, offset=500, since=1804000500)
+    assert got["file"].endswith(newer.name) and got["offset"] == newer.stat().st_size
+
+
+# -- the items ---------------------------------------------------------------------------------------------------
+
+@pytest.fixture
+def view(home):
+    """A rollout as the script on the cluster keeps it, then as the view's events."""
+    h, day = home
+
+    def read(path: Path) -> list[dict]:
+        shutil.copy(path, day / NAME)
+        return chat_codex.events(run(h, file=SHOWN)["lines"])
+    return read
+
+
+def test_new_codex_items_become_the_views_items(view):
+    got = view(ITEMS)
+    said = [(e["kind"], e.get("text")) for e in got if e["kind"] in ("user", "text", "note")]
+    assert said == [("user", "Why did the k=80 run fail?"), ("text", "I'll read the log."),
+                    ("note", "The conversation was compacted"),
+                    ("text", "It ran out of memory. I raised --mem to 32G.")]  # each once, no instructions
+    tools = {e["id"]: e for e in got if e["kind"] == "tool"}
+    results = {e["tool"]: e for e in got if e["kind"] == "result"}
+    assert tools["rs-1"] == {"kind": "tool", "id": "rs-1", "name": "Thinking",
+                             "input": {"text": "Looking at the job log first."}}
+    assert tools["exec-1"]["name"] == "Bash" and tools["exec-1"]["input"] == {"command": "tail -n 3 logs/run.out"}
+    assert results["exec-1"]["text"].endswith("oom_kill\n") and not results["exec-1"]["error"]
+    assert results["exec-2"]["error"] and results["exec-2"]["text"] == "sacct: error: no such job"  # colours gone
+    sbatch, notes = tools["exec-3-0"]["input"], tools["exec-3-1"]["input"]
+    assert sbatch["file_path"] == "/home/jdoe/survey/run.sbatch" and sbatch["change"] == "update"
+    assert "+#SBATCH --mem=32G" in sbatch["diff"]
+    assert notes == {"file_path": "/home/jdoe/survey/NOTES.md", "change": "add",
+                     "content": "# Notes\nk=80 needs 32G.\n"}
+    assert tools["exec-4"] == {"kind": "tool", "id": "exec-4", "name": "WebSearch",
+                               "input": {"query": "slurm oom_kill memory"}}
+    assert "https://slurm.example.org/faq" in results["exec-4"]["text"]
+    assert tools["exec-5"]["input"] == {"file_path": "/home/jdoe/survey/plots/mem.png"}
+    assert all(t in results for t in tools)  # every finished step has its result: none shows as running
+    assert len({e["id"] for e in got}) == len(got)
+
+
+def test_older_codex_calls_become_the_views_items(view):
+    got = view(CALLS)
+    said = [(e["kind"], e.get("text")) for e in got if e["kind"] in ("user", "text", "note")]
+    assert said == [("user", "Fix the typo in draft-a.tex"), ("text", "Fixed it."), ("note", "Stopped")]
+    tools = {e["id"]: e for e in got if e["kind"] == "tool"}
+    results = {e["tool"]: e for e in got if e["kind"] == "result"}
+    assert [t["name"] for t in tools.values()] == ["Thinking", "Bash", "Patch", "Patch", "Bash", "TodoWrite"]
+    assert tools["call_a"]["input"] == {"command": "grep -n teh draft-a.tex"}
+    assert results["call_a"]["text"] == "12:in teh end\n" and not results["call_a"]["error"]
+    assert tools["call_b"]["input"] == {"file_path": "draft-a.tex", "change": "update",
+                                        "diff": "@@\n-in teh end\n+in the end"}
+    assert tools["call_b-1"]["input"] == {"file_path": "CHANGES.md", "change": "add", "content": "typo fixed"}
+    assert results["call_b"]["text"].startswith("Success.") and "call_b-1" in results
+    assert tools["call_c"]["input"] == {"command": "make pdf"} and results["call_c"]["error"]  # exited with code 2
+    assert tools["call_d"]["input"]["todos"] == [{"content": "Fix typo", "status": "completed"},
+                                                 {"content": "Build PDF", "status": "in_progress"}]
+
+
+def test_the_same_lines_read_again_give_the_same_items(view):
+    assert view(ITEMS) == view(ITEMS) and view(CALLS) == view(CALLS)
+
+
+def test_a_command_reads_as_typed():
+    assert chat_codex.command_line(["/usr/bin/bash", "-lc", "make -j4"]) == "make -j4"
+    assert chat_codex.command_line(["python3", "run.py", "--k", "80 90"]) == "python3 run.py --k '80 90'"
+    assert chat_codex.command_line("ls -la") == "ls -la"
+    assert chat_codex.command_line(None) == ""
+
+
+def test_a_patch_is_split_by_file():
+    got = chat_codex.patch_files("*** Begin Patch\n*** Update File: a.py\n*** Move to: b.py\n@@\n-x\n+y\n"
+                                 "*** Delete File: c.py\n*** End Patch")
+    assert got == [{"path": "a.py", "change": "update", "diff": "@@\n-x\n+y", "move": "b.py"},
+                   {"path": "c.py", "change": "delete", "diff": ""}]
+
+
+# -- finding the tab's file --------------------------------------------------------------------------------------
+
+class Remote:
+    """ssh.run on this machine, with the made-up home."""
+    def __init__(self, home):
+        self.home, self.ran = home, []
+
+    def run(self, cmd, timeout=60):
+        self.ran.append(cmd)
+        return subprocess.run(["bash", "-c", cmd], capture_output=True, text=True,
+                              env={**os.environ, "HOME": str(self.home), "TZ": "UTC"})
+
+
+def test_the_tabs_file_is_found_once_then_read_on(home, monkeypatch):
+    h, day = home
+    shutil.copy(ITEMS, day / NAME)
+    found = codex_where.Rollout("01b0aa11-0000-7000-8000-000000000001", 0, 0, "/home/jdoe/survey", SHOWN)
+    looks = []
+    monkeypatch.setattr(codex_where, "find", lambda ssh, session, title="": looks.append(session) or found)
+    got = chat_codex.read(Remote(h), "hpchub-codex-1700001-143000")
+    assert looks == ["hpchub-codex-1700001-143000"]
+    assert got["file"] == SHOWN and got["cwd"] == "/home/jdoe/survey" and got["links"] == []
+    assert got["events"][0] == {"kind": "user", "id": "um-1", "text": "Why did the k=80 run fail?"}
+    again = chat_codex.read(Remote(h), "hpchub-codex-1700001-143000", got["file"], got["offset"])
+    assert again["events"] == [] and looks == ["hpchub-codex-1700001-143000"]  # read on: no second look
+
+
+def test_until_codex_writes_it_waits_and_looks_only_now_and_then(monkeypatch):
+    looks = []
+    monkeypatch.setattr(codex_where, "find", lambda ssh, session, title="": looks.append(session))
+    clock = [1000.0]
+    monkeypatch.setattr(chat_codex.time, "monotonic", lambda: clock[0])
+    session = "hpchub-codex-1700001-143001"
+    assert chat_codex.read(None, session) == {"waiting": True}
+    assert chat_codex.read(None, session) == {"waiting": True} and len(looks) == 1  # sacct not every poll
+    clock[0] += chat_codex.LOOK_EVERY
+    assert chat_codex.read(None, session) == {"waiting": True} and len(looks) == 2
+    assert chat_codex.read(None, "hpchub-codex-oops") == {"waiting": True, "unknown": True}
+
+
+# -- what waits on you ---------------------------------------------------------------------------------------------
+
+IDLE = "\n".join([
+    "  >_ OpenAI Codex (v0.172.0)",
+    "     /home/jdoe/survey",
+    "",
+    "› Why did the k=80 run fail?",
+    "",
+    "• It ran out of memory.",
+    "",
+    "  Worked for 1m 02s",
+    "",
+    "",
+    "› \x1b[2mAsk Codex to do anything\x1b[0m",
+    "",
+    "  gpt-x high · /home/jdoe/survey",
+    "  ? for shortcuts",
+    "", ""])
+
+WORKING = IDLE.replace("  Worked for 1m 02s", "• Working (12s • esc to interrupt)")
+
+TYPED = IDLE.replace("› \x1b[2mAsk Codex to do anything\x1b[0m",
+                     "\x1b[1m›\x1b[0m line one of the draft\n"
+                     "  line two of it, which is long enough to wrap around the pane at its own edge\n"
+                     "  for sure")
+
+APPROVAL = "\n".join([
+    "• I'll check the queue.",
+    "",
+    "  Would you like to run the following command?",
+    "",
+    "  Reason: see which jobs are waiting",
+    "",
+    "  $ squeue -u jdoe",
+    "",
+    "› 1. Yes, proceed (y)",
+    "  2. Yes, and don't ask again for commands that start with `squeue` (p)",
+    "  3. No, and tell Codex what to do differently (esc)",
+    "",
+    "  Press enter to confirm or esc to cancel",
+    ""])
+
+TRUST = "\n".join([
+    "  You are in /home/jdoe/survey",
+    "",
+    "  Do you trust the contents of this directory? Working with untrusted contents comes with higher risk.",
+    "",
+    "  1. Yes, continue",
+    "› 2. No, quit",
+    "",
+    "  Press enter to continue",
+    ""])
+
+
+def test_codexs_idle_box_is_ready_and_empty():
+    got = chat_codex.parse_screen(IDLE)
+    assert got == {"busy": False, "background": False, "mode": "ask", "ask": None, "ready": True, "box": True,
+                   "draft": ""}
+
+
+def test_while_codex_works_it_is_busy_and_the_box_still_takes_messages():
+    got = chat_codex.parse_screen(WORKING)
+    assert got["busy"] and got["box"] and not got["ask"]
+
+
+def test_what_sits_in_the_box_is_its_draft_a_wrapped_line_joined():
+    assert chat_codex.parse_screen(TYPED)["draft"] == (
+        "line one of the draft\nline two of it, which is long enough to wrap around the pane at its own edge for sure")
+
+
+def test_a_message_of_yours_in_the_history_is_not_the_box():
+    got = chat_codex.parse_screen("› fix the plot\n\n• Working (3s • esc to interrupt)\n")
+    assert not got["box"] and got["busy"]
+
+
+def test_a_permission_question_has_its_choices_as_moves_from_the_picked_one():
+    got = chat_codex.parse_screen(APPROVAL)
+    ask = got["ask"]
+    assert ask["question"] == "Would you like to run the following command?" and ask["permission"]
+    assert "$ squeue -u jdoe" in ask["detail"] and "Reason: see which jobs are waiting" in ask["detail"]
+    assert [o["key"] for o in ask["options"]] == ["move:+0", "move:+1", "move:+2"]
+    assert ask["options"][2]["label"] == "No, and tell Codex what to do differently (esc)"
+    assert not got["box"] and not got["busy"]
+
+
+def test_a_menu_with_another_choice_picked_moves_up_too():
+    ask = chat_codex.parse_screen(TRUST)["ask"]
+    assert ask["question"].startswith("Do you trust the contents of this directory?") and not ask["permission"]
+    assert [o["key"] for o in ask["options"]] == ["move:-1", "move:+0"]
+
+
+def test_a_numbered_list_in_an_answer_is_not_a_question():
+    screen = IDLE.replace("• It ran out of memory.", "• Steps:\n  1. Build\n› 2. Test")
+    assert chat_codex.parse_screen(screen)["ask"] is None
+
+
+def test_a_screen_only_the_terminal_can_answer_says_so():
+    got = chat_codex.parse_screen("  Select a model\n\n  gpt-x    gpt-y\n\n"
+                                  "  Press enter to confirm or esc to go back\n")
+    assert got["ask"]["options"] == [] and got["ask"]["question"] == "ChatGPT is waiting for you in the terminal"
+    assert got["ready"] and not got["box"]
+
+
+def test_starting_codex_is_not_ready():
+    got = chat_codex.parse_screen("Starting Codex...\n")
+    assert not got["ready"] and not got["box"] and not got["ask"]
+
+
+def test_the_keys_it_sends():
+    assert chat_codex.key_command("hpchub-codex-1-143000", "move:+2", "n0042").endswith("Down Down Enter'")
+    assert chat_codex.key_command("hpchub-codex-1-143000", "move:-1").endswith("Up Enter")
+    assert chat_codex.key_command("hpchub-codex-1-143000", "escape").endswith("Escape")
+    for bad in ("mode", "background", "1", "C-c"):
+        with pytest.raises(ValueError):
+            chat_codex.key_command("hpchub-codex-1-143000", bad)
+    line = chat_codex.send_command("hpchub-codex-1-143000", "hi", draft="old text")
+    assert "C-a C-k Delete" in line and "paste-buffer -p" in line and line.endswith("Enter")

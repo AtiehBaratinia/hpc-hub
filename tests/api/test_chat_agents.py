@@ -1,0 +1,86 @@
+"""chat.*: which agent's module a tab's Chat view talks to, from its tmux name (agents/chat_agents.py)."""
+
+import pytest
+
+from hpc_hub.agents import chat_agents, chat_codex, chat_view
+from hpc_hub.api.methods import chat
+
+CLAUDE = "hpchub-claude-1700001-3f2a9c1e"
+CODEX = "hpchub-codex-1700001-143000"
+
+
+def test_the_tab_name_picks_the_agent():
+    assert chat_agents.agent(CLAUDE).module is chat_view and chat_agents.agent(CLAUDE).modes
+    assert chat_agents.agent(CODEX).module is chat_codex and chat_agents.agent(CODEX).name == "ChatGPT"
+    assert not chat_agents.agent(CODEX).modes
+    assert chat_agents.agent("hpchub-claude-123-142233").module is chat_view  # an old Claude tab: "unknown"
+    assert chat_agents.agent("hpchub-term-1").module is chat_view  # anything else answers as it always has
+
+
+def test_every_agent_has_what_the_chat_methods_call():
+    for a in chat_agents.AGENTS:
+        assert a.prefix.startswith("hpchub-") and a.prefix.endswith("-") and a.name
+        for fn in ("read", "screen", "send_command", "key_command"):
+            assert callable(getattr(a.module, fn)), (a.name, fn)
+
+
+class Session:
+    def __init__(self):
+        self.ran, self.logged = [], []
+
+
+@pytest.fixture
+def hub(monkeypatch):
+    s = Session()
+    monkeypatch.setattr(chat.tmux, "run", lambda ssh, line: s.ran.append(line))
+    monkeypatch.setattr(chat, "hub", lambda: type("H", (), {
+        "connected": lambda self, c: type("S", (), {"ssh": "ssh"})(),
+        "log": lambda self, sess, text: s.logged.append(text)})())
+    return s
+
+
+def test_reading_goes_to_the_tabs_agent(hub, monkeypatch):
+    got = []
+    monkeypatch.setattr(chat_codex, "read", lambda ssh, session, *a: got.append(("codex", session, a)) or {})
+    monkeypatch.setattr(chat_view, "read", lambda ssh, session, *a: got.append(("claude", session, a)) or {})
+    chat.read("wulver", CODEX, "~/.codex/sessions/x.jsonl", 10, 0)
+    chat.read("wulver", CLAUDE)
+    assert got == [("codex", CODEX, ("~/.codex/sessions/x.jsonl", 10, 0)), ("claude", CLAUDE, ("", -1, 0))]
+
+
+SCREEN = {"busy": False, "background": False, "mode": "ask", "ask": None, "ready": True, "box": True, "draft": ""}
+
+
+def test_a_message_to_chatgpt_reads_codexs_screen_and_types_into_codex(hub, monkeypatch):
+    monkeypatch.setattr(chat_codex, "screen", lambda ssh, session, node="": dict(SCREEN, draft="half"))
+    monkeypatch.setattr(chat_view, "screen", lambda *a, **k: pytest.fail("Claude's screen read for a Codex tab"))
+    assert chat.send("wulver", CODEX, "What failed?", "n0042") == {"replaced": True}
+    assert len(hub.ran) == 1 and "paste-buffer -p" in hub.ran[0] and hub.ran[0].startswith("ssh")
+
+
+def test_chatgpt_is_named_when_a_message_cant_go(hub, monkeypatch):
+    ask = {"question": "Would you like to run the following command?", "detail": "", "options": [],
+           "permission": True}
+    monkeypatch.setattr(chat_codex, "screen", lambda *a, **k: dict(SCREEN, box=False, ask=ask))
+    with pytest.raises(RuntimeError, match="^ChatGPT is asking something"):
+        chat.send("wulver", CODEX, "hi")
+    monkeypatch.setattr(chat_codex, "screen", lambda *a, **k: {"gone": True})
+    with pytest.raises(RuntimeError, match="This ChatGPT session has ended"):
+        chat.send("wulver", CODEX, "hi")
+    assert hub.ran == []
+
+
+def test_stop_and_keys_go_to_codex(hub, monkeypatch):
+    monkeypatch.setattr(chat_codex, "screen", lambda *a, **k: dict(SCREEN, busy=True))
+    assert chat.stop("wulver", CODEX) == {"stopped": True} and hub.ran[-1].endswith("Escape")
+    chat.key("wulver", CODEX, "move:+1")
+    assert hub.ran[-1].endswith("Down Enter")
+    with pytest.raises(ValueError):
+        chat.key("wulver", CODEX, "mode")  # Shift+Tab is Claude's
+    assert chat.background("wulver", CODEX) == {"moved": False}
+
+
+def test_chatgpt_has_no_modes_to_switch(hub):
+    with pytest.raises(ValueError, match="ChatGPT has no permission modes"):
+        chat.mode("wulver", CODEX, "plan")
+    assert hub.ran == []

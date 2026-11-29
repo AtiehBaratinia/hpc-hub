@@ -1,0 +1,532 @@
+"""The Chat view of a ChatGPT (Codex) tab: the same running Codex as the terminal, shown as a conversation.
+
+Codex writes each chat to ~/.codex/sessions/YYYY/MM/DD/rollout-<time>-<id>.jsonl, but only from your first message
+on. Which file is the tab's is found as Continue finds it (codex_where.find: the tab's tmux name, hpchub-codex-<job>-
+<tag>, and its job's times); then the file is read from where the last read stopped, a bounded piece at a time, as
+Claude's is (chat_view.py). The script on the cluster keeps only the lines the view shows (no instructions, token
+counts or encrypted reasoning), and events() turns them into the items Claude's chat has (chat_view.events).
+
+Codex has written two shapes of file:
+- since 0.15x, event_msg item_completed: UserMessage, AgentMessage, Reasoning, CommandExecution, FileChange,
+  Extension (web search), ImageView. Its tool calls are JavaScript cells (custom_tool_call "exec") that run those,
+  so the cells themselves are left out.
+- before, event_msg user_message / agent_message / agent_reasoning, and response_item function_call (shell,
+  exec_command, apply_patch, update_plan, ...) with function_call_output.
+Both are read; each shape's messages come from its event_msg lines only (the response_item copies are left out).
+
+What waits on you (Codex asking to run a command or make edits, a menu) is read from the pane (parse_screen) and
+answered with the arrow keys and Enter (key_command)."""
+
+import base64
+import json
+import re
+import shlex
+import time
+
+from ..core.ssh import SshMaster
+from . import chat_view, codex_where
+
+NAME = "ChatGPT"
+MODES = False  # Codex has no Shift+Tab permission modes for chat.mode to switch
+READ_MAX = 800_000  # bytes read at once; the first read shows this much of a long chat's end
+STRING_MAX = 12_000  # characters kept of any one string
+LOOK_EVERY = 5  # seconds between looks for a tab's file while Codex has written none (a look runs sacct)
+SKIP = ("exec", "wait", "write_stdin", "request_user_input", "request_user_input_async")  # not steps of their own
+
+# Runs on the cluster (python3 3.6+). argv[1]: base64 JSON {file, offset, since}. Prints one JSON object.
+SCRIPT = r'''
+import base64, glob, json, os, sys
+a = json.loads(base64.b64decode(sys.argv[1]).decode())
+READ_MAX, STRING_MAX = int(sys.argv[2]), int(sys.argv[3])
+SKIP = set(sys.argv[4].split(","))
+root = os.path.realpath(os.path.expanduser("~/.codex/sessions"))
+def ours(p):
+    r = os.path.realpath(p)
+    return r.startswith(root + os.sep) and os.path.basename(r).startswith("rollout-") and r.endswith(".jsonl")
+def shrink(v):
+    if isinstance(v, str):
+        return v if len(v) <= STRING_MAX else v[:STRING_MAX] + "\n[%d more characters]" % (len(v) - STRING_MAX)
+    if isinstance(v, list):
+        return [shrink(x) for x in v]
+    if isinstance(v, dict):
+        return dict((k, shrink(x)) for k, x in v.items())
+    return v
+def cwd_of(p):
+    try:
+        with open(p, "rb") as f:
+            d = json.loads(f.readline(8 << 20).decode("utf-8", "replace"))
+        return d["payload"]["cwd"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+EVENTS = ("item_completed", "user_message", "agent_message", "agent_reasoning", "turn_aborted", "error")
+ITEMS = ("function_call", "function_call_output", "custom_tool_call", "custom_tool_call_output", "local_shell_call",
+         "web_search_call")
+skipped = set()
+def kept(d):
+    """The line as the view needs it, or None for one it doesn't show."""
+    if not isinstance(d, dict):
+        return None
+    kind, p = d.get("type"), d.get("payload")
+    p = p if isinstance(p, dict) else {}
+    if kind in ("session_meta", "turn_context"):
+        return {"type": kind, "payload": {"cwd": p.get("cwd") if isinstance(p.get("cwd"), str) else ""}}
+    if kind == "compacted":
+        return {"type": kind}
+    if kind == "event_msg" and p.get("type") in EVENTS:
+        return d
+    if kind == "response_item" and p.get("type") in ITEMS:
+        if p.get("name") in SKIP:
+            skipped.add(p.get("call_id"))
+            return None
+        if p.get("type", "").endswith("_output") and p.get("call_id") in skipped:
+            return None
+        return d
+    return None
+path = os.path.expanduser(a.get("file") or "")
+if not path or not ours(path):
+    print(json.dumps({"waiting": True}))
+    sys.exit(0)
+offset = int(a.get("offset", -1))
+if a.get("since"):  # after /new Codex writes a new file, in the same folder
+    here = cwd_of(path)
+    newer = [p for p in glob.glob(os.path.join(root, "*", "*", "*", "rollout-*.jsonl"))
+             if p != path and ours(p) and os.path.getmtime(p) >= a["since"] and cwd_of(p) == here]
+    if newer:
+        newer.sort(key=os.path.getmtime)
+        path, offset = newer[-1], 0
+try:
+    size = os.path.getsize(path)
+except OSError:
+    print(json.dumps({"waiting": True}))
+    sys.exit(0)
+start, trimmed, reset = offset, False, False
+if offset < 0:  # the first read: only the end of a long chat
+    start = max(0, size - READ_MAX)
+    trimmed = start > 0
+elif offset > size:  # a different file now: from its start
+    start, reset = 0, True
+with open(path, "rb") as f:
+    f.seek(start)
+    data = f.read(min(READ_MAX, size - start))
+skip = 0
+if trimmed:  # begin at a whole line
+    cut = data.find(b"\n")
+    skip = cut + 1 if cut >= 0 else len(data)
+end = data.rfind(b"\n")  # and stop after one: a line still being written comes next time
+done = end + 1 if end >= skip else skip
+lines = []
+at = start + skip
+for raw in data[skip:done].split(b"\n"):
+    here_at, at = at, at + len(raw) + 1
+    if not raw.strip():
+        continue
+    try:
+        d = kept(json.loads(raw.decode("utf-8", "replace")))
+    except ValueError:
+        continue
+    if d is not None:
+        d = shrink(d)
+        d["at"] = here_at  # where the line starts in the file: the items' ids
+        lines.append(d)
+home = os.path.expanduser("~")
+shown = path.replace(home, "~", 1) if path.startswith(home + os.sep) else path
+print(json.dumps({"file": shown, "offset": start + done, "size": size, "trimmed": trimmed, "reset": reset,
+                  "lines": lines}))
+'''
+
+
+def read_command(file: str, offset: int = -1, since: float = 0) -> str:
+    args = base64.b64encode(json.dumps({"file": file, "offset": offset, "since": since}).encode()).decode()
+    return f"python3 -c {shlex.quote(SCRIPT)} {args} {READ_MAX} {STRING_MAX} {','.join(SKIP)}"
+
+
+_looked: dict[str, float] = {}  # tab -> when its file was last looked for and not there
+
+
+def read(ssh: SshMaster, session: str, file: str = "", offset: int = -1, since: float = 0) -> dict:
+    """The tab's chat from offset on (-1: its end), as chat_view.read gives Claude's. {waiting: true} until Codex has
+    written it (your first message), {waiting, unknown} for a tab HPC Hub can't follow."""
+    if not file:
+        try:
+            codex_where.parse_tab(session)
+        except ValueError:
+            return {"waiting": True, "unknown": True}
+        if time.monotonic() - _looked.get(session, -LOOK_EVERY) < LOOK_EVERY:
+            return {"waiting": True}
+        found = codex_where.find(ssh, session)
+        if not found or not found.path:
+            _looked[session] = time.monotonic()
+            return {"waiting": True}
+        _looked.pop(session, None)
+        file = found.path
+    res = ssh.run(read_command(file, offset, since), timeout=60)
+    try:
+        data = json.loads(res.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        raise RuntimeError(res.stderr.strip().splitlines()[-1] if res.stderr.strip() else "Could not read the chat")
+    if data.get("waiting"):
+        return {"waiting": True}
+    lines = data.get("lines") or []
+    cwd = next((d["payload"]["cwd"] for d in reversed(lines) if d.get("type") in ("session_meta", "turn_context")
+                and d["payload"].get("cwd")), "")
+    return {"file": data["file"], "offset": data["offset"], "size": data["size"], "trimmed": data["trimmed"],
+            "reset": data.get("reset", False), "cwd": cwd, "events": events(lines), "links": []}
+
+
+# -- the conversation, as the Chat view shows it --------------------------------------------------------
+
+ANSI = chat_view.ANSI
+CONTEXT = ("<environment_context>", "<user_instructions>", "# AGENTS.md instructions", "<turn_aborted>")
+
+
+def _texts(content) -> str:
+    """The text parts of a message's content ([{type: text | Text | input_text | output_text, text}]) or a string."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(b["text"] for b in content if isinstance(b, dict) and isinstance(b.get("text"), str))
+    return ""
+
+
+def _args(v) -> dict:
+    """A tool call's arguments: JSON text, or already parsed."""
+    if isinstance(v, dict):
+        return v
+    try:
+        d = json.loads(v) if isinstance(v, str) else {}
+    except ValueError:
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def command_line(cmd) -> str:
+    """["/usr/bin/bash", "-lc", "make test"] reads as make test; a plain list as the line it would be typed as."""
+    if isinstance(cmd, str):
+        return cmd
+    if not isinstance(cmd, list) or not all(isinstance(c, str) for c in cmd):
+        return ""
+    if len(cmd) >= 3 and cmd[-2] in ("-lc", "-c") and cmd[0].rsplit("/", 1)[-1] in ("bash", "sh", "zsh"):
+        return cmd[-1]
+    return " ".join(shlex.quote(c) for c in cmd)
+
+
+def _path(p) -> str:
+    return p[len("file://"):] if isinstance(p, str) and p.startswith("file://") else p if isinstance(p, str) else ""
+
+
+PATCH_FILE = re.compile(r"^\*\*\* (Add|Update|Delete) File: (.+)$")
+
+
+def patch_files(patch: str) -> list[dict]:
+    """apply_patch's text (*** Begin Patch, *** Update File: x, hunks, *** End Patch) as one change per file:
+    {path, change: add | update | delete, diff: the hunk lines}."""
+    out: list[dict] = []
+    for ln in patch.splitlines():
+        m = PATCH_FILE.match(ln)
+        if m:
+            out.append({"path": m.group(2).strip(), "change": m.group(1).lower(), "diff": []})
+        elif out and ln.startswith("*** Move to: "):
+            out[-1]["move"] = ln[len("*** Move to: "):].strip()
+        elif out and not ln.startswith("*** "):
+            out[-1]["diff"].append(ln)
+    for f in out:
+        f["diff"] = "\n".join(f["diff"])
+    return out
+
+
+def _patch_event(uid: str, path: str, change: str, diff: str = "", content: str = "", move: str = "") -> dict:
+    """One file's change as the view's Patch card (model.ts describe)."""
+    inp = {"file_path": path, "change": change}
+    if content:
+        inp["content"] = content
+    if diff:
+        inp["diff"] = diff
+    if move:
+        inp["move_path"] = move
+    return {"kind": "tool", "id": uid, "name": "Patch", "input": inp}
+
+
+def _done(out: list[dict], tool: str, text: str = "", error: bool = False) -> None:
+    out.append({"kind": "result", "id": f"{tool}-r", "tool": tool, "text": ANSI.sub("", text), "error": error})
+
+
+def _item(it: dict, uid: str, out: list[dict]) -> None:
+    """One item_completed (Codex 0.15x on)."""
+    kind = it.get("type")
+    if kind == "UserMessage":
+        text = _texts(it.get("content")).strip()
+        if text and not text.startswith(CONTEXT):
+            out.append({"kind": "user", "id": uid, "text": text})
+    elif kind == "AgentMessage":
+        text = _texts(it.get("content")).strip()
+        if text:
+            out.append({"kind": "text", "id": uid, "text": text})
+    elif kind == "Reasoning":
+        parts = it.get("summary_text") or it.get("summary") or []
+        text = "\n\n".join(p if isinstance(p, str) else p.get("text", "") for p in parts
+                           if isinstance(p, (str, dict))).strip() if isinstance(parts, list) else ""
+        if text:
+            out.append({"kind": "tool", "id": uid, "name": "Thinking", "input": {"text": text}})
+            _done(out, uid)
+    elif kind == "CommandExecution":
+        out.append({"kind": "tool", "id": uid, "name": "Bash", "input": {"command": command_line(it.get("command"))}})
+        text = it.get("aggregated_output")
+        if not isinstance(text, str):
+            text = "\n".join(x for x in (it.get("stdout"), it.get("stderr")) if isinstance(x, str) and x)
+        code = it.get("exit_code")
+        _done(out, uid, text, it.get("status") in ("failed", "declined") or (isinstance(code, int) and code != 0))
+    elif kind == "FileChange":
+        changes = it.get("changes") if isinstance(it.get("changes"), dict) else {}
+        failed = it.get("status") in ("failed", "declined")
+        for n, (path, c) in enumerate(changes.items()):
+            c = c if isinstance(c, dict) else {}
+            tid = f"{uid}-{n}"
+            out.append(_patch_event(tid, _path(path), str(c.get("type") or "update"), str(c.get("unified_diff") or ""),
+                                    str(c.get("content") or ""), _path(c.get("move_path") or "")))
+            _done(out, tid, str(it.get("stderr") or "") if failed else "", failed)
+    elif kind == "Extension" and str(it.get("kind", "")).startswith("web"):
+        action = it.get("action") if isinstance(it.get("action"), dict) else {}
+        found = [r for r in it.get("results") or [] if isinstance(r, dict)]
+        listed = "\n".join(" · ".join(str(r[k]) for k in ("title", "url") if r.get(k)) for r in found)
+        if action.get("type") == "openPage" and action.get("url"):
+            out.append({"kind": "tool", "id": uid, "name": "WebFetch", "input": {"url": action["url"]}})
+        else:
+            queries = [q for q in action.get("queries") or [] if isinstance(q, str)]
+            query = action.get("query") or it.get("query") or " · ".join(queries)
+            out.append({"kind": "tool", "id": uid, "name": "WebSearch", "input": {"query": query or ""}})
+        _done(out, uid, listed)
+    elif kind == "ImageView":
+        out.append({"kind": "tool", "id": uid, "name": "Read", "input": {"file_path": _path(it.get("path"))}})
+        _done(out, uid)
+
+
+def _output(p: dict) -> tuple[str, bool]:
+    """A tool call's output (Codex before 0.15x): its text, and whether it failed."""
+    raw = p.get("output")
+    text = _texts(raw) if isinstance(raw, list) else raw if isinstance(raw, str) else ""
+    error = False
+    try:
+        d = json.loads(text) if text.startswith("{") else None
+    except ValueError:
+        d = None
+    if isinstance(d, dict) and "output" in d:  # shell: {"output": "...", "metadata": {"exit_code": 1}}
+        meta = d.get("metadata") if isinstance(d.get("metadata"), dict) else {}
+        error = isinstance(meta.get("exit_code"), int) and meta["exit_code"] != 0
+        text = str(d.get("output") or "")
+    m = re.search(r"^Process exited with code (\d+)$", text, re.M)  # exec_command
+    if m and m.group(1) != "0":
+        error = True
+    return text, error
+
+
+def _call(p: dict, uid: str, out: list[dict]) -> None:
+    """A response_item tool call (Codex before 0.15x): one or more of the view's tool items."""
+    kind, name = p.get("type"), str(p.get("name") or "")
+    tid = str(p.get("call_id") or uid)
+    if name in SKIP:
+        return
+    if kind == "local_shell_call":
+        action = p.get("action") if isinstance(p.get("action"), dict) else {}
+        command = command_line(action.get("command"))
+        out.append({"kind": "tool", "id": tid, "name": "Bash", "input": {"command": command}})
+        return
+    if kind == "web_search_call":
+        action = p.get("action") if isinstance(p.get("action"), dict) else {}
+        out.append({"kind": "tool", "id": tid, "name": "WebSearch", "input": {"query": str(action.get("query") or "")}})
+        _done(out, tid)  # its results go to the model only
+        return
+    args = _args(p.get("arguments") if kind == "function_call" else p.get("input"))
+    if name == "apply_patch":
+        patch = p.get("input") if kind == "custom_tool_call" and isinstance(p.get("input"), str) else \
+            str(args.get("input") or args.get("patch") or "")
+        files = patch_files(patch)
+        for n, f in enumerate(files):  # each file its own card; the call's output goes on the first
+            out.append(_patch_event(tid if n == 0 else f"{tid}-{n}", f["path"], f["change"],
+                                    f["diff"] if f["change"] != "add" else "",
+                                    "\n".join(x[1:] for x in f["diff"].splitlines()) if f["change"] == "add" else "",
+                                    f.get("move", "")))
+            if n:
+                _done(out, f"{tid}-{n}")
+        if not files:
+            out.append({"kind": "tool", "id": tid, "name": "Patch", "input": {"file_path": "", "change": "update"}})
+    elif name in ("shell", "container.exec", "shell_command", "exec_command"):
+        cmd = args.get("command") if "command" in args else args.get("cmd")
+        out.append({"kind": "tool", "id": tid, "name": "Bash", "input": {"command": command_line(cmd)}})
+    elif name == "update_plan":
+        plan = [s for s in args.get("plan") or [] if isinstance(s, dict)]
+        out.append({"kind": "tool", "id": tid, "name": "TodoWrite", "input": {"todos": [
+            {"content": str(s.get("step") or ""), "status": str(s.get("status") or "pending")} for s in plan]}})
+    elif name == "view_image":
+        out.append({"kind": "tool", "id": tid, "name": "Read", "input": {"file_path": str(args.get("path") or "")}})
+    else:
+        out.append({"kind": "tool", "id": tid, "name": name or "tool", "input": args})
+
+
+def _event(d: dict, out: list[dict]) -> None:
+    """One kept line's items, added to out."""
+    kind = d.get("type")
+    p = d.get("payload") if isinstance(d.get("payload"), dict) else {}
+    uid = f"c{d.get('at', len(out))}"
+    if kind == "compacted":
+        out.append({"kind": "note", "id": uid, "text": "The conversation was compacted"})
+    elif kind == "event_msg":
+        t = p.get("type")
+        if t == "item_completed" and isinstance(p.get("item"), dict):
+            _item(p["item"], str(p["item"].get("id") or uid), out)
+        elif t == "user_message":
+            text = str(p.get("message") or "").strip()
+            if text and not text.startswith(CONTEXT):
+                out.append({"kind": "user", "id": uid, "text": text})
+        elif t == "agent_message" and str(p.get("message") or "").strip():
+            out.append({"kind": "text", "id": uid, "text": str(p["message"]).strip()})
+        elif t == "agent_reasoning" and str(p.get("text") or "").strip():
+            out.append({"kind": "tool", "id": uid, "name": "Thinking", "input": {"text": str(p["text"]).strip()}})
+            _done(out, uid)
+        elif t == "turn_aborted":
+            out.append({"kind": "note", "id": uid, "text": "Stopped"})
+        elif t == "error" and str(p.get("message") or "").strip():
+            out.append({"kind": "note", "id": uid, "text": str(p["message"]).strip()})
+    elif kind == "response_item":
+        t = p.get("type")
+        if t in ("function_call_output", "custom_tool_call_output"):
+            text, error = _output(p)
+            tool = str(p.get("call_id") or "")
+            out.append({"kind": "result", "id": f"{uid}-r", "tool": tool, "text": ANSI.sub("", text), "error": error})
+        else:
+            _call(p, uid, out)
+
+
+def events(lines: list[dict]) -> list[dict]:
+    """Codex's chat lines (as the script keeps them) as the view's items: your messages and Codex's, its commands
+    and edits with their output, reasoning summaries when Codex writes them, and notes. Ids come from Codex's own
+    ids or where the line starts in the file, so a line read again gives the same item."""
+    out: list[dict] = []
+    for d in lines:
+        if isinstance(d, dict):
+            _event(d, out)
+    return out
+
+
+# -- what waits on you, from the screen -----------------------------------------------------------------
+# Codex's pane, bottom up: a footer (the model and folder, "? for shortcuts"), its input box ("› " then what you
+# typed, or a dim "Ask Codex to do anything"), and above it "• Working (12s • esc to interrupt)" while it works.
+# A question (run this command? make these edits? trust this folder?) takes the box's place: a numbered list with
+# › on the picked choice, and "Press enter to confirm or esc to cancel" under it.
+
+TERMINAL_CODES = chat_view.TERMINAL_CODES
+CHOICE = re.compile(r"^\s*(›\s*)?(\d{1,2})\.\s+(\S.*?)\s*$")
+COMPOSER = re.compile(r"^› ?")
+MENU_HINTS = ("enter to confirm", "esc to cancel", "press enter", "enter to continue", "to select", "enter to submit")
+BOTTOM = 40  # rows from the bottom a question or the input box is looked for in
+
+
+def _dim(raw_row: str) -> bool:
+    """Does the text after › start dim (SGR 2) or grey: Codex's hint in an empty box, not something typed?"""
+    after = raw_row[raw_row.find("›") + 1:] if "›" in raw_row else raw_row
+    m = re.match(r"(?:\x1b\[[0-9;]*m| )*", after)
+    styles = re.findall(r"\x1b\[([0-9;]*)m", m.group(0) if m else "")
+    params = [p for s in styles for p in s.split(";")]
+    return "2" in params or "90" in params
+
+
+def _choices(lines: list[str]) -> tuple[list[dict], int | None]:
+    """A numbered list near the bottom with › on one choice and a hint under it (enter to confirm, esc to cancel),
+    as {key: move:+N, label}: N rows down (or up) from the picked one, then Enter. Your own message in the history
+    ("› 1. fix the plot") has no hint under it."""
+    start = max(0, len(lines) - BOTTOM)
+    rows = lines[start:]
+    for i in range(len(rows) - 1, -1, -1):
+        m = CHOICE.match(rows[i])
+        if not m or m.group(2) != "1":
+            continue
+        found, picked, j = [], None, i
+        while j < len(rows):
+            m = CHOICE.match(rows[j])
+            if m and int(m.group(2)) == len(found) + 1:
+                if m.group(1):
+                    picked = len(found)
+                found.append(m.group(3))
+            elif rows[j].startswith("    ") and found and rows[j].strip():  # a choice's text going on
+                found[-1] += " " + rows[j].strip()
+            elif rows[j].strip():
+                break
+            j += 1
+        under = " ".join(rows[j:j + 3]).lower()
+        if len(found) < 2 or picked is None or not any(h in under for h in MENU_HINTS):
+            continue
+        options = [{"key": f"move:{n - picked:+d}", "label": label} for n, label in enumerate(found)]
+        return options, start + i
+    return [], None
+
+
+def _box(lines: list[str], raw: list[str]) -> tuple[bool, str]:
+    """Is Codex's input box up, and what is in it (not sent; "" when it shows only its hint)? The box is the last
+    › row near the bottom with nothing but its own lines and the footer under it."""
+    for i in range(len(lines) - 1, max(-1, len(lines) - 15), -1):
+        if not COMPOSER.match(lines[i]):
+            continue
+        j = i + 1
+        while j < len(lines) and lines[j].startswith("  ") and lines[j].strip():
+            j += 1
+        if any(ln.startswith(("• ", "› ")) for ln in lines[j:]):  # history under it: a message of yours
+            return False, ""
+        if _dim(raw[i]):
+            return True, ""
+        width = max(len(ln) for ln in lines)  # about the pane's: Codex wraps a long line short of it
+        text = COMPOSER.sub("", lines[i], count=1)
+        for k in range(i + 1, j):  # a line Codex wrapped goes on with a space, a new line of yours with a break
+            text += (" " if len(lines[k - 1]) >= width - 12 else "\n") + lines[k][2:]
+        return True, text.strip()
+    return False, ""
+
+
+def parse_screen(text: str) -> dict:
+    """Codex's pane (with its colours, or as plain text) in the shape chat_view.parse_screen gives Claude's: busy,
+    background (never: Codex has no Ctrl+B), mode (always ask: Codex has no modes to switch), ask (a question with
+    its choices; with none when Codex shows something only the terminal can answer), ready, box and draft."""
+    raw = text.splitlines()
+    lines = [TERMINAL_CODES.sub("", ln).rstrip() for ln in raw]
+    while lines and not lines[-1].strip():
+        lines.pop()
+        raw.pop()
+    tail = "\n".join(lines[-12:]).lower()
+    busy = "esc to interrupt" in tail
+    options, first = _choices(lines)
+    ask = None
+    if options and first is not None:
+        above = [ln.strip() for ln in lines[max(0, first - 15):first]]
+        above = [ln for ln in above if ln]
+        q = next((k for k in range(len(above) - 1, -1, -1) if above[k].endswith("?")), None)
+        question = above[q] if q is not None else (above[-1] if above else "ChatGPT is waiting for a choice")
+        detail = "\n".join(above[q + 1:] if q is not None else above[:-1])[-1500:]
+        low = question.lower()
+        ask = {"question": question, "detail": detail, "options": options,
+               "permission": low.startswith(("would you like", "allow", "do you want", "approve"))}
+    up, draft = _box(lines, raw) if not ask else (False, "")
+    if not ask and not up and not busy and any(h in "\n".join(lines[-4:]).lower() for h in MENU_HINTS):
+        # a menu or a screen of Codex's this view can't read: say so, and the terminal answers it
+        ask = {"question": "ChatGPT is waiting for you in the terminal", "detail": "", "options": [],
+               "permission": False}
+    return {"busy": busy and not ask, "background": False, "mode": "ask", "ask": ask, "ready": up or bool(ask),
+            "box": up and not ask, "draft": draft if up and not ask else ""}
+
+
+def screen(ssh: SshMaster, session: str, node: str = "") -> dict:
+    res = ssh.on_login(chat_view.screen_command(session, node), timeout=20)
+    if res.returncode != 0 and not res.stdout:
+        return {"gone": True, "busy": False, "background": False, "mode": "ask", "ask": None, "ready": False,
+                "box": False, "draft": ""}
+    return parse_screen(res.stdout)
+
+
+def send_command(session: str, text: str, draft: str = "", node: str = "") -> str:
+    """Your message into Codex as one paste, then Enter; what sat in its input box is emptied first (the same keys
+    as Claude's box takes: start or end of a line, cut, join)."""
+    return chat_view.send_command(session, text, draft, node)
+
+
+def key_command(session: str, key: str, node: str = "") -> str:
+    """An answer's keys: move:+N (down N choices, then Enter), escape (stop Codex, or say no), enter."""
+    if key not in ("escape", "enter") and not chat_view.MOVE.match(key):
+        raise ValueError(f"Not a key the chat sends to ChatGPT: {key}")
+    return chat_view.key_command(session, key, node)
