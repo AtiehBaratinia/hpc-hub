@@ -12,7 +12,7 @@ from ..connect import chrome_window
 from ..connect.askpass_server import AskpassServer
 from ..connect.session import SSO_PASS, SSO_USER, ClusterSession
 from ..connect.state import State
-from ..core import config, credentials, single, ssh
+from ..core import config, credentials, paths, single, ssh
 
 QUESTION_SECONDS = 600
 
@@ -164,6 +164,7 @@ class Hub:
             token, err = self._chrome_window_login(data, start)
             if token or err != "in-app":
                 return token, err
+        paths.private_window_data()  # its cookies remember you (Duo too), so they are yours alone
         fill = {SSO_USER: login.username, SSO_PASS: login.password}
         key = self.askpass.register(fill.get)
         try:

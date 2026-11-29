@@ -13,7 +13,7 @@ from hpc_hub.api.hub import Hub
 from hpc_hub.connect import chrome_window
 from hpc_hub.connect.session import SSO_PASS, SSO_USER
 from hpc_hub.connect.vpn_sso import SsoStart
-from hpc_hub.core import browser, config
+from hpc_hub.core import browser, config, paths
 from hpc_hub.core.credentials import Login
 
 START = SsoStart("https://vpn.example.edu", "https://vpn.example.edu/+CSCOE+/saml/sp/login?tgname=x",
@@ -43,7 +43,8 @@ class Session:
 
 
 @pytest.fixture
-def hub():
+def hub(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "share"))  # the sign-in window's folder: never yours
     events = []
     h = Hub.__new__(Hub)  # no askpass socket, no config from disk
     h.emit = lambda name, data: events.append((name, data))
@@ -169,6 +170,16 @@ def test_app_window_gets_the_login_from_askpass_not_the_ui(hub):
     assert out["result"] == ("tok123", "")
     assert hub.askpass.handlers == {}  # the password is only there while the window is open
     assert hub.events[-1] == ("question-done", {"id": q["id"]})
+
+
+@pytest.mark.skipif(paths.WINDOWS, reason="Windows keeps %LOCALAPPDATA% private by itself")
+def test_the_app_windows_cookies_are_yours_alone_before_it_opens(hub, tmp_path, monkeypatch):
+    monkeypatch.setattr(paths.sys, "platform", "linux")
+    t, out = run(hub.web_login, wulver(), START, Login("jdoe", SECRET))
+    q = next_question(hub)
+    assert (tmp_path / "share" / paths.WINDOW_ID / "sign-in").stat().st_mode & 0o777 == 0o700
+    hub.answer(q["id"], None)
+    t.join(5)
 
 
 @pytest.mark.parametrize("answer, want", [

@@ -62,6 +62,24 @@ def log_dir() -> Path:
     return path
 
 
+WINDOW_ID = "local.hpchub.HpcHub"  # app/src-tauri/tauri.conf.json: the app window's browser data is kept under it
+
+
+def private_window_data() -> None:
+    """Linux: the app window's browser data, with the sign-in window's cookies in it (app/src-tauri/src/sso.rs:
+    app_local_data_dir/sign-in), only you may read. WebKit makes it readable by everyone. Windows keeps
+    %LOCALAPPDATA% private already, and macOS's WebKit its own store."""
+    if WINDOWS or sys.platform == "darwin":
+        return
+    path = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / WINDOW_ID
+    for folder in (path, path / "sign-in"):
+        try:
+            folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+            os.chmod(folder, 0o700)
+        except OSError:
+            pass
+
+
 def web_dir() -> Path:
     """Cookies of the in-app sign-in pages, so Okta/Microsoft can remember you like a browser does."""
     if WINDOWS and not os.environ.get("XDG_DATA_HOME"):

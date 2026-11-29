@@ -15,9 +15,9 @@ from pathlib import Path
 
 from . import credentials
 from .config import CONFIG_DIR
+from .paths import WINDOW_ID as IDENTIFIER
 from .paths import WINDOWS, log_dir, resources_dir, web_dir
 
-IDENTIFIER = "local.hpchub.HpcHub"  # app/src-tauri/tauri.conf.json: the window's browser data is kept under it
 OURS = {"hpc-hub", "HPC Hub", IDENTIFIER}  # the only folder names this removes
 MAC = sys.platform == "darwin"
 
