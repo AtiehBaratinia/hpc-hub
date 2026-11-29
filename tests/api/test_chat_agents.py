@@ -2,7 +2,7 @@
 
 import pytest
 
-from hpc_hub.agents import chat_agents, chat_codex, chat_view
+from hpc_hub.agents import chat_agents, chat_agy, chat_codex, chat_view
 from hpc_hub.api.methods import chat
 
 CLAUDE = "hpchub-claude-1700001-3f2a9c1e"
@@ -84,3 +84,31 @@ def test_chatgpt_has_no_modes_to_switch(hub):
     with pytest.raises(ValueError, match="ChatGPT has no permission modes"):
         chat.mode("wulver", CODEX, "plan")
     assert hub.ran == []
+
+
+AGY = "hpchub-agy-1700001-5e6f7a8b"
+
+
+def test_antigravity_tabs_read_agys_store_on_their_node(hub, monkeypatch):
+    assert chat_agents.agent(AGY).module is chat_agy and chat_agents.agent(AGY).name == "Antigravity"
+    got = []
+    monkeypatch.setattr(chat_agy, "read", lambda ssh, session, *a, **k: got.append((session, a, k)) or {})
+    monkeypatch.setattr(chat_codex, "read", lambda ssh, session, *a: got.append(("codex", a)) or {})
+    chat.read("wulver", AGY, "~/.gemini/antigravity-cli/conversations/x.db", 7, 0, "n0042")
+    chat.read("wulver", CODEX, "", -1, 0, "n0042")  # the others read where they always have
+    assert got == [(AGY, ("~/.gemini/antigravity-cli/conversations/x.db", 7, 0), {"node": "n0042"}),
+                   ("codex", ("", -1, 0))]
+
+
+def test_antigravity_modes_switch_on_its_own_screen(hub, monkeypatch):
+    seen = iter([dict(SCREEN, mode="ask"), dict(SCREEN, mode="edits")])
+    monkeypatch.setattr(chat_agy, "screen", lambda *a, **k: next(seen))
+    monkeypatch.setattr(chat_view, "screen", lambda *a, **k: pytest.fail("Claude's screen read for an agy tab"))
+    monkeypatch.setattr(chat.time, "sleep", lambda s: None)
+    assert chat.mode("wulver", AGY, "edits", "n0042")["mode"] == "edits"
+    assert len(hub.ran) == 1 and hub.ran[0].endswith("BTab'")
+
+
+def test_an_agy_question_is_answered_with_its_number(hub):
+    chat.key("wulver", AGY, "2", "n0042")
+    assert hub.ran[-1].startswith("ssh") and hub.ran[-1].endswith(" 2'")

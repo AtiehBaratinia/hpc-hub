@@ -1,0 +1,16 @@
+────────────────────────────────────────────────────────────
+> Which plot style should the survey use?
+
+? Bars or lines?
+
+Question
+────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Question 1/1: Bars or lines?
+
+> 1. bars
+  2. lines
+  3. Write-in...
+
+  ↑/↓ Navigate · enter Select · esc Skip
+esc to cancel                                                                Gemini 4 Hydrogen · high

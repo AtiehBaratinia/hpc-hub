@@ -20,13 +20,14 @@ How to add an agent (Cursor, Antigravity, ...):
    send_command(session, text, draft="", node="") -> str and key_command(session, key, node="") -> str
        the shell lines that type your message (emptying draft first) and press an answer's key.
    NAME: what the app calls it ("ChatGPT"), MODES: whether chat.mode may press Shift+Tab (Claude's modes).
+   ON_NODE: read() takes node= too, and reads on the node the tab runs on (chat_agy.py: SQLite in WAL mode).
 2. Add it to AGENTS below, by its tab's prefix.
 3. Add it to CHAT_AGENTS in app/src/components/chat/agents.ts, so its tabs show Chat | Terminal."""
 
 from dataclasses import dataclass
 from types import ModuleType
 
-from . import chat_codex, chat_cursor, chat_view
+from . import chat_agy, chat_codex, chat_cursor, chat_view
 
 
 @dataclass(frozen=True)
@@ -35,12 +36,14 @@ class ChatAgent:
     name: str  # what the app and its messages call it
     module: ModuleType  # read, screen, send_command, key_command (looked up when called)
     modes: bool = False  # Claude's permission modes, switched with Shift+Tab (chat.mode)
+    on_node: bool = False  # its read() takes node= and reads there
 
 
 AGENTS = (
     ChatAgent("hpchub-claude-", "Claude", chat_view, modes=True),
     ChatAgent("hpchub-codex-", chat_codex.NAME, chat_codex, modes=chat_codex.MODES),
     ChatAgent("hpchub-cursor-", chat_cursor.NAME, chat_cursor, modes=chat_cursor.MODES),
+    ChatAgent("hpchub-agy-", chat_agy.NAME, chat_agy, modes=chat_agy.MODES, on_node=chat_agy.ON_NODE),
 )
 
 

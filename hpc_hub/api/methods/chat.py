@@ -15,10 +15,15 @@ MODE_WAIT = 4  # reads of the footer after a press before the next one (a node o
 
 
 @method("chat.read")
-def read(cluster: str, session: str, file: str = "", offset: int = -1, since: float = 0) -> dict:
+def read(cluster: str, session: str, file: str = "", offset: int = -1, since: float = 0, node: str = "") -> dict:
     """The conversation from offset on (-1: the end of it). since: after /clear or /resume, follow a newer file
-    in the same folder. {waiting: true} until the agent has written its file."""
-    return chat_agents.agent(session).module.read(hub().connected(cluster).ssh, session, file, offset, since)
+    in the same folder. node: where the tab runs, for an agent read there (Antigravity's). {waiting: true} until
+    the agent has written its file."""
+    a = chat_agents.agent(session)
+    ssh = hub().connected(cluster).ssh
+    if a.on_node:
+        return a.module.read(ssh, session, file, offset, since, node=node)
+    return a.module.read(ssh, session, file, offset, since)
 
 
 @method("chat.where")
@@ -99,28 +104,30 @@ def mode(cluster: str, session: str, mode: str, node: str = "") -> dict:
     press. Some modes exist only when Claude was started with them; then it says so. Only Claude has these."""
     if mode not in ("ask", "edits", "plan", "auto"):
         raise ValueError(f"Unknown mode {mode}")
-    if not chat_agents.agent(session).modes:
-        raise ValueError(f"{chat_agents.agent(session).name} has no permission modes to switch here")
+    a = chat_agents.agent(session)
+    if not a.modes:
+        raise ValueError(f"{a.name} has no permission modes to switch here")
+    m = a.module  # Claude's, or an agent whose Shift+Tab goes through the same modes (Antigravity's)
     ssh = hub().connected(cluster).ssh
-    now = chat_view.screen(ssh, session, node)
+    now = m.screen(ssh, session, node)
     if not now.get("ready", True) and not now.get("ask") and not now.get("gone"):
-        raise RuntimeError("Claude is still starting. Switch once its input box shows")
+        raise RuntimeError(f"{a.name} is still starting. Switch once its input box shows")
     ahead = forward(now.get("mode", ""), mode)
     if ahead > 1 and not now.get("ask") and not now.get("gone"):  # one trip over ssh for every press needed
         before = now.get("mode")
-        tmux.run(ssh, chat_view.key_command(session, f"mode:{ahead}", node))
-        now = _changed(ssh, session, node, before)
+        tmux.run(ssh, m.key_command(session, f"mode:{ahead}", node))
+        now = _changed(ssh, session, node, before, m)
     for _ in range(MODE_TRIES):
         if now.get("mode") == mode:
             return now
         if now.get("ask") or now.get("gone"):
-            raise RuntimeError("Answer Claude's question first")
+            raise RuntimeError(f"Answer {a.name}'s question first")
         before = now.get("mode")
-        tmux.run(ssh, chat_view.key_command(session, "mode", node))
-        now = _changed(ssh, session, node, before)
+        tmux.run(ssh, m.key_command(session, "mode", node))
+        now = _changed(ssh, session, node, before, m)
     if now.get("mode") == mode:
         return now
-    raise RuntimeError("Claude didn't offer that mode. Some modes are only there when Claude starts with them")
+    raise RuntimeError(f"{a.name} didn't offer that mode. Some modes are only there when {a.name} starts with them")
 
 
 def forward(now: str, want: str) -> int:
@@ -132,13 +139,13 @@ def forward(now: str, want: str) -> int:
     return ahead if ahead > 0 else 0
 
 
-def _changed(ssh, session: str, node: str, before) -> dict:
+def _changed(ssh, session: str, node: str, before, m=chat_view) -> dict:
     """The screen once the footer moved on from before (or a question came up), read a few times: pressing again
     too soon would skip a mode."""
     now = {}
     for _ in range(MODE_WAIT):
         time.sleep(0.35)
-        now = chat_view.screen(ssh, session, node)
+        now = m.screen(ssh, session, node)
         if now.get("mode") != before or now.get("ask") or now.get("gone"):
             break
     return now
