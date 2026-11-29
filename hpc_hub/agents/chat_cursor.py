@@ -1,0 +1,419 @@
+"""The Chat view of a Cursor tab: the same running cursor-agent as the terminal, shown as a conversation.
+
+Cursor's CLI writes each chat as it goes to ~/.cursor/projects/<folder>/agent-transcripts/<chat id>/<chat id>.jsonl
+(<folder>: the workspace path with every other character made "-"; under $CURSOR_DATA_DIR instead when that is set).
+One line per message: {"role": "user"|"assistant", "message": {"content": [{"type": "text", "text"} |
+{"type": "tool_use", "name", "input"}]}}, and {"type": "turn_ended", "status", "error"?} after each turn. It has no
+tool results, no ids and no times: an item's id is where its line starts in the file. (Its other store,
+~/.cursor/chats/<hash>/<id>/store.db, is a database of encoded blobs: never read.)
+
+HPC Hub starts a new Cursor chat with --resume <a new id> (catalog.command; cursor-agent takes an id it hasn't seen
+as a new chat by that id), and the tab's tmux name ends in the id's first 8 characters (hpchub-cursor-<job>-<tag>),
+so the file is found from the tab alone, as for Claude (chat_view.py).
+
+What waits on you (Cursor's "Run this command?", the workspace trust question) isn't in the file: it is read from
+the pane's screen (parse_screen) and answered with the keys Cursor names beside each choice."""
+
+import base64
+import json
+import re
+import shlex
+
+from ..core.ssh import SshMaster
+from ..terminals import tmux
+
+NAME = "Cursor"
+MODES = False  # Cursor's Shift+Tab goes Agent, Plan, Debug, Ask: not Claude's modes for chat.mode to switch
+READ_MAX = 800_000  # bytes read at once; the first read shows this much of a long chat's end
+STRING_MAX = 12_000  # characters kept of any one string
+TAG = re.compile(r"^hpchub-cursor-\d*-?([0-9a-f]{8})$")
+
+# Runs on the cluster (python3 3.6+). argv[1]: base64 JSON {tag, file, offset, since}. Prints one JSON object; each
+# line read comes with "_at", where it starts in the file.
+SCRIPT = r'''
+import base64, glob, json, os, sys
+a = json.loads(base64.b64decode(sys.argv[1]).decode())
+READ_MAX, STRING_MAX = int(sys.argv[2]), int(sys.argv[3])
+data_dir = os.environ.get("CURSOR_DATA_DIR", "").strip() or os.path.expanduser("~/.cursor")
+root = os.path.realpath(os.path.join(data_dir, "projects"))
+def ours(p):
+    r = os.path.realpath(p)
+    return r.startswith(root + os.sep) and r.endswith(".jsonl") and os.sep + "agent-transcripts" + os.sep in r
+def shrink(v):
+    if isinstance(v, str):
+        return v if len(v) <= STRING_MAX else v[:STRING_MAX] + "\n[%d more characters]" % (len(v) - STRING_MAX)
+    if isinstance(v, list):
+        return [shrink(x) for x in v]
+    if isinstance(v, dict):
+        return dict((k, shrink(x)) for k, x in v.items())
+    return v
+def chats(folder, tag):
+    return [p for p in glob.glob(os.path.join(folder, tag + "*", tag + "*.jsonl")) if ours(p)]
+home = os.path.expanduser("~")
+path = a.get("file") or ""
+path = os.path.join(home, path[2:]) if path.startswith("~/") else path
+if path and not ours(path):
+    path = ""
+if not path and a.get("tag"):
+    found = chats(os.path.join(root, "*", "agent-transcripts"), a["tag"])
+    found.sort(key=os.path.getmtime)
+    path = found[-1] if found else ""
+offset = int(a.get("offset", -1))
+if path and a.get("since"):  # after /new-chat Cursor writes a new chat in the same folder
+    newer = [p for p in chats(os.path.dirname(os.path.dirname(path)), "")
+             if p != path and os.path.getmtime(p) >= a["since"]]
+    if newer:
+        newer.sort(key=os.path.getmtime)
+        path, offset = newer[-1], 0
+if not path:
+    print(json.dumps({"waiting": True}))
+    sys.exit(0)
+size = os.path.getsize(path)
+start, trimmed, reset = offset, False, False
+if offset < 0:  # the first read: only the end of a long chat
+    start = max(0, size - READ_MAX)
+    trimmed = start > 0
+elif offset > size:  # a different file now: from its start
+    start, reset = 0, True
+with open(path, "rb") as f:
+    f.seek(start)
+    data = f.read(min(READ_MAX, size - start))
+skip = 0
+if trimmed:  # begin at a whole line
+    cut = data.find(b"\n")
+    skip = cut + 1 if cut >= 0 else len(data)
+end = data.rfind(b"\n")  # and stop after one: a line still being written comes next time
+done = end + 1 if end >= skip else skip
+lines, at = [], start + skip
+for raw in data[skip:done].split(b"\n"):
+    here, at = at, at + len(raw) + 1
+    try:
+        d = json.loads(raw.decode("utf-8", "replace"))
+    except ValueError:
+        continue
+    if isinstance(d, dict):
+        d = shrink(d)
+        d["_at"] = here
+        lines.append(d)
+shown = path.replace(home, "~", 1) if path.startswith(home + os.sep) else path
+print(json.dumps({"file": shown, "offset": start + done, "size": size, "trimmed": trimmed, "reset": reset,
+                  "lines": lines}))
+'''
+
+
+def tag_of(session: str) -> str:
+    """The chat id's first 8 characters, from a Cursor tab's tmux name; "" for other tabs."""
+    m = TAG.match(session)
+    return m.group(1) if m else ""
+
+
+def read_command(tag: str, file: str = "", offset: int = -1, since: float = 0) -> str:
+    args = base64.b64encode(json.dumps({"tag": tag, "file": file, "offset": offset, "since": since}).encode()).decode()
+    return f"python3 -c {shlex.quote(SCRIPT)} {args} {READ_MAX} {STRING_MAX}"
+
+
+def read(ssh: SshMaster, session: str, file: str = "", offset: int = -1, since: float = 0) -> dict:
+    tag = tag_of(session)
+    if not tag and not file:
+        return {"waiting": True, "unknown": True}
+    res = ssh.run(read_command(tag, file, offset, since), timeout=60)
+    try:
+        data = json.loads(res.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        raise RuntimeError(res.stderr.strip().splitlines()[-1] if res.stderr.strip() else "Could not read the chat")
+    if data.get("waiting"):
+        return {"waiting": True}
+    lines = data.get("lines") or []
+    return {"file": data["file"], "offset": data["offset"], "size": data["size"], "trimmed": data["trimmed"],
+            "reset": data.get("reset", False), "cwd": _cwd(lines), "events": events(lines), "links": []}
+
+
+# -- the conversation, as the Chat view shows it --------------------------------------------------------
+
+QUERY = re.compile(r"<user_query>\s*(.*?)\s*</user_query>", re.S)
+
+
+def _cwd(lines: list[dict]) -> str:
+    """The folder Cursor works in, from its last shell command that says (the file has no other record of it)."""
+    for d in reversed(lines):
+        for b in _content(d):
+            folder = b.get("input", {}).get("working_directory") if isinstance(b.get("input"), dict) else None
+            if b.get("type") == "tool_use" and isinstance(folder, str) and folder.startswith("/"):
+                return folder
+    return ""
+
+
+def _content(d) -> list[dict]:
+    msg = d.get("message") if isinstance(d, dict) and isinstance(d.get("message"), dict) else {}
+    content = msg.get("content")
+    if isinstance(content, str):
+        return [{"type": "text", "text": content}]
+    return [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
+
+
+def _said(text: str) -> str:
+    """What you wrote, out of what Cursor sends its model ("<timestamp>…</timestamp> <user_query>…</user_query>");
+    "" for what Cursor adds on its own (its tool lists, reminders)."""
+    m = QUERY.search(text)
+    if m:
+        return m.group(1).strip()
+    text = text.strip()
+    return "" if text.startswith("<") else text
+
+
+def _tool(name: str, given) -> tuple[str, dict]:
+    """Cursor's tool call in the names and fields the view knows from Claude (model.ts describe)."""
+    i = dict(given) if isinstance(given, dict) else {"input": given}
+    path = i.get("path")
+    if name in ("Read", "ReadFile"):
+        return "Read", {**i, "file_path": path}
+    if name == "Write":
+        return "Write", {**i, "file_path": path, "content": i.get("contents", "")}
+    if name == "StrReplace":
+        return "Edit", {**i, "file_path": path}
+    if name == "Shell":
+        return "Bash", i
+    if name == "rg":
+        return "Grep", i
+    if name == "Glob":
+        return "Glob", {**i, "pattern": i.get("glob_pattern", ""), "path": i.get("target_directory", "")}
+    if name == "WebSearch":
+        return "WebSearch", {**i, "query": i.get("search_term", "")}
+    if name == "TodoWrite":  # merge: only the changed items come, some without their text
+        todos = [t for t in i.get("todos", []) if isinstance(t, dict) and t.get("content")]
+        return "TodoWrite", {**i, "todos": todos}
+    return name, i
+
+
+def events(lines: list[dict]) -> list[dict]:
+    """Cursor's lines as the view's items (the same as chat_view.events gives for Claude): your messages, its text,
+    its tool calls, and a note when a turn was stopped or ended in an error. Cursor writes no results of its tools."""
+    out: list[dict] = []
+    for d in lines:
+        if not isinstance(d, dict):
+            continue
+        at = str(d.get("_at", len(out)))
+        if d.get("type") == "turn_ended":
+            if d.get("status") == "aborted":  # you stopped it (Esc): your message went back into its box, unsaved
+                out.append({"kind": "note", "id": at, "text": "Stopped", "line": at})
+            elif d.get("status") == "error":
+                why = str(d.get("error") or "").strip()
+                out.append({"kind": "note", "id": at, "text": f"Cursor stopped: {why}" if why else "Cursor stopped",
+                            "line": at})
+            continue
+        role = d.get("role")
+        for i, b in enumerate(_content(d)):
+            kind = b.get("type")
+            if kind == "text" and role == "user":
+                text = _said(str(b.get("text", "")))
+                if text:
+                    out.append({"kind": "user", "id": f"{at}-{i}", "text": text, "line": at})
+            elif kind == "text" and role == "assistant" and str(b.get("text", "")).strip():
+                out.append({"kind": "text", "id": f"{at}-{i}", "text": str(b["text"]).strip(), "line": at})
+            elif kind == "tool_use" and role == "assistant":
+                name, given = _tool(str(b.get("name", "")), b.get("input"))
+                out.append({"kind": "tool", "id": f"{at}-{i}", "name": name, "input": given, "line": at})
+    return out
+
+
+# -- what waits on you, from the screen -----------------------------------------------------------------
+
+TERMINAL_CODES = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+SGR = re.compile(r"\x1b\[([0-9;]*)m")
+TOP = re.compile(r"^\s*▄{20,}\s*$")  # the input box's edges: half blocks across the pane
+BOTTOM = re.compile(r"^\s*▀{20,}\s*$")
+PROMPT = re.compile(r"^\s*→ ?")
+BUSY = "ctrl+c to stop"  # at the right of the box while Cursor works
+# what an empty box shows, dim: told apart by its style, or in plain text by these words
+HINTS = ("Plan, search, build anything", "Add a follow-up", "Tell the agent what to do instead")
+# a choice with the key Cursor names for it: "→ Run (once) (y)", "Skip & tell the agent what to do instead (esc or n)"
+CHOICE = re.compile(r"^(\s*)(?:→\s+)?(\S.*?)\s+\(([^()]+)\)\s*$")
+BRACKET = re.compile(r"^[\s│]*(?:▶\s*)?\[(\w)\]\s+(.+?)\s*│?\s*$")  # "▶ [a] Trust this workspace"
+FRAME = " │|─╭╮╰╯┌┐└┘"
+RULE = re.compile(r"^\s*[╭┌]?─{20,}[╮┐]?\s*$")  # the line over a question, or its frame's top
+
+
+def _hint_key(hint: str) -> str:
+    """The key the view presses for Cursor's "(y)", "(tab)", "(shift+tab)", "(esc or n)"; "" for none it knows."""
+    for word in (w.strip() for w in reversed(re.split(r"\bor\b|/|,", hint.lower()))):
+        if re.fullmatch(r"[a-z0-9]", word):
+            return word
+        if word in ("tab", "enter"):
+            return word
+        if word == "shift+tab":
+            return "btab"
+    return ""
+
+
+def _dim_text(raw_row: str) -> bool:
+    """Is most of what follows the box's arrow drawn dim (SGR 2): Cursor's hint, not something typed? The cursor
+    sits on its first letter, drawn reversed, so it goes by most of the letters."""
+    at = raw_row.find("→")
+    if at < 0:
+        return False
+    dim = plain = 0
+    on = False
+    pos = at + 1
+    for m in SGR.finditer(raw_row, pos):
+        for ch in raw_row[pos:m.start()]:
+            if ch.strip():
+                dim, plain = dim + on, plain + (not on)
+        params = m.group(1).split(";") if m.group(1) else ["0"]
+        for p in params:
+            if p in ("0", "22", ""):
+                on = False
+            elif p == "2":
+                on = True
+        pos = m.end()
+    for ch in raw_row[pos:]:
+        if ch.strip():
+            dim, plain = dim + on, plain + (not on)
+    return dim > plain
+
+
+def _box(lines: list[str]) -> tuple[int, int] | None:
+    """Where the input box is (its two edges), or None: the lowest ▄ … ▀ pair with the prompt (→) just inside."""
+    bottoms = [i for i, ln in enumerate(lines) if BOTTOM.match(ln)]
+    for bottom in reversed(bottoms[-3:]):
+        top = next((i for i in range(bottom - 1, max(-1, bottom - 40), -1) if TOP.match(lines[i])), None)
+        if top is not None and bottom - top >= 2 and len(lines) - bottom <= 8:
+            # an old frame Cursor left behind can sit above the real first row: the last row with the arrow
+            first = max((i for i in range(top + 1, bottom) if PROMPT.match(lines[i])), default=None)
+            if first is not None:
+                return first - 1, bottom
+    return None
+
+
+def _draft(lines: list[str], raw: list[str], where: tuple[int, int]) -> str:
+    top, bottom = where
+    rows = lines[top + 1:bottom]
+    if not rows:
+        return ""
+    if top + 1 < len(raw) and _dim_text(raw[top + 1]):
+        return ""
+    text = "\n".join([PROMPT.sub("", rows[0], count=1)] + [r[4:] if r.startswith("    ") else r.strip()
+                                                            for r in rows[1:]])
+    text = text.replace(BUSY, "").strip()
+    plain = not any("\x1b[" in r for r in raw)  # no styles to tell by: the hint's own words
+    if (plain or len(rows) == 1) and text.startswith(HINTS):
+        return ""
+    return text
+
+
+def _choices(lines: list[str]) -> tuple[list[dict], int | None]:
+    """A question's choices at the bottom of the screen: a column of "label (key)" with → on the picked one, or
+    "[a] Trust this workspace" with ▶. [{key, label}] and the row of the first."""
+    bottom = lines[-30:]
+    start = len(lines) - len(bottom)
+    for i in range(len(bottom) - 1, -1, -1):
+        ln = bottom[i]
+        if "→" not in ln and "▶" not in ln:
+            continue
+        group = BRACKET if BRACKET.match(ln) else CHOICE
+        if not group.match(ln):
+            continue
+        top = i
+        while top > 0 and group.match(bottom[top - 1]):
+            top -= 1
+        end = i + 1
+        while end < len(bottom) and group.match(bottom[end]):
+            end += 1
+        if end - top < 2:
+            continue
+        options = []
+        for j in range(top, end):
+            m = group.match(bottom[j])
+            if group is BRACKET:
+                options.append({"key": m.group(1).lower(), "label": m.group(2).strip()})
+            else:
+                key = _hint_key(m.group(3)) or f"move:{j - i:+d}"
+                options.append({"key": key, "label": m.group(2).strip()})
+        return options, start + top
+    return [], None
+
+
+def parse_screen(text: str) -> dict:
+    """The pane (with its styles, or as plain text), in the shape chat_view.parse_screen gives for Claude: busy
+    (Cursor is working), mode (plan when Cursor says Plan under its box, else ask), ask (a question with its
+    choices), ready (its input box is up), box (typing goes into it) and draft (what is in that box, not sent)."""
+    raw = text.splitlines()
+    lines = [TERMINAL_CODES.sub("", ln).rstrip() for ln in raw]
+    while lines and not lines[-1].strip():
+        lines.pop()
+        raw.pop()
+    where = _box(lines)
+    ask = None
+    options, first = _choices(lines)
+    if len(options) >= 2 and first is not None and (where is None or first > where[1]):
+        near = lines[max(0, first - 14):first]
+        rule = max((k for k, ln in enumerate(near) if RULE.match(ln)), default=-1)  # the question starts under it
+        above = [ln.strip(FRAME) for ln in near[rule + 1:]]
+        above = [ln for ln in above if ln]
+        q = next((k for k in range(len(above) - 1, -1, -1) if above[k].endswith("?")), None)
+        question = above[q] if q is not None else (above[-1] if above else "Cursor is waiting for a choice")
+        rest = above[:q] + above[q + 1:] if q is not None else above[:-1]
+        detail = "\n".join(rest[-8:])[-1500:]
+        ask = {"question": question, "detail": detail, "options": options,
+               "permission": not any(o["label"].lower().startswith("trust") for o in options)}
+    up = where is not None and ask is None
+    inside = "\n".join(lines[where[0] + 1:where[1]]).lower() if where else ""
+    under = "\n".join(lines[where[1] + 1:where[1] + 4]).lower() if where else ""
+    busy = up and BUSY in inside
+    mode = "plan" if "plan (shift+tab" in under else "ask"
+    return {"busy": busy, "background": False, "mode": mode, "ask": ask, "ready": up or ask is not None,
+            "box": up, "draft": _draft(lines, raw, where) if up and where else ""}
+
+
+def screen_command(session: str, node: str = "") -> str:
+    return tmux.on(node, f"tmux capture-pane -p -e -t {shlex.quote(session + ':')} 2>/dev/null")
+
+
+def screen(ssh: SshMaster, session: str, node: str = "") -> dict:
+    res = ssh.on_login(screen_command(session, node), timeout=20)
+    if res.returncode != 0 and not res.stdout:
+        return {"gone": True, "busy": False, "background": False, "mode": "ask", "ask": None, "ready": False,
+                "box": False, "draft": ""}
+    return parse_screen(res.stdout)
+
+
+# Cursor reads keys that come together as one; each goes on its own, a moment apart (tried on 2026.11.22: "Down Down
+# Enter" in one go moved once and chose nothing; C-a C-k at once left the text where it was)
+GAP = "sleep 0.15"
+KEYS = {**{c: c for c in "abcdefghijklmnopqrstuvwxyz0123456789"}, "tab": "Tab", "btab": "BTab", "escape": "Escape",
+        "enter": "Enter"}
+MOVE = re.compile(r"^move:([+-]\d)$")
+CLEAR_MAX = 40  # lines of a draft cleared at most
+
+
+def _keys(session: str, keys: list[str]) -> str:
+    target = shlex.quote(session + ":")
+    return f" && {GAP} && ".join(f"tmux send-keys -t {target} {k}" for k in keys)
+
+
+def clear_keys(draft: str) -> list[str]:
+    """Keys that empty Cursor's input box from its end: each line's text, then the line break before it."""
+    n = min(draft.count("\n") + 1 + len(draft) // 100, CLEAR_MAX)
+    return ["C-e", "C-u", "BSpace"] * n
+
+
+def send_command(session: str, text: str, draft: str = "", node: str = "") -> str:
+    """Your message to Cursor as one paste, then Enter a moment later; what was in its input box is emptied first,
+    so your message goes on its own."""
+    line = tmux.send_text(session, text, "", False) + f" && {GAP} && {GAP} && " + _keys(session, ["Enter"])
+    if draft:
+        line = _keys(session, clear_keys(draft)) + f" && {GAP} && " + line
+    return tmux.on(node, line)
+
+
+def key_command(session: str, key: str, node: str = "") -> str:
+    """The keys for an answer: the key Cursor names beside a choice (y, n, tab, btab), escape (stops Cursor while it
+    works and gives your message back into its box, as Claude does), enter, or move:+N (down N choices, then Enter)."""
+    move = MOVE.match(key)
+    if move:
+        n = int(move.group(1))
+        keys = ["Down" if n > 0 else "Up"] * abs(n) + ["Enter"]
+    elif key in KEYS:
+        keys = [KEYS[key]]
+    else:
+        raise ValueError(f"Not a key the chat sends: {key}")
+    return tmux.on(node, _keys(session, keys))

@@ -26,7 +26,7 @@ How to add an agent (Cursor, Antigravity, ...):
 from dataclasses import dataclass
 from types import ModuleType
 
-from . import chat_codex, chat_view
+from . import chat_codex, chat_cursor, chat_view
 
 
 @dataclass(frozen=True)
@@ -40,6 +40,7 @@ class ChatAgent:
 AGENTS = (
     ChatAgent("hpchub-claude-", "Claude", chat_view, modes=True),
     ChatAgent("hpchub-codex-", chat_codex.NAME, chat_codex, modes=chat_codex.MODES),
+    ChatAgent("hpchub-cursor-", chat_cursor.NAME, chat_cursor, modes=chat_cursor.MODES),
 )
 
 
