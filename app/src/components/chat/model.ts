@@ -1,6 +1,8 @@
 // The Chat view's data: what chat.read sends (hpc_hub/agents/chat_view.py) turned into what the view draws. Every
 // string here came from the cluster: it is shown as text, never as HTML.
 
+import { findPaths, spot, type Spot } from './paths'
+
 // line: the conversation line it came from (links say which line came before which: see onBranch in state.ts)
 export type ChatEvent = (
   | { kind: 'user' | 'text' | 'command' | 'note'; id: string; text: string }
@@ -181,27 +183,38 @@ export function blocks(text: string): Block[] {
 }
 
 export type Piece = { kind: 'plain' | 'bold' | 'code'; text: string } | { kind: 'link'; text: string; url: string }
+  | { kind: 'path'; text: string; spot: Spot; code?: boolean }
 
 const TRAIL = /[.,;:!?'")\]}>]+$/  // sentence punctuation after a bare link is not part of it
 
-/** **bold**, `code`, [text](https://…) and bare https:// links inside a line, as pieces to draw. */
+/** **bold**, `code`, [text](https://…), bare https:// links and file paths inside a line, as pieces to draw. */
 export function inline(text: string): Piece[] {
   const out: Piece[] = []
-  const re = /(\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^)\s]+\)|https?:\/\/[^\s<>`]+)/g
+  const re = /(\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\([^)\s]+\)|https?:\/\/[^\s<>`]+)/g
   let at = 0
-  const plain = (s: string) => { if (s) { const last = out.at(-1); if (last?.kind === 'plain') last.text += s; else out.push({ kind: 'plain', text: s }) } }
+  const add = (s: string) => { if (s) { const last = out.at(-1); if (last?.kind === 'plain') last.text += s; else out.push({ kind: 'plain', text: s }) } }
+  const plain = (s: string) => {
+    let k = 0
+    for (const f of findPaths(s)) { add(s.slice(k, f.at)); out.push({ kind: 'path', text: f.text, spot: f.spot }); k = f.at + f.text.length }
+    add(s.slice(k))
+  }
   for (const m of text.matchAll(re)) {
     plain(text.slice(at, m.index))
     const s = m[0]
     if (s.startsWith('**')) out.push({ kind: 'bold', text: s.slice(2, -2) })
-    else if (s.startsWith('`')) out.push({ kind: 'code', text: s.slice(1, -1) })
-    else if (s.startsWith('[')) {
+    else if (s.startsWith('`')) {
+      const t = s.slice(1, -1), p = spot(t, true)
+      out.push(p ? { kind: 'path', text: t, spot: p, code: true } : { kind: 'code', text: t })
+    } else if (s.startsWith('[')) {
       const cut = s.indexOf('](')
-      out.push({ kind: 'link', text: s.slice(1, cut), url: s.slice(cut + 2, -1) })
+      const label = s.slice(1, cut), url = s.slice(cut + 2, -1), p = spot(url, true)
+      if (/^https?:\/\//.test(url)) out.push({ kind: 'link', text: label, url })
+      else if (p) out.push({ kind: 'path', text: label, spot: p })  // [app.py](src/app.py#L12)
+      else add(s)
     } else {
       const url = s.replace(TRAIL, '')
       out.push({ kind: 'link', text: url, url })
-      plain(s.slice(url.length))
+      add(s.slice(url.length))
     }
     at = m.index! + s.length
   }

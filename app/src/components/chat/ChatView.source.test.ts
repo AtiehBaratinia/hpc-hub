@@ -13,6 +13,12 @@ describe('the chat view can be read, copied and followed', () => {
     expect(view).toContain('<CopyButton text={text}')
     expect(view).toContain('copyText(b.text)')
   })
+  // 2026-11-29 reports: a path in a reply opens in Code, on the chat's cluster and from its folder
+  it('a path in a reply is a link that opens it in Code', () => {
+    expect(view).toContain("p.kind === 'path'")
+    expect(view).toMatch(/onClick=\{\(e\) => \{ e\.preventDefault\(\); open\(p\.spot\) \}\}/)
+    expect(view).toContain('openSpot(tab.cluster, state.cwd, s, go')
+  })
   it('a link opens in the browser the app uses for links, not inside the window', () => {
     expect(view).toMatch(/onClick=\{\(e\) => \{ e\.preventDefault\(\); void openLink\(p\.url\) \}\}/)
   })

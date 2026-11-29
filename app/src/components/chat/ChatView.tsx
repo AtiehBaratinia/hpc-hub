@@ -3,6 +3,7 @@
 import { ArrowDown, Check, ChevronDown, Copy, FileText, ListTodo, Pencil, Search, SquareTerminal, Wrench } from 'lucide-react'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
+import { useGo } from '../../nav'
 import { copyText } from '../app/clipboard'
 import { openLink } from '../app/openLink'
 import { splitHits } from '../reader/hits'
@@ -13,6 +14,8 @@ import { arrive, rises, type Arrivals } from './arrivals'
 import { isEcho, loadDraft, saveDraft, type Sent } from './draft'
 import { blocks, COMMANDS, EFFORTS, inline, items, MODELS, MODES, needsTerminal, starting, toolHolds, type Item, type Mode } from './model'
 import { pend, pendingNote, pends, settle, type Pending } from './pending'
+import { openSpot } from './openSpot'
+import type { Spot } from './paths'
 import { useChat } from './useChat'
 
 type Tool = Extract<Item, { kind: 'tool' }>
@@ -22,6 +25,8 @@ const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-redu
 
 // Ctrl+F: what you look for, marked wherever the chat draws text (never by changing the page afterwards)
 const Find = createContext('')
+// a path in a reply, clicked: opens in Code on the chat's cluster, from the chat's folder
+const Open = createContext<(s: Spot) => void>(() => {})
 
 /** Text with what you look for marked. */
 function Hl({ text }: { text: string }) {
@@ -34,7 +39,12 @@ function Hl({ text }: { text: string }) {
 
 /** **bold** and `code` in a line of text (always as text, never as HTML). */
 function Inline({ text }: { text: string }) {
-  return <>{inline(text).map((p, j) => p.kind === 'link'
+  const open = useContext(Open)
+  return <>{inline(text).map((p, j) => p.kind === 'path'
+    ? <a key={j} href="#" title={`Open ${p.spot.path} in Code`} onClick={(e) => { e.preventDefault(); open(p.spot) }}
+        className="text-accent-text decoration-1 underline-offset-2 hover:underline [overflow-wrap:anywhere]">
+        {p.code ? <code className="rounded bg-inset px-1 font-mono text-[13px]"><Hl text={p.text} /></code> : <Hl text={p.text} />}</a>
+    : p.kind === 'link'
     ? <a key={j} href={p.url} title={p.url} onClick={(e) => { e.preventDefault(); void openLink(p.url) }}
         className="text-accent-text underline decoration-1 underline-offset-2 hover:decoration-2 [overflow-wrap:anywhere]"><Hl text={p.text} /></a>
     : p.kind === 'bold'
@@ -176,6 +186,7 @@ function Menu<T extends string>({ label, value, choices, onPick, note }: { label
 export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; shown: boolean
   title: ReactNode; toggle: ReactNode; onTerminal: () => void }) {
   const toast = useToast()
+  const go = useGo()
   const { state, send, key, stop, background, mode } = useChat(tab, shown)
   const [switching, setSwitching] = useState<Mode | null>(null)  // a mode switch on its way (a few presses)
   const [draft, setDraft] = useState(() => loadDraft(tab))  // what you typed comes back with the view
@@ -336,6 +347,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
 
   return (
     <Find.Provider value={q}>
+    <Open.Provider value={(s) => void openSpot(tab.cluster, state.cwd, s, go, (t) => toast(t))}>
     <div className="absolute inset-0 z-[6] flex flex-col bg-view">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-4 py-2">
         {toggle}
@@ -498,6 +510,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
         </div>
       </div>
     </div>
+    </Open.Provider>
     </Find.Provider>
   )
 }
