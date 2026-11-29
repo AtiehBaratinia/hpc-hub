@@ -28,6 +28,8 @@ import os, shlex, signal, socket, sys, threading
 argv = sys.argv[1:]
 log = open(os.environ["FAKE_VPN_LOG"], "a")
 if "--authenticate" in argv:
+    log.write("authenticate\\n")
+    log.flush()
     sys.stderr.write("POST https://vpn.example/\\nPassword:")
     sys.stderr.flush()
     if sys.stdin.readline().strip() != "pw":
@@ -63,6 +65,10 @@ def pipe(a, b):
             pass
 while True:
     client, _ = server.accept()
+    dead = os.environ.get("FAKE_VPN_DEAD", "")  # a file naming this pid: up, but nothing gets through
+    if dead and os.path.exists(dead) and open(dead).read().strip() == str(os.getpid()):
+        client.close()
+        continue
     target = os.environ.get("FAKE_VPN_TARGET")
     if not target:
         client.sendall(b"SSH-2.0-fake\\r\\n")
@@ -254,5 +260,106 @@ def test_session_on_the_phone_connects_ssh_through_the_tunnel(fake_vpn, sshd, mo
         assert done.wait(30) and s.state == State.DISCONNECTED
         assert tunnels.local_port("cluster.invalid", 22) is None
         assert "SIGTERM" in (fake_vpn / "vpn.log").read_text()
+    finally:
+        server.stop()
+
+
+def _pid(cid="wulver") -> int:
+    return vpn_android._read_state(cid)["pid"]
+
+
+@needs_proc
+def test_resume_starts_the_tunnel_again_with_the_same_sign_in_without_logging_out(fake_vpn):
+    lines: list[str] = []
+    vpn = vpn_android.AndroidVpn(cluster(), lines.append)
+    vpn.up(AUTH)
+    first = _pid()
+    assert vpn.resume()
+    port = tunnels.local_port("login.example.edu", 22)
+    assert port and vpn_android.ssh_answers(port) and vpn.is_active()
+    assert _pid() != first and not vpn_android._is_openconnect(first)
+    log = (fake_vpn / "vpn.log").read_text()
+    assert "SIGTERM" not in log, "the old one logged out, so the server would refuse its sign-in"
+    assert log.count("--cookie-on-stdin") == 2  # the fake refuses any other cookie
+    assert not any(COOKIE in line for line in lines)
+    vpn.down()
+    assert "SIGTERM" in (fake_vpn / "vpn.log").read_text() and vpn_android._signed == {}
+
+
+@needs_proc
+def test_resume_without_a_sign_in_of_its_own_stops_the_vpn(fake_vpn):
+    vpn = vpn_android.AndroidVpn(cluster(), print)
+    vpn.up(AUTH)
+    vpn_android._signed.clear()  # started by a backend before this one: its sign-in is gone
+    assert not vpn.resume()
+    assert not vpn.is_active() and tunnels.local_port("login.example.edu", 22) is None
+    assert (fake_vpn / "vpn.log").read_text().count("--cookie-on-stdin") == 1
+
+
+@needs_proc
+def test_resume_that_the_server_refuses_leaves_the_vpn_down(fake_vpn):
+    lines: list[str] = []
+    vpn = vpn_android.AndroidVpn(cluster(), lines.append)
+    vpn.up(AUTH)
+    vpn_android._signed["wulver"] = {**AUTH, "COOKIE": "expired"}
+    assert not vpn.resume()
+    assert not vpn.is_active() and vpn_android._signed == {}
+    assert any("Cookie was rejected" in line for line in lines)
+
+
+@needs_proc
+def test_a_dead_tunnel_on_connect_is_started_again_without_signing_in(fake_vpn, sshd, monkeypatch, tmp_path):
+    """2026-11-27: after the network dropped, openconnect stayed up but nothing got through ("the VPN's DNS doesn't
+    know" the cluster), and every Connect said "VPN already up" and failed. Now Connect sees that the cluster
+    doesn't answer through it and starts the tunnel again with the sign-in it had: no new sign-in, no Duo."""
+    from hpc_hub.connect import session as session_mod
+    from hpc_hub.connect.askpass_server import AskpassServer
+    from hpc_hub.connect.session import ClusterSession, State
+    from hpc_hub.core.credentials import Login
+    from tests import fake_sshd
+
+    monkeypatch.setattr(session_mod.sys, "platform", "android")
+    monkeypatch.setenv("FAKE_VPN_TARGET", f"127.0.0.1:{sshd.port}")
+    dead = tmp_path / "dead"
+    monkeypatch.setenv("FAKE_VPN_DEAD", str(dead))
+    server = AskpassServer()
+    server.start()
+    done = threading.Event()
+    lines: list[str] = []
+
+    class Listener:
+        def state_changed(self, s):
+            if s.state in (State.CONNECTED, State.ERROR, State.DISCONNECTED):
+                done.set()
+
+        def log(self, s, line):
+            lines.append(line)
+
+        def ask(self, s, prompt):
+            return None
+
+    try:
+        with socket.create_server(("127.0.0.1", 0)) as gateway:
+            cfg = cluster(host="cluster.invalid")
+            cfg.request_node_on_connect = False
+            cfg.vpn.gateway = f"127.0.0.1:{gateway.getsockname()[1]}"
+            s = ClusterSession(cfg, server, Listener())
+            s.connect(Login("jdoe", fake_sshd.PASSWORD), Login("jdoe", "pw"))
+            assert done.wait(60) and s.state == State.CONNECTED, "\n".join(lines)
+            s.ssh.stop()  # the connection was lost
+            s.ssh = None
+            dead.write_text(str(_pid()))
+            done.clear()
+            s.connect(Login("jdoe", fake_sshd.PASSWORD), Login("jdoe", "pw"))
+            assert done.wait(60)
+        assert s.state == State.CONNECTED, "\n".join(lines)
+        assert any("doesn't answer through it" in line for line in lines)
+        assert "VPN connected again, with the same sign-in" in lines
+        log = (fake_vpn / "vpn.log").read_text()
+        assert log.count("authenticate\n") == 1 and log.count("--cookie-on-stdin") == 2
+        assert s.ssh.run("echo hi").stdout.strip() == "hi"
+        done.clear()
+        s.disconnect()
+        assert done.wait(30)
     finally:
         server.stop()

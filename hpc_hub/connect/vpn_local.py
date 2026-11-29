@@ -173,21 +173,30 @@ class LocalVpn(vpn_android.AndroidVpn):
     def _stop(self, pid: int, proc: subprocess.Popen | None) -> None:
         """Windows: end the forwarder, so openconnect logs out and exits by itself; end openconnect after 5 s if
         it hasn't. Elsewhere SIGTERM does the same (openconnect logs out, and hangs up on the forwarder)."""
-        pid_file = self._pid_file()
         if not WINDOWS:
             vpn_android.stop(pid, proc)
         else:
-            try:
-                tunnel = int(pid_file.read_text().strip())
-            except (OSError, ValueError):
-                tunnel = 0
-            if tunnel and _ours(tunnel, TUNNEL):
-                end(tunnel)
+            self._end_tunnel()
             deadline = time.monotonic() + 5
             while time.monotonic() < deadline and (proc.poll() is None if proc else self._running(pid)):
                 time.sleep(0.1)
             if proc.poll() is None if proc else self._running(pid):
                 end(pid)
+        self._end_tunnel()
+
+    def _drop(self, pid: int, proc: subprocess.Popen | None) -> None:
+        """openconnect first (ended, so it doesn't log out), then the forwarder: ending that first logs out."""
+        super()._drop(pid, proc)
+        self._end_tunnel()
+
+    def _end_tunnel(self) -> None:
+        pid_file = self._pid_file()
+        try:
+            tunnel = int(pid_file.read_text().strip())
+        except (OSError, ValueError):
+            tunnel = 0
+        if tunnel and _ours(tunnel, TUNNEL):
+            end(tunnel)
         try:
             pid_file.unlink()
         except OSError:

@@ -22,9 +22,10 @@ from .network import link_works, network_name, reachable, route_device
 from .nodes import NodesMixin
 from .state import State
 from .vpn import NeedsWebLogin, Vpn, VpnError
-from .vpn_android import AndroidVpn
+from .vpn_android import AndroidVpn, ssh_answers
 
 VPN_ROUTE_WAIT = 30  # seconds for the login node to answer once the VPN is up (_wait_for_tunnel)
+VPN_CHECKS = 2  # tries for the login node to answer through a VPN that is already up (_through_vpn)
 
 
 class Listener(Protocol):
@@ -254,7 +255,10 @@ class ClusterSession(NodesMixin):
         try:
             self.vpn_used = False
             if self.cfg.vpn.enabled:
-                if self.vpn.is_active():
+                up = self.vpn.is_active()
+                if up and not self.vpn_only and self.cfg.host and not self._through_vpn():
+                    up = self._resume_vpn()
+                if up:
                     self._log("VPN already up")
                     self.vpn_used = True
                 elif not self.vpn_only and self.cfg.host and reachable(self.cfg.host, self.cfg.port):
@@ -387,6 +391,36 @@ class ClusterSession(NodesMixin):
         self._log("VPN connected")
         if not self.vpn_only:
             self._wait_for_tunnel()
+
+    def _through_vpn(self) -> bool:
+        """The login node answers through the VPN that is up: through HPC Hub's own tunnel its SSH server greets,
+        else the port opens."""
+        port = self.cfg.port or 22
+        for attempt in range(VPN_CHECKS):
+            local = tunnels.local_port(self.cfg.host, port)
+            if ssh_answers(local, timeout=8) if local else reachable(self.cfg.host, port, timeout=5):
+                return True
+            if self._cancel.is_set():
+                return True  # stopping: nothing to start again
+            if attempt + 1 < VPN_CHECKS:
+                time.sleep(2)
+        return False
+
+    def _resume_vpn(self) -> bool:
+        """The VPN is up but the login node doesn't answer through it, and never will (openconnect stayed up on a
+        dead tunnel after the network dropped, 2026-11-27): start it again, with the sign-in it had if it can.
+        False: it is down now, and the sign-in (once) comes next."""
+        self._log(f"The VPN is up, but {self.cfg.host} doesn't answer through it. Starting the VPN again.")
+        self._set(State.VPN, "Starting the VPN again")
+        vpn = self.vpn
+        if vpn.resume():
+            self._log("VPN connected again, with the same sign-in")
+            return True
+        try:
+            vpn.down()
+        except OSError as e:
+            self._log(f"VPN down failed: {e}")
+        return False
 
     def _wait_for_tunnel(self) -> None:
         """Windows and macOS put the tunnel's routes in place a moment after the VPN reports up. An SSH started at

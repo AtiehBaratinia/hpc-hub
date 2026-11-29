@@ -809,3 +809,113 @@ def test_only_course_groups_asks_you_to_pick(monkeypatch, tmp_path):
     s = fitter("2025-fall-cs-100-jdoe", {"2025-fall-cs-100-jdoe": ["course"]}, monkeypatch, tmp_path)
     with pytest.raises(SlurmError, match="Pick a group to bill"):
         s.fit(config.ComputeProfile(cpus=2, mem_gb=8, time="01:00:00"))
+
+
+@pytest.fixture
+def nm_vpn(monkeypatch):
+    """Linux's VPN, made up: up or down by `calls`, the login node answering when `answers` says so."""
+    from hpc_hub.connect import session as session_mod
+    calls, answers = [], {"now": False}
+    monkeypatch.setattr(session_mod.Vpn, "is_active", lambda self: calls.count("up") > calls.count("down"))
+    monkeypatch.setattr(session_mod.Vpn, "ensure_profile", lambda self: None)
+    monkeypatch.setattr(session_mod.Vpn, "authenticate",
+                        lambda self, *a, **k: calls.append("sign in") or {"COOKIE": "c"})
+
+    def up(self, auth):
+        calls.append("up")
+        answers["now"] = True
+
+    monkeypatch.setattr(session_mod.Vpn, "up", up)
+    monkeypatch.setattr(session_mod.Vpn, "down", lambda self: calls.append("down"))
+    monkeypatch.setattr(session_mod.vpn_helper, "needs_helper", lambda: False)
+    monkeypatch.setattr(session_mod.vpn_local, "used", lambda cfg: False)
+    monkeypatch.setattr(session_mod, "VPN_CHECKS", 1)
+
+    def reachable(host, port, timeout=3.0):
+        return host != "fake" or answers["now"]  # the gateway always; the login node only through a live tunnel
+
+    monkeypatch.setattr(session_mod, "reachable", reachable)
+    return calls, answers
+
+
+def vpn_cluster() -> ClusterConfig:
+    cfg = ClusterConfig(id="t", name="Test", host="fake", request_node_on_connect=False)
+    cfg.vpn.enabled, cfg.vpn.gateway = True, "vpn.example"
+    return cfg
+
+
+def connect_vpn(server) -> tuple[ClusterSession, Recorder]:
+    rec = Recorder()
+    s = ClusterSession(vpn_cluster(), server, rec)
+    s.connect(Login("u", "pw"), Login("u", "pw"))
+    assert rec.done.wait(20)
+    return s, rec
+
+
+def test_a_vpn_that_is_up_and_works_is_kept(env, nm_vpn):
+    calls, answers = nm_vpn
+    calls.append("up")
+    answers["now"] = True
+    s, rec = connect_vpn(env[0])
+    assert s.state == State.CONNECTED, rec.lines
+    assert calls == ["up"] and "VPN already up" in rec.lines and s.vpn_used
+
+
+def test_a_vpn_that_is_up_but_carries_nothing_signs_in_again_once(env, nm_vpn):
+    """2026-11-27: the VPN stayed "up" after the network dropped, the cluster never answered through it, and each
+    Connect said "VPN already up" and failed the same way. Now it goes down and signs in again, once."""
+    calls, _ = nm_vpn
+    calls.append("up")  # up, but nothing answers through it
+    s, rec = connect_vpn(env[0])
+    assert s.state == State.CONNECTED, rec.lines
+    assert calls == ["up", "down", "sign in", "up"]
+    assert "VPN already up" not in rec.lines and any("doesn't answer through it" in line for line in rec.lines)
+
+
+def test_a_dead_vpn_whose_sign_in_you_stop_is_not_asked_again(env, nm_vpn, monkeypatch):
+    from hpc_hub.connect import session as session_mod
+    from hpc_hub.connect.vpn import VpnError
+    calls, _ = nm_vpn
+
+    def stopped(self, *a, **k):
+        calls.append("sign in")
+        raise VpnError("VPN login cancelled")
+
+    monkeypatch.setattr(session_mod.Vpn, "authenticate", stopped)
+    calls.append("up")
+    s, rec = connect_vpn(env[0])
+    assert s.state == State.ERROR and calls == ["up", "down", "sign in"], rec.lines
+
+
+def test_a_vpn_that_starts_again_by_itself_needs_no_sign_in(env, nm_vpn, monkeypatch):
+    from hpc_hub.connect import session as session_mod
+    calls, answers = nm_vpn
+
+    def resume(self):
+        calls.append("resume")
+        answers["now"] = True
+        return True
+
+    monkeypatch.setattr(session_mod.Vpn, "resume", resume)
+    calls.append("up")
+    s, rec = connect_vpn(env[0])
+    assert s.state == State.CONNECTED, rec.lines
+    assert calls == ["up", "resume"] and s.vpn_used
+
+
+def test_the_login_node_gets_two_tries_before_the_vpn_is_started_again(env, nm_vpn, monkeypatch):
+    from hpc_hub.connect import session as session_mod
+    calls, _ = nm_vpn
+    tries = []
+
+    def reachable(host, port, timeout=3.0):
+        if host == "fake":
+            tries.append(host)
+            return len(tries) > 1  # a slow first answer after waking up is not a dead tunnel
+        return True
+
+    monkeypatch.setattr(session_mod, "VPN_CHECKS", 2)
+    monkeypatch.setattr(session_mod, "reachable", reachable)
+    calls.append("up")
+    s, rec = connect_vpn(env[0])
+    assert s.state == State.CONNECTED and calls == ["up"] and len(tries) == 2, rec.lines

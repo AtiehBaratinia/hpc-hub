@@ -322,3 +322,51 @@ def test_no_cluster_vpn_no_vpn(windows, monkeypatch):
     cfg = cluster("vpn.example.edu")
     cfg.vpn.enabled = False
     assert not vpn_local.used(cfg)
+
+
+def _ended(windows, tmp_path, monkeypatch, logout: bool) -> list[int]:
+    """Stop a make-believe Windows tunnel (openconnect 11, forwarder 22): which pids were ended, in order."""
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "run"))
+    (tmp_path / "run").mkdir(exist_ok=True)
+    vpn = vpn_local.LocalVpn(cluster("vpn.example.edu"), print)
+    vpn._pid_file().write_text("22")
+    alive = {11, 22}
+    ended: list[int] = []
+
+    def kill(pid, sig):
+        ended.append(pid)
+        alive.discard(pid)
+        if pid == 22:
+            alive.discard(11)  # its pipe closed: openconnect logs out and exits
+
+    monkeypatch.setattr(vpn_local.os, "kill", kill)
+    monkeypatch.setattr(vpn_local, "_ours", lambda pid, name: pid in alive)
+    monkeypatch.setattr(vpn_local.LocalVpn, "_running", lambda self, pid: pid in alive)
+    (vpn._stop if logout else vpn._drop)(11, None)
+    assert not vpn._pid_file().exists()
+    return ended
+
+
+def test_on_windows_down_ends_the_forwarder_so_openconnect_logs_out(windows, tmp_path, monkeypatch):
+    assert _ended(windows, tmp_path, monkeypatch, logout=True) == [22]
+
+
+def test_on_windows_a_dead_tunnel_ends_openconnect_first_so_it_keeps_its_sign_in(windows, tmp_path, monkeypatch):
+    assert _ended(windows, tmp_path, monkeypatch, logout=False) == [11, 22]
+
+
+@real
+def test_a_tunnel_started_again_keeps_its_sign_in(server):
+    """resume (a tunnel up but carrying nothing): openconnect ends without logging out, and a new one connects
+    with the same sign-in, so nothing is asked again."""
+    lines: list[str] = []
+    gateway = f"vpn.example.edu:{server.port}"
+    vpn = vpn_local.LocalVpn(cluster(gateway), lines.append)
+    vpn.up({"COOKIE": COOKIE, "HOST": gateway, "FINGERPRINT": server.pin, "RESOLVE": "vpn.example.edu:127.0.0.1"})
+    assert vpn.resume(), lines[-5:]
+    assert server.seen == ["tunnel", "tunnel"], "the first one logged out"
+    port = tunnels.local_port("login.example.edu", 22)
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as c:
+        assert c.makefile("rb").readline() == b"SSH-2.0-far-side\r\n"
+    assert not any(COOKIE in line for line in lines)
+    vpn.down()

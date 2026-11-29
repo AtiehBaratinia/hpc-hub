@@ -22,11 +22,13 @@ from .vpn import Vpn, VpnError, nm_secrets
 OPENCONNECT = "libhpchub_openconnect.so"
 OCPROXY = "libhpchub_ocproxy.so"
 UP_TIMEOUT = 60  # seconds from starting openconnect to the cluster answering through it
+RESUME_TIMEOUT = 30  # the same, when it starts again with the sign-in it had (resume)
 KEEPALIVE = 30  # ocproxy's TCP keepalive, seconds
 NO_VPN = "This copy of HPC Hub has no VPN. Use campus Wi-Fi, then connect again."
 
 _started: dict[str, subprocess.Popen] = {}  # cluster id -> openconnect, started by this backend
 _stoppers: dict[str, Callable[[int, subprocess.Popen | None], None]] = {}  # cluster id -> how it stops
+_signed: dict[str, dict[str, str]] = {}  # cluster id -> the sign-in its openconnect runs on (memory only)
 _lock = threading.Lock()
 
 
@@ -129,6 +131,18 @@ class AndroidVpn(Vpn):
     def _stop(self, pid: int, proc: subprocess.Popen | None) -> None:
         stop(pid, proc)
 
+    def _drop(self, pid: int, proc: subprocess.Popen | None) -> None:
+        """End openconnect without logging out, so its sign-in still works for the next one (resume)."""
+        try:
+            os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))  # Windows: SIGTERM is TerminateProcess
+        except OSError:
+            pass
+        if proc:
+            try:
+                proc.wait(5)
+            except subprocess.TimeoutExpired:
+                pass
+
     # --
 
     def is_active(self) -> bool:
@@ -139,7 +153,7 @@ class AndroidVpn(Vpn):
         tunnels.drop(self.cfg.host, self.cfg.port)
         return False
 
-    def up(self, auth: dict[str, str]) -> None:
+    def up(self, auth: dict[str, str], wait: float = 0) -> None:
         self.down()  # one left from before (a stale note, or a tunnel that lost its sign-in)
         port = free_port()
         argv = tunnel_argv(self.cfg, auth, self.openconnect, self.script(port), self.extra_args)
@@ -158,7 +172,7 @@ class AndroidVpn(Vpn):
             _started[self.cfg.id] = proc
             _stoppers[self.cfg.id] = self._stop
         _state_file(self.cfg.id).write_text(json.dumps({"pid": proc.pid, "port": port}))
-        deadline = time.monotonic() + UP_TIMEOUT
+        deadline = time.monotonic() + (wait or UP_TIMEOUT)
         while time.monotonic() < deadline:
             if proc.poll() is not None:
                 self.down()
@@ -167,6 +181,8 @@ class AndroidVpn(Vpn):
                 raise VpnError(f"VPN tunnel did not come up: {why}")
             if ssh_answers(port, timeout=min(5, max(1, deadline - time.monotonic()))):
                 tunnels.use(self.cfg.host, self.cfg.port, port)
+                with _lock:
+                    _signed[self.cfg.id] = auth
                 return
             time.sleep(0.5)
         self.down()
@@ -181,15 +197,33 @@ class AndroidVpn(Vpn):
                 self.log(f"vpn: {line}")
         proc.wait()
 
-    def down(self) -> None:
+    def resume(self) -> bool:
+        """Start the tunnel again with the sign-in it had, asking nothing: after the network dropped, openconnect
+        can stay up with a tunnel that carries nothing (2026-11-27, Windows: its DNS never answered again). The
+        old one ends without logging out, so the server still takes that sign-in. False: there is none, or the
+        server no longer takes it; the VPN is down then."""
+        with _lock:
+            auth = _signed.get(self.cfg.id)
+        self.down(logout=False)
+        if not auth:
+            return False
+        try:
+            self.up(auth, wait=RESUME_TIMEOUT)
+        except VpnError as e:
+            self.log(f"vpn: {e}")
+            return False
+        return True
+
+    def down(self, logout: bool = True) -> None:
         tunnels.drop(self.cfg.host, self.cfg.port)
         with _lock:
             proc = _started.pop(self.cfg.id, None)
             _stoppers.pop(self.cfg.id, None)
+            _signed.pop(self.cfg.id, None)
         state = _read_state(self.cfg.id)
         pid = proc.pid if proc else state["pid"] if state else None
         if pid and ((proc and proc.poll() is None) or self._running(pid)):
-            self._stop(pid, proc)
+            (self._stop if logout else self._drop)(pid, proc)
         try:
             _state_file(self.cfg.id).unlink()
         except OSError:
@@ -224,6 +258,7 @@ def _stop_all() -> None:
         procs = [(cluster, proc, _stoppers.get(cluster)) for cluster, proc in _started.items()]
         _started.clear()
         _stoppers.clear()
+        _signed.clear()
     for cluster, proc, stopper in procs:
         if proc.poll() is None:
             (stopper or (lambda pid, p: stop(pid, p, timeout=2)))(proc.pid, proc)

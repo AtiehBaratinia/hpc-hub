@@ -296,6 +296,11 @@ class Vpn:
         if res.returncode != 0:
             raise VpnError(res.stderr.strip() or "VPN tunnel did not come up")
 
+    def resume(self) -> bool:
+        """Start a VPN that is up but carries nothing again, asking nothing. Only HPC Hub's own tunnels can
+        (vpn_android); False: it has to sign in again."""
+        return False
+
     def down(self) -> None:
         if self.is_active():
             self._nmcli("connection", "down", "id", self.name)
