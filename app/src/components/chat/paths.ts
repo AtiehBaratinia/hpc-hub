@@ -6,7 +6,7 @@ export type Spot = { path: string; line?: number; col?: number }
 const NAME = /^[\w.+@%-]+$/
 const EXT = /\.[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*$/
 // a name with no folder only in `code`, and only with an extension files have (so `os.path.join` stays code)
-const KNOWN = new Set(('py ipynb js jsx ts tsx mjs json md txt html htm css sh bash zsh slurm sbatch yaml yml toml cfg ini '
+const KNOWN = new Set(('py ipynb js jsx ts tsx mjs json md txt html htm css sh bash zsh slurm yaml yml toml cfg ini '
   + 'conf cc cpp hpp cu f90 rmd jl rs java sql xml csv tsv tex bib out err pdf png jpg jpeg svg lock npy npz h5 pkl').split(' '))
 
 /** text as a path, maybe with :line or :line:col (or #L12), or null. code: it was all of a `code` piece. */
