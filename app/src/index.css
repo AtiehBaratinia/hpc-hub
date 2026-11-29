@@ -124,11 +124,13 @@ body {
   font-size: var(--text-base);
   line-height: var(--text-base--line-height);
   -webkit-font-smoothing: antialiased;
-  text-wrap: pretty;  /* no lone word on a paragraph's last line ("1 SU per / core") */
   user-select: none;
   cursor: default;
 }
 button { cursor: default; }
+/* No lone word on a paragraph's last line ("1 SU per / core"). Only where textWrap.ts says it is safe:
+   WebKit's text-wrap: pretty aborts the web process (the window goes blank) on Linux. */
+:root[data-wrap="pretty"] body { text-wrap: pretty; }
 
 /* Keyboard focus only (not on a mouse click): one ring everywhere */
 :where(button, a, [role="switch"], [role="tab"], [role="menuitem"], [tabindex]):focus-visible {
