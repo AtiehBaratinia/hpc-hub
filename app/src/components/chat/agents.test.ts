@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest'
 
 import terminal from '../terminals/TerminalView.tsx?raw'
 import { chatAgentOf, CHAT_AGENTS } from './agents'
-import { describe as describeTool, hunks, items, needsTerminal, CODEX_COMMANDS, type ChatEvent } from './model'
+import { describe as describeTool, hunks, items, needsTerminal, AGY_COMMANDS, CODEX_COMMANDS, type ChatEvent }
+  from './model'
 import view from './ChatView.tsx?raw'
 import hook from './useChat.ts?raw'
 
@@ -29,6 +30,43 @@ describe('which tabs have a Chat view', () => {
   it('the terminal shows Chat | Terminal for any of them, never for a plain terminal', () => {
     expect(terminal).toContain("const agent = !plain && tab.cluster !== '' ? chatAgentOf(tab.session) : null")
     expect(terminal).toContain('<ChatTitle tab={tab} name={agent.name}')
+  })
+})
+
+describe("Antigravity's chat", () => {
+  it('its tabs show Chat | Terminal, with its own name and / menu and no Claude switches', () => {
+    const a = chatAgentOf('hpchub-agy-1700001-5e6f7a8b')
+    expect([a?.id, a?.name, a?.controls]).toEqual(['agy', 'Antigravity', false])
+    expect(chatAgentOf('hpchub-agy-1700001-142233')?.id).toBe('agy')  // an old tab: the view says it can't follow
+    expect(a?.commands).toBe(AGY_COMMANDS)
+    expect(a?.ready).toContain('Antigravity')
+  })
+
+  it('/clear follows the new chat, its menus go to the terminal', () => {
+    expect(AGY_COMMANDS.find((c) => c.name === '/clear')?.newChat).toBe(true)
+    expect(needsTerminal('/clear', AGY_COMMANDS)).toBe(false)
+    expect(needsTerminal('/model', AGY_COMMANDS)).toBe(true)
+    expect(needsTerminal('/compact', AGY_COMMANDS)).toBe(true)  // not agy's
+  })
+
+  it('is read on the node its tab runs on', () => {
+    expect(hook).toMatch(/call<ReadAnswer>\('chat\.read', \{[^}]*node: tab\.node \}\)/)
+  })
+
+  it("agy's steps read as cards like Claude's", () => {
+    const events: ChatEvent[] = [
+      { kind: 'user', id: 'ab12cd34-0', text: 'How many rows has conf2027.csv?' },
+      { kind: 'tool', id: 'call_1', name: 'Bash', input: { command: 'wc -l conf2027.csv', description: 'Count rows' } },
+      { kind: 'result', id: 'ab12cd34-2-result', tool: 'call_1', text: '1200 conf2027.csv', error: false },
+      { kind: 'tool', id: 'call_2', name: 'Read', input: { file_path: '/home/jdoe/survey/notes.md' } },
+      { kind: 'result', id: 'ab12cd34-4-result', tool: 'call_2', text: 'user denied permission', error: true },
+      { kind: 'text', id: 'ab12cd34-5', text: 'It has 1200 rows.' },
+    ]
+    const got = items(events, '/home/jdoe/survey')
+    expect(got.map((i) => i.kind)).toEqual(['user', 'tool', 'tool', 'text'])
+    const [, ran, read] = got as Extract<typeof got[number], { kind: 'tool' }>[]
+    expect([ran.verb, ran.target, ran.result]).toEqual(['Ran', 'wc -l conf2027.csv', '1200 conf2027.csv'])
+    expect([read.verb, read.target, read.error]).toEqual(['Read', 'notes.md', true])
   })
 })
 

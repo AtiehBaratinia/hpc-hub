@@ -299,6 +299,14 @@ export const CODEX_COMMANDS: Command[] = [
   { name: '/model', note: 'Choose the model and its effort', now: false },
 ]
 
+// Antigravity's (agy's) own: /clear starts a new chat (the server follows it in agy's log), /model and /diff show
+// only in its terminal
+export const AGY_COMMANDS: Command[] = [
+  { name: '/clear', note: 'Start a new chat in this session', now: true, newChat: true },
+  { name: '/diff', note: 'The changes in this folder', now: false },
+  { name: '/model', note: 'Choose the model', now: false },
+]
+
 /** A slash command HPC Hub can't show (it opens a menu in the terminal): the view switches to the terminal. */
 export function needsTerminal(text: string, commands: Command[] = COMMANDS): boolean {
   const cmd = text.trim().split(/\s+/)[0]

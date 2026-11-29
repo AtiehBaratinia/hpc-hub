@@ -34,7 +34,7 @@ export function useChat(tab: Tab, shown: boolean) {
       try {
         const [r, screen] = await Promise.all([
           call<ReadAnswer>('chat.read', { cluster: tab.cluster, session: tab.session, file: s.file,
-            offset: s.offset, since }),
+            offset: s.offset, since, node: tab.node }),  // node: Antigravity's chat is read where it runs
           call<Screen>('chat.screen', { cluster: tab.cluster, session: tab.session, node: tab.node }),
         ])
         if (stop) return
