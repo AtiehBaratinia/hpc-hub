@@ -36,6 +36,10 @@ def test_agy():
 def test_cursor():
     s = AgentSettings(command="cursor-agent", model="auto", remote=True)
     assert agents.command(agents.CURSOR, s, "id9") == "cursor-agent --model auto --resume id9"
+    # a new chat by an id chosen here (an id it hasn't seen is a new chat): the Chat view finds its file by it
+    new = agents.command(agents.CURSOR, s, session_id="0ebb16f4-aaaa")
+    assert new == "cursor-agent --model auto --resume 0ebb16f4-aaaa"
+    assert agents.command(agents.CURSOR, s, "id9", session_id="0ebb16f4-aaaa").count("--resume") == 1
 
 
 def test_cluster_has_all_agents():

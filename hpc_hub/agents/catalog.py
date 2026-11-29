@@ -126,7 +126,7 @@ def codex_start(base: str, line: str) -> str:
 
 def command(agent: Agent, s: AgentSettings, chat_id: str = "", task: str = "", session_id: str = "") -> str:
     """Shell line that starts (or resumes) the agent; task is a first prompt it starts working on. session_id: a
-    new Claude chat's id, chosen here so the Chat view finds its file (agents/chat_view.py).
+    new Claude or Cursor chat's id, chosen here so the Chat view finds its file (agents/chat_view.py, chat_cursor.py).
     Claude runs with its classic screen: what it prints lands in the terminal's scrollback, and the mouse
     stays with the terminal (select, scroll, links), instead of its full-screen view."""
     base = s.command.strip() or agent.id
@@ -150,6 +150,8 @@ def command(agent: Agent, s: AgentSettings, chat_id: str = "", task: str = "", s
         args += ["--conversation", chat] if agent is AGY else ["--resume", chat]
     elif session_id and agent is CLAUDE:
         args += ["--session-id", shlex.quote(session_id)]
+    elif session_id and agent is CURSOR:  # an id cursor-agent hasn't seen starts a new chat by that id
+        args += ["--resume", shlex.quote(session_id)]
     line = " ".join([base, *args, *_task(agent, task)])
     return claude_start(base) + line if agent is CLAUDE else line
 
