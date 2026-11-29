@@ -182,8 +182,9 @@ export function blocks(text: string): Block[] {
   return out
 }
 
-export type Piece = { kind: 'plain' | 'bold' | 'code'; text: string } | { kind: 'link'; text: string; url: string }
-  | { kind: 'path'; text: string; spot: Spot; code?: boolean }
+// bold: a link, path or code inside **bold**
+export type Piece = { kind: 'plain' | 'bold' | 'code'; text: string; bold?: boolean }
+  | { kind: 'link'; text: string; url: string; bold?: boolean } | { kind: 'path'; text: string; spot: Spot; code?: boolean; bold?: boolean }
 
 const TRAIL = /[.,;:!?'")\]}>]+$/  // sentence punctuation after a bare link is not part of it
 
@@ -201,7 +202,12 @@ export function inline(text: string): Piece[] {
   for (const m of text.matchAll(re)) {
     plain(text.slice(at, m.index))
     const s = m[0]
-    if (s.startsWith('**')) out.push({ kind: 'bold', text: s.slice(2, -2) })
+    if (s.startsWith('**')) {
+      // **`/a/b.html`** is a path too: what's inside bold is read like the rest of the line
+      const inner = inline(s.slice(2, -2))
+      if (inner.every((p) => p.kind === 'plain')) out.push({ kind: 'bold', text: s.slice(2, -2) })
+      else for (const p of inner) out.push(p.kind === 'plain' ? { kind: 'bold', text: p.text } : { ...p, bold: true })
+    }
     else if (s.startsWith('`')) {
       const t = s.slice(1, -1), p = spot(t, true)
       out.push(p ? { kind: 'path', text: t, spot: p, code: true } : { kind: 'code', text: t })

@@ -12,7 +12,7 @@ import { useToast } from '../useToast'
 import type { Tab } from '../terminals/tabs'
 import { arrive, rises, type Arrivals } from './arrivals'
 import { isEcho, loadDraft, saveDraft, type Sent } from './draft'
-import { blocks, COMMANDS, EFFORTS, inline, items, MODELS, MODES, needsTerminal, starting, toolHolds, type Item, type Mode } from './model'
+import { blocks, COMMANDS, EFFORTS, inline, items, MODELS, MODES, needsTerminal, starting, toolHolds, type Item, type Mode, type Piece } from './model'
 import { pend, pendingNote, pends, settle, type Pending } from './pending'
 import { openSpot } from './openSpot'
 import type { Spot } from './paths'
@@ -40,7 +40,10 @@ function Hl({ text }: { text: string }) {
 /** **bold** and `code` in a line of text (always as text, never as HTML). */
 function Inline({ text }: { text: string }) {
   const open = useContext(Open)
-  return <>{inline(text).map((p, j) => p.kind === 'path'
+  return <>{inline(text).map((p, j) => p.bold ? <b key={j}>{piece(p, j)}</b> : piece(p, j))}</>
+
+  function piece(p: Piece, j: number) {
+    return p.kind === 'path'
     ? <a key={j} href="#" title={`Open ${p.spot.path} in Code`} onClick={(e) => { e.preventDefault(); open(p.spot) }}
         className="text-accent-text decoration-1 underline-offset-2 hover:underline [overflow-wrap:anywhere]">
         {p.code ? <code className="rounded bg-inset px-1 font-mono text-[13px]"><Hl text={p.text} /></code> : <Hl text={p.text} />}</a>
@@ -50,7 +53,8 @@ function Inline({ text }: { text: string }) {
     : p.kind === 'bold'
     ? <b key={j}><Hl text={p.text} /></b>
     : p.kind === 'code' ? <code key={j} className="rounded bg-inset px-1 font-mono text-[13px]"><Hl text={p.text} /></code>
-      : <span key={j}><Hl text={p.text} /></span>)}</>
+      : <span key={j}><Hl text={p.text} /></span>
+  }
 }
 
 /** A small Copy button, shown when you point at what it copies. */

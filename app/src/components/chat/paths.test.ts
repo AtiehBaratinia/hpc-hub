@@ -65,3 +65,29 @@ describe('resolve', () => {
     expect(resolve('src/app.py', '')).toBe('~/src/app.py')
   })
 })
+
+// 2026-11-29 report: Claude wrote the page's path as **`/scratch/.../page.html`** and it was not a link
+describe('paths inside bold', () => {
+  it('a `code` path inside bold is a bold link', () => {
+    expect(inline('The page is ready: **`/scratch/jdoe/.claude/worktrees/draft-a/docs/results.html`**')).toEqual([
+      { kind: 'plain', text: 'The page is ready: ' },
+      { kind: 'path', text: '/scratch/jdoe/.claude/worktrees/draft-a/docs/results.html', code: true, bold: true,
+        spot: { path: '/scratch/jdoe/.claude/worktrees/draft-a/docs/results.html' } }])
+  })
+
+  it('a bare path inside bold is a link and the words around it stay bold', () => {
+    expect(inline('**Saved to reports/out.html now**')).toEqual([
+      { kind: 'bold', text: 'Saved to ' },
+      { kind: 'path', text: 'reports/out.html', spot: { path: 'reports/out.html' }, bold: true },
+      { kind: 'bold', text: ' now' }])
+  })
+
+  it('code and links inside bold keep their kind', () => {
+    expect(inline('**run `--mem=32G` and see https://example.com/x**').map((p) => [p.kind, p.bold ?? false]))
+      .toEqual([['bold', false], ['code', true], ['bold', false], ['link', true]])
+  })
+
+  it('bold with only words is one bold piece as before', () => {
+    expect(inline('**50 GB**')).toEqual([{ kind: 'bold', text: '50 GB' }])
+  })
+})

@@ -19,6 +19,9 @@ describe('the chat view can be read, copied and followed', () => {
     expect(view).toMatch(/onClick=\{\(e\) => \{ e\.preventDefault\(\); open\(p\.spot\) \}\}/)
     expect(view).toContain('openSpot(tab.cluster, state.cwd, s, go')
   })
+  it('a path, code or link inside bold is drawn bold and still works', () => {
+    expect(view).toContain('p.bold ? <b key={j}>{piece(p, j)}</b> : piece(p, j)')
+  })
   it('a link opens in the browser the app uses for links, not inside the window', () => {
     expect(view).toMatch(/onClick=\{\(e\) => \{ e\.preventDefault\(\); void openLink\(p\.url\) \}\}/)
   })
