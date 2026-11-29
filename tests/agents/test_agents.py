@@ -33,6 +33,16 @@ def test_agy():
     assert agents.command(agents.AGY, s, "c1") == "agy --remote-control --conversation c1"
 
 
+def test_agy_logs_to_its_tabs_file():
+    """The Chat view finds the chat an Antigravity tab shows in this log (agents/chat_agy.py)."""
+    line = agents.command(agents.AGY, AgentSettings(command="agy"), task="go on", tag="5e6f7a8b")
+    assert line.startswith('mkdir -p "$HOME"/.hpc-hub/agy && chmod 700 "$HOME"/.hpc-hub/agy && ')
+    assert "-mtime +30 -delete" in line  # a month-old log goes
+    assert line.endswith('agy --log-file "$HOME"/.hpc-hub/agy/5e6f7a8b.log -i \'go on\'')
+    assert agents.command(agents.AGY, AgentSettings(command="agy"), tag="142233; rm") == "agy"  # only a hex tag
+    assert agents.command(agents.CLAUDE, AgentSettings(command="claude"), tag="5e6f7a8b").count("log-file") == 0
+
+
 def test_cursor():
     s = AgentSettings(command="cursor-agent", model="auto", remote=True)
     assert agents.command(agents.CURSOR, s, "id9") == "cursor-agent --model auto --resume id9"

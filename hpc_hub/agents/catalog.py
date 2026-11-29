@@ -1,5 +1,6 @@
 """Coding agents that run on a compute node, and the command lines that start them."""
 
+import re
 import shlex
 from dataclasses import dataclass
 
@@ -86,6 +87,7 @@ PAIR_NOTE = "Pairing code below. In the ChatGPT app open Codex, then connect a m
 
 
 CLAUDE_CLASSIC = "export CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 && "  # see command()
+AGY_LOGS = '"$HOME"/.hpc-hub/agy'  # agy's log for each tab (chat_agy.LOG_DIR)
 
 
 def _exe(base: str, default: str) -> str:
@@ -124,9 +126,12 @@ def codex_start(base: str, line: str) -> str:
             f"echo {shlex.quote(CODEX_UPDATED)}; {line}; fi; }}")
 
 
-def command(agent: Agent, s: AgentSettings, chat_id: str = "", task: str = "", session_id: str = "") -> str:
+def command(agent: Agent, s: AgentSettings, chat_id: str = "", task: str = "", session_id: str = "",
+            tag: str = "") -> str:
     """Shell line that starts (or resumes) the agent; task is a first prompt it starts working on. session_id: a
     new Claude or Cursor chat's id, chosen here so the Chat view finds its file (agents/chat_view.py, chat_cursor.py).
+    tag: the end of an Antigravity tab's tmux name; agy logs to ~/.hpc-hub/agy/<tag>.log, where the Chat view reads
+    which chat it shows (agents/chat_agy.py). Logs a month old go.
     Claude runs with its classic screen: what it prints lands in the terminal's scrollback, and the mouse
     stays with the terminal (select, scroll, links), instead of its full-screen view."""
     base = s.command.strip() or agent.id
@@ -152,7 +157,12 @@ def command(agent: Agent, s: AgentSettings, chat_id: str = "", task: str = "", s
         args += ["--session-id", shlex.quote(session_id)]
     elif session_id and agent is CURSOR:  # an id cursor-agent hasn't seen starts a new chat by that id
         args += ["--resume", shlex.quote(session_id)]
-    line = " ".join([base, *args, *_task(agent, task)])
+    keep = ""
+    if agent is AGY and re.fullmatch(r"[0-9a-f]{8}", tag):
+        args += ["--log-file", f"{AGY_LOGS}/{tag}.log"]
+        keep = (f"mkdir -p {AGY_LOGS} && chmod 700 {AGY_LOGS} && "
+                f"{{ find {AGY_LOGS} -name '*.log' -mtime +30 -delete 2>/dev/null; true; }} && ")
+    line = keep + " ".join([base, *args, *_task(agent, task)])
     return claude_start(base) + line if agent is CLAUDE else line
 
 

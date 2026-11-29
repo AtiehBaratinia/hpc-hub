@@ -142,6 +142,17 @@ def test_a_new_cursor_chat_gets_its_id_in_the_tab_name(env):
     assert "--resume 0ebb16f4-0000-4000-8000-000000000001" in again["argv"][-1]
 
 
+def test_an_antigravity_tab_logs_where_its_chat_view_looks(env):
+    got = tools.agent_start("wulver", "agy", "~/survey")
+    tag = re.fullmatch(r"hpchub-agy-123-([0-9a-f]{8})", got["name"])
+    assert tag, got["name"]  # its own tag: agy picks the chat's id itself
+    line = got["argv"][-1]
+    assert f".hpc-hub/agy/{tag.group(1)}.log" in line and "--log-file" in line
+    again = tools.agent_start("wulver", "agy", "~/survey", chat_id="ab12cd34-0000-4000-8000-000000000001")
+    assert again["name"] == "hpchub-agy-123-ab12cd34" and ".hpc-hub/agy/ab12cd34.log" in again["argv"][-1]
+    assert "--log-file" not in tools.agent_start("wulver", "cursor", "~/survey")["argv"][-1]
+
+
 def test_agent_resumes_a_chat_on_a_new_node(env):
     profile = {"cpus": 8, "mem_gb": 32, "time": "02:00:00", "partition": "gpu", "gpus": 1}
     got = tools.agent_start("wulver", "codex", "/home/jdoe/x", chat_id="019a-abc", label="Old chat", new_node=True,

@@ -3,6 +3,7 @@ terminals.command. Getting a node can take a while: the call waits for it and re
 
 import posixpath
 import re
+import secrets
 import shlex
 import subprocess
 import time
@@ -201,9 +202,11 @@ def agent_start(cluster: str, agent: str, folder: str = "", chat_id: str = "", l
             progress(cluster, f"Could not set remote control: {e}")
     # a new Claude or Cursor chat gets its id now: the tmux name ends in its start, so the Chat view finds its file
     session_id = str(uuid.uuid4()) if a in (catalog.CLAUDE, catalog.CURSOR) and not chat_id else ""
-    tag = (chat_id or session_id)[:8] or time.strftime("%H%M%S")  # one tmux session per chat
+    # agy picks its chat's id itself: its tab gets a tag of its own, which names its log (agents/chat_agy.py)
+    new = secrets.token_hex(4) if a is catalog.AGY else time.strftime("%H%M%S")
+    tag = (chat_id or session_id)[:8] or new  # one tmux session per chat
     title = f"{a.name} · {label.strip() or posixpath.basename(folder.rstrip('/')) or folder}"
-    line = catalog.command(a, run_as, chat_id, task, session_id)
+    line = catalog.command(a, run_as, chat_id, task, session_id, tag if a is catalog.AGY else "")
     return _tab(s, node, f"hpchub-{a.id}-{node.job_id}-{tag}", line, folder, title,
                 tmux.AGENT_COLORS.get(a.id, ""))
 
