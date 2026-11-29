@@ -59,7 +59,7 @@ if not path and a.get("tag"):
     found.sort(key=os.path.getmtime)
     path = found[-1] if found else ""
 offset = int(a.get("offset", -1))
-if path and a.get("since"):  # after /new-chat Cursor writes a new chat in the same folder
+if path and a.get("since"):  # after /clear Cursor writes a new chat in the same folder
     newer = [p for p in chats(os.path.dirname(os.path.dirname(path)), "")
              if p != path and os.path.getmtime(p) >= a["since"]]
     if newer:
@@ -187,7 +187,8 @@ def _tool(name: str, given) -> tuple[str, dict]:
 
 def events(lines: list[dict]) -> list[dict]:
     """Cursor's lines as the view's items (the same as chat_view.events gives for Claude): your messages, its text,
-    its tool calls, and a note when a turn was stopped or ended in an error. Cursor writes no results of its tools."""
+    its tool calls (each with an empty result: Cursor writes none), and a note when a turn was stopped or ended in
+    an error."""
     out: list[dict] = []
     for d in lines:
         if not isinstance(d, dict):
@@ -213,6 +214,10 @@ def events(lines: list[dict]) -> list[dict]:
             elif kind == "tool_use" and role == "assistant":
                 name, given = _tool(str(b.get("name", "")), b.get("input"))
                 out.append({"kind": "tool", "id": f"{at}-{i}", "name": name, "input": given, "line": at})
+                # Cursor keeps no result: an empty one, so the card doesn't say "running" for ever (the view says
+                # Cursor is working while it does)
+                out.append({"kind": "result", "id": f"{at}-{i}-r", "tool": f"{at}-{i}", "text": "", "error": False,
+                            "line": at})
     return out
 
 

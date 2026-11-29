@@ -103,7 +103,7 @@ def test_cursor_data_dir_moves_the_transcripts(tmp_path):
     assert len(got["lines"]) == 1
 
 
-def test_after_new_chat_it_follows_the_newer_chat_in_the_folder(home):
+def test_after_clear_it_follows_the_newer_chat_in_the_folder(home):
     h, chat = home
     chat.write_text(USER)
     first = run(h)
@@ -120,7 +120,8 @@ def test_the_view_gets_messages_and_tools_in_claudes_shape():
         d["_at"] = at
     got = chat_cursor.events(lines)
     assert [(e["kind"], e["id"]) for e in got] == [("user", "0-0"), ("text", "100-0"), ("tool", "100-1"),
-                                                   ("text", "200-0")]
+                                                   ("result", "100-1-r"), ("text", "200-0")]
+    assert (got[3]["tool"], got[3]["text"], got[3]["error"]) == ("100-1", "", False)  # Cursor keeps none
     assert got[0]["text"] == "Why did k=80 fail?"  # without the time and tags Cursor adds
     assert got[2]["name"] == "Bash" and got[2]["input"]["command"] == "tail -5 logs/run.out"
     assert all(e["line"] == e["id"].split("-")[0] for e in got)
