@@ -26,6 +26,7 @@ import { time } from '../components/code/desktop/time'
 import { TreePane } from '../components/code/desktop/TreePane'
 import { useBanners } from '../components/code/desktop/useBanners'
 import { useFollow } from '../components/code/desktop/useFollow'
+import { useHere } from '../components/code/desktop/useHere'
 import { useJobSize } from '../components/code/desktop/useJobSize'
 import { usePageKeys } from '../components/code/desktop/usePageKeys'
 import { usePlaces } from '../components/code/desktop/usePlaces'
@@ -74,6 +75,7 @@ export function Code() {
   const name = (id: string) => shortName(clusters?.find((c) => c.id === id) ?? { name: id })
   const connected = !!sessions[cluster]?.connected
   const { save, compare, takeTheirs } = useSave({ current, name, dropBanner, setDialog, close })
+  const here = useHere()
   const size = useJobSize(file, !!file?.writable && detect(file.path, file.saved).id === 'slurm'
     && !!sessions[file.cluster]?.connected)
 
@@ -153,6 +155,12 @@ export function Code() {
     }
   }
 
+  // to this computer as it is on the cluster: the open file's edits are saved first, as for Submit
+  const toHere = async (how: 'browse' | 'download', c: string, path: string) => {
+    if (file && file.cluster === c && file.path === path && isDirty(file) && !(await save())) return
+    void here[how](c, path)
+  }
+
   const openPath = (path: string) => void openFile(cluster, path)
   const openFind = () => setFind(handle.current?.selection().text.split('\n')[0] ?? '')
   usePageKeys({ goTo: () => cluster && setGoTo(true), save: file ? () => void save() : undefined,
@@ -182,7 +190,8 @@ export function Code() {
     <div className="flex h-full min-h-0 bg-window">
       <TreePane cluster={cluster} active={active} session={sessions[cluster]} root={root} switcher={switcher}
         current={file?.cluster === cluster ? file.path : null} onGoTo={() => setGoTo(true)} onOpen={openPath}
-        onOther={(p) => go('files', { cluster, path: parentDir(p) })} />
+        onOther={(p) => go('files', { cluster, path: parentDir(p) })}
+        onBrowse={(p) => void toHere('browse', cluster, p)} onDownload={(p) => void toHere('download', cluster, p)} />
 
       <section className="flex min-w-0 flex-1 flex-col">
         {files.length > 0 && <Tabs files={files} current={current} clusterName={name} onPick={selectFile}
@@ -192,7 +201,9 @@ export function Code() {
           onExplain={() => setAsk({ kind: 'explain', id: null })} onSubmit={submit}
           onFollow={() => toggleFollow(file.key)}
           onReload={() => (isDirty(file) ? void compare(file, 'merge') : void reloadFile(file.key))}
-          onFind={openFind} onAsk={() => setAsk(ask ? null : { kind: 'free', id: null })} onSave={() => void save()} />}
+          onFind={openFind} onAsk={() => setAsk(ask ? null : { kind: 'free', id: null })} onSave={() => void save()}
+          onBrowse={() => void toHere('browse', file.cluster, file.path)}
+          onDownload={() => void toHere('download', file.cluster, file.path)} />}
         {file && banner && <BannerRow file={file} banner={banner} clusterName={name(file.cluster)}
           onDismiss={() => dropBanner(file.key)} onReload={() => takeTheirs(file)}
           onCompare={() => void compare(file, 'merge')}

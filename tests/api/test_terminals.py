@@ -1,10 +1,11 @@
 import subprocess
+from pathlib import Path
 
 import pytest
 
 from hpc_hub.api.methods import terminals
 from hpc_hub.compute.slurm import Allocation
-from hpc_hub.terminals import tmux
+from hpc_hub.terminals import pages, tmux
 
 
 class FakeSsh:
@@ -242,3 +243,25 @@ def test_paste_image_refuses_huge(home, monkeypatch):
     monkeypatch.setattr(terminals, "PASTE_MAX", 10)
     with pytest.raises(ValueError, match="too big"):
         terminals.paste_image("wulver", base64.b64encode(PNG).decode(), "image/png")
+
+
+# -- a page opened from Code ------------------------------------------------------------------------------
+
+
+def test_code_opens_a_page_by_its_full_path_with_its_files(home, monkeypatch):
+    """2026-11-29: Code's Open in browser asks for the open file by its full path, with no session or node."""
+    site = home / "project" / "lab" / "survey"
+    site.mkdir(parents=True)
+    (site / "report.html").write_text('<link href="style.css"><h1>Survey</h1>')
+    (site / "style.css").write_text("h1{}")
+    here = home / "Downloads" / "HPC Hub" / "wulver"
+    monkeypatch.setattr(terminals.downloads, "cluster_folder", lambda cluster: here)
+    got = terminals.page("wulver", str(site / "report.html"))
+    assert got.endswith("report.html") and got.startswith(str(here / "pages"))
+    assert (Path(got).parent / "style.css").read_text() == "h1{}"
+    assert terminals.page("wulver", str(site / "report.html")) == got  # fresh each time, same place
+
+
+def test_code_page_that_is_gone_says_so(home):
+    with pytest.raises(pages.PageError, match="gone.html"):
+        terminals.page("wulver", str(home / "gone.html"), local_dir=str(home / "here"))

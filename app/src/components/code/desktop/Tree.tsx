@@ -3,9 +3,11 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 
 import { call } from '../../../rpc'
 import type { Entry, Listing } from '../../../types/files'
+import { ContextMenu } from '../../files/ContextMenu'
 import { isDir, isText, join } from '../../files/format'
 import { IconButton } from '../../ui/IconButton'
 import { Spinner } from '../../ui/Spinner'
+import { fileMenu } from './here'
 
 type Node = { entries: Entry[] | null; error: string }
 
@@ -17,17 +19,20 @@ const opens = (e: Entry) => isText(e) || /\.(out|err|log|slurm|sbatch|cfg|ini|c|
   .test(e.name) || !e.name.includes('.')
 
 /** The open folder's files: folders open in place, loaded the first time. */
-export function Tree({ cluster, root, head, current, onOpen, onOther }: {
+export function Tree({ cluster, root, head, current, onOpen, onOther, onBrowse, onDownload }: {
   cluster: string
   root: string                              // the open folder
   head: ReactNode
   current: string | null                    // the open file's path, highlighted
   onOpen: (path: string) => void
   onOther: (path: string) => void           // not text: open it in Files instead
+  onBrowse: (path: string) => void          // a page, in this computer's browser
+  onDownload: (path: string) => void
 }) {
   const [nodes, setNodes] = useState<Record<string, Node>>({})
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [hidden, setHidden] = useState(false)
+  const [menu, setMenu] = useState<{ x: number; y: number; path: string } | null>(null)
 
   const load = useCallback((dir: string) => {
     setNodes((n) => ({ ...n, [dir]: { entries: n[dir]?.entries ?? null, error: '' } }))
@@ -80,6 +85,8 @@ export function Tree({ cluster, root, head, current, onOpen, onOther }: {
         <div key={path}>
           <button type="button" title={path}
             onClick={() => (folder ? toggle(path) : opens(e) ? onOpen(path) : onOther(path))}
+            onContextMenu={folder ? undefined
+              : (ev) => { ev.preventDefault(); setMenu({ x: ev.clientX, y: ev.clientY, path }) }}
             className={`flex h-7 w-full items-center gap-1.5 truncate rounded-md pr-2 text-left text-sm
               transition-colors duration-90 hover:bg-hover ${current === path ? 'bg-selected font-semibold' : ''}
               ${!folder && !opens(e) ? 'text-dim' : ''}`}
@@ -105,6 +112,8 @@ export function Tree({ cluster, root, head, current, onOpen, onOther }: {
         <IconButton icon={RefreshCw} label="Refresh" small onClick={refresh} />
       </div>
       <div className="min-h-0 flex-1 overflow-auto px-1 pb-2">{rows(root, 0)}</div>
+      {menu && <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}
+        sections={fileMenu(menu.path, { browse: () => onBrowse(menu.path), download: () => onDownload(menu.path) })} />}
     </div>
   )
 }

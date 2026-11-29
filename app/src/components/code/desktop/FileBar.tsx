@@ -1,17 +1,19 @@
-import { Clock, Play, RefreshCw, Save, Search, Send, Sparkles } from 'lucide-react'
+import { Clock, Download, Globe, Play, RefreshCw, Save, Search, Send, Sparkles } from 'lucide-react'
 
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
 import { isDirty, type OpenFile } from '../store'
+import { isPage } from './here'
 import { MOD } from './mod'
 import { isLog, linesLabel } from './text'
 
 /** The bar over the open file: its path and what you can do with it. */
 export function FileBar({ file, selection, slurm, following, asking, badge, onExplain, onSubmit, onFollow, onReload,
-  onFind, onAsk, onSave }: {
+  onFind, onAsk, onSave, onBrowse, onDownload }: {
   file: OpenFile; selection: { from: number; to: number; count: number }; slurm: boolean; following: boolean
   asking: boolean; badge: number; onExplain: () => void; onSubmit: () => void; onFollow: () => void
-  onReload: () => void; onFind: () => void; onAsk: () => void; onSave: () => void
+  onReload: () => void; onFind: () => void; onAsk: () => void; onSave: () => void; onBrowse: () => void
+  onDownload: () => void
 }) {
   return (
     <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line px-2">
@@ -29,6 +31,11 @@ export function FileBar({ file, selection, slurm, following, asking, badge, onEx
           {following ? <Clock size={14} /> : <Play size={14} />}
           {following ? 'Following' : 'Follow'}</Button>
       )}
+      {isPage(file.path) && (
+        <Button size="sm" kind="ghost" onClick={onBrowse} title="See this page in your browser">
+          <Globe size={14} /> Open in browser</Button>
+      )}
+      <IconButton icon={Download} label="Download to this computer" small onClick={onDownload} />
       <IconButton icon={RefreshCw} label="Reload from the cluster" small onClick={onReload} />
       <IconButton icon={Search} label={`Find (${MOD}F)`} small onClick={onFind} />
       <button type="button" onClick={onAsk} aria-pressed={asking} title="Ask an agent about this file"
