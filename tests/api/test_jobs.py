@@ -1,4 +1,5 @@
 import subprocess
+from dataclasses import fields
 from types import SimpleNamespace
 
 import pytest
@@ -6,6 +7,7 @@ import pytest
 from hpc_hub.api import hub as hub_mod
 from hpc_hub.api.methods import jobs as m
 from hpc_hub.compute import jobs
+from hpc_hub.compute.jobs import JobInfo
 from hpc_hub.compute.slurm import Allocation
 
 SQUEUE = ("7|vs|jdoe|general|RUNNING|1:30:00|4:00:00|4|16G|n1|standard\n"
@@ -141,3 +143,58 @@ def test_size_asks_hpchub_size_about_the_script(session, monkeypatch):
     monkeypatch.setattr(job_size, "check", check)
     assert m.size("wulver", "~/run.sh", "#!/bin/bash\n") == {"match": "none", "advice": []}
     assert asked == {"path": "~/run.sh", "text": "#!/bin/bash\n"}
+
+
+ROWS = ("7|vs|jdoe|general|RUNNING|1:30:00|4:00:00|4|16G|n0042|standard\n"
+        "9|wait|jdoe|general|PENDING|0:00|1-00:00:00|8|32G|(Priority)|low\n"
+        "8|hpc-hub-node|asmith|gpu|RUNNING|0:10:00|UNLIMITED|2|8G|n0043|gpu\n"
+        "12|old|jdoe|general|COMPLETED|2-03:04:05|3-00:00:00|16|4G|n0044|standard|cpu=16,billing=32\n"
+        f"{jobs.BILLING}\n7|cpu=4,billing=6|\n{jobs.QOS_LIST}\nlow|0.000000\nstandard|1.000000\n")
+
+
+def test_job_json_as_the_page_gets_it():
+    running, pending, unlimited, done = (m.job_json(j, "jdoe") for j in jobs.parse_jobs(ROWS, per_su=2))
+    assert running == {
+        "job_id": "7", "name": "vs", "user": "jdoe", "partition": "general", "state": "RUNNING", "elapsed": "1:30:00",
+        "limit": "4:00:00", "cpus": "4", "mem": "16G", "where": "n0042", "qos": "standard", "billing": 3.0,
+        "factor": 1.0, "from_app": False, "su_spent": 4.5, "su_max": 12.0, "su": "4.5 / 12", "seconds": 5400,
+        "limit_seconds": 14400, "elapsed_text": "1 h 30 min", "limit_text": "4 h", "reason": "",
+        "qos_shown": "standard", "cancellable": True}
+    assert list(running)[:13] == [f.name for f in fields(JobInfo)]  # the job's own fields first, in their order
+    assert pending == {
+        "job_id": "9", "name": "wait", "user": "jdoe", "partition": "general", "state": "PENDING", "elapsed": "0:00",
+        "limit": "1-00:00:00", "cpus": "8", "mem": "32G", "where": "(Priority)", "qos": "low", "billing": 0.0,
+        "factor": 0.0, "from_app": False, "su_spent": 0.0, "su_max": 0.0, "su": "free", "seconds": 0,
+        "limit_seconds": 86400, "elapsed_text": "", "limit_text": "1 day",
+        "reason": "Waiting: higher-priority jobs go first", "qos_shown": "low", "cancellable": True}
+    assert unlimited == {
+        "job_id": "8", "name": "hpc-hub-node", "user": "asmith", "partition": "gpu", "state": "RUNNING",
+        "elapsed": "0:10:00", "limit": "UNLIMITED", "cpus": "2", "mem": "8G", "where": "n0043", "qos": "gpu",
+        "billing": 0.0, "factor": 1.0, "from_app": True, "su_spent": 0.33, "su_max": 0.0, "su": "0.3 / 0",
+        "seconds": 600, "limit_seconds": 0, "elapsed_text": "10 min", "limit_text": "no limit", "reason": "",
+        "qos_shown": "", "cancellable": False}
+    assert done == {
+        "job_id": "12", "name": "old", "user": "jdoe", "partition": "general", "state": "COMPLETED",
+        "elapsed": "2-03:04:05", "limit": "3-00:00:00", "cpus": "16", "mem": "4G", "where": "n0044",
+        "qos": "standard", "billing": 16.0, "factor": 1.0, "from_app": False, "su_spent": 817.09, "su_max": 1152.0,
+        "su": "817.1", "seconds": 183845, "limit_seconds": 259200, "elapsed_text": "2 days 3 h",
+        "limit_text": "3 days", "reason": "", "qos_shown": "standard", "cancellable": False}
+
+
+def test_job_json_matches_the_jobs_own_numbers():
+    for j in jobs.parse_jobs(ROWS, per_su=2):
+        got = m.job_json(j, "jdoe")
+        assert (got["su_spent"], got["su_max"]) == (round(j.su_spent, 2), round(j.su_max, 2))
+        assert got["su"] == m.su_text(j)
+
+
+def test_job_json_reads_each_duration_once(monkeypatch):
+    """A busy cluster's "All jobs" has thousands of rows, refreshed every 15 s: no duration is parsed again for the
+    SUs."""
+    parsed = []
+    real = jobs.seconds
+    monkeypatch.setattr(jobs, "seconds", lambda text: parsed.append(text) or real(text))
+    found = jobs.parse_jobs(ROWS)
+    for j in found:
+        m.job_json(j, "jdoe")
+    assert len(parsed) == 2 * len(found)

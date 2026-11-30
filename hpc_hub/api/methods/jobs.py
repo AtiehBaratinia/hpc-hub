@@ -1,5 +1,5 @@
 import time
-from dataclasses import asdict
+from dataclasses import asdict, fields
 
 from ...compute import job_size, job_text, jobs, sbatch, slurm
 from ...compute.jobs import JobInfo
@@ -15,19 +15,28 @@ USAGE_SECONDS = 300  # account totals change slowly
 _usage: dict[str, tuple[float, list[dict]]] = {}  # cluster -> (when, accounts)
 
 
-def su_text(j: JobInfo) -> str:
-    """SU = core hours charged. Free QoS (usage factor 0) costs nothing."""
+def su_text(j: JobInfo, spent: float | None = None, most: float | None = None) -> str:
+    """SU = core hours charged. Free QoS (usage factor 0) costs nothing. spent, most: j.su_spent and j.su_max when
+    the caller has them already."""
     if j.factor == 0:
         return "free"
+    spent = j.su_spent if spent is None else spent
     if j.state in ACTIVE:
-        return f"{j.su_spent:,.1f} / {j.su_max:,.0f}"
-    return f"{j.su_spent:,.1f}"
+        return f"{spent:,.1f} / {j.su_max if most is None else most:,.0f}"
+    return f"{spent:,.1f}"
+
+
+FIELDS = tuple(f.name for f in fields(JobInfo))
 
 
 def job_json(j: JobInfo, me: str) -> dict:
+    # each duration parsed once, the SUs worked out once: a busy cluster's "All jobs" has thousands of rows
     ran, limit, pending = jobs.seconds(j.elapsed), jobs.seconds(j.limit), j.state == "PENDING"
-    return {**asdict(j), "from_app": j.from_app, "su_spent": round(j.su_spent, 2), "su_max": round(j.su_max, 2),
-            "su": su_text(j), "seconds": ran, "limit_seconds": limit,
+    rate = j.su_rate()
+    spent, most = rate * ran, rate * limit
+    return {**{k: getattr(j, k) for k in FIELDS},  # asdict without its deep copy: every field is a plain value
+            "from_app": j.from_app, "su_spent": round(spent, 2), "su_max": round(most, 2),
+            "su": su_text(j, spent, most), "seconds": ran, "limit_seconds": limit,
             "elapsed_text": "" if pending else job_text.duration_text(ran),
             "limit_text": job_text.duration_text(limit) if limit else "no limit",
             "reason": job_text.reason_text(j.where) if pending else "", "qos_shown": job_text.shown_qos(j),

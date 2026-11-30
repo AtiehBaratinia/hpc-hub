@@ -39,22 +39,26 @@ class JobInfo:
     def from_app(self) -> bool:
         return self.name.startswith("hpc-hub")
 
-    def _rate(self) -> float:
+    def su_rate(self) -> float:
+        """SU charged per second."""
         return (self.billing or (int(self.cpus) if self.cpus.isdigit() else 0)) * self.factor / 3600
 
     @property
     def su_spent(self) -> float:
-        return self._rate() * seconds(self.elapsed)
+        return self.su_rate() * seconds(self.elapsed)
 
     @property
     def su_max(self) -> float:
         """What the job costs if it runs to its time limit."""
-        return self._rate() * seconds(self.limit)
+        return self.su_rate() * seconds(self.limit)
+
+
+DURATION = re.compile(r"(?:(\d+)-)?(\d+)(?::(\d+))?(?::(\d+))?")
 
 
 def seconds(text: str) -> int:
     """Slurm durations: 1-02:03:04, 02:03:04, 03:04 (min:sec). Anything else is 0."""
-    m = re.fullmatch(r"(?:(\d+)-)?(\d+)(?::(\d+))?(?::(\d+))?", text.strip())
+    m = DURATION.fullmatch(text.strip())
     if not m:
         return 0
     days, a, b, c = (int(x) if x else 0 for x in m.groups())
