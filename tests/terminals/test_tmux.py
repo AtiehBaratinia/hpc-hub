@@ -210,6 +210,37 @@ def test_without_a_kept_shell_it_hops_with_ssh():
     assert any("n0006" in c and "tmux list-sessions" in c for c in ssh.ran[1:])
 
 
+def test_nodes_are_read_at_the_same_time_and_listed_in_order():
+    """Each node is one more trip to the cluster: read together, a listing with several job nodes takes about as
+    long as one with a single node. At most NODE_READS at once, so the login node's shell keeps a slot free."""
+    import threading
+    import time
+
+    class Slow(NodeSsh):
+        def __init__(self, nodes):
+            super().__init__(nodes)
+            self.now = self.most = 0
+            self.lock = threading.Lock()
+
+        def run_on_host(self, node, command, timeout=15):
+            with self.lock:
+                self.now += 1
+                self.most = max(self.most, self.now)
+            time.sleep(0.2)
+            with self.lock:
+                self.now -= 1
+            return super().run_on_host(node, command, timeout)
+
+    ssh = Slow("n0044\nn0042\nn0043\nn0045\nn0046\nn0047\n")
+    start = time.monotonic()
+    got = tmux.list_sessions(ssh)
+    took = time.monotonic() - start
+    assert [s.node for s in got.sessions] == ["n0042", "n0043", "n0044", "n0045", "n0046", "n0047"]
+    assert got.read == ["", "n0042", "n0043", "n0044", "n0045", "n0046", "n0047"]
+    assert ssh.most == tmux.NODE_READS
+    assert took < 6 * 0.2 * 0.75  # one after another would take 1.2 s
+
+
 def test_the_wheel_scrolls_in_the_apps_sessions():
     for line in (tmux.attach(tmux.Session("hpchub-claude-1-x", "tmux")),
                  tmux.open_line("hpchub-claude-1-x", "claude", "Claude")):

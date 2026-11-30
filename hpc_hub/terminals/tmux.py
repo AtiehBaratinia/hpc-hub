@@ -6,6 +6,7 @@ import base64
 import re
 import secrets
 import shlex
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from ..core.ssh import SshMaster
@@ -15,6 +16,9 @@ FIELDS = ["session_name", "session_created", "session_attached", "@hpchub_label"
           "pane_current_command", "session_windows", "pane_current_path", "@hpchub_remote"]
 NODE_SSH = "ssh -o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR"
 NODE_MARK = "@@NODE "
+# nodes read at once: one without a kept shell hops from the login node's shell, which runs 4 commands at a time
+# (fastshell.SLOTS), so one slot stays free for the rest of the app even when a node takes long to answer
+NODE_READS = 3
 READ_MARK = "@@READ"  # after a node's sessions: the node answered (none listed then means none there)
 _LS = f"tmux list-sessions -F {shlex.quote(SEP.join('#{' + f + '}' for f in FIELDS))} 2>/dev/null"
 # First line: the host, then home as $HOME has it and as the disk does (tmux gives a pane's folder the disk's way,
@@ -238,8 +242,13 @@ def list_sessions(ssh: SshMaster, *also: str) -> Listing:
     """Sessions on the login node and on the nodes of our own jobs; also: other nodes to look at (the one in use, a
     tab's). Listing.read says which places answered."""
     text, _, nodes = ssh.on_login(LIST, timeout=30).stdout.partition("NODE_LIST\n")
+    places = sorted({*nodes.split(), *also} - {""})
+    # the nodes all at once (each has its own shell, or hops from the login node's), so a listing takes about two
+    # trips to the cluster, not one more for each node; map keeps them in order
+    with ThreadPoolExecutor(max_workers=max(1, min(len(places), NODE_READS))) as pool:
+        found = list(pool.map(lambda n: _on_node(ssh, n), places))
     # the mark always: with no answer from the login node, the nodes' part mustn't read as the login node's
-    return parse(text + "NODE_LIST\n" + "".join(_on_node(ssh, n) for n in sorted({*nodes.split(), *also} - {""})))
+    return parse(text + "NODE_LIST\n" + "".join(found))
 
 
 def run(ssh: SshMaster, line: str) -> None:
