@@ -1,7 +1,7 @@
 // 2026-11-30 report: ChatGPT's math showed as typed, "\(3/4\)" and "\(4/3\)" in a table. LaTeX in a reply is drawn.
 import { describe, expect, it } from 'vitest'
 
-import { mathHtml } from './Math'
+import { mathHtml } from './TeX'
 import { blocks, inline } from './model'
 
 const kinds = (t: string) => inline(t).map((p) => [p.kind, p.text])

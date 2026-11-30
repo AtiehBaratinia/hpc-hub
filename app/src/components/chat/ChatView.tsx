@@ -18,7 +18,7 @@ import { blocks, EFFORTS, inline, items, MODELS, MODES, needsTerminal, starting,
 import { pend, pendingNote, pends, settle, type Pending } from './pending'
 import { openSpot } from './openSpot'
 import type { Spot } from './paths'
-import { TeX } from './Math'
+import { TeX } from './TeX'
 import { useChat } from './useChat'
 import { useDictionary } from './dictionarySetting'
 import { WordCard, type WordPick } from './WordCard'
