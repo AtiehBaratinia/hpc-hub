@@ -1,5 +1,6 @@
 """Terminals the backend runs itself (Windows): a PTY channel on the asyncssh login, streamed as events."""
 
+import asyncio
 import base64
 import threading
 import time
@@ -74,3 +75,37 @@ def test_only_channel_argv(hub):
         terminals.open_channel(["ssh", "-tt", "host"])
     with pytest.raises(RuntimeError, match="Connect to"):
         terminals.open_channel([ssh_async.CHANNEL, "other", ""])
+
+
+# 2026-11-30 report: Claude lagged in a Windows terminal. Output was written to the window on the SSH loop's thread,
+# which also carries every key typed: a busy pipe to the window held both up.
+
+def test_output_goes_out_merged_in_order_and_the_end_after_it():
+    merge = terminals._Outbox.merge
+    assert merge([(1, b"a", None), (1, b"b", None), (2, b"x", None), (1, b"c", None), (1, None, 0)]) == [
+        ("data", 1, b"ab"), ("data", 2, b"x"), ("data", 1, b"c"), ("exit", 1, 0)]
+    big = b"z" * terminals.MERGE_MAX
+    assert [len(p) for k, c, p in merge([(1, big, None), (1, b"more", None)])] == [len(big), 4]
+
+
+def test_a_slow_window_never_holds_up_the_ssh_loop(hub):
+    slow = threading.Event()
+
+    def emit(name, data):  # the window takes its time with every event
+        FakeHub.emit(hub, name, data)
+        if name == "term-data":
+            slow.set()
+            time.sleep(0.3)
+    hub.emit = emit
+    cid = terminals.open_channel(terminals.command("t", session="build")["argv"], 90, 20)
+    assert slow.wait(10)
+    for n in range(5):  # keys typed while the window is busy go out at once
+        start = time.monotonic()
+        terminals.write(cid, f"echo {n}\n")
+        ssh_async.call(asyncio.sleep(0), 5)  # the loop answers: it isn't stuck writing to the window
+        assert time.monotonic() - start < 0.2
+    wait_for(hub, cid, b"echo 4")  # and everything shows, in order
+    out = hub.output(cid)
+    assert out.index(b"echo 0") < out.index(b"echo 4")
+    terminals.close(cid)
+    assert hub.ended.wait(10)

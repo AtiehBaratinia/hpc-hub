@@ -6,6 +6,7 @@ events {id, data in base64}, its end as "term-exit" {id, code}."""
 
 import base64
 import itertools
+import queue
 import shlex
 import threading
 import time
@@ -168,6 +169,70 @@ _channels: dict[int, object | None] = {}  # id -> its Channel; None while it ope
 _lock = threading.Lock()
 _ids = itertools.count(1)
 
+MERGE_MAX = 256 * 1024  # bytes of one terminal's output sent as one event at most
+
+
+class _Outbox:
+    """Terminal output on its way to the window, written by a thread of its own. The output arrives on the SSH
+    loop's thread, which carries every key you type and every other terminal too: writing it to the window
+    there made the loop wait whenever the pipe to the window was busy (a big answer going out, the window
+    drawing), and Claude lagged on Windows (2026-11-30 report). Chunks that come while one is written go out
+    together: one event, not one per piece of Claude's screen. A terminal's end comes after its last output."""
+
+    def __init__(self, emit):
+        self.emit, self.q = emit, queue.Queue()
+        threading.Thread(target=self._run, daemon=True, name="term-out").start()
+
+    def data(self, cid: int, chunk: bytes) -> None:
+        self.q.put((cid, chunk, None))
+
+    def exit(self, cid: int, code: int) -> None:
+        self.q.put((cid, None, code))
+
+    def _run(self) -> None:
+        while True:
+            items = [self.q.get()]
+            while True:  # what came meanwhile goes in the same pass
+                try:
+                    items.append(self.q.get_nowait())
+                except queue.Empty:
+                    break
+            for kind, cid, payload in self.merge(items):
+                try:
+                    if kind == "data":
+                        self.emit("term-data", {"id": cid, "data": base64.b64encode(payload).decode()})
+                    else:
+                        self.emit("term-exit", {"id": cid, "code": payload})
+                except Exception:  # noqa: BLE001  # a closed window: nothing to tell
+                    pass
+
+    @staticmethod
+    def merge(items: list[tuple[int, bytes | None, int | None]]) -> list[tuple[str, int, object]]:
+        """[(cid, chunk, None) | (cid, None, exit code)] as events in order: a terminal's chunks next to each
+        other joined (up to MERGE_MAX), its end after them."""
+        out: list[tuple[str, int, object]] = []
+        for cid, chunk, code in items:
+            last = out[-1] if out else None
+            if chunk is None:
+                out.append(("exit", cid, code))
+            elif last and last[0] == "data" and last[1] == cid and len(last[2]) + len(chunk) <= MERGE_MAX:
+                last[2].extend(chunk)
+            else:
+                out.append(("data", cid, bytearray(chunk)))
+        return [(k, c, bytes(p) if k == "data" else p) for k, c, p in out]
+
+
+_outbox: _Outbox | None = None
+
+
+def _out(emit) -> _Outbox:
+    global _outbox
+    with _lock:
+        if _outbox is None:
+            _outbox = _Outbox(emit)
+        _outbox.emit = emit  # the hub's, which a test may swap
+        return _outbox
+
 
 @method("terminals.open_channel")
 def open_channel(argv: list[str], cols: int = 80, rows: int = 24) -> int:
@@ -179,14 +244,15 @@ def open_channel(argv: list[str], cols: int = 80, rows: int = 24) -> int:
     if not hasattr(s.ssh, "open_channel"):
         raise RuntimeError("This login runs its terminals in a local PTY")
     cid = next(_ids)
+    out = _out(h.emit)
 
-    def data(chunk: bytes) -> None:
-        h.emit("term-data", {"id": cid, "data": base64.b64encode(chunk).decode()})
+    def data(chunk: bytes) -> None:  # on the SSH loop's thread: hand it over, never write here
+        out.data(cid, chunk)
 
     def ended(code: int) -> None:
         with _lock:
             _channels.pop(cid, None)
-        h.emit("term-exit", {"id": cid, "code": code})
+        out.exit(cid, code)
 
     with _lock:
         _channels[cid] = None
