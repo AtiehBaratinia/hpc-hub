@@ -52,7 +52,7 @@ def test_a_shell_can_be_given_more_room():
         got = list(pool.map(lambda i: wide.run(f"sleep 1; echo {i}", 10).stdout, range(16)))
     wide.close()
     # all 16 at once take about 1 s; four at a time (the default) would take 4 s. A slow Mac CI runner needed more
-    # than the 0.4 s of room starting 16 shells (failed three times on 2026-11-30)
+    # than the 0.9 s of room starting 16 shells (failed three times on 2026-11-30)
     assert got == [f"{i}\n" for i in range(16)] and time.monotonic() - start < 3
 
 
