@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import '@xterm/xterm/css/xterm.css'
 
@@ -17,6 +17,7 @@ import { dismiss } from './banners'
 import { HistoryFrame } from './history/HistoryFrame'
 import { MenuItem } from './MenuItem'
 import { MonitorBar } from './MonitorBar'
+import { park } from './park'
 import { Popover } from './Popover'
 import { start, type Tab } from './tabs'
 import { copy, paste, rightClickPastes } from './xterm'
@@ -63,6 +64,8 @@ export function TerminalView({ tab, shown, rail = false, plain = false }: { tab:
   }, [tab])
 
   useEffect(() => { if (shown && !chat) tab.term.focus() }, [shown, tab, chat])
+  // not on screen: out of the window, so xterm doesn't draw its output (park.ts); before paint, so it shows at once
+  useLayoutEffect(() => park(tab.el, !shown || chat), [shown, tab, chat])
 
   const toggle = chats && (
     <div role="group" aria-label="View" className="flex shrink-0 rounded-lg border border-line-strong p-0.5">
