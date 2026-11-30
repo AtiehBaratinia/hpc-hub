@@ -150,7 +150,26 @@ export function items(events: ChatEvent[], cwd = '', draft = '', links: Record<s
   return out
 }
 
-export type Block = { code: boolean; text: string; table?: { head: string[]; rows: string[][] }; heading?: number }
+export type Block = { code: boolean; text: string; table?: { head: string[]; rows: string[][] }; heading?: number
+  math?: boolean }  // math: display math, \[ … \] or $$ … $$, drawn with KaTeX
+
+// Codex and Claude write math as LaTeX: \[ … \] or $$ … $$ on lines of its own, \( … \) or $…$ inside a line
+// (2026-11-30 report: \(3/4\) showed as typed). $…$ only as Pandoc reads it, so "$5 and $10" stays text.
+const DISPLAY = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g
+
+/** Prose with display math taken out as blocks of their own. */
+function withMath(text: string): Block[] {
+  const out: Block[] = []
+  let at = 0
+  for (const m of text.matchAll(DISPLAY)) {
+    out.push(...prose(text.slice(at, m.index)))
+    const tex = (m[1] ?? m[2]).trim()
+    if (tex) out.push({ code: false, text: tex, math: true })
+    at = m.index! + m[0].length
+  }
+  out.push(...prose(text.slice(at)))
+  return out
+}
 
 const ROW = /^\s*\|.*\|\s*$/
 const RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/
@@ -205,13 +224,13 @@ export function blocks(text: string): Block[] {
   parts.forEach((p, i) => {
     if (!p.trim()) return
     if (i % 2 === 1) out.push({ code: true, text: p.replace(/\n$/, '') })
-    else out.push(...prose(p))
+    else out.push(...withMath(p))
   })
   return out
 }
 
 // bold: a link, path or code inside **bold**
-export type Piece = { kind: 'plain' | 'bold' | 'code'; text: string; bold?: boolean }
+export type Piece = { kind: 'plain' | 'bold' | 'code' | 'math'; text: string; bold?: boolean }
   | { kind: 'link'; text: string; url: string; bold?: boolean } | { kind: 'path'; text: string; spot: Spot; code?: boolean; bold?: boolean }
 
 const TRAIL = /[.,;:!?'")\]}>]+$/  // sentence punctuation after a bare link is not part of it
@@ -219,7 +238,7 @@ const TRAIL = /[.,;:!?'")\]}>]+$/  // sentence punctuation after a bare link is 
 /** **bold**, `code`, [text](https://…), bare https:// links and file paths inside a line, as pieces to draw. */
 export function inline(text: string): Piece[] {
   const out: Piece[] = []
-  const re = /(\*\*[^*\n]+\*\*|`[^`\n]+`|\[[^\]\n]+\]\([^)\s]+\)|https?:\/\/[^\s<>`]+)/g
+  const re = /(\*\*[^*\n]+\*\*|`[^`\n]+`|\\\(.+?\\\)|(?<![\\$\w])\$(?=[^\s$])[^$\n]*?[^\s\\$]\$(?![\w$])|\[[^\]\n]+\]\([^)\s]+\)|https?:\/\/[^\s<>`]+)/g
   let at = 0
   const add = (s: string) => { if (s) { const last = out.at(-1); if (last?.kind === 'plain') last.text += s; else out.push({ kind: 'plain', text: s }) } }
   const plain = (s: string) => {
@@ -236,6 +255,8 @@ export function inline(text: string): Piece[] {
       if (inner.every((p) => p.kind === 'plain')) out.push({ kind: 'bold', text: s.slice(2, -2) })
       else for (const p of inner) out.push(p.kind === 'plain' ? { kind: 'bold', text: p.text } : { ...p, bold: true })
     }
+    else if (s.startsWith('\\(')) out.push({ kind: 'math', text: s.slice(2, -2).trim() })
+    else if (s.startsWith('$')) out.push({ kind: 'math', text: s.slice(1, -1) })
     else if (s.startsWith('`')) {
       const t = s.slice(1, -1), p = spot(t, true)
       out.push(p ? { kind: 'path', text: t, spot: p, code: true } : { kind: 'code', text: t })

@@ -110,7 +110,7 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
         </Section>
         <Section title="Dictionary">
           <ToggleRow label="Look up words in chats"
-            sub="Click a word in a chat to see what it means and hear it. Only that word is sent, to dictionaryapi.dev."
+            sub="Double-click a word in a chat to see what it means and hear it. Only that word is sent, to dictionaryapi.dev."
             checked={prefs.dictionary} onChange={(on) => save({ dictionary: on })} />
         </Section>
         <Section title="Experimental" note="They may change or break.">

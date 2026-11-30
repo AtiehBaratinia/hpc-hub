@@ -18,6 +18,7 @@ import { blocks, EFFORTS, inline, items, MODELS, MODES, needsTerminal, starting,
 import { pend, pendingNote, pends, settle, type Pending } from './pending'
 import { openSpot } from './openSpot'
 import type { Spot } from './paths'
+import { TeX } from './Math'
 import { useChat } from './useChat'
 import { useDictionary } from './dictionarySetting'
 import { WordCard, type WordPick } from './WordCard'
@@ -59,6 +60,7 @@ function Inline({ text }: { text: string }) {
         className="text-accent-text underline decoration-1 underline-offset-2 hover:decoration-2 [overflow-wrap:anywhere]"><Hl text={p.text} /></a>
     : p.kind === 'bold'
     ? <b key={j}><Hl text={p.text} /></b>
+    : p.kind === 'math' ? <TeX key={j} tex={p.text} />
     : p.kind === 'code' ? <code key={j} className="rounded bg-inset px-1 font-mono text-[13px]"><Hl text={p.text} /></code>
       : <span key={j}><Hl text={p.text} /></span>
   }
@@ -97,6 +99,7 @@ function Prose({ text, rise }: { text: string; rise: string }) {
                     <td key={j} className="px-3 py-1.5 align-top"><Inline text={c} /></td>))}</tr>))}</tbody>
               </table>
             </div>
+          : b.math ? <TeX key={i} tex={b.text} display />
           : b.heading
             ? <div key={i} className={`font-semibold ${b.heading <= 2 ? 'text-base' : 'text-sm'} mt-1`}><Inline text={b.text} /></div>
             : <p key={i} className="m-0 whitespace-pre-wrap"><Inline text={b.text} /></p>)}
@@ -210,7 +213,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
   const list = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
   const area = useRef<HTMLDivElement>(null)
-  const dictionary = useDictionary()  // Settings, Dictionary: a click on a plain word shows what it means
+  const dictionary = useDictionary()  // Settings, Dictionary: a double-click on a plain word shows what it means
   const [word, setWord] = useState<WordPick | null>(null)
   const atEnd = useRef(true)  // following the end: what comes in scrolls into view
   const gliding = useRef(false)  // a smooth scroll of ours to the end, on its way: it never ends following
@@ -396,7 +399,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
       <div ref={area} className="relative min-h-0 flex-1">
       {finding && <TextFind input={findBox} query={query} hit={hit} onQuery={setQuery} onStep={step} onClose={closeFind} />}
       <div ref={list} className="h-full overflow-y-auto select-text"
-        onClick={(e) => {
+        onDoubleClick={(e) => {  // a double-click, so a single click still just places the cursor or ends a selection
           if (!dictionary || !content.current) return
           const w = wordUnder(e, content.current)
           if (w) setWord(w)

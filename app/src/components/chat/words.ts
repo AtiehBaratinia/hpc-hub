@@ -1,4 +1,4 @@
-// Which word a click in the chat landed on, for the dictionary. Only plain text: a link, a path, a button, code or
+// Which word a double-click in the chat landed on, for the dictionary. Only plain text: a link, a path, a button, code or
 // anything else the chat already does something with on a click keeps doing that.
 
 const LETTER = /[A-Za-z]/
@@ -7,7 +7,7 @@ export const MAX_WORD = 40
 
 /** Things a click already means something on, and code (commands, file names): no dictionary there. */
 export const TAKEN = 'a, button, input, textarea, select, summary, label, [role="button"], [role="menuitem"], ' +
-  '[contenteditable="true"], code, pre, kbd, [data-no-dictionary]'
+  '[contenteditable="true"], code, pre, kbd, .chat-math, [data-no-dictionary]'
 
 /** The English word around offset in text: { word, start, end }, or null on a space, a number, a symbol, another
  * script, a single letter or something too long to be a word. Quotes and dashes at its ends are left out. */
@@ -41,13 +41,11 @@ function caretAt(x: number, y: number): Caret | null {
   return r ? { node: r.startContainer, offset: r.startOffset } : null
 }
 
-/** The word under a click inside root, with where it is on screen; null when the click wasn't on a plain word. */
+/** The word under a double-click inside root (the browser has selected it by then, which is fine), with where it is on screen; null when the click wasn't on a plain word. */
 export function wordUnder(e: { clientX: number; clientY: number; target: EventTarget | null }, root: Element):
   { word: string; rect: DOMRect } | null {
   const target = e.target instanceof Element ? e.target : null
   if (!target || !root.contains(target) || target.closest(TAKEN)) return null
-  const sel = window.getSelection()
-  if (sel && !sel.isCollapsed && sel.toString().trim()) return null  // you were selecting text, not clicking a word
   const caret = caretAt(e.clientX, e.clientY)
   if (!caret || caret.node.nodeType !== Node.TEXT_NODE || !root.contains(caret.node)) return null
   if (caret.node.parentElement?.closest(TAKEN)) return null
