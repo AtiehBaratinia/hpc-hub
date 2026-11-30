@@ -14,7 +14,7 @@ import type { Tab } from '../terminals/tabs'
 import { chatAgentOf, CHAT_AGENTS } from './agents'
 import { arrive, rises, type Arrivals } from './arrivals'
 import { isEcho, loadDraft, saveDraft, type Sent } from './draft'
-import { blocks, EFFORTS, gaveBack, inline, items, MODELS, MODES, needsTerminal, starting, toolHolds, type Item, type Mode, type Piece } from './model'
+import { blocks, EFFORTS, gaveBack, hookBlocked, inline, isHookNote, items, MODELS, MODES, needsTerminal, starting, toolHolds, type Item, type Mode, type Piece } from './model'
 import { pend, pendingNote, pends, settle, type Pending } from './pending'
 import { openSpot } from './openSpot'
 import type { Spot } from './paths'
@@ -452,6 +452,10 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
             if (it.kind === 'command') {
               return <div key={it.id} className={`self-end font-mono text-sm text-dim${rise(it.id)}`}><Hl text={it.text} /></div>
             }
+            if (it.kind === 'note' && isHookNote(it.text)) {
+              return <div key={it.id} role="alert" className={`rounded-xl border border-line-strong bg-warn-bg px-4 py-3 text-sm whitespace-pre-wrap${rise(it.id)}`}>
+                <b>{it.text.split('\n')[0]}</b>{it.text.includes('\n') && <>{'\n'}<Hl text={it.text.slice(it.text.indexOf('\n') + 1)} /></>}</div>
+            }
             if (it.kind === 'note') return <div key={it.id} className={`text-center text-xs whitespace-pre-wrap text-dim${rise(it.id)}`}><Hl text={it.text} /></div>
             return <Prose key={it.id} text={it.text} rise={rise(it.id)} />
           })}
@@ -515,7 +519,10 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
           )}
           {given && (
             <div className="mb-2 flex items-center gap-2 rounded-lg bg-accent-soft px-3 py-1.5 text-sm">
-              <span className="min-w-0 flex-1">{gaveBack(state.events, given)
+              <span className="min-w-0 flex-1">{hookBlocked(state.events)
+                ? <>A hook in your Claude setup refused this message (it says why above), so it is back in {who}'s box.
+                  Do what the hook asks, then send it again.</>
+                : gaveBack(state.events, given)
                 ? <>{who} gave your message back, unsent. Edit it below and send: it replaces what is in {who}'s box.</>
                 : <>{who}'s box has text that wasn't sent: <b className="[overflow-wrap:anywhere]">"{given.length > 60 ? `${given.slice(0, 60)}…` : given}"</b>.
                   Sending a message replaces it.</>}</span>

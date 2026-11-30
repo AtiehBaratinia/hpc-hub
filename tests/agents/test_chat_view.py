@@ -265,3 +265,24 @@ def test_an_older_claude_with_a_rounded_input_box_reads_its_mode():
     screen = "\n".join(["answer text", *box, "  ⏸ plan mode on (shift+tab to cycle)"])
     r = chat_view.parse_screen(screen)
     assert (r["mode"], r["ready"]) == ("plan", True)
+
+
+# 2026-11-30 report: a hook (an authenticator lock) refused a message three times; the chat showed only the text in
+# Claude's box, because Claude writes the refusal only as a system line
+HOOK_LINE = {"type": "system", "subtype": "informational", "level": "warning", "uuid": "s1",
+             "content": "UserPromptSubmit operation blocked by hook:\nLocked. Start your message with the code from "
+                        "your authenticator app.\n\nOriginal prompt: write the proposal"}
+
+
+def test_a_hook_that_refused_your_message_says_why():
+    got = chat_view.events([HOOK_LINE])
+    assert got == [{"kind": "note", "id": "s1", "line": "s1", "text": chat_view.BLOCKED +
+                    "\nLocked. Start your message with the code from your authenticator app."}]
+    assert "write the proposal" not in got[0]["text"]  # your message is back in the box, not repeated here
+
+
+def test_a_hook_that_refused_something_else_names_it_and_other_system_lines_stay_out():
+    tool = dict(HOOK_LINE, uuid="s2", content="Stop operation blocked by hook:\nTests must pass first.")
+    other = dict(HOOK_LINE, uuid="s3", content="Remote Control disconnected")
+    got = chat_view.events([tool, other])
+    assert [e["text"] for e in got] == ["A hook in your Claude setup blocked Stop.\nTests must pass first."]

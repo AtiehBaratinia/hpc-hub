@@ -146,6 +146,22 @@ def _prompt(p) -> str:
     return _text(p) if isinstance(p, list) else ""
 
 
+HOOK_BLOCK = re.compile(r"^(\w+) operation blocked by hook:\s*(.*?)\s*(?:\n\s*Original prompt:.*)?$", re.S)
+BLOCKED = "Your message wasn't sent: a hook in your Claude setup blocked it."  # model.ts HOOK_NOTE says the same
+
+
+def _blocked(content: str) -> str:
+    """A hook's refusal (Claude's "UserPromptSubmit operation blocked by hook: <why>") as a note, or "". Claude puts
+    your message back in its box and writes this only as a system line, which the view left out (2026-11-30 report:
+    an authenticator lock refused a message three times, and the chat showed only the text sitting in the box)."""
+    m = HOOK_BLOCK.match(content.strip())
+    if not m:
+        return ""
+    why = m.group(2).strip()
+    head = BLOCKED if m.group(1) == "UserPromptSubmit" else f"A hook in your Claude setup blocked {m.group(1)}."
+    return f"{head}\n{why}" if why else head
+
+
 def _event(d, out: list[dict]) -> None:
     """One conversation line's items, added to out."""
     if not isinstance(d, dict):
@@ -162,6 +178,8 @@ def _event(d, out: list[dict]) -> None:
         return
     if kind == "system" and d.get("subtype") == "compact_boundary":
         out.append({"kind": "note", "id": uid, "text": "The conversation was compacted"})
+    if kind == "system" and isinstance(d.get("content"), str) and (said := _blocked(d["content"])):
+        out.append({"kind": "note", "id": uid, "text": said})
     if kind == "user":
         if d.get("isCompactSummary"):
             out.append({"kind": "note", "id": uid, "text": "Earlier messages were summarized"})

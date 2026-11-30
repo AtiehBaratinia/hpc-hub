@@ -62,7 +62,7 @@ describe('stopping and editing a message (2026-11-22 report: messages ran togeth
   })
   // 2026-11-30 report: a "۵" typed in the terminal (Persian keyboard) showed as "Claude gave your message back"
   it("text typed into the box some other way is called that, and can be cleared without sending", () => {
-    expect(view).toContain("{gaveBack(state.events, given)")
+    expect(view).toContain(": gaveBack(state.events, given)")
     expect(view).toContain("{who}'s box has text that wasn't sent")
     expect(view).toMatch(/clear\(\)\.then\(/)
   })

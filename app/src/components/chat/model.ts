@@ -116,6 +116,16 @@ export function describe(name: string, input: Record<string, unknown>, cwd = '')
   }
 }
 
+/** A hook in Claude's setup refused something (chat_view.py _blocked): the note starts with one of these. */
+export const HOOK_NOTE = "Your message wasn't sent: a hook in your Claude setup blocked it."
+export const isHookNote = (text: string) => text.startsWith(HOOK_NOTE) || text.startsWith('A hook in your Claude setup blocked')
+
+/** Did a hook refuse your last message (the last thing in the chat says so)? Claude put it back in its box. */
+export const hookBlocked = (events: ChatEvent[]) => {
+  const last = events.at(-1)
+  return last?.kind === 'note' && last.text.startsWith(HOOK_NOTE)
+}
+
 /** Is what sits in the agent's input box your last message, given back unsent (you stopped it before it took it)?
  * Otherwise it was typed there some other way: in the terminal, a stray key, a 5 on a Persian keyboard (2026-11-30). */
 export function gaveBack(events: ChatEvent[], draft: string): boolean {
