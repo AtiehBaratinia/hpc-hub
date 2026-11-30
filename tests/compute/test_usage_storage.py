@@ -60,7 +60,8 @@ def test_each_accounts_people_stay_in_its_own_rows():
     by = {r.label: r for r in rows}
     assert set(by["groupa project"].people) == {"ab12", "jdoe"}
     assert set(by["groupb project"].people) == {"cd34", "jdoe"}
-    assert round(by["groupb project"].people["jdoe"], 1) == 24.3 and round(by["groupa project"].people["jdoe"], 1) == 31.4
+    assert round(by["groupb project"].people["jdoe"], 1) == 24.3
+    assert round(by["groupa project"].people["jdoe"], 1) == 31.4
     assert by["groupb scratch"].people == {"ef56": 1.0} and by["groupa scratch"].people == {}
     for r in rows:  # nobody's share is more than the whole
         assert sum(r.people.values()) <= r.used + 1
