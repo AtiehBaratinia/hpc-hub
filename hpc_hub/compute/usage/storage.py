@@ -6,7 +6,7 @@ from .sections import run_script, sections
 
 STORAGE = r"""A=$1
 echo @QUOTA
-if [ -x /apps/site/bin/quota_info.sh ]; then /apps/site/bin/quota_info.sh
+q=$(if [ -x /apps/site/bin/quota_info.sh ]; then /apps/site/bin/quota_info.sh
 elif command -v getquota >/dev/null; then getquota
 elif command -v lfs >/dev/null && findmnt -n -t lustre >/dev/null; then  # Lustre (Expanse): one row per filesystem
   echo "Usage for account: $A"
@@ -22,10 +22,17 @@ elif command -v lfs >/dev/null && findmnt -n -t lustre >/dev/null; then  # Lustr
     echo "   $label Storage: ${g%|*} GB (of ${g#*|} GB quota)"
     echo "     User $USER Usage: ${u%|*} GB"
   done
-else df -h "$HOME"; fi 2>/dev/null
+else df -h "$HOME"; fi 2>/dev/null)
+printf '%s\n' "$q"
 echo @USERS
+# each account the quota tool shows: the people in its own filesets (sata1-project_<account>), nobody else's
 f=/mmfs1/apps/utils/custom/.mmfs1_quotas
-[ -r "$f" ] && awk -v a="_$A" '$3 == "USR" && index($2, a) {print $1"|"$2"|"$4}' "$f"
+accts=$(printf '%s\n' "$q" | sed -n 's/^Usage for account: *//p' | tr -s ' \n' ' ')
+[ -n "${accts// /}" ] || accts=$A
+[ -r "$f" ] && awk -v accts="$accts" '
+  BEGIN {n = split(accts, x, " "); for (i = 1; i <= n; i++) if (x[i] != "") w["_" x[i]] = 1}
+  $3 == "USR" {for (k in w) if (length($2) > length(k) && substr($2, length($2) - length(k) + 1) == k) {
+    print $1"|"$2"|"$4; break}}' "$f"
 true"""
 
 QUOTA_RE = re.compile(r"(\d+) GB(?: \(of (\d+) GB quota\))?")
@@ -42,6 +49,7 @@ class Storage:
     file_limit: int = 0
     backup: str = ""  # Yes or No as the quota tool says, "" = not said
     purged: int = 0  # days before files are deleted, 0 = never or not said (Yale's getquota)
+    account: str = ""  # the account it belongs to, when the quota tool says (its filesets end in _<account>)
 
 
 def parse_getquota(lines: list[str]) -> list[Storage]:
@@ -81,15 +89,17 @@ def parse_storage(text: str) -> tuple[list[Storage], str]:
                 rows.append(Storage("Home", int(m.group(1)), int(m.group(2) or 0), int(m.group(1))))
             else:
                 kind = s.split(" Storage", 1)[0].strip().lower()
-                rows.append(Storage(f"{account} {kind}".strip(), int(m.group(1)), int(m.group(2) or 0)))
+                rows.append(Storage(f"{account} {kind}".strip(), int(m.group(1)), int(m.group(2) or 0),
+                                    account=account))
     for line in sec.get("USERS", []):
         p = line.split("|")
         if len(p) != 3 or not p[2].isdigit():
             continue
         kind = "project" if "project" in p[1] else "scratch" if "scratch" in p[1] else ""
         gb = int(p[2]) / 1024 / 1024  # KB
-        for r in rows:
-            if kind and r.label.endswith(kind) and gb >= 0.05:
+        for r in rows:  # only into its own account's row: with two accounts, both have a project row
+            mine = not r.account or p[1].endswith("_" + r.account)  # (2026-11-30: one's people showed in both)
+            if kind and mine and r.label.endswith(kind) and gb >= 0.05:
                 r.people[p[0]] = r.people.get(p[0], 0) + gb
     rows = rows or parse_getquota(sec.get("QUOTA", []))
     raw = "" if rows else "\n".join(sec.get("QUOTA", [])).strip()
