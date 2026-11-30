@@ -348,3 +348,71 @@ def test_the_keys_it_sends():
             chat_codex.key_command("hpchub-codex-1-143000", bad)
     line = chat_codex.send_command("hpchub-codex-1-143000", "hi", draft="old text")
     assert "C-a C-k Delete" in line and "paste-buffer -p" in line and line.endswith("Enter")
+
+
+# -- whether Codex is working, from its file (Codex 0.172 no longer prints "esc to interrupt") ---------------------
+
+def turn_file(day, *kinds) -> Path:
+    """A chat whose last events are these (task_started, task_complete, turn_aborted)."""
+    f = day / NAME
+    lines = ITEMS.read_text().splitlines()
+    lines = [ln for ln in lines if '"task_' not in ln]
+    for k in kinds:
+        lines.append(json.dumps({"timestamp": "2027-03-02T14:31:00.000Z", "type": "event_msg",
+                                 "payload": {"type": k, "turn_id": "t2", "last_agent_message": "task_started"}}))
+    f.write_text("\n".join(lines) + "\n")
+    return f
+
+
+def test_a_turn_codex_started_and_has_not_ended_is_working(home):
+    h, day = home
+    turn_file(day, "task_complete", "task_started")
+    assert run(h, file=SHOWN)["working"] is True
+    turn_file(day, "task_started", "task_complete")  # its last message even says task_started: still over
+    assert run(h, file=SHOWN)["working"] is False
+    turn_file(day, "task_started", "turn_aborted")  # stopped with Esc
+    assert run(h, file=SHOWN)["working"] is False
+    turn_file(day)  # the end of the file doesn't say
+    assert run(h, file=SHOWN)["working"] is None
+
+
+def test_a_turn_that_never_ended_and_went_quiet_long_ago_is_over(home):
+    h, day = home
+    f = turn_file(day, "task_started")
+    old = f.stat().st_mtime - chat_codex.TURN_STALE - 60
+    os.utime(f, (old, old))
+    assert run(h, file=SHOWN)["working"] is False  # Codex quit mid-turn
+
+
+def test_reading_on_from_the_end_still_says_whether_it_works(home):
+    h, day = home
+    f = turn_file(day, "task_started")
+    got = run(h, file=SHOWN, offset=f.stat().st_size)
+    assert got["lines"] == [] and got["working"] is True
+
+
+def test_the_screen_is_busy_while_the_file_says_codex_works(home, monkeypatch):
+    h, day = home
+    turn_file(day, "task_started")
+    found = codex_where.Rollout("01b0aa11-0000-7000-8000-000000000001", 0, 0, "/home/jdoe/survey", SHOWN)
+    monkeypatch.setattr(codex_where, "find", lambda ssh, session, title="": found)
+    session = "hpchub-codex-1700001-143002"
+    chat_codex.read(Remote(h), session)
+
+    class Pane:
+        def on_login(self, cmd, timeout=20):
+            return subprocess.CompletedProcess(cmd, 0, IDLE, "")
+    got = chat_codex.screen(Pane(), session)
+    assert got["busy"] and got["box"] and not got["ask"]  # the pane shows an idle box, as Codex 0.172's does
+    clock = [chat_codex.time.monotonic() + chat_codex.TURN_FRESH + 1]
+    monkeypatch.setattr(chat_codex.time, "monotonic", lambda: clock[0])
+    assert not chat_codex.screen(Pane(), session)["busy"]  # an old read says nothing now
+    turn_file(day, "task_started", "task_complete")
+    chat_codex.read(Remote(h), session)
+    assert not chat_codex.screen(Pane(), session)["busy"]
+
+
+def test_a_question_is_not_hidden_by_working():
+    got = chat_codex.parse_screen(APPROVAL, working=True)
+    assert got["ask"] and not got["busy"]
+    assert chat_codex.parse_screen(IDLE, working=True)["busy"]

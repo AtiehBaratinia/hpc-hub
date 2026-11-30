@@ -15,7 +15,9 @@ Codex has written two shapes of file:
 Both are read; each shape's messages come from its event_msg lines only (the response_item copies are left out).
 
 What waits on you (Codex asking to run a command or make edits, a menu) is read from the pane (parse_screen) and
-answered with the arrow keys and Enter (key_command)."""
+answered with the arrow keys and Enter (key_command). Whether Codex is working comes from its file too: a turn it
+started (task_started) and hasn't ended (task_complete, turn_aborted). Codex 0.172 stopped printing "esc to
+interrupt", the pane's only sign of it, so the view showed nothing while ChatGPT worked (2026-11-29 report)."""
 
 import base64
 import json
@@ -31,13 +33,17 @@ MODES = False  # Codex has no Shift+Tab permission modes for chat.mode to switch
 READ_MAX = 800_000  # bytes read at once; the first read shows this much of a long chat's end
 STRING_MAX = 12_000  # characters kept of any one string
 LOOK_EVERY = 5  # seconds between looks for a tab's file while Codex has written none (a look runs sacct)
+TURN_TAIL = 256_000  # bytes at the file's end looked through for the last turn's start or end
+TURN_STALE = 30 * 60  # seconds without a write after which a turn that never ended is taken as over (Codex quit)
+TURN_FRESH = 15  # seconds a read's answer on working counts for the screen's
 SKIP = ("exec", "wait", "write_stdin", "request_user_input", "request_user_input_async")  # not steps of their own
 
 # Runs on the cluster (python3 3.6+). argv[1]: base64 JSON {file, offset, since}. Prints one JSON object.
 SCRIPT = r'''
-import base64, glob, json, os, sys
+import base64, glob, json, os, sys, time
 a = json.loads(base64.b64decode(sys.argv[1]).decode())
 READ_MAX, STRING_MAX = int(sys.argv[2]), int(sys.argv[3])
+TURN_TAIL, TURN_STALE = int(sys.argv[5]), int(sys.argv[6])
 SKIP = set(sys.argv[4].split(","))
 root = os.path.realpath(os.path.expanduser("~/.codex/sessions"))
 def ours(p):
@@ -135,22 +141,45 @@ for raw in data[skip:done].split(b"\n"):
         d = shrink(d)
         d["at"] = here_at  # where the line starts in the file: the items' ids
         lines.append(d)
+def working():
+    """True while a turn Codex started hasn't ended, False when it has, None when the end of the file doesn't say."""
+    try:
+        if time.time() - os.path.getmtime(path) > TURN_STALE:
+            return False
+        with open(path, "rb") as f:
+            f.seek(max(0, size - TURN_TAIL))
+            tail = f.read()
+    except OSError:
+        return None
+    for raw in reversed(tail.split(b"\n")):
+        if b"event_msg" not in raw or not any(t in raw for t in (b"task_started", b"task_complete", b"turn_aborted")):
+            continue
+        try:
+            t = json.loads(raw.decode("utf-8", "replace")).get("payload", {}).get("type")
+        except (ValueError, AttributeError):
+            continue
+        if t == "task_started":
+            return True
+        if t in ("task_complete", "turn_aborted"):
+            return False
+    return None
 shown = path  # as ~/.codex/sessions/..., also when home is a link (a newer file is found where it leads)
 for home in (os.path.expanduser("~"), os.path.realpath(os.path.expanduser("~"))):
     if path.startswith(home + os.sep):
         shown = "~" + path[len(home):]
         break
 print(json.dumps({"file": shown, "offset": start + done, "size": size, "trimmed": trimmed, "reset": reset,
-                  "lines": lines}))
+                  "lines": lines, "working": working()}))
 '''
 
 
 def read_command(file: str, offset: int = -1, since: float = 0) -> str:
     args = base64.b64encode(json.dumps({"file": file, "offset": offset, "since": since}).encode()).decode()
-    return f"python3 -c {shlex.quote(SCRIPT)} {args} {READ_MAX} {STRING_MAX} {','.join(SKIP)}"
+    return f"python3 -c {shlex.quote(SCRIPT)} {args} {READ_MAX} {STRING_MAX} {','.join(SKIP)} {TURN_TAIL} {TURN_STALE}"
 
 
 _looked: dict[str, float] = {}  # tab -> when its file was last looked for and not there
+_turn: dict[str, tuple[bool, float]] = {}  # tab -> (Codex working, when read), from the last read of its file
 
 
 def read(ssh: SshMaster, session: str, file: str = "", offset: int = -1, since: float = 0) -> dict:
@@ -176,6 +205,8 @@ def read(ssh: SshMaster, session: str, file: str = "", offset: int = -1, since: 
         raise RuntimeError(res.stderr.strip().splitlines()[-1] if res.stderr.strip() else "Could not read the chat")
     if data.get("waiting"):
         return {"waiting": True}
+    if isinstance(data.get("working"), bool):
+        _turn[session] = (data["working"], time.monotonic())
     lines = data.get("lines") or []
     cwd = next((d["payload"]["cwd"] for d in reversed(lines) if d.get("type") in ("session_meta", "turn_context")
                 and d["payload"].get("cwd")), "")
@@ -490,17 +521,18 @@ def _box(lines: list[str], raw: list[str]) -> tuple[bool, str]:
     return False, ""
 
 
-def parse_screen(text: str) -> dict:
+def parse_screen(text: str, working: bool = False) -> dict:
     """Codex's pane (with its colours, or as plain text) in the shape chat_view.parse_screen gives Claude's: busy,
     background (never: Codex has no Ctrl+B), mode (always ask: Codex has no modes to switch), ask (a question with
-    its choices; with none when Codex shows something only the terminal can answer), ready, box and draft."""
+    its choices; with none when Codex shows something only the terminal can answer), ready, box and draft.
+    working: Codex's file says a turn is going on (busy even when the pane doesn't say so)."""
     raw = text.splitlines()
     lines = [TERMINAL_CODES.sub("", ln).rstrip() for ln in raw]
     while lines and not lines[-1].strip():
         lines.pop()
         raw.pop()
     tail = "\n".join(lines[-12:]).lower()
-    busy = "esc to interrupt" in tail
+    busy = working or "esc to interrupt" in tail
     options, first = _choices(lines)
     ask = None
     if options and first is not None:
@@ -526,7 +558,13 @@ def screen(ssh: SshMaster, session: str, node: str = "") -> dict:
     if res.returncode != 0 and not res.stdout:
         return {"gone": True, "busy": False, "background": False, "mode": "ask", "ask": None, "ready": False,
                 "box": False, "draft": ""}
-    return parse_screen(res.stdout)
+    return parse_screen(res.stdout, working(session))
+
+
+def working(session: str) -> bool:
+    """Is Codex working, as its file said at the last read (the view reads it every couple of seconds)?"""
+    busy, at = _turn.get(session, (False, 0.0))
+    return busy and time.monotonic() - at < TURN_FRESH
 
 
 def send_command(session: str, text: str, draft: str = "", node: str = "") -> str:
