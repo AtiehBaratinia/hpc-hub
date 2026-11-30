@@ -129,7 +129,7 @@ def test_several_presses_are_one_tmux_command():
         chat_view.key_command("s", "mode:9")
 
 
-# -- chat.clear: what sits unsent in the agent's box goes, nothing is sent (2026-11-30 report: a "۵" sat in Claude's box)
+# -- chat.clear: what sits unsent in the box goes, nothing is sent (2026-11-30 report: a "۵" sat in Claude's box)
 
 @pytest.fixture
 def boxed(monkeypatch):
