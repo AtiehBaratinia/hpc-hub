@@ -262,7 +262,23 @@ def list_sessions(ssh: SshMaster, *also: str) -> Listing:
     return parse(text + "NODE_LIST\n" + "".join(found))
 
 
+def _on_which(line: str) -> tuple[str, str]:
+    """(node, its own line) for a line on() made for a node; ("", line) for any other."""
+    if not line.startswith(NODE_SSH + " "):
+        return "", line
+    try:
+        words = shlex.split(line[len(NODE_SSH) + 1:])
+    except ValueError:
+        return "", line
+    return (words[0], words[1]) if len(words) == 2 and not words[0].startswith("-") else ("", line)
+
+
 def run(ssh: SshMaster, line: str) -> None:
-    res = ssh.on_login(line, timeout=30)  # the line itself says which node
+    """The line itself says which node. Keys for a node go through the shell kept there (as read_on), so a press in
+    the Chat view skips the ssh hop from the login node (about 0.5 s on Wulver); never twice, though."""
+    node, there = _on_which(line)
+    res = ssh.once_on_host(node, there, 30) if node else None
+    if res is None:
+        res = ssh.on_login(line, timeout=30)
     if res.returncode != 0:
         raise RuntimeError(res.stderr.strip() or "tmux command failed")

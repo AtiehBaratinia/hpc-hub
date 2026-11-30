@@ -312,6 +312,19 @@ class SshMaster:
         except (FastShellError, subprocess.TimeoutExpired):
             return None
 
+    def once_on_host(self, node: str, command: str, timeout: float = 30) -> subprocess.CompletedProcess | None:
+        """run_on_host for a command that must not run twice (keys typed into tmux). None only when it never ran, so
+        another way may run it; once it may have run, an error (or the timeout) is the answer instead."""
+        shell = self._shell_on(node)
+        if not shell:
+            return None
+        try:
+            return shell.run(self.wrap(command), timeout)
+        except FastShellError as e:
+            if e.sent:
+                return subprocess.CompletedProcess(command, 255, "", f"connection to the node broke: {e}")
+            return None
+
     def _shell_on(self, node: str) -> FastShell | None:
         with self._shell_lock:
             if time.monotonic() < self._node_off.get(node, 0):

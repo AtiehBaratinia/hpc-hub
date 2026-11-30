@@ -30,6 +30,13 @@ class FakeSsh:
         mark = f"{tmux.READ_MARK}\n" if tmux.READ_MARK in command else ""
         return subprocess.CompletedProcess(command, 0, self.on_node.get(node, "") + mark, "")
 
+    def once_on_host(self, node, command, timeout=30):
+        """None: no shell kept on that node, so keys take the ssh hop (what the tests above look at)."""
+        if not getattr(self, "kept", False):
+            return None
+        self.ran.append((node, command))
+        return subprocess.CompletedProcess(command, 0, "", "")
+
 
 class FakeSession:
     def __init__(self, ssh, allocation=None):
@@ -167,6 +174,14 @@ def test_send_types_into_a_session_on_its_node(ssh):
     assert "n0042" in line and "paste-buffer -p" in line and "Enter" in line
     with pytest.raises(ValueError, match="Nothing"):
         terminals.send("wulver", "s", "   ")
+
+
+def test_keys_go_through_the_shell_kept_on_the_node(ssh):
+    """No ssh hop from the login node (about 0.5 s on Wulver) when a shell is kept on the session's node."""
+    ssh.kept = True
+    terminals.send("wulver", "hpchub-claude-123-0900", "fix line 3", node="n0042")
+    ((node, line),) = ssh.ran
+    assert node == "n0042" and "paste-buffer -p" in line and not line.startswith("ssh")
 
 
 def test_history_reads_on_the_sessions_node(monkeypatch):

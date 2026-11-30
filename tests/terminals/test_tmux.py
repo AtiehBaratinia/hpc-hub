@@ -305,3 +305,67 @@ def test_a_pane_gone_from_the_node_still_reads_as_gone():
             return subprocess.CompletedProcess(command, 1, "", "can't find session")
     from hpc_hub.agents import chat_view
     assert chat_view.screen(Gone(), "hpchub-claude-1700001-ab12cd34", "n0042")["gone"]
+
+
+class KeysSsh:
+    """Keys sent to a node: by the kept shell (answer: what once_on_host gives) or by the hop."""
+    def __init__(self, answer):
+        self.answer, self.hops, self.kept = answer, [], []
+
+    def once_on_host(self, node, command, timeout=30):
+        self.kept.append((node, command))
+        return self.answer
+
+    def on_login(self, command, timeout=60, fast=None):
+        self.hops.append(command)
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+
+def test_keys_for_a_node_go_through_its_kept_shell():
+    line = "tmux send-keys -t 'hpchub-claude-1700001-ab12cd34:' 1"
+    ssh = KeysSsh(subprocess.CompletedProcess("", 0, "", ""))
+    tmux.run(ssh, tmux.on("n0042", line))
+    assert ssh.kept == [("n0042", line)] and ssh.hops == []
+
+
+def test_keys_that_never_reached_the_node_take_the_hop():
+    ssh = KeysSsh(None)
+    tmux.run(ssh, tmux.on("n0042", "tmux send-keys -t 's:' Enter"))
+    assert ssh.hops == [tmux.on("n0042", "tmux send-keys -t 's:' Enter")]
+
+
+def test_keys_that_may_have_been_typed_are_never_typed_again():
+    ssh = KeysSsh(subprocess.CompletedProcess("", 255, "", "connection to the node broke"))
+    with pytest.raises(RuntimeError, match="broke"):
+        tmux.run(ssh, tmux.on("n0042", "tmux send-keys -t 's:' Enter"))
+    assert ssh.hops == []
+
+
+def test_only_plain_node_lines_are_taken_apart():
+    assert tmux._on_which(tmux.on("n0042", "tmux ls; echo 'a b'")) == ("n0042", "tmux ls; echo 'a b'")
+    assert tmux._on_which("tmux ls") == ("", "tmux ls")
+    tty = tmux.on("n0042", "tmux attach", tty=True)
+    assert tmux._on_which(tty) == ("", tty)  # a terminal's line, never sent through a kept shell
+
+
+def test_once_on_host_never_runs_a_command_twice():
+    """The kept shell broke after the keys were sent: an error, not None (which would send them again)."""
+    from hpc_hub.core import ssh as ssh_mod
+
+    class Broke:
+        slots, alive = 16, True
+
+        def __init__(self, sent):
+            self.sent = sent
+
+        def run(self, command, timeout):
+            raise ssh_mod.FastShellError("shell closed", sent=self.sent)
+
+    m = ssh_mod.SshMaster.__new__(ssh_mod.SshMaster)
+    m.slurm_path = ""
+    for sent, want in ((True, 255), (False, None)):
+        m._shell_on = lambda node, s=sent: Broke(s)
+        got = m.once_on_host("n0042", "tmux send-keys -t s: Enter")
+        assert (got.returncode if got else None) == want
+    m._shell_on = lambda node: None
+    assert m.once_on_host("n0042", "x") is None
