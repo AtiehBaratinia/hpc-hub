@@ -202,7 +202,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
   title: ReactNode; toggle: ReactNode; onTerminal: () => void }) {
   const toast = useToast()
   const go = useGo()
-  const { state, send, key, clear, stop, background, mode } = useChat(tab, shown)
+  const { state, send, key, clear, closeMenu, stop, background, mode } = useChat(tab, shown)
   const agent = chatAgentOf(tab.session) ?? CHAT_AGENTS[0]
   const who = agent.name
   const [switching, setSwitching] = useState<Mode | null>(null)  // a mode switch on its way (a few presses)
@@ -476,7 +476,15 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
                     {/^\d$/.test(o.key) && <span className="mr-2 text-dim">{o.key}</span>}{o.label}</button>
                 ))}
               </div>
-              <button onClick={onTerminal} className="self-start text-sm text-dim underline hover:text-text">Open in terminal</button>
+              {ask.menu ? (
+                <div className="flex flex-col gap-2">
+                  <p className="m-0 text-sm text-dim">{who} has a menu open that only the terminal can work. Your message sends once it is closed.</p>
+                  <div className="flex gap-2">
+                    <button onClick={onTerminal} className="h-8 rounded-lg border border-line-strong bg-window px-3 text-sm hover:bg-hover">Open in terminal</button>
+                    <button onClick={() => closeMenu().catch(fail)} className="h-8 rounded-lg border border-line-strong bg-window px-3 text-sm hover:bg-hover">Close it (Esc)</button>
+                  </div>
+                </div>
+              ) : <button onClick={onTerminal} className="self-start text-sm text-dim underline hover:text-text">Open in terminal</button>}
             </div>
           )}
           {screen?.busy && (

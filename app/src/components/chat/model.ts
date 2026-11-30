@@ -13,7 +13,8 @@ export type ChatEvent = (
 export type ReadAnswer = { waiting?: boolean; unknown?: boolean; file?: string; offset?: number; size?: number
   trimmed?: boolean; reset?: boolean; cwd?: string; events?: ChatEvent[]; links?: [string, string][] }
 
-export type Ask = { question: string; detail: string; options: { key: string; label: string }[]; permission: boolean }
+export type Ask = { question: string; detail: string; options: { key: string; label: string }[]; permission: boolean
+  menu?: boolean }  // menu: one of the agent's own (/auto-mode-setup, /config) only the terminal can work
 export type Screen = { busy: boolean; mode: Mode; ask: Ask | null; gone?: boolean
   background?: boolean  // a shell command runs now that Ctrl+B sends to the background
   ready?: boolean  // false while Claude is starting: no input box yet

@@ -132,7 +132,51 @@ def test_chat_send_refuses_when_no_box_is_there_and_types_nothing(session):
     session.screen = "  Rewind\n    fix the plot\n  ❯ (current)\n  Enter to continue · Esc to cancel"
     with pytest.raises(RuntimeError, match="menu"):
         chat.send("demo", "hpchub-claude-1-ab12cd34", "hi")
+    session.screen = MENU
+    with pytest.raises(RuntimeError, match=r"has a menu open \(Teach auto mode about your environment\?\)"):
+        chat.send("demo", "hpchub-claude-1-ab12cd34", "hi")
     assert session.ran == []
+
+
+# 2026-11-30 report: /auto-mode-setup was open; the chat said only "still starting or has a menu open"
+MENU = "\n".join([
+    "  - Review criteria (https://example.org/review/)",
+    "* Waiting for 1 background agent to finish",
+    "❯ /auto-mode-setup",
+    "─" * 70,
+    "  Teach auto mode about your environment?",
+    "",
+    "  Claude Code reads this project, your recent Claude sessions, and optionally your shell history.",
+    "",
+    "    How you use Claude here     Mixed",
+    "  ❯ Also scan shell history     off",
+    "    Also scan your other repos  off",
+    "",
+    "    Continue",
+    "",
+    "  ↑/↓ to navigate · Space to toggle · Esc to cancel",
+    ""])
+
+
+def test_a_menu_of_claudes_own_is_named_and_left_to_the_terminal():
+    got = chat_view.parse_screen(MENU)
+    assert got["ask"] == {"question": "Teach auto mode about your environment?", "detail": "", "options": [],
+                          "permission": False, "menu": True}
+    assert not got["box"] and not got["busy"]
+
+
+def test_a_working_claude_or_an_open_box_is_no_menu():
+    assert chat_view.parse_screen(MENU + "· esc to interrupt")["ask"] is None
+    assert not chat_view.parse_screen(HANDED_BACK)["ask"]
+
+
+def test_close_menu_presses_esc_only_while_the_menu_shows(session):
+    session.screen = MENU
+    assert chat.close_menu("demo", "hpchub-claude-1-ab12cd34") == {"closed": True}
+    assert session.ran[-1].endswith("Escape")
+    session.ran.clear()
+    session.screen = HANDED_BACK  # it closed already: a second Esc on an idle Claude would open rewind
+    assert chat.close_menu("demo", "hpchub-claude-1-ab12cd34") == {"closed": False} and session.ran == []
 
 
 def test_stop_presses_escape_only_while_claude_works(session):

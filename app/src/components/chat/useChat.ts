@@ -60,6 +60,8 @@ export function useChat(tab: Tab, shown: boolean) {
   const key = (k: string) => call('chat.key', { ...where, key: k })
   /** Empties the agent's input box, sending nothing (chat.clear). */
   const clear = () => call('chat.clear', where)
+  /** Esc on a menu of the agent's own, only while it still shows (chat.close_menu). */
+  const closeMenu = () => call('chat.close_menu', where)
   /** Esc only while Claude works: a second Esc on an idle Claude opens its rewind menu. */
   const stop = () => call('chat.stop', where)
   const background = () => call('chat.background', where)
@@ -67,5 +69,5 @@ export function useChat(tab: Tab, shown: boolean) {
     const screen = await call<Screen>('chat.mode', { ...where, mode: m })
     put({ ...chatState(tab.key), screen })
   }
-  return { state, send, key, clear, stop, background, mode }
+  return { state, send, key, clear, closeMenu, stop, background, mode }
 }

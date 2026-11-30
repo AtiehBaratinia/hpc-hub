@@ -84,5 +84,6 @@ export const answers: Record<string, unknown> = {
   },
   'chat.stop': () => ({ stopped: false }),
   'chat.clear': () => ({ cleared: false }),
+  'chat.close_menu': () => ({ closed: false }),
   'chat.mode': ({ mode: m }: { mode: Screen['mode'] }): Screen => { mode = m; return { busy: false, mode, ask: answered ? null : ASK } },
 }

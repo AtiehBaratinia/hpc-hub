@@ -410,6 +410,28 @@ def _draft(lines: list[str], raw: list[str]) -> str:
     return text
 
 
+# the hints under a menu of Claude's own (/auto-mode-setup, /config, /permissions...) that has no numbered choices
+MENU_HINTS = ("esc to cancel", "to navigate", "space to toggle", "esc to close", "esc to exit", "enter to select",
+              "enter to confirm", "esc to go back")
+
+
+def _terminal_menu(lines: list[str]) -> dict | None:
+    """A menu the view can't answer for you, taking the input box's place: its title, and no choices, so the view
+    says it is open and offers the terminal or Esc (2026-11-30 report: /auto-mode-setup was open, and sending
+    said only "Claude is still starting or has a menu open")."""
+    bottom = lines[-30:]
+    hint = next((i for i in range(len(bottom) - 1, max(-1, len(bottom) - 6), -1)
+                 if any(h in bottom[i].lower() for h in MENU_HINTS)), None)
+    if hint is None:
+        return None
+    rule = max((i for i in range(hint) if EDGE.match(bottom[i])), default=-1)
+    above = [ln.strip(BOX) for ln in bottom[rule + 1:hint]]
+    above = [ln for ln in above if ln]
+    title = next((ln for ln in above if ln.endswith("?")), above[0] if above else "")
+    return {"question": title or "Claude has a menu open", "detail": "", "options": [], "permission": False,
+            "menu": True}
+
+
 MODES = (("accept edits", "edits"), ("plan mode", "plan"), ("auto mode", "auto"), ("bypass permissions", "auto"),
          ("don't ask", "auto"))
 
@@ -468,6 +490,8 @@ def parse_screen(text: str) -> dict:
                "permission": question.lower().startswith("do you want")}
     # ready: Claude's input box is up (it has started); until then the window says it is starting
     up = where is not None
+    if ask is None and not up and not busy:
+        ask = _terminal_menu(lines)
     ready = up or "shift+tab" in tail or "for shortcuts" in tail
     box = up and not ask
     # a shell command Claude runs now can go on in the background (Ctrl+B), as Claude says under it

@@ -5,12 +5,15 @@ import tree from './Tree.tsx?raw'
 import { dropDir, logical, uploading } from './treeDrop'
 
 /** A stand-in for a row inside the tree: closest() walks up to the nearest data-drop. */
-const el = (drop: string | null, parent: ReturnType<typeof el> | null = null): Element => {
-  const me = {
-    parent, drop,
-    closest: (_: string) => { let at: typeof me | null = me; while (at && at.drop === null) at = at.parent as typeof me | null; return at ? { getAttribute: () => at!.drop } : null },
+type Fake = { parent: Fake | null; drop: string | null }
+const el = (drop: string | null, parent: Element | null = null): Element => {
+  const me: Fake = { parent: parent as unknown as Fake | null, drop }
+  const closest = () => {
+    let at: Fake | null = me
+    while (at && at.drop === null) at = at.parent
+    return at ? { getAttribute: () => at.drop } : null
   }
-  return me as unknown as Element
+  return Object.assign(me, { closest }) as unknown as Element
 }
 const treeOf = (...inside: Element[]) => ({ contains: (x: Element) => inside.includes(x) }) as unknown as Element
 

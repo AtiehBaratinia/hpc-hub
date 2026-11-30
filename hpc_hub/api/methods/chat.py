@@ -56,6 +56,9 @@ def send(cluster: str, session: str, text: str, node: str = "") -> dict:
     if now.get("gone"):
         raise RuntimeError(f"This {a.name} session has ended")
     if not now.get("box"):
+        if (now.get("ask") or {}).get("menu"):
+            raise RuntimeError(f"{a.name} has a menu open ({now['ask']['question']}). Finish it in the terminal or "
+                               "close it, then send your message")
         if now.get("ask"):
             raise RuntimeError(f"{a.name} is asking something: answer it first, then send your message")
         if not now.get("ready"):
@@ -77,6 +80,18 @@ def clear(cluster: str, session: str, node: str = "") -> dict:
         return {"cleared": False}
     tmux.run(ssh, a.module.clear_command(session, now["draft"], node))
     return {"cleared": True}
+
+
+@method("chat.close_menu")
+def close_menu(cluster: str, session: str, node: str = "") -> dict:
+    """Esc on a menu of the agent's own the view can't answer (/auto-mode-setup, /config...), only while it shows:
+    on an idle Claude a second Esc opens its rewind menu."""
+    ssh = hub().connected(cluster).ssh
+    m = chat_agents.agent(session).module
+    if not ((m.screen(ssh, session, node).get("ask") or {}).get("menu")):
+        return {"closed": False}
+    tmux.run(ssh, m.key_command(session, "escape", node))
+    return {"closed": True}
 
 
 @method("chat.stop")

@@ -60,6 +60,12 @@ describe('stopping and editing a message (2026-11-22 report: messages ran togeth
     expect(view).toContain("{who} gave your message back, unsent.")
     expect(view).toContain("onClick={() => setDraft(given)}")
   })
+  // 2026-11-30 report: /auto-mode-setup was open, the chat said only "still starting or has a menu open"
+  it("a menu only the terminal can work is named, with the terminal and a safe Esc", () => {
+    expect(view).toContain('{ask.menu ? (')
+    expect(view).toContain('onClick={() => closeMenu().catch(fail)}')
+    expect(view).toContain('Close it (Esc)')
+  })
   // 2026-11-30 report: a "۵" typed in the terminal (Persian keyboard) showed as "Claude gave your message back"
   it("text typed into the box some other way is called that, and can be cleared without sending", () => {
     expect(view).toContain(": gaveBack(state.events, given)")
