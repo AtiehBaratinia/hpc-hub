@@ -19,6 +19,7 @@ How to add an agent (Cursor, Antigravity, ...):
        {question, detail, options: [{key, label}], permission}; options [] when only the terminal can answer it.
    send_command(session, text, draft="", node="") -> str and key_command(session, key, node="") -> str
        the shell lines that type your message (emptying draft first) and press an answer's key.
+   clear_command(session, draft, node="") -> str: the shell line that empties its input box, sending nothing.
    NAME: what the app calls it ("ChatGPT"), MODES: whether chat.mode may press Shift+Tab (Claude's modes).
    ON_NODE: read() takes node= too, and reads on the node the tab runs on (chat_agy.py: SQLite in WAL mode).
 2. Add it to AGENTS below, by its tab's prefix.
@@ -34,7 +35,7 @@ from . import chat_agy, chat_codex, chat_cursor, chat_view
 class ChatAgent:
     prefix: str  # the start of its tabs' tmux names
     name: str  # what the app and its messages call it
-    module: ModuleType  # read, screen, send_command, key_command (looked up when called)
+    module: ModuleType  # read, screen, send_command, clear_command, key_command (looked up when called)
     modes: bool = False  # Claude's permission modes, switched with Shift+Tab (chat.mode)
     on_node: bool = False  # its read() takes node= and reads there
 

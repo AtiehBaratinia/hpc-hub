@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { blocks, cells, describe as describeTool, toolHolds, diff, inline, items, needsTerminal, shortPath, starting, type ChatEvent, type Screen } from './model'
+import { blocks, cells, describe as describeTool, gaveBack, toolHolds, diff, inline, items, needsTerminal, shortPath, starting, type ChatEvent, type Screen } from './model'
 
 describe('the chat as items', () => {
   const events: ChatEvent[] = [
@@ -148,5 +148,17 @@ describe('a message Claude gave back (2026-11-22 report)', () => {
     expect(items(ev, '', 'fix the plot').map((i) => i.id)).toEqual(['u1', 'a1', 'u2'])  // not the last one
     expect(items(ev, '').map((i) => i.id)).toEqual(['u1', 'a1', 'u2'])
     expect(items(ev.slice(0, 2), '', 'Done.').map((i) => i.id)).toEqual(['u1', 'a1'])  // never Claude's reply
+  })
+})
+
+// 2026-11-30 report: a "۵" typed in the terminal showed as "Claude gave your message back"
+describe('what sits in the box', () => {
+  it('is your message given back only when it is your last message, nothing from the agent after it', () => {
+    const sent: ChatEvent[] = [{ kind: 'text', id: 'a', text: 'Done.' }, { kind: 'user', id: 'u', text: 'fix the plot' }]
+    expect(gaveBack(sent, 'fix the plot ')).toBe(true)
+    expect(gaveBack([...sent, { kind: 'note', id: 'n', text: 'Stopped' }], 'fix the plot')).toBe(true)
+    expect(gaveBack(sent, '۵')).toBe(false)  // typed in the terminal
+    expect(gaveBack([...sent, { kind: 'text', id: 'b', text: 'Fixed.' }], 'fix the plot')).toBe(false)  // it answered
+    expect(gaveBack(sent, '')).toBe(false)
   })
 })

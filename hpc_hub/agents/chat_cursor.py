@@ -401,6 +401,11 @@ def clear_keys(draft: str) -> list[str]:
     return ["C-e", "C-u", "BSpace"] * n
 
 
+def clear_command(session: str, draft: str, node: str = "") -> str:
+    """Empty Cursor's input box without sending."""
+    return tmux.on(node, _keys(session, clear_keys(draft)))
+
+
 def send_command(session: str, text: str, draft: str = "", node: str = "") -> str:
     """Your message to Cursor as one paste, then Enter a moment later; what was in its input box is emptied first,
     so your message goes on its own."""

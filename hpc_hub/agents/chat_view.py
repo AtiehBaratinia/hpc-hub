@@ -503,6 +503,12 @@ def send_command(session: str, text: str, draft: str = "", node: str = "") -> st
     return tmux.on(node, line)
 
 
+def clear_command(session: str, draft: str, node: str = "") -> str:
+    """Empty Claude's input box without sending anything: text typed there in the terminal, or a message it gave back
+    that you don't want (2026-11-30 report: a "۵" typed on a Persian keyboard sat in the box)."""
+    return tmux.on(node, f"tmux send-keys -t {shlex.quote(session + ':')} {clear_keys(draft)}")
+
+
 def key_command(session: str, key: str, node: str = "") -> str:
     """The keys for an answer: a number, Escape, Enter, Shift+Tab, or move:+N (down N choices, then Enter)."""
     move = MOVE.match(key)

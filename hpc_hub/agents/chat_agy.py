@@ -409,6 +409,11 @@ def send_command(session: str, text: str, draft: str = "", node: str = "") -> st
     return chat_view.send_command(session, text, draft, node)
 
 
+def clear_command(session: str, draft: str, node: str = "") -> str:
+    """Empty agy's input box without sending (its box takes Claude's keys)."""
+    return chat_view.clear_command(session, draft, node)
+
+
 def key_command(session: str, key: str, node: str = "") -> str:
     """An answer's number (agy picks it at once), move:+N, escape (stop agy, or skip a question), enter, or mode."""
     return chat_view.key_command(session, key, node)

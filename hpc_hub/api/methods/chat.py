@@ -66,6 +66,19 @@ def send(cluster: str, session: str, text: str, node: str = "") -> dict:
     return {"replaced": bool(now.get("draft"))}
 
 
+@method("chat.clear")
+def clear(cluster: str, session: str, node: str = "") -> dict:
+    """Empty the agent's input box, sending nothing: what was typed there in the terminal (a stray key, a Persian
+    digit) or a message it gave back that you don't want. Nothing when the box is empty or not showing."""
+    ssh = hub().connected(cluster).ssh
+    a = chat_agents.agent(session)
+    now = a.module.screen(ssh, session, node)
+    if not now.get("box") or not now.get("draft"):
+        return {"cleared": False}
+    tmux.run(ssh, a.module.clear_command(session, now["draft"], node))
+    return {"cleared": True}
+
+
 @method("chat.stop")
 def stop(cluster: str, session: str, node: str = "") -> dict:
     """Stop the agent (Esc) while it works. Nothing when it has already stopped: a second Esc on an idle Claude

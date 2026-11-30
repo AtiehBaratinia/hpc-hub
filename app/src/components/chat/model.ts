@@ -116,6 +116,13 @@ export function describe(name: string, input: Record<string, unknown>, cwd = '')
   }
 }
 
+/** Is what sits in the agent's input box your last message, given back unsent (you stopped it before it took it)?
+ * Otherwise it was typed there some other way: in the terminal, a stray key, a 5 on a Persian keyboard (2026-11-30). */
+export function gaveBack(events: ChatEvent[], draft: string): boolean {
+  const last = events.filter((e) => e.kind !== 'note').at(-1)
+  return !!draft.trim() && last?.kind === 'user' && last.text.trim() === draft.trim()
+}
+
 /** The events so far as the view's items: each tool call with its result folded into it. With draft (what sits in
  * Claude's input box), a last message of yours with the same text is left out: Claude gave it back, unsent. With
  * links (line -> the line it hangs from), a message of yours followed by another from the same line, nothing from

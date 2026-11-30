@@ -20,7 +20,7 @@ def test_the_tab_name_picks_the_agent():
 def test_every_agent_has_what_the_chat_methods_call():
     for a in chat_agents.AGENTS:
         assert a.prefix.startswith("hpchub-") and a.prefix.endswith("-") and a.name
-        for fn in ("read", "screen", "send_command", "key_command"):
+        for fn in ("read", "screen", "send_command", "clear_command", "key_command"):
             assert callable(getattr(a.module, fn)), (a.name, fn)
 
 

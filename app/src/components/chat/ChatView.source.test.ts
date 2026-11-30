@@ -60,6 +60,12 @@ describe('stopping and editing a message (2026-11-22 report: messages ran togeth
     expect(view).toContain("{who} gave your message back, unsent.")
     expect(view).toContain("onClick={() => setDraft(given)}")
   })
+  // 2026-11-30 report: a "۵" typed in the terminal (Persian keyboard) showed as "Claude gave your message back"
+  it("text typed into the box some other way is called that, and can be cleared without sending", () => {
+    expect(view).toContain("{gaveBack(state.events, given)")
+    expect(view).toContain("{who}'s box has text that wasn't sent")
+    expect(view).toMatch(/clear\(\)\.then\(/)
+  })
   it('every message shows; one stopped and sent again is marked, never left out', () => {
     expect(view).toContain('items(state.events, state.cwd, given, state.links)')
     expect(view).toContain('Stopped before {who} answered · sent again below')

@@ -14,7 +14,7 @@ import type { Tab } from '../terminals/tabs'
 import { chatAgentOf, CHAT_AGENTS } from './agents'
 import { arrive, rises, type Arrivals } from './arrivals'
 import { isEcho, loadDraft, saveDraft, type Sent } from './draft'
-import { blocks, EFFORTS, inline, items, MODELS, MODES, needsTerminal, starting, toolHolds, type Item, type Mode, type Piece } from './model'
+import { blocks, EFFORTS, gaveBack, inline, items, MODELS, MODES, needsTerminal, starting, toolHolds, type Item, type Mode, type Piece } from './model'
 import { pend, pendingNote, pends, settle, type Pending } from './pending'
 import { openSpot } from './openSpot'
 import type { Spot } from './paths'
@@ -202,7 +202,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
   title: ReactNode; toggle: ReactNode; onTerminal: () => void }) {
   const toast = useToast()
   const go = useGo()
-  const { state, send, key, stop, background, mode } = useChat(tab, shown)
+  const { state, send, key, clear, stop, background, mode } = useChat(tab, shown)
   const agent = chatAgentOf(tab.session) ?? CHAT_AGENTS[0]
   const who = agent.name
   const [switching, setSwitching] = useState<Mode | null>(null)  // a mode switch on its way (a few presses)
@@ -515,8 +515,13 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
           )}
           {given && (
             <div className="mb-2 flex items-center gap-2 rounded-lg bg-accent-soft px-3 py-1.5 text-sm">
-              <span className="min-w-0 flex-1">{who} gave your message back, unsent. Edit it below and send: it
-                replaces what is in {who}'s box.</span>
+              <span className="min-w-0 flex-1">{gaveBack(state.events, given)
+                ? <>{who} gave your message back, unsent. Edit it below and send: it replaces what is in {who}'s box.</>
+                : <>{who}'s box has text that wasn't sent: <b className="[overflow-wrap:anywhere]">"{given.length > 60 ? `${given.slice(0, 60)}…` : given}"</b>.
+                  Sending a message replaces it.</>}</span>
+              <button onClick={() => { const was = given; clear().then(() => setDraft((d) => d.trim() === was.trim() ? '' : d)).catch(fail) }}
+                className="shrink-0 rounded-md border border-line-strong bg-window px-2 py-0.5 text-xs hover:bg-hover">
+                Clear</button>
               {draft.trim() !== given.trim() && (
                 <button onClick={() => setDraft(given)}
                   className="shrink-0 rounded-md border border-line-strong bg-window px-2 py-0.5 text-xs hover:bg-hover">

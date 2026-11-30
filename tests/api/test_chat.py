@@ -127,3 +127,46 @@ def test_several_presses_are_one_tmux_command():
     assert chat_view.key_command("s", "mode:2", "n0042").endswith("BTab BTab'")  # on a node: inside its ssh line
     with pytest.raises(ValueError):
         chat_view.key_command("s", "mode:9")
+
+
+# -- chat.clear: what sits unsent in the agent's box goes, nothing is sent (2026-11-30 report: a "۵" sat in Claude's box)
+
+@pytest.fixture
+def boxed(monkeypatch):
+    ran = []
+    monkeypatch.setattr(chat.tmux, "run", lambda ssh, line: ran.append(line))
+    monkeypatch.setattr(chat, "hub", lambda: type("H", (), {"connected": lambda self, c: type("S", (), {
+        "ssh": None})()})())
+
+    def screen(draft, box=True):
+        shown = {"busy": False, "mode": "ask", "ask": None, "ready": True, "box": box, "draft": draft}
+        for m in (chat.chat_view, chat.chat_agents.chat_codex, chat.chat_agents.chat_cursor):
+            monkeypatch.setattr(m, "screen", lambda *a, **k: shown)
+    return ran, screen
+
+
+def test_clear_empties_claudes_box_and_sends_nothing(boxed):
+    ran, screen = boxed
+    screen("۵")
+    assert chat.clear("wulver", "hpchub-claude-1700001-ab12cd34") == {"cleared": True}
+    assert len(ran) == 1 and "C-a C-k Delete" in ran[0] and "C-e C-u BSpace" in ran[0]
+    assert "Enter" not in ran[0] and "paste-buffer" not in ran[0] and "Escape" not in ran[0] and "C-c" not in ran[0]
+
+
+def test_clear_does_nothing_on_an_empty_box_or_a_question(boxed):
+    ran, screen = boxed
+    screen("")
+    assert chat.clear("wulver", "hpchub-claude-1700001-ab12cd34") == {"cleared": False}
+    screen("۵", box=False)  # a question or a menu is up: keys would answer it
+    assert chat.clear("wulver", "hpchub-claude-1700001-ab12cd34") == {"cleared": False}
+    assert ran == []
+
+
+def test_clear_uses_each_agents_own_keys(boxed):
+    ran, screen = boxed
+    screen("draft")
+    chat.clear("wulver", "hpchub-codex-1700001-143000")
+    chat.clear("wulver", "hpchub-cursor-1700001-ab12cd34")
+    assert "C-a C-k Delete" in ran[0]  # Codex's box takes Claude's keys
+    assert ran[1].count("tmux send-keys") > 1 and "C-a" not in ran[1]  # Cursor's, a key at a time
+    assert all("Enter" not in r for r in ran)
