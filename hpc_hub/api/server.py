@@ -7,6 +7,7 @@ calls always find one free. Events (session state, logs, progress) go out as not
 stdout carries only protocol messages; anything printed goes to stderr.
 """
 
+import itertools
 import json
 import sys
 import threading
@@ -33,18 +34,35 @@ def method(name: str, slow: bool = False):
     return add
 
 
+PART = 64 * 1024  # characters: a longer message goes out in parts (app/src/rpcParts.ts puts it back together)
+
+
 class Server:
     def __init__(self, out=None, workers: int = 16, slow_workers: int = 16):
         self.out = out or sys.stdout
         self.lock = threading.Lock()
+        self.parts = itertools.count(1)
         self.pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="rpc")
         self.slow_pool = ThreadPoolExecutor(max_workers=slow_workers, thread_name_prefix="rpc-slow")
 
     def send(self, message: dict) -> None:
+        """One message as one line. A long one (a PDF, a file, a terminal's history) goes as parts, the lock let go
+        between them: what other threads send meanwhile (a terminal's output, small answers) goes out in between,
+        instead of waiting for all of it (one pipe carries everything to the window)."""
         line = json.dumps(message, separators=(",", ":"), default=str)
-        with self.lock:
-            self.out.write(line + "\n")
-            self.out.flush()
+        if len(line) <= PART:
+            with self.lock:
+                self.out.write(line + "\n")
+                self.out.flush()
+            return
+        n, count = next(self.parts), -(-len(line) // PART)
+        for i in range(count):
+            part = json.dumps({"jsonrpc": "2.0", "method": "part",
+                               "params": {"n": n, "i": i, "of": count, "s": line[i * PART:(i + 1) * PART]}},
+                              separators=(",", ":"))
+            with self.lock:
+                self.out.write(part + "\n")
+                self.out.flush()
 
     def emit(self, name: str, data=None) -> None:
         self.send({"jsonrpc": "2.0", "method": "event", "params": {"name": name, "data": data}})

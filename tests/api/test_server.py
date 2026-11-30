@@ -204,3 +204,60 @@ def test_the_long_methods_are_slow_and_the_quick_ones_stay_quick():
     for name in ("clusters.list", "app.version", "files.list", "question.answer", "clusters.cancel",
                  "sessions.list", "updates.quick_fix"):
         assert name in METHODS and name not in SLOW, name
+
+
+# 2026-11-30: one pipe carries everything to the window; a long answer (a PDF, a file) held it until all of it was
+# written, and a terminal's output waited behind it (Windows: Claude lagged)
+
+def test_a_long_message_goes_in_parts_that_rebuild_it():
+    import hpc_hub.api.server as srv
+    out = io.StringIO()
+    s = Server(out=out)
+    big = {"jsonrpc": "2.0", "id": 7, "result": {"pdf": "x" * (2 * srv.PART + 123), "name": "café ünïcode"}}
+    s.send(big)
+    lines = out.getvalue().splitlines()
+    assert len(lines) == 3
+    parts = [json.loads(ln) for ln in lines]
+    assert all(p["method"] == "part" and p["params"]["of"] == 3 for p in parts)
+    assert [p["params"]["i"] for p in parts] == [0, 1, 2]
+    assert all(len(ln) < srv.PART + 200 for ln in lines)  # each line stays short
+    assert json.loads("".join(p["params"]["s"] for p in parts)) == big
+
+
+def test_a_short_message_is_one_line_as_before():
+    out = io.StringIO()
+    Server(out=out).send({"jsonrpc": "2.0", "id": 1, "result": 3})
+    assert out.getvalue() == '{"jsonrpc":"2.0","id":1,"result":3}\n'
+
+
+def test_the_pipe_is_let_go_between_parts_so_others_go_in_between():
+    import hpc_hub.api.server as srv
+    out = io.StringIO()
+    s = Server(out=out)
+    taken = []
+
+    class Counting:
+        def __enter__(self):
+            taken.append(1)
+
+        def __exit__(self, *a):
+            return False
+    s.lock = Counting()
+    s.send({"r": "y" * (3 * srv.PART)})
+    assert len(taken) == 4  # once per part, never once for all of it
+
+
+def test_parts_of_two_long_messages_sent_together_still_rebuild():
+    import hpc_hub.api.server as srv
+    out = io.StringIO()
+    s = Server(out=out)
+    a, b = {"id": 1, "r": "a" * (2 * srv.PART)}, {"id": 2, "r": "b" * (2 * srv.PART)}
+    ts = [threading.Thread(target=s.send, args=(m,)) for m in (a, b)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    got: dict[int, list] = {}
+    for ln in out.getvalue().splitlines():
+        p = json.loads(ln)["params"]
+        got.setdefault(p["n"], []).append(p)
+    whole = [json.loads("".join(p["s"] for p in sorted(ps, key=lambda p: p["i"]))) for ps in got.values()]
+    assert sorted(whole, key=lambda m: m["id"]) == [a, b]

@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 
-import { call, on } from '../../rpc'
+import { call, notify, on } from '../../rpc'
 import { inTauri } from '../app/platform'
 
 const CHANNEL = 'hpc-hub-channel'
@@ -74,25 +74,15 @@ export async function ptyOpen(argv: string[], cols: number, rows: number, h: Han
   return id
 }
 
-// Keys to a backend terminal go one call at a time (the backend answers calls on several threads), with what
-// was typed meanwhile sent together next
-const typed = new Map<number, { busy: boolean; pending: string }>()
+// Keys to a backend terminal (Windows) go at once, numbered: the backend answers on several threads, so it puts
+// them back in order by number (terminals.write). They waited for the answer to the last ones before, a round
+// trip each time you typed.
+const typed = new Map<number, number>()  // terminal -> the number of the last keys sent
 
-async function channelWrite(id: number, data: string) {
-  const q = typed.get(id) ?? { busy: false, pending: '' }
-  typed.set(id, q)
-  q.pending += data
-  if (q.busy) return
-  q.busy = true
-  try {
-    while (q.pending) {
-      const chunk = q.pending
-      q.pending = ''
-      await call('terminals.write', { id: -id, data: chunk })
-    }
-  } finally {
-    q.busy = false
-  }
+function channelWrite(id: number, data: string) {
+  const seq = (typed.get(id) ?? 0) + 1
+  typed.set(id, seq)
+  return notify('terminals.write', { id: -id, data, seq })
 }
 
 export const ptyWrite = (id: number, data: string) =>

@@ -109,3 +109,44 @@ def test_a_slow_window_never_holds_up_the_ssh_loop(hub):
     assert out.index(b"echo 0") < out.index(b"echo 4")
     terminals.close(cid)
     assert hub.ended.wait(10)
+
+
+# keys typed into a Windows terminal come as numbered notifications, handled on several threads
+
+class Keys:
+    def __init__(self):
+        self.got = []
+
+    def write(self, data):
+        self.got.append(data)
+
+
+def test_numbered_keys_are_written_in_typed_order(monkeypatch):
+    ch = Keys()
+    monkeypatch.setitem(terminals._channels, 9001, ch)
+    for seq, data in ((2, "b"), (3, "c"), (1, "a"), (5, "e"), (4, "d")):  # threads finish in any order
+        terminals.write(9001, data, seq)
+    assert ch.got == ["a", "b", "c", "d", "e"]
+    terminals.write(9001, "a", 1)  # the same keys twice: written once
+    assert ch.got == ["a", "b", "c", "d", "e"]
+    terminals._keys.pop(9001, None)
+
+
+def test_keys_from_many_threads_at_once_keep_their_order(monkeypatch):
+    ch = Keys()
+    monkeypatch.setitem(terminals._channels, 9002, ch)
+    seqs = list(range(1, 201))
+    import random
+    random.Random(4).shuffle(seqs)
+    ts = [threading.Thread(target=terminals.write, args=(9002, f"{n},", n)) for n in seqs]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert "".join(ch.got) == "".join(f"{n}," for n in range(1, 201))
+    terminals._keys.pop(9002, None)
+
+
+def test_keys_without_a_number_are_written_at_once_as_before(monkeypatch):
+    ch = Keys()
+    monkeypatch.setitem(terminals._channels, 9003, ch)
+    terminals.write(9003, "ls\n")
+    assert ch.got == ["ls\n"]

@@ -252,6 +252,8 @@ def open_channel(argv: list[str], cols: int = 80, rows: int = 24) -> int:
     def ended(code: int) -> None:
         with _lock:
             _channels.pop(cid, None)
+        with _keys_lock:
+            _keys.pop(cid, None)
         out.exit(cid, code)
 
     with _lock:
@@ -273,10 +275,30 @@ def _channel(cid: int):
         return _channels.get(int(cid))
 
 
+_keys: dict[int, list] = {}  # terminal -> [the number of the next keys to write, {number: keys that came early}]
+_keys_lock = threading.Lock()
+
+
 @method("terminals.write")
-def write(id: int, data: str) -> None:
-    if channel := _channel(id):
-        channel.write(data)
+def write(id: int, data: str, seq: int | None = None) -> None:
+    """Keys typed into a terminal. With seq (1, 2, 3... per terminal) they come as notifications that nothing
+    waits for, handled on several threads: they are written in that order, the early ones held until the ones
+    before them are here (app/src/components/terminals/pty.ts channelWrite)."""
+    channel = _channel(id)
+    if seq is None:
+        if channel:
+            channel.write(data)
+        return
+    with _keys_lock:  # one at a time, so the order they're handed to the SSH loop is the typed order
+        state = _keys.setdefault(int(id), [1, {}])
+        if int(seq) < state[0]:
+            return  # already written
+        state[1][int(seq)] = data
+        while state[0] in state[1]:
+            keys = state[1].pop(state[0])
+            state[0] += 1
+            if channel:
+                channel.write(keys)
 
 
 @method("terminals.resize")
