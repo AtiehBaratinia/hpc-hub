@@ -30,5 +30,7 @@ def qos_factors(lines: list[str]) -> dict[str, float]:
 
 
 def run_script(ssh: SshMaster, script: str, *args: str) -> str:
+    """fast: through a kept shell, though sacct may take a while: a new ssh session for each added 0.5 to 0.9 s on
+    Wulver, and the Usage page waits on two in a row (the groups, then their storage)."""
     line = f"bash -c {shlex.quote(script)} _ " + " ".join(shlex.quote(a) for a in args)
-    return ssh.read(line, timeout=120).stdout
+    return ssh.read(line, timeout=120, fast=True).stdout
