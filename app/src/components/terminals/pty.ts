@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event'
 
 import { call, notify, on } from '../../rpc'
 import { inTauri } from '../app/platform'
+import { bytes } from './base64'
 
 const CHANNEL = 'hpc-hub-channel'
 
@@ -39,8 +40,6 @@ function leftOver(id: number, running: boolean) {
   early.delete(id)
   if (running) ptyClose(id).catch(() => {})
 }
-
-const bytes = (base64: string) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
 
 const ready = inTauri ? Promise.all([
   listen<{ id: number; data: string }>('pty-data', (e) => deliver(e.payload.id, bytes(e.payload.data))),
