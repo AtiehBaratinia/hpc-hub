@@ -85,6 +85,55 @@ def test_storage_names():
     assert [p.label for p in remote_fs.storage(expanse)] == ["Home", "Project (abc123)", "Project (abc)", "Scratch"]
 
 
+class HomeShell:
+    """A login that prints home for $HOME and counts the trips."""
+
+    def __init__(self, home="/home/jdoe"):
+        self.home, self.asked = home, 0
+
+    def run(self, command, timeout=60, fast=None):
+        self.asked += 1
+        return subprocess.CompletedProcess(command, 0, self.home, "")
+
+
+def test_home_is_asked_once_per_login():
+    """The Files page's first listing and every editor tab under ~ (checked every 10 s) need $HOME: one trip to the
+    cluster for it per login, not one per path."""
+    sh = HomeShell()
+    assert remote_fs.expand(sh, "~/a.py") == "/home/jdoe/a.py"
+    assert remote_fs.expand(sh, "~") == "/home/jdoe" and remote_fs.home(sh) == "/home/jdoe"
+    assert remote_fs.expand(sh, "/abs/b.py") == "/abs/b.py"
+    assert sh.asked == 1
+    other = HomeShell("/home/asmith")  # another login has its own
+    assert remote_fs.expand(other, "~/a.py") == "/home/asmith/a.py" and other.asked == 1
+
+
+def test_home_not_kept_when_nothing_came():
+    sh = HomeShell("")
+    assert remote_fs.home(sh) == "/" and remote_fs.home(sh) == "/"
+    assert sh.asked == 2  # asked again: an empty answer is no answer
+    sh.home = "/home/jdoe"
+    assert remote_fs.home(sh) == "/home/jdoe"
+
+
+def test_home_of_a_login_that_cant_be_kept():
+    class Plain(HomeShell):
+        __hash__ = None  # unhashable: works, asked each time
+
+    sh = Plain()
+    assert remote_fs.home(sh) == "/home/jdoe" and remote_fs.home(sh) == "/home/jdoe"
+    assert sh.asked == 2
+
+
+def test_home_failure_still_raises():
+    class Broken(HomeShell):
+        def run(self, command, timeout=60, fast=None):
+            return subprocess.CompletedProcess(command, 255, "", "connection closed")
+
+    with pytest.raises(remote_fs.FsError, match="connection closed"):
+        remote_fs.home(Broken())
+
+
 def test_parse_places_skips_junk():
     text = "Home\t/h\t/h\nbad line\nx\t/h2\t/h\n"
     assert [(p.label, p.path) for p in remote_fs.parse_places(text)] == [("Home", "/h")]

@@ -4,6 +4,7 @@ import base64
 import posixpath
 import shlex
 import subprocess
+import weakref
 from dataclasses import dataclass
 
 from ..core.ssh import SshMaster
@@ -69,8 +70,23 @@ def _long(ssh: SshMaster, command: str, timeout: float) -> None:
         raise FsError(res.stderr.strip() or "Command failed")
 
 
+_homes: "weakref.WeakKeyDictionary[SshMaster, str]" = weakref.WeakKeyDictionary()  # login -> its $HOME
+
+
 def home(ssh: SshMaster) -> str:
-    return _run(ssh, 'printf %s "$HOME"').strip() or "/"
+    """$HOME on the cluster, asked once per login (it can't change while one lasts): a path with ~ (the Files page's
+    first listing, an editor tab checked every 10 s) would otherwise cost a trip to the cluster every time."""
+    try:
+        return _homes[ssh]
+    except (KeyError, TypeError):  # TypeError: an object that can't be a weak key is asked each time
+        pass
+    found = _run(ssh, 'printf %s "$HOME"').strip()
+    if found:  # nothing printed: asked again next time
+        try:
+            _homes[ssh] = found
+        except TypeError:
+            pass
+    return found or "/"
 
 
 def expand(ssh: SshMaster, path: str) -> str:
