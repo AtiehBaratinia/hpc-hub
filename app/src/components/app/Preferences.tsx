@@ -6,6 +6,7 @@ import { Row } from '../e/Row'
 import { Section } from '../e/Section'
 import { ToggleRow } from '../e/ToggleRow'
 import { Select } from '../jobs/Select'
+import { setDictionary } from '../chat/dictionarySetting'
 import { setMonitorBar } from '../terminals/monitorBarSetting'
 import { setRightClickPaste, setSelectToCopy } from '../terminals/xterm'
 import { setSelectEverywhere } from './selectCopy'
@@ -50,6 +51,7 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
       setRightClickPaste(p.right_click_paste)
       setSelectEverywhere(p.select_everywhere)
       setMonitorBar(p.monitor_bar)
+      setDictionary(p.dictionary)
     }).catch((e: Error) => toast(`Could not save: ${e.message}`))
   }
 
@@ -105,6 +107,11 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
           <ToggleRow label="Monitoring bar"
             sub="CPU, memory and network of the host, under each terminal."
             checked={prefs.monitor_bar} onChange={(on) => save({ monitor_bar: on })} />
+        </Section>
+        <Section title="Dictionary">
+          <ToggleRow label="Look up words in chats"
+            sub="Click a word in a chat to see what it means and hear it. Only that word is sent, to dictionaryapi.dev."
+            checked={prefs.dictionary} onChange={(on) => save({ dictionary: on })} />
         </Section>
         <Section title="Experimental" note="They may change or break.">
           <ToggleRow label="Papers" sub="Write LaTeX papers with their history, notes and the agent's help."

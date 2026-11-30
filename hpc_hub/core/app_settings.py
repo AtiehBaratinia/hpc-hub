@@ -16,6 +16,7 @@ class AppSettings:
     select_everywhere: bool = False  # highlighting text anywhere in the window copies it (not in text boxes)
     right_click_paste: bool = False  # right-clicking a terminal pastes, instead of opening its menu
     monitor_bar: bool = True  # CPU, memory and network of the host under each terminal
+    dictionary: bool = False  # click a word in a chat to see what it means (looked up online, the word only)
     appearance: str = "system"  # system (follows the computer), light, dark or a named one
     # the agent for a paper's Write message, Ask and Check my list (latex/assist/), Claude Haiku, Low at first
     paper_agent: str = "claude"

@@ -19,6 +19,9 @@ import { pend, pendingNote, pends, settle, type Pending } from './pending'
 import { openSpot } from './openSpot'
 import type { Spot } from './paths'
 import { useChat } from './useChat'
+import { useDictionary } from './dictionarySetting'
+import { WordCard, type WordPick } from './WordCard'
+import { wordUnder } from './words'
 
 type Tool = Extract<Item, { kind: 'tool' }>
 
@@ -206,6 +209,9 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
   const [effort, setEffort] = useState('')
   const list = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
+  const area = useRef<HTMLDivElement>(null)
+  const dictionary = useDictionary()  // Settings, Dictionary: a click on a plain word shows what it means
+  const [word, setWord] = useState<WordPick | null>(null)
   const atEnd = useRef(true)  // following the end: what comes in scrolls into view
   const gliding = useRef(false)  // a smooth scroll of ours to the end, on its way: it never ends following
   const lastTop = useRef(0)
@@ -387,9 +393,14 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
         </>}
       </div>
 
-      <div className="relative min-h-0 flex-1">
+      <div ref={area} className="relative min-h-0 flex-1">
       {finding && <TextFind input={findBox} query={query} hit={hit} onQuery={setQuery} onStep={step} onClose={closeFind} />}
       <div ref={list} className="h-full overflow-y-auto select-text"
+        onClick={(e) => {
+          if (!dictionary || !content.current) return
+          const w = wordUnder(e, content.current)
+          if (w) setWord(w)
+        }}
         onScroll={(e) => {
           const el = e.currentTarget
           const gap = el.scrollHeight - el.scrollTop - el.clientHeight
@@ -402,6 +413,8 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
         }}
         /* you scrolling (the wheel, a touch, a drag on the bar, keys) ends a glide of ours: from there you decide */
         onWheel={(e) => { if (e.deltaY < 0) gliding.current = false }}
+        /* the dictionary card stays by its word: you scrolling away closes it (new messages coming in don't) */
+        onWheelCapture={() => { if (word) setWord(null) }}
         onPointerDown={() => { gliding.current = false }}
         onKeyDown={() => { gliding.current = false }}>
         <div ref={content} className="mx-auto flex w-full max-w-[820px] flex-col gap-3.5 px-6 pt-5 pb-3">
@@ -472,6 +485,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
           {state.error && <div className="text-sm text-bad">{state.error}</div>}
         </div>
       </div>
+      {word && dictionary && area.current && <WordCard key={word.word} pick={word} box={area.current} onClose={() => setWord(null)} />}
       {below && (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center">
           <button onClick={follow}
