@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { inTauri } from '../components/app/platform'
 import { ScratchBanner } from '../components/backup/ScratchBanner'
@@ -53,7 +53,8 @@ export function Files() {
   const connected = !!sessions[cluster]?.connected
   const { listing, path, loading, error, places, selected, picked, pickRows, go } =
     useListing(cluster, connected, clusters)
-  const entries = listing ? sorted(listing.entries, sort) : []
+  // sorted once per listing or sort, not on every draw (a click in a big folder draws the page a few times)
+  const entries = useMemo(() => listing ? sorted(listing.entries, sort) : [], [listing, sort])
   const chosen = entries.filter((e) => picked.has(e.name))
   const entry = chosen.length === 1 ? chosen[0] : null  // the one a preview, rename or open works on
 

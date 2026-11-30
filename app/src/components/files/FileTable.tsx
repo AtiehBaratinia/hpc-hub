@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp } from 'lucide-react'
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
 
 import type { Entry, Sort, SortKey } from '../../types/files'
 import { FileIcon } from './FileIcon'
@@ -84,6 +84,17 @@ export function FileTable({ entries, sort, onSort, selected, picked, onPick, onO
     if (moving.length) onMoveInto(moving, e)
   }
 
+  // the rows get the same handlers from draw to draw (they call the latest ones), so a row redraws only when its own
+  // entry, pick or drop mark changes: a click in a folder of 5,000 redrew every row, 400 ms each time
+  const latest = useRef({ dragStart, dragOver, drop, click, menu, onOpen })
+  useLayoutEffect(() => { latest.current = { dragStart, dragOver, drop, click, menu, onOpen } })
+  const [act] = useState<RowActions>(() => ({
+    dragStart: (ev, e) => latest.current.dragStart(ev, e), dragOver: (ev, e) => latest.current.dragOver(ev, e),
+    drop: (ev, e) => latest.current.drop(ev, e), click: (ev, e) => latest.current.click(ev, e),
+    menu: (ev, e) => latest.current.menu(ev, e), open: (e) => latest.current.onOpen(e),
+    leave: (e) => setOver((o) => (o === e.name ? null : o)), end: () => setOver(null),
+  }))
+
   return (
     <div className="flex min-h-0 flex-1 flex-col outline-none" tabIndex={0} onKeyDown={key}>
       <div className="flex h-9 shrink-0 items-center gap-4 border-b border-line px-4 text-xs font-semibold text-dim">
@@ -98,25 +109,35 @@ export function FileTable({ entries, sort, onSort, selected, picked, onPick, onO
       </div>
       <div ref={body} className="min-h-0 flex-1 overflow-auto" onClick={() => onPick(new Set(), null)}
         onContextMenu={(ev) => menu(ev, null)}>
-        {entries.map((e) => {
-          const on = picked.has(e.name)
-          return (
-            <div key={e.name} data-selected={on} data-current={e.name === selected} aria-selected={on}
-              draggable onDragStart={(ev) => dragStart(ev, e)} onDragOver={(ev) => dragOver(ev, e)}
-              onDragLeave={() => setOver((o) => (o === e.name ? null : o))} onDrop={(ev) => drop(ev, e)}
-              onDragEnd={() => setOver(null)}
-              onClick={(ev) => click(ev, e)} onDoubleClick={() => onOpen(e)} onContextMenu={(ev) => menu(ev, e)}
-              className={`flex h-11 items-center gap-4 border-b border-line px-4 select-none ${
-                over === e.name ? 'bg-selected ring-2 ring-accent ring-inset'
-                  : on ? 'bg-selected' : 'hover:bg-hover'}`}>
-              <FileIcon entry={e} />
-              <span className="min-w-0 flex-1 truncate">{e.name}</span>
-              <span className="w-24 text-right text-sm tabular-nums text-dim">{isDir(e) ? '' : size(e.size)}</span>
-              <span className="w-36 text-sm tabular-nums text-dim">{when(e.mtime)}</span>
-            </div>
-          )
-        })}
+        {entries.map((e) => <FileRow key={e.name} e={e} on={picked.has(e.name)} current={e.name === selected}
+          over={over === e.name} act={act} />)}
       </div>
     </div>
   )
 }
+
+type RowActions = {
+  dragStart: (ev: DragEvent, e: Entry) => void; dragOver: (ev: DragEvent, e: Entry) => void
+  drop: (ev: DragEvent, e: Entry) => void; click: (ev: MouseEvent, e: Entry) => void
+  menu: (ev: MouseEvent, e: Entry) => void; open: (e: Entry) => void; leave: (e: Entry) => void; end: () => void
+}
+
+/** One row. memo: drawn again only when its entry, its pick, the keyboard's place or the drop mark on it changes. */
+const FileRow = memo(function FileRow({ e, on, current, over, act }: { e: Entry; on: boolean; current: boolean
+  over: boolean; act: RowActions }) {
+  return (
+    <div data-selected={on} data-current={current} aria-selected={on}
+      draggable onDragStart={(ev) => act.dragStart(ev, e)} onDragOver={(ev) => act.dragOver(ev, e)}
+      onDragLeave={() => act.leave(e)} onDrop={(ev) => act.drop(ev, e)}
+      onDragEnd={act.end}
+      onClick={(ev) => act.click(ev, e)} onDoubleClick={() => act.open(e)} onContextMenu={(ev) => act.menu(ev, e)}
+      className={`flex h-11 items-center gap-4 border-b border-line px-4 select-none ${
+        over ? 'bg-selected ring-2 ring-accent ring-inset'
+          : on ? 'bg-selected' : 'hover:bg-hover'}`}>
+      <FileIcon entry={e} />
+      <span className="min-w-0 flex-1 truncate">{e.name}</span>
+      <span className="w-24 text-right text-sm tabular-nums text-dim">{isDir(e) ? '' : size(e.size)}</span>
+      <span className="w-36 text-sm tabular-nums text-dim">{when(e.mtime)}</span>
+    </div>
+  )
+})
