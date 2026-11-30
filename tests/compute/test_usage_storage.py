@@ -1,3 +1,7 @@
+import sys
+
+import pytest
+
 from hpc_hub.compute.usage import storage
 
 
@@ -67,6 +71,7 @@ def test_each_accounts_people_stay_in_its_own_rows():
         assert sum(r.people.values()) <= r.used + 1
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the script runs on the cluster's Linux")
 def test_the_script_lists_the_people_of_every_account_it_shows(tmp_path):
     import os
     import subprocess
