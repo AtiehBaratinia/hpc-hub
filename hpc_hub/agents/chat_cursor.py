@@ -21,6 +21,7 @@ import shlex
 
 from ..core.ssh import SshMaster
 from ..terminals import tmux
+from . import chat_view
 
 NAME = "Cursor"
 MODES = False  # Cursor's Shift+Tab goes Agent, Plan, Debug, Ask: not Claude's modes for chat.mode to switch
@@ -369,12 +370,8 @@ def parse_screen(text: str) -> dict:
             "box": up, "draft": _draft(lines, raw, where) if up and where else ""}
 
 
-def screen_command(session: str, node: str = "") -> str:
-    return tmux.on(node, f"tmux capture-pane -p -e -t {shlex.quote(session + ':')} 2>/dev/null")
-
-
 def screen(ssh: SshMaster, session: str, node: str = "") -> dict:
-    res = ssh.on_login(screen_command(session, node), timeout=20)
+    res = chat_view.read_screen(ssh, session, node)
     if res.returncode != 0 and not res.stdout:
         return {"gone": True, "busy": False, "background": False, "mode": "ask", "ask": None, "ready": False,
                 "box": False, "draft": ""}

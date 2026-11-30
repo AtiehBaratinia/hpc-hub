@@ -229,11 +229,18 @@ def test_long_strings_are_cut(home):
 
 
 class FakeSsh:
-    def __init__(self, out):
-        self.out, self.ran = out, []
+    def __init__(self, out, node_shell=False):
+        self.out, self.ran, self.on_node, self.node_shell = out, [], [], node_shell
 
     def on_login(self, line, timeout=0):
         self.ran.append(line)
+        return subprocess.CompletedProcess(line, 0, self.out, "")
+
+    def run_on_host(self, node, line, timeout=15):
+        """None: no shell kept on that node, as when two other nodes hold them."""
+        if not self.node_shell:
+            return None
+        self.on_node.append((node, line))
         return subprocess.CompletedProcess(line, 0, self.out, "")
 
 
@@ -246,6 +253,16 @@ def test_read_runs_on_the_tabs_node_and_gives_the_view_its_events(home):
     assert got["cwd"] == "/home/jdoe/survey" and got["links"] == [] and len(got["events"]) == 5
     assert got["file"].endswith(f"{CID}.db") and got["offset"] == 5
     assert chat_agy.read(FakeSsh(""), "hpchub-agy-1700001-142233") == {"waiting": True, "unknown": True}
+
+
+def test_read_goes_through_the_shell_kept_on_the_node(home):
+    """Each read an ssh hop from the login node took about 0.5 s on Wulver; the kept shell about 15 ms."""
+    store(home, CID, CHAT).close()
+    log(home, CID)
+    ssh = FakeSsh(json.dumps(run(home)), node_shell=True)
+    got = chat_agy.read(ssh, f"hpchub-agy-1700001-{TAG}", node="n0042")
+    assert ssh.ran == [] and ssh.on_node[0][0] == "n0042" and ssh.on_node[0][1].startswith("python3 -c ")
+    assert len(got["events"]) == 5
 
 
 # -- the events ---------------------------------------------------------------------------------------------------

@@ -500,13 +500,18 @@ def parse_screen(text: str) -> dict:
             "draft": _draft(lines, raw) if box else ""}
 
 
-def screen_command(session: str, node: str = "") -> str:
+def screen_line(session: str) -> str:
     # -e: with its colours, so Claude's dim hint in an empty box isn't taken for something you typed
-    return tmux.on(node, f"tmux capture-pane -p -e -t {shlex.quote(session + ':')} 2>/dev/null")
+    return f"tmux capture-pane -p -e -t {shlex.quote(session + ':')} 2>/dev/null"
+
+
+def read_screen(ssh: SshMaster, session: str, node: str = ""):
+    """The pane as it shows now, every agent's; read through the node's kept shell (tmux.read_on)."""
+    return tmux.read_on(ssh, node, screen_line(session))
 
 
 def screen(ssh: SshMaster, session: str, node: str = "") -> dict:
-    res = ssh.on_login(screen_command(session, node), timeout=20)
+    res = read_screen(ssh, session, node)
     if res.returncode != 0 and not res.stdout:
         return {"gone": True, "busy": False, "background": False, "mode": "ask", "ask": None, "ready": False,
                 "box": False, "draft": ""}

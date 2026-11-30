@@ -252,3 +252,56 @@ def test_the_wheel_scrolls_in_the_apps_sessions():
 def test_your_own_sessions_keep_your_mouse_setting():
     assert "mouse on" not in tmux.attach(tmux.Session("build", "tmux"))
 
+
+
+class ScreenSsh:
+    """Counts how each read reached the node: the kept shell, or an ssh hop from the login node."""
+    def __init__(self, kept=True, screen="❯ \n"):
+        self.kept, self.screen, self.hops, self.kept_reads = kept, screen, [], []
+
+    def on_login(self, command, timeout=60, fast=None):
+        self.hops.append(command)
+        return subprocess.CompletedProcess(command, 0, self.screen, "")
+
+    def run_on_host(self, node, command, timeout=15):
+        if not self.kept:
+            return None
+        self.kept_reads.append((node, command))
+        return subprocess.CompletedProcess(command, 0, self.screen, "")
+
+
+def test_a_read_on_a_node_uses_the_shell_kept_there():
+    """An ssh hop from the login node for each read took about 0.5 s on Wulver; the kept shell about 15 ms."""
+    ssh = ScreenSsh()
+    assert tmux.read_on(ssh, "n0042", "tmux ls").stdout == "❯ \n"
+    assert ssh.kept_reads == [("n0042", "tmux ls")] and ssh.hops == []
+
+
+def test_a_read_hops_from_the_login_node_when_no_shell_is_kept_there():
+    ssh = ScreenSsh(kept=False)
+    tmux.read_on(ssh, "n0042", "tmux ls")
+    assert ssh.hops == [tmux.on("n0042", "tmux ls")]
+
+
+def test_a_read_on_the_login_node_stays_there():
+    ssh = ScreenSsh()
+    tmux.read_on(ssh, "", "tmux ls")
+    assert ssh.hops == ["tmux ls"] and ssh.kept_reads == []
+
+
+@pytest.mark.parametrize("agent", ["chat_view", "chat_codex", "chat_cursor", "chat_agy"])
+def test_each_chat_view_poll_reads_the_screen_through_the_kept_shell(agent):
+    import importlib
+    module = importlib.import_module(f"hpc_hub.agents.{agent}")
+    ssh = ScreenSsh()
+    got = module.screen(ssh, "hpchub-claude-1700001-ab12cd34", "n0042")
+    assert not got.get("gone") and ssh.hops == []
+    assert ssh.kept_reads[0][0] == "n0042" and "capture-pane -p -e" in ssh.kept_reads[0][1]
+
+
+def test_a_pane_gone_from_the_node_still_reads_as_gone():
+    class Gone(ScreenSsh):
+        def run_on_host(self, node, command, timeout=15):
+            return subprocess.CompletedProcess(command, 1, "", "can't find session")
+    from hpc_hub.agents import chat_view
+    assert chat_view.screen(Gone(), "hpchub-claude-1700001-ab12cd34", "n0042")["gone"]

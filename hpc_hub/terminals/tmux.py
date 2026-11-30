@@ -152,6 +152,17 @@ def on(node: str, line: str, tty: bool = False) -> str:
     return f"{NODE_SSH}{' -t' if tty else ''} {shlex.quote(node)} {shlex.quote(line)}"
 
 
+def read_on(ssh: SshMaster, node: str, line: str, timeout: float = 20):
+    """A read-only line on node ("": the login node). On a node, through the shell kept open there: about 15 ms on
+    Wulver, where an ssh hop from the login node for each took about 0.5 s (the Chat view reads the screen every
+    1.5 s). The hop when no shell is kept there; a read may run twice, so that fallback is safe."""
+    if node:
+        res = ssh.run_on_host(node, line, timeout)
+        if res is not None:
+            return res
+    return ssh.on_login(on(node, line), timeout=timeout)
+
+
 HISTORY_LIMIT = 50_000  # lines an app session keeps; tmux's default is 2000
 PLACEHOLDER = "sleep 300"  # holds a session open for a moment while its real pane is made
 

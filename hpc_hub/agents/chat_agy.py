@@ -191,9 +191,9 @@ print(json.dumps({"file": shown, "id": cid, "offset": nxt, "size": total, "trimm
 '''
 
 
-def read_command(tag: str, file: str = "", offset: int = -1, node: str = "") -> str:
+def read_command(tag: str, file: str = "", offset: int = -1) -> str:
     args = base64.b64encode(json.dumps({"tag": tag, "file": file, "offset": offset}).encode()).decode()
-    return tmux.on(node, f"python3 -c {shlex.quote(SCRIPT)} {args} {FIRST_STEPS} {STEPS_MAX} {READ_MAX} {STRING_MAX}")
+    return f"python3 -c {shlex.quote(SCRIPT)} {args} {FIRST_STEPS} {STEPS_MAX} {READ_MAX} {STRING_MAX}"
 
 
 def read(ssh: SshMaster, session: str, file: str = "", offset: int = -1, since: float = 0, node: str = "") -> dict:
@@ -203,7 +203,7 @@ def read(ssh: SshMaster, session: str, file: str = "", offset: int = -1, since: 
     tag = tag_of(session)
     if not tag and not file:
         return {"waiting": True, "unknown": True}
-    res = ssh.on_login(read_command(tag, file, offset, node), timeout=60)
+    res = tmux.read_on(ssh, node, read_command(tag, file, offset), timeout=60)
     try:
         data = json.loads(res.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
@@ -393,7 +393,7 @@ def parse_screen(text: str) -> dict:
 
 
 def screen(ssh: SshMaster, session: str, node: str = "") -> dict:
-    res = ssh.on_login(chat_view.screen_command(session, node), timeout=20)
+    res = chat_view.read_screen(ssh, session, node)
     if res.returncode != 0 and not res.stdout:
         return {"gone": True, "busy": False, "background": False, "mode": "ask", "ask": None, "ready": False,
                 "box": False, "draft": ""}

@@ -70,7 +70,7 @@ def test_no_box_while_a_question_or_menu_takes_its_place():
 
 
 def test_the_screen_is_read_with_its_colours():
-    assert "capture-pane -p -e" in chat_view.screen_command("hpchub-claude-1-ab12cd34")
+    assert "capture-pane -p -e" in chat_view.screen_line("hpchub-claude-1-ab12cd34")
 
 
 # -- sending over a draft --------------------------------------------------------------------------------------

@@ -554,7 +554,7 @@ def parse_screen(text: str, working: bool = False) -> dict:
 
 
 def screen(ssh: SshMaster, session: str, node: str = "") -> dict:
-    res = ssh.on_login(chat_view.screen_command(session, node), timeout=20)
+    res = chat_view.read_screen(ssh, session, node)
     if res.returncode != 0 and not res.stdout:
         return {"gone": True, "busy": False, "background": False, "mode": "ask", "ask": None, "ready": False,
                 "box": False, "draft": ""}

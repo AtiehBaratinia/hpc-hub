@@ -43,6 +43,9 @@ class Fake:
     def on_login(self, line, timeout=20):
         return type("R", (), {"returncode": 0, "stdout": self.screen, "stderr": ""})()
 
+    def run_on_host(self, node, line, timeout=15):  # the shell kept on the tab's node
+        return self.on_login(line)
+
 
 @pytest.fixture
 def session(monkeypatch):
