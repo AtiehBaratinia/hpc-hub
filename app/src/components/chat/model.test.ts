@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { blocks, cells, describe as describeTool, gaveBack, toolHolds, diff, inline, items, needsTerminal, shortPath, starting, type ChatEvent, type Screen } from './model'
+import { blocks, cells, describe as describeTool, gaveBack, toolHolds, diff, inline, items, needsTerminal, sameItem, shortPath, starting, type ChatEvent, type Screen } from './model'
 
 describe('the chat as items', () => {
   const events: ChatEvent[] = [
@@ -160,5 +160,45 @@ describe('what sits in the box', () => {
     expect(gaveBack(sent, '۵')).toBe(false)  // typed in the terminal
     expect(gaveBack([...sent, { kind: 'text', id: 'b', text: 'Fixed.' }], 'fix the plot')).toBe(false)  // it answered
     expect(gaveBack(sent, '')).toBe(false)
+  })
+})
+
+// The view works the items out again on every read (1.5 s); its rows are drawn again only when sameItem says no
+describe('telling which items changed between two reads', () => {
+  const edit: ChatEvent = { kind: 'tool', id: 't1', name: 'Edit',
+    input: { file_path: '/home/jdoe/a.py', old_string: 'x = 1', new_string: 'x = 2' } }
+  const todo: ChatEvent = { kind: 'tool', id: 't2', name: 'TodoWrite', input: { todos: [{ content: 'Run it', status: 'pending' }] } }
+  const events: ChatEvent[] = [
+    { kind: 'user', id: 'u1', text: 'Fix a.py' }, { kind: 'text', id: 'a1', text: 'On it.' }, edit, todo,
+  ]
+
+  it('nothing new: every item is the same, a tool card keeps its very diff and to-do list', () => {
+    const a = items(events, '/home/jdoe'), b = items([...events], '/home/jdoe')
+    expect(a.every((it, k) => sameItem(it, b[k]))).toBe(true)
+    const [ea, eb] = [a[2], b[2]] as Extract<typeof a[number], { kind: 'tool' }>[]
+    expect(ea).not.toBe(eb)
+    expect(eb.diff).toBe(ea.diff)
+    expect((b[3] as typeof ea).todos).toBe((a[3] as typeof ea).todos)
+  })
+
+  it("a tool's result coming in changes its card, and only its card", () => {
+    const a = items(events, '/home/jdoe')
+    const b = items([...events, { kind: 'result', id: 'r1', tool: 't1', text: 'Updated.', error: false }], '/home/jdoe')
+    expect(a.map((it, k) => sameItem(it, b[k]))).toEqual([true, true, false, true])
+  })
+
+  it('another folder shortens paths differently: the card changes', () => {
+    const a = items(events, '/home/jdoe'), b = items(events, '')
+    expect(sameItem(a[2], b[2])).toBe(false)
+    expect((b[2] as Extract<typeof b[number], { kind: 'tool' }>).target).toBe('/home/jdoe/a.py')
+  })
+
+  it('other text, another id, or a message marked sent again is a change', () => {
+    const user = { kind: 'user' as const, id: 'u1', text: 'Hi' }
+    expect(sameItem(user, { ...user })).toBe(true)
+    expect(sameItem(user, { ...user, text: 'Hi!' })).toBe(false)
+    expect(sameItem(user, { ...user, id: 'u2' })).toBe(false)
+    expect(sameItem(user, { ...user, again: true })).toBe(false)
+    expect(sameItem(user, { ...user, kind: 'text' })).toBe(false)
   })
 })

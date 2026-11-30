@@ -117,6 +117,29 @@ export function describe(name: string, input: Record<string, unknown>, cwd = '')
   }
 }
 
+// The view works items out again on every read of the chat (every 1.5 s): a tool call already seen keeps its card's
+// diff and to-do list, the same arrays as before, so its card can tell nothing changed and isn't drawn again
+type Described = ReturnType<typeof describe>
+const describedOnce = new WeakMap<object, { cwd: string; d: Described }>()
+function described(e: ChatEvent & { kind: 'tool' }, cwd: string): Described {
+  const was = describedOnce.get(e)
+  if (was && was.cwd === cwd) return was.d
+  const d = describe(e.name, e.input, cwd)
+  describedOnce.set(e, { cwd, d })
+  return d
+}
+
+/** Are two items drawn the same? The chat's rows are drawn again only when this says no. */
+export function sameItem(a: Item, b: Item): boolean {
+  if (a === b) return true
+  if (a.kind !== b.kind || a.id !== b.id) return false
+  if (a.kind === 'tool' && b.kind === 'tool') {
+    return a.name === b.name && a.verb === b.verb && a.target === b.target && a.detail === b.detail
+      && a.diff === b.diff && a.todos === b.todos && a.result === b.result && a.error === b.error
+  }
+  return a.kind !== 'tool' && b.kind !== 'tool' && a.text === b.text && !!a.again === !!b.again
+}
+
 /** A hook in Claude's setup refused something (chat_view.py _blocked): the note starts with one of these. */
 export const HOOK_NOTE = "Your message wasn't sent: a hook in your Claude setup blocked it."
 export const isHookNote = (text: string) => text.startsWith(HOOK_NOTE) || text.startsWith('A hook in your Claude setup blocked')
@@ -150,7 +173,7 @@ export function items(events: ChatEvent[], cwd = '', draft = '', links: Record<s
       if (mine && from !== undefined && links[mineLine] === from) mine.again = true
     }
     if (e.kind === 'tool') {
-      const t = { kind: 'tool' as const, id: e.id, name: e.name, ...describe(e.name, e.input, cwd), result: null, error: false }
+      const t = { kind: 'tool' as const, id: e.id, name: e.name, ...described(e, cwd), result: null, error: false }
       tools.set(e.id, t)
       out.push(t)
     } else if (e.kind === 'result') {

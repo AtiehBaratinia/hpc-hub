@@ -17,7 +17,8 @@ describe('the chat view can be read, copied and followed', () => {
   it('a path in a reply is a link that opens it in Code', () => {
     expect(view).toContain("p.kind === 'path'")
     expect(view).toMatch(/onClick=\{\(e\) => \{ e\.preventDefault\(\); open\(p\.spot\) \}\}/)
-    expect(view).toContain('openSpot(tab.cluster, state.cwd, s, go')
+    expect(view).toContain('opening.current = { cluster: tab.cluster, cwd: state.cwd, go, toast }')
+    expect(view).toContain('openSpot(o.cluster, o.cwd, s, o.go')
   })
   it('a path, code or link inside bold is drawn bold and still works', () => {
     expect(view).toContain('p.bold ? <b key={j}>{piece(p, j)}</b> : piece(p, j)')
@@ -123,9 +124,32 @@ describe('the chat feels live', () => {
     expect(view).toContain('seen.current = arrive(seen.current,')
     expect(view).toContain("state.waiting ? null : state.events)")
     expect(view).toContain("rises(seen.current!, id) && !swapped.current.has(id) ? ' chat-in' : ''")
-    expect(view).toContain('<ToolCard key={it.id} t={it} rise={rise(it.id)} />')
-    expect(view).toContain('<Prose key={it.id} text={it.text} rise={rise(it.id)} />')
+    expect(view).toContain('<Row key={it.id} it={it} rise={rise(it.id)} />')
+    expect(view).toContain('<ToolCard t={it} rise={rise} />')
+    expect(view).toContain('<Prose text={it.text} rise={rise} />')
     expect(view).toContain('${rise(askId)}')
     expect(view).toContain('<span className="typing" aria-hidden="true"><span /><span /><span /></span>{who} is working')
+  })
+})
+
+// A long chat (2,000 items) took 110 ms to draw again on every read (1.5 s) and on every key typed in the box: every
+// reply was read into blocks again and every row drawn again. Now only what changed is drawn.
+describe('a long chat stays quick', () => {
+  it('each row is drawn again only when its item changed or it starts to rise', () => {
+    expect(view).toContain('const Row = memo(function Row(')
+    expect(view).toContain('}, (a, b) => a.rise === b.rise && sameItem(a.it, b.it))')
+    expect(view).toContain('{shownItems.map((it) => <Row key={it.id} it={it} rise={rise(it.id)} />)}')
+  })
+  it('a reply is read into blocks once per text', () => {
+    expect(view).toContain('const Prose = memo(function Prose(')
+    expect(view).toContain('const parts = useMemo(() => blocks(text), [text])')
+    expect(view).not.toContain('{blocks(text).map(')
+  })
+  it('the items are worked out again only when a read changed them, not for each key typed', () => {
+    expect(view).toMatch(/const shownItems = useMemo\(\(\) => items\(state\.events, state\.cwd, given, state\.links\),\s+\[state\.events, state\.cwd, given, state\.links\]\)/)
+  })
+  it("opening a path is the same function from draw to draw (a new one draws every link in the chat again)", () => {
+    expect(view).toContain('<Open.Provider value={open}>')
+    expect(view).toMatch(/const open = useCallback\(\(s: Spot\) => \{[\s\S]+?\}, \[\]\)/)
   })
 })

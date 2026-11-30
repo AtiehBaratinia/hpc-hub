@@ -2,7 +2,7 @@
 // to it. The terminal stays underneath, untouched; this only reads the agent's file and types into its session.
 // What differs between agents (its name, its / commands, Claude's model and mode switches) is in agents.ts.
 import { ArrowDown, Brain, Check, ChevronDown, Copy, FileText, ListTodo, Pencil, Search, SquareTerminal, Wrench } from 'lucide-react'
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { useGo } from '../../nav'
 import { copyText } from '../app/clipboard'
@@ -14,7 +14,7 @@ import type { Tab } from '../terminals/tabs'
 import { chatAgentOf, CHAT_AGENTS } from './agents'
 import { arrive, rises, type Arrivals } from './arrivals'
 import { isEcho, loadDraft, saveDraft, type Sent } from './draft'
-import { blocks, EFFORTS, gaveBack, hookBlocked, inline, isHookNote, items, MODELS, MODES, needsTerminal, starting, toolHolds, type Item, type Mode, type Piece } from './model'
+import { blocks, EFFORTS, gaveBack, hookBlocked, inline, isHookNote, items, MODELS, MODES, needsTerminal, sameItem, starting, toolHolds, type Item, type Mode, type Piece } from './model'
 import { pend, pendingNote, pends, settle, type Pending } from './pending'
 import { openSpot } from './openSpot'
 import type { Spot } from './paths'
@@ -77,12 +77,15 @@ function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) 
   )
 }
 
-function Prose({ text, rise }: { text: string; rise: string }) {
+// memo: the chat is drawn again with every read (1.5 s) and every key typed in the box; a reply that didn't change
+// isn't read into blocks again
+const Prose = memo(function Prose({ text, rise }: { text: string; rise: string }) {
   const who = useContext(Who)
+  const parts = useMemo(() => blocks(text), [text])
   return (
     <div className={`group relative flex flex-col gap-2 pr-16 leading-[1.6]${rise}`}>
       <CopyButton text={text} label={`Copy ${who}'s reply`} />
-      {blocks(text).map((b, i) => b.code
+      {parts.map((b, i) => b.code
         ? <div key={i} className="group/code relative">
             <pre className="m-0 overflow-x-auto rounded-lg bg-inset px-3 py-2 font-mono text-[13px]"><Hl text={b.text} /></pre>
             <button aria-label="Copy the code" title="Copy the code" onClick={() => void copyText(b.text)}
@@ -105,7 +108,7 @@ function Prose({ text, rise }: { text: string; rise: string }) {
             : <p key={i} className="m-0 whitespace-pre-wrap"><Inline text={b.text} /></p>)}
     </div>
   )
-}
+})
 
 const ICON: Record<string, typeof FileText> = { Read: FileText, Edit: Pencil, MultiEdit: Pencil, Write: Pencil,
   Patch: Pencil, Bash: SquareTerminal, Grep: Search, Glob: Search, TodoWrite: ListTodo, Thinking: Brain }
@@ -162,6 +165,33 @@ function ToolCard({ t, rise }: { t: Tool; rise: string }) {
     </div>
   )
 }
+
+/** One item of the chat. memo: drawn again only when it changed (sameItem) or starts to rise, not for every read
+ * of the chat or key typed in the box (2,000 items took 110 ms each time). */
+const Row = memo(function Row({ it, rise }: { it: Item; rise: string }) {
+  const who = useContext(Who)
+  if (it.kind === 'tool') return <ToolCard t={it} rise={rise} />
+  if (it.kind === 'user' && it.again) {  // stopped before an answer, sent again below: kept, quietly
+    return (
+      <div className={`flex max-w-[78%] flex-col items-end gap-1 self-end${rise}`}>
+        <div className="rounded-2xl border border-dashed border-line-strong px-4 py-2.5 whitespace-pre-wrap text-dim"><Hl text={it.text} /></div>
+        <span className="text-xs text-dim">Stopped before {who} answered · sent again below</span>
+      </div>
+    )
+  }
+  if (it.kind === 'user') {
+    return <div className={`max-w-[78%] self-end rounded-2xl bg-control px-4 py-2.5 whitespace-pre-wrap${rise}`}><Hl text={it.text} /></div>
+  }
+  if (it.kind === 'command') {
+    return <div className={`self-end font-mono text-sm text-dim${rise}`}><Hl text={it.text} /></div>
+  }
+  if (it.kind === 'note' && isHookNote(it.text)) {
+    return <div role="alert" className={`rounded-xl border border-line-strong bg-warn-bg px-4 py-3 text-sm whitespace-pre-wrap${rise}`}>
+      <b>{it.text.split('\n')[0]}</b>{it.text.includes('\n') && <>{'\n'}<Hl text={it.text.slice(it.text.indexOf('\n') + 1)} /></>}</div>
+  }
+  if (it.kind === 'note') return <div className={`text-center text-xs whitespace-pre-wrap text-dim${rise}`}><Hl text={it.text} /></div>
+  return <Prose text={it.text} rise={rise} />
+}, (a, b) => a.rise === b.rise && sameItem(a.it, b.it))
 
 function Menu<T extends string>({ label, value, choices, onPick, note }: { label: string; value: string
   choices: { value: T; label: string; note: string }[]; onPick: (v: T) => void; note: string }) {
@@ -235,7 +265,9 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
   const inBox = screen?.draft ?? ''
   const echo = isEcho(inBox, sent.current)
   const given = echo ? '' : inBox
-  const shownItems = items(state.events, state.cwd, given, state.links)
+  // worked out again only when a read brought something (not for each key typed in the box)
+  const shownItems = useMemo(() => items(state.events, state.cwd, given, state.links),
+    [state.events, state.cwd, given, state.links])
   const took = useRef('')
   useEffect(() => {
     if (echo) { sent.current!.seen = true; return }
@@ -339,6 +371,13 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
   const follow = () => { atEnd.current = true; setBelow(false); toEnd(true) }
 
   const fail = (e: Error) => toast(e.message, { kind: 'error' })
+  // the same function from draw to draw: a new one would draw every link and path in the chat again (Open's users)
+  const opening = useRef({ cluster: tab.cluster, cwd: state.cwd, go, toast })
+  useLayoutEffect(() => { opening.current = { cluster: tab.cluster, cwd: state.cwd, go, toast } })
+  const open = useCallback((s: Spot) => {
+    const o = opening.current
+    void openSpot(o.cluster, o.cwd, s, o.go, (t) => o.toast(t))
+  }, [])
   const drop = (p: Pending) => setPending((ps) => ps.filter((x) => x.id !== p.id))
   const submit = (text = draft) => {
     const t = text.trim()
@@ -368,7 +407,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
   return (
     <Find.Provider value={q}>
     <Who.Provider value={who}>
-    <Open.Provider value={(s) => void openSpot(tab.cluster, state.cwd, s, go, (t) => toast(t))}>
+    <Open.Provider value={open}>
     <div className="absolute inset-0 z-[6] flex flex-col bg-view">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-4 py-2">
         {toggle}
@@ -436,29 +475,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
             </div>
           )}
           {state.trimmed && <div className="text-center text-xs text-dim">Earlier messages are in the terminal</div>}
-          {shownItems.map((it) => {
-            if (it.kind === 'tool') return <ToolCard key={it.id} t={it} rise={rise(it.id)} />
-            if (it.kind === 'user' && it.again) {  // stopped before an answer, sent again below: kept, quietly
-              return (
-                <div key={it.id} className={`flex max-w-[78%] flex-col items-end gap-1 self-end${rise(it.id)}`}>
-                  <div className="rounded-2xl border border-dashed border-line-strong px-4 py-2.5 whitespace-pre-wrap text-dim"><Hl text={it.text} /></div>
-                  <span className="text-xs text-dim">Stopped before {who} answered · sent again below</span>
-                </div>
-              )
-            }
-            if (it.kind === 'user') {
-              return <div key={it.id} className={`max-w-[78%] self-end rounded-2xl bg-control px-4 py-2.5 whitespace-pre-wrap${rise(it.id)}`}><Hl text={it.text} /></div>
-            }
-            if (it.kind === 'command') {
-              return <div key={it.id} className={`self-end font-mono text-sm text-dim${rise(it.id)}`}><Hl text={it.text} /></div>
-            }
-            if (it.kind === 'note' && isHookNote(it.text)) {
-              return <div key={it.id} role="alert" className={`rounded-xl border border-line-strong bg-warn-bg px-4 py-3 text-sm whitespace-pre-wrap${rise(it.id)}`}>
-                <b>{it.text.split('\n')[0]}</b>{it.text.includes('\n') && <>{'\n'}<Hl text={it.text.slice(it.text.indexOf('\n') + 1)} /></>}</div>
-            }
-            if (it.kind === 'note') return <div key={it.id} className={`text-center text-xs whitespace-pre-wrap text-dim${rise(it.id)}`}><Hl text={it.text} /></div>
-            return <Prose key={it.id} text={it.text} rise={rise(it.id)} />
-          })}
+          {shownItems.map((it) => <Row key={it.id} it={it} rise={rise(it.id)} />)}
           {left.map((p) => (  // yours, on its way: dimmed until Claude's file has it, then that one stands here
             <div key={p.id} className="chat-in flex max-w-[78%] flex-col items-end gap-1 self-end">
               <div className="rounded-2xl bg-control px-4 py-2.5 whitespace-pre-wrap opacity-60"><Hl text={p.text} /></div>
