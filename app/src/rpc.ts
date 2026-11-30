@@ -3,8 +3,6 @@ import { listen } from '@tauri-apps/api/event'
 
 import { inTauri } from './components/app/platform'
 import { noteFailure } from './components/report/recent'
-import { onDemoEvent } from './demo/events'
-import { demoCall } from './demo/index'
 import { Parts, type Part } from './rpcParts'
 
 
@@ -18,6 +16,12 @@ const waiting = new Map<number, Waiting>()
 const listeners = new Map<string, Set<(data: unknown) => void>>()
 
 const parts = new Parts()
+
+// The demo's made-up answers (a plain browser, no Tauri) load only there: the app itself never parses them at start
+const demo = inTauri ? null : Promise.all([import('./demo/index'), import('./demo/events')]).then(([d, events]) => {
+  events.onDemoEvent((name, data) => listeners.get(name)?.forEach((fn) => fn(data)))
+  return d
+})
 
 const ready = inTauri ? listen<string>('rpc', (e) => receive(e.payload)) : Promise.resolve()
 
@@ -38,7 +42,6 @@ function receive(line: string) {
     } else w.resolve(m.result)
   }
 }
-if (!inTauri) onDemoEvent((name, data) => listeners.get(name)?.forEach((fn) => fn(data)))
 
 /** An error from the backend; kind says what kind of failure it is, for the UI to act on ("not-installed"), and
  * details more about it ("github-auth": what gh is like on the cluster). */
@@ -49,8 +52,8 @@ export function failure(message: string, kind?: string, details?: Record<string,
 }
 
 export async function call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
-  if (!inTauri) {
-    return demoCall<T>(method, params).catch((e: Error) => { noteFailure(method, e.message); throw e })
+  if (demo) {
+    return demo.then((d) => d.demoCall<T>(method, params)).catch((e: Error) => { noteFailure(method, e.message); throw e })
   }
   await ready
   const id = next++
@@ -63,7 +66,7 @@ export async function call<T>(method: string, params: Record<string, unknown> = 
 /** A call that wants no answer (a JSON-RPC notification): nothing waits for the backend, it just goes. For what
  * comes often and must be quick, like keys typed into a terminal. Failures show only in the backend's log. */
 export async function notify(method: string, params: Record<string, unknown> = {}): Promise<void> {
-  if (!inTauri) { await demoCall(method, params).catch(() => {}); return }
+  if (demo) { await demo.then((d) => d.demoCall(method, params)).catch(() => {}); return }
   await ready
   await invoke('rpc_send', { line: JSON.stringify({ jsonrpc: '2.0', method, params }) })
 }

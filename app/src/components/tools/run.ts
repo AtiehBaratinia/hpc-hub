@@ -5,9 +5,11 @@ import type { Session } from '../../types/clusters'
 import type { Follow, Opened, Started, Target, VsStarted, VsStatus } from '../../types/tools'
 import { openLink } from '../app/openLink'
 import { addBanner } from '../terminals/banners'
-import { openCommand, openTmux } from '../terminals/tabs'
 import { copyText } from '../terminals/xterm'
 import type { ToastOptions } from '../useToast'
+
+// Terminal tabs (and xterm, a third of the app's first load) load only when a terminal opens, not with the app
+const tabs = () => import('../terminals/tabs')
 
 type Notify = (text: string, options?: ToastOptions) => void
 let notify: Notify = () => {}
@@ -47,7 +49,7 @@ export function startAgent(cluster: string, run: AgentRun, go: Go) {
   const { name, ...params } = run
   notify(`Starting ${name}…`)
   call<Started>('tools.agent_start', { cluster, ...params })
-    .then((c) => { openTmux(cluster, c); go('terminals') })
+    .then(async (c) => { (await tabs()).openTmux(cluster, c); go('terminals') })
     .catch((e: CallError) => e.kind === 'not-installed'
       ? notify(`${e.message}.`, { stay: true, report: false,
         action: { label: `Install ${name}`, run: () => installAgent(cluster, run.agent, name, go) } })
@@ -58,7 +60,7 @@ export function startAgent(cluster: string, run: AgentRun, go: Go) {
 export function installAgent(cluster: string, agent: string, name: string, go: Go) {
   notify(`Installing ${name}…`)
   call<Started>('tools.agent_install', { cluster, agent })
-    .then((c) => { openTmux(cluster, c); go('terminals') })
+    .then(async (c) => { (await tabs()).openTmux(cluster, c); go('terminals') })
     .catch(failed)
 }
 
@@ -68,8 +70,8 @@ type AskRun = { folder: string; out: string; prompt: string; agents: string[]; d
 export function startAsk(cluster: string, run: AskRun, go: Go) {
   notify(`Asking ${run.agents.length} agents…`)
   call<Started>('tools.ask_start', { cluster, ...run })
-    .then((c) => {
-      const key = openTmux(cluster, c)
+    .then(async (c) => {
+      const key = (await tabs()).openTmux(cluster, c)
       const out = c.out ?? run.out
       addBanner(key, `Answers go to ${out}`, 'Open folder', () => go('files', { cluster, path: out }))
       go('terminals')
@@ -208,8 +210,10 @@ function step(w: VsWatch, st: VsStatus) {
 
 /** The VS Code job's whole log in a terminal tab. */
 export function showLog(cluster: string, f: Follow, go: Go) {
-  openCommand(f.title, f.argv, f.color, '', cluster)
-  go('terminals')
+  void tabs().then((t) => {
+    t.openCommand(f.title, f.argv, f.color, '', cluster)
+    go('terminals')
+  })
 }
 
 export type VsRun = { folder: string; target: Target; job: string; replace_job: boolean
