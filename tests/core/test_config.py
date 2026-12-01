@@ -128,3 +128,14 @@ def test_how_each_cluster_logs_in_is_said(tmp_path):
     assert yale.key_page.startswith("https://") and not yale.password_only
     assert yale.who == "Yale" and yale.key_help.startswith("https://docs.ycrc.yale.edu/")
     assert not yale.password_too and yale.vpn.enabled
+
+
+def test_a_saved_billing_scale_never_hides_the_clusters_own(tmp_path):
+    # 2026-12-01: Delta's settings saved before its scale was known kept billing_per_su = 1, so the fix didn't show
+    path = tmp_path / "clusters.toml"
+    clusters = config.default_clusters()
+    for c in clusters:
+        c.billing_per_su = 1
+    config.save(clusters, path)
+    loaded = {c.id: c.billing_per_su for c in config.load(path)}
+    assert loaded["delta"] == 1000 and loaded["sdsc"] == 3600 and loaded["wulver"] == 1
