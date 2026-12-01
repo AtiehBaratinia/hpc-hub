@@ -286,3 +286,47 @@ def test_a_hook_that_refused_something_else_names_it_and_other_system_lines_stay
     other = dict(HOOK_LINE, uuid="s3", content="Remote Control disconnected")
     got = chat_view.events([tool, other])
     assert [e["text"] for e in got] == ["A hook in your Claude setup blocked Stop.\nTests must pass first."]
+
+
+# 2026-12-01 report: Claude's first start asked for a text style with no numbers and no "Enter to confirm" under it,
+# so the Chat view showed nothing to pick.
+
+def test_claudes_first_start_text_style_is_a_question_with_its_choices():
+    r = chat_view.parse_screen((SCREENS / "claude-theme.txt").read_text())
+    ask = r["ask"]
+    assert ask is not None and ask["question"] == "Choose the text style that looks best with your terminal"
+    assert ask["detail"] == "To change this later, run /theme"  # not the welcome art above it
+    assert [o["label"] for o in ask["options"]][:3] == ["Auto (match terminal)", "Dark mode", "Light mode"]
+    assert len(ask["options"]) == 7 and ask["options"][0]["key"] == "move:+0" and ask["options"][1]["key"] == "move:+1"
+    assert not r["box"]
+
+
+def test_picking_a_text_style_moves_to_it_and_presses_enter():
+    assert chat_view.key_command("hpchub-claude-1-ab12cd34", "move:+1").endswith(" Down Enter")
+    assert chat_view.key_command("hpchub-claude-1-ab12cd34", "move:+0").endswith(" Enter")
+
+
+def test_a_checked_choice_the_cursor_isnt_on_still_lines_up():
+    screen = (SCREENS / "claude-theme.txt").read_text()
+    screen = screen.replace(" ❯ ✔ Auto (match terminal)", "   ✔ Auto (match terminal)").replace(
+        "     Light mode\n", " ❯   Light mode\n", 1)
+    ask = chat_view.parse_screen(screen)["ask"]
+    assert ask and [o["key"] for o in ask["options"]][:3] == ["move:-2", "move:-1", "move:+0"]
+    assert ask["options"][0]["label"] == "Auto (match terminal)"
+
+
+def test_an_echoed_message_with_the_box_up_is_still_no_menu():
+    # your own message in the history ("❯ choose a better name") under a Choose line, while Claude's box is up
+    rule = "─" * 100
+    screen = "\n".join(["Choose one of these:", "❯ choose a better name", "  for the plot", "", rule, "❯ ", rule,
+                        "  ⏵⏵ auto mode on (shift+tab to cycle)"])
+    assert chat_view.parse_screen(screen)["ask"] is None
+
+
+def test_a_press_enter_page_gets_a_continue_button():
+    screen = "\n".join([" Security notes:", "", " 1. Claude can make mistakes", "    Review its answers.", "",
+                        " 2. Due to prompt injection risks, only use it with code you trust", "",
+                        " Press Enter to continue…"])
+    ask = chat_view.parse_screen(screen)["ask"]
+    assert ask and ask["question"] == "Security notes:" and ask["options"] == [{"key": "enter", "label": "Continue"}]
+    assert "prompt injection" in ask["detail"]

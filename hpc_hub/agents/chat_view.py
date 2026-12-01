@@ -283,20 +283,25 @@ def read(ssh: SshMaster, session: str, file: str = "", offset: int = -1, since: 
 
 OPTION = re.compile(r"^[\s│|]*([❯›]\s*)?(\d)\.\s+(.+?)\s*[│|]?\s*$")
 BOX = " │|─╭╮╰╯╌┄┈"  # frames and dividers around Claude's questions, never part of what they say
-POINTED = re.compile(r"^(\s*)❯ (\S.*)$")
+POINTED = re.compile(r"^(\s*)❯ +(?:✔ +)?(\S.*)$")  # "❯ ✔ Auto", and "❯   Light mode" (room kept for the ✔)
+CHECKED = re.compile(r"^(\s*)✔ ")  # the setting in use now, on a row the cursor isn't on
+TITLE = re.compile(r"^(choose|select|pick)\b", re.I)
 
 
-def _arrow_menu(lines: list[str]) -> tuple[list[dict], int | None]:
+def _arrow_menu(lines: list[str], boxless: bool = False) -> tuple[list[dict], int | None]:
     """A menu without numbers ("❯ No, exit / Yes, I trust this folder"): its choices in a column, ❯ on the picked
     one, and "Enter to confirm" under them. Each choice's key moves to it and presses Enter (move:+1, move:-2).
-    Your own message echoed in the history ("❯ fix the plot") has neither neighbours nor that line."""
-    bottom = lines[-40:]
+    Your own message echoed in the history ("❯ fix the plot") has neither neighbours nor that line.
+    Claude's first start asks for a text style with no such line ("❯ ✔ Auto (match terminal)", a preview under it;
+    2026-12-01 report: the Chat view showed nothing): with no input box on screen, a ✔ on the setting in use or a
+    "Choose ..." title above makes it a menu too."""
+    bottom = [CHECKED.sub(lambda c: c.group(1) + "  ", ln) for ln in lines[-40:]]
     start = len(lines) - len(bottom)
     for i, ln in enumerate(bottom):
         m = POINTED.match(ln)
         if not m:
             continue
-        indent = len(m.group(1)) + 2
+        indent = m.start(2)
         top = i
         while top > 0 and bottom[top - 1].startswith(" " * indent) and bottom[top - 1].strip() \
                 and not bottom[top - 1].startswith(" " * (indent + 1)):
@@ -306,8 +311,13 @@ def _arrow_menu(lines: list[str]) -> tuple[list[dict], int | None]:
                 and not bottom[end].startswith(" " * (indent + 1)):
             end += 1
         below = " ".join(bottom[end:end + 3]).lower()
-        if end - top < 2 or "enter to confirm" not in below:
+        if end - top < 2:
             continue
+        if "enter to confirm" not in below:
+            checked = any("✔" in lines[start + j] for j in range(top, end))
+            titled = any(TITLE.match(t.strip()) for t in bottom[max(0, top - 4):top])
+            if not (boxless and (checked or titled)):
+                continue
         options = [{"key": f"move:{j - i:+d}", "label": ("".join(bottom[j][indent:]) if j != i else m.group(2)).strip()}
                    for j in range(top, end)]
         return options, start + top
@@ -432,6 +442,21 @@ def _terminal_menu(lines: list[str]) -> dict | None:
             "menu": True}
 
 
+def _press_enter(lines: list[str]) -> dict | None:
+    """A page of Claude's first start that waits for Enter ("Security notes: ... Press Enter to continue"): one
+    choice, Continue, so the Chat view isn't stuck on "starting"."""
+    bottom = [ln.strip(BOX) for ln in lines[-30:]]
+    hint = next((i for i in range(len(bottom) - 1, max(-1, len(bottom) - 6), -1)
+                 if "press enter to continue" in bottom[i].lower()), None)
+    if hint is None:
+        return None
+    rule = max((i for i in range(hint) if EDGE.match(lines[len(lines) - len(bottom) + i])), default=-1)
+    said = [ln.strip() for ln in bottom[rule + 1:hint] if ln.strip()]
+    title = said[0] if said else "Claude is waiting"
+    return {"question": title, "detail": "\n".join(said[1:])[-1500:],
+            "options": [{"key": "enter", "label": "Continue"}], "permission": False}
+
+
 MODES = (("accept edits", "edits"), ("plan mode", "plan"), ("auto mode", "auto"), ("bypass permissions", "auto"),
          ("don't ask", "auto"))
 
@@ -477,21 +502,26 @@ def parse_screen(text: str) -> dict:
             options[-1]["label"] += " " + ln.strip(" │|")
     # only a real menu: Claude marks the picked choice with ❯ (a numbered list in its answer has no mark)
     if not (len(options) >= 2 and marked and first is not None):
-        options, first = _arrow_menu(lines)
+        options, first = _arrow_menu(lines, boxless=where is None and not busy)
     if len(options) >= 2 and first is not None:
         above = [ln.strip(BOX) for ln in lines[max(0, first - 12):first]]
         above = [ln for ln in above if ln]
         q = next((i for i in range(len(above) - 1, -1, -1) if above[i].endswith("?")), None)
         if q is None:  # "Is this a project you trust? (Like your own code…)": the question sits inside the line
             q = next((i for i in range(len(above) - 1, -1, -1) if "?" in above[i]), None)
+        titled = None
+        if q is None:  # "Choose the text style that looks best with your terminal" (Claude's first start)
+            q = titled = next((i for i in range(len(above) - 1, -1, -1) if TITLE.match(above[i].strip())), None)
         question = above[q] if q is not None else (above[-1] if above else "Claude is waiting for a choice")
-        detail = "\n".join(ln for ln in (above[:q] if q is not None else above[:-1]) if ln.strip(BOX))[-1500:]
+        # a "Choose ..." title says more under it ("To change this later, run /theme"); above it is the welcome art
+        said = above[q + 1:] if titled is not None else above[:q] if q is not None else above[:-1]
+        detail = "\n".join(ln for ln in said if ln.strip(BOX))[-1500:]
         ask = {"question": question, "detail": detail, "options": options,
                "permission": question.lower().startswith("do you want")}
     # ready: Claude's input box is up (it has started); until then the window says it is starting
     up = where is not None
     if ask is None and not up and not busy:
-        ask = _terminal_menu(lines)
+        ask = _press_enter(lines) or _terminal_menu(lines)
     ready = up or "shift+tab" in tail or "for shortcuts" in tail
     box = up and not ask
     # a shell command Claude runs now can go on in the background (Ctrl+B), as Claude says under it
