@@ -19,6 +19,10 @@ def cluster() -> ClusterConfig:
         password_only=True,  # "Use of SSH key pairs is disabled for general use" (login.html)
         # jobs need an allocation account (accounts lists yours); the CPU queue, as the docs' examples
         profile=ComputeProfile(cpus=4, mem_gb=16, partition="cpu"),
+        # Slurm bills 1000 per core and 512 per GB (TRESBillingWeights=CPU=1000,Mem=512G, MAX_TRES), 1000 per A100,
+        # and Delta charges a core-hour or an A100-hour as 1 SU: so 1000 of Slurm's billing is 1 SU (2026-12-01:
+        # the window said 8192 SU an hour for 4 cores and 16 GB, 1000 times the real 8)
+        billing_per_su=1000,
         vscode=VsCodeSettings(setup=FILE_KEYCHAIN,
                               compute=ComputeProfile(cpus=4, mem_gb=16, time="08:00:00", partition="cpu")),
     )

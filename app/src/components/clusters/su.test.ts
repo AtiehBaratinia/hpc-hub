@@ -19,6 +19,10 @@ describe('suPerHour', () => {
     const shared = bill({ weights: { cpu: 3600, mem: 1800 }, max: 'all', per_su: 3600 })
     expect(suPerHour(shared, size({ cpus: 4, mem_gb: 16 }))).toBe(8)
   })
+  it("turns Delta's billing into SUs (1000 a core, 512 a GB, the bigger)", () => {
+    const delta = bill({ weights: { cpu: 1000, mem: 512 }, max: 'all', per_su: 1000 })
+    expect(suPerHour(delta, size({ cpus: 4, mem_gb: 16, partition: 'cpu' }))).toBeCloseTo(8.192)  // 16 GB x 0.512, not 8192
+  })
   it('charges the whole node where whole nodes are billed', () => {
     const compute = bill({ weights: { cpu: 3600, mem: 1800, node: 460800 }, max: 'all', per_su: 3600 })
     expect(suPerHour(compute, size({ cpus: 2, mem_gb: 8 }))).toBe(128)

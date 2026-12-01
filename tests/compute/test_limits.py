@@ -120,3 +120,13 @@ def test_qos_to_name():
     assert L.refused_qos("general", "high_dept", "lab") == (
         "The general queue takes priority low or standard, not high_dept.")
     assert L.refused_qos("general", "course", "class") == "Your account can't use the general queue."
+
+
+def test_delta_bills_in_thousandths_of_an_su():
+    # 2026-12-01: the window said 8192 SU an hour for 4 cores and 16 GB on Delta, 1000 times too much
+    from hpc_hub.clusters import delta
+    from hpc_hub.compute.limits import _weights
+    assert _weights("CPU=1000,Mem=512G") == {"cpu": 1000, "mem": 512}
+    assert delta.cluster().billing_per_su == 1000
+    hour = max(4 * 1000, 16 * 512) / delta.cluster().billing_per_su  # MAX_TRES: the bigger part
+    assert round(hour, 3) == 8.192
