@@ -179,6 +179,17 @@ def test_close_menu_presses_esc_only_while_the_menu_shows(session):
     assert chat.close_menu("demo", "hpchub-claude-1-ab12cd34") == {"closed": False} and session.ran == []
 
 
+def test_an_answer_is_pressed_only_while_its_question_shows(session):
+    session.screen = ASKING
+    assert chat.key("demo", "hpchub-claude-1-ab12cd34", "1") == {"pressed": True}
+    assert session.ran[-1].endswith(" 1")
+    session.ran.clear()
+    session.screen = HANDED_BACK  # answered already: a second press would type "1" into Claude's box
+    assert chat.key("demo", "hpchub-claude-1-ab12cd34", "1") == {"pressed": False} and session.ran == []
+    assert chat.key("demo", "hpchub-claude-1-ab12cd34", "move:+2") == {"pressed": False} and session.ran == []
+    assert chat.key("demo", "hpchub-claude-1-ab12cd34", "mode") == {"pressed": True}  # not an answer: as before
+
+
 def test_stop_presses_escape_only_while_claude_works(session):
     session.screen = HANDED_BACK  # idle: a second Esc would open the rewind menu
     assert chat.stop("demo", "hpchub-claude-1-ab12cd34") == {"stopped": False} and session.ran == []

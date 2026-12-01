@@ -71,7 +71,8 @@ def test_chatgpt_is_named_when_a_message_cant_go(hub, monkeypatch):
 
 
 def test_stop_and_keys_go_to_codex(hub, monkeypatch):
-    monkeypatch.setattr(chat_codex, "screen", lambda *a, **k: dict(SCREEN, busy=True))
+    question = {"question": "Run this?", "options": [{"key": "move:+1", "label": "Yes"}]}
+    monkeypatch.setattr(chat_codex, "screen", lambda *a, **k: dict(SCREEN, busy=True, ask=question))
     assert chat.stop("wulver", CODEX) == {"stopped": True} and hub.ran[-1].endswith("Escape")
     chat.key("wulver", CODEX, "move:+1")
     assert hub.ran[-1].endswith("Down Enter")
@@ -109,6 +110,7 @@ def test_antigravity_modes_switch_on_its_own_screen(hub, monkeypatch):
     assert len(hub.ran) == 1 and hub.ran[0].endswith("BTab'")
 
 
-def test_an_agy_question_is_answered_with_its_number(hub):
+def test_an_agy_question_is_answered_with_its_number(hub, monkeypatch):
+    monkeypatch.setattr(chat_agy, "screen", lambda *a, **k: {"ask": {"question": "Allow?", "options": []}})
     chat.key("wulver", AGY, "2", "n0042")
     assert hub.ran[-1].startswith("ssh") and hub.ran[-1].endswith(" 2'")

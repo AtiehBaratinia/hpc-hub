@@ -121,9 +121,16 @@ def background(cluster: str, session: str, node: str = "") -> dict:
 
 
 @method("chat.key")
-def key(cluster: str, session: str, key: str, node: str = "") -> None:
-    """Press an answer's key (a number, move:+N), escape, enter, or mode (Shift+Tab) in the session."""
-    tmux.run(hub().connected(cluster).ssh, chat_agents.agent(session).module.key_command(session, key, node))
+def key(cluster: str, session: str, key: str, node: str = "") -> dict:
+    """Press an answer's key (a number, move:+N), escape, enter, or mode (Shift+Tab) in the session. An answer only
+    while a question still shows: once it has gone, its number would be typed into the agent's box (2026-12-01:
+    "111" there, from an answer pressed again while the Chat view was slow to show it)."""
+    ssh = hub().connected(cluster).ssh
+    m = chat_agents.agent(session).module
+    if (key.isdigit() or key.startswith("move:")) and not m.screen(ssh, session, node).get("ask"):
+        return {"pressed": False}
+    tmux.run(ssh, m.key_command(session, key, node))
+    return {"pressed": True}
 
 
 @method("chat.mode", slow=True)

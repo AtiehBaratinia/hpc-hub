@@ -228,6 +228,8 @@ function Menu<T extends string>({ label, value, choices, onPick, note }: { label
   )
 }
 
+const ANSWER_SHOWS_MS = 6000  // a pick still on Claude's screen after this: its buttons come back
+
 export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; shown: boolean
   title: ReactNode; toggle: ReactNode; onTerminal: () => void }) {
   const toast = useToast()
@@ -301,6 +303,19 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
   // what arrives while you watch comes in with a short rise; never the history, on opening or coming back
   const seen = useRef<Arrivals | undefined>(undefined)
   const askId = ask ? `ask:${ask.question}` : ''
+  // your pick shows at once, and the buttons can't be pressed again (a second press would answer the next question);
+  // the card goes when Claude's screen moves on, or comes back after a while if it didn't
+  const [answered, setAnswered] = useState<{ id: string; label: string } | null>(null)
+  useEffect(() => {
+    if (!answered) return
+    if (answered.id !== askId) { setAnswered(null); return }
+    const t = setTimeout(() => setAnswered(null), ANSWER_SHOWS_MS)
+    return () => clearTimeout(t)
+  }, [answered, askId])
+  const pick = (o: { key: string; label: string }) => {
+    setAnswered({ id: askId, label: o.label })
+    key(o.key).catch((e) => { setAnswered(null); fail(e) })
+  }
   seen.current = arrive(seen.current, [...shownItems.map((it) => it.id), ...(askId ? [askId] : [])], shown,
     state.waiting ? null : state.events)
   const live = useRef(false)
@@ -486,13 +501,17 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
             <div key={askId} className={`flex flex-col gap-2.5 rounded-xl border p-3.5 ${ask.permission ? 'border-warn/50 bg-warn-bg' : 'border-accent/40 bg-accent-soft'}${rise(askId)}`}>
               <div className="font-semibold">{ask.question}</div>
               {ask.detail && <pre className="m-0 max-h-40 overflow-auto rounded-lg bg-inset px-3 py-2 font-mono text-[12.5px]">{ask.detail}</pre>}
-              <div className="flex flex-col gap-1.5">
+              {answered?.id === askId ? (
+                <div className="flex items-center gap-2 text-sm text-dim" role="status">
+                  <span className="size-2 animate-pulse rounded-full bg-[var(--color-orange)]" />Sent: {answered.label}
+                </div>
+              ) : <div className="flex flex-col gap-1.5">
                 {ask.options.map((o) => (
-                  <button key={o.key} onClick={() => key(o.key).catch(fail)}
+                  <button key={o.key} onClick={() => pick(o)}
                     className="rounded-lg border border-line-strong bg-window px-3 py-2 text-left text-sm hover:bg-hover">
                     {/^\d$/.test(o.key) && <span className="mr-2 text-dim">{o.key}</span>}{o.label}</button>
                 ))}
-              </div>
+              </div>}
               {ask.menu ? (
                 <div className="flex flex-col gap-2">
                   <p className="m-0 text-sm text-dim">{who} has a menu open that only the terminal can work. Your message sends once it is closed.</p>
