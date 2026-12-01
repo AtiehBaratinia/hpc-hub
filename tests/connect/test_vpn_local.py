@@ -20,6 +20,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -93,7 +94,18 @@ class FakeVpnServer:
         self.port = self.listener.getsockname()[1]
         self.seen: list[str] = []  # "tunnel", "bye" (CSTP disconnect), "GET /path"
         self.far: list[subprocess.Popen] = []
+        self.keep_far = False  # one far side for every tunnel, as a cluster outlives the VPN's connections
+        self.conns: list[ssl.SSLSocket] = []
+        self._to_tunnel = None
         threading.Thread(target=self._serve, daemon=True).start()
+
+    def drop(self) -> None:
+        """The network goes away under the tunnel (the laptop slept, the Wi-Fi changed)."""
+        for c in self.conns:
+            try:
+                c.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
 
     def _serve(self) -> None:
         while True:
@@ -126,22 +138,24 @@ class FakeVpnServer:
             pass
 
     def _tunnel(self, conn: ssl.SSLSocket, rest: bytes) -> None:
-        far = subprocess.Popen([str(FAR_SIDE)], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-        self.far.append(far)
+        self.conns.append(conn)
         lock = threading.Lock()  # one TLS call at a time
 
         def send(kind: int, payload: bytes = b"") -> None:
             with lock:
                 conn.sendall(b"STF\x01" + struct.pack(">H", len(payload)) + bytes([kind, 0]) + payload)
 
-        def from_far() -> None:
-            try:
-                while len(head := far.stdout.read(2)) == 2:
-                    send(0, far.stdout.read(struct.unpack(">H", head)[0]))
-            except (OSError, ssl.SSLError):
-                pass
-
-        threading.Thread(target=from_far, daemon=True).start()
+        if self.keep_far and self.far:  # the same cluster behind a new connection: its packets come here now
+            far = self.far[0]
+            self._to_tunnel = send
+        else:
+            far = subprocess.Popen([str(FAR_SIDE)], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+            self.far.append(far)
+            self._to_tunnel = send
+            if self.keep_far:
+                threading.Thread(target=self._from_far, args=(far, lambda: self._to_tunnel), daemon=True).start()
+            else:
+                threading.Thread(target=self._from_far, args=(far, lambda: send), daemon=True).start()
         conn.settimeout(0.02)
         buf = rest
         try:
@@ -170,8 +184,20 @@ class FakeVpnServer:
         except (OSError, ssl.SSLError):
             pass
         finally:
-            far.kill()
+            if not self.keep_far:
+                far.kill()
             conn.close()
+
+    @staticmethod
+    def _from_far(far: subprocess.Popen, sender) -> None:
+        """The far side's packets, to whichever connection carries the tunnel now (one dropped: lost, as on a
+        real network)."""
+        while len(head := far.stdout.read(2)) == 2:
+            packet = far.stdout.read(struct.unpack(">H", head)[0])
+            try:
+                sender()(0, packet)
+            except (OSError, ssl.SSLError):
+                pass
 
     def close(self) -> None:
         self.listener.close()
@@ -194,7 +220,7 @@ def server(tmp_path, monkeypatch):
     (tmp_path / "run").mkdir()
     s = FakeVpnServer(tmp_path)
     yield s
-    vpn_android._stop_all()
+    vpn_android._stop_all(everywhere=True)
     s.close()
 
 
@@ -245,6 +271,7 @@ def windows(tmp_path, monkeypatch):
         (folder / name).write_text("")
     monkeypatch.setattr(vpn_local, "WINDOWS", True)
     monkeypatch.setattr(vpn_local, "MAC", False)
+    monkeypatch.setattr(vpn_local, "LINUX", False)
     monkeypatch.setattr(vpn_local, "OPENCONNECT", "openconnect.exe")
     monkeypatch.setattr(vpn_local, "TUNNEL", "hpc-hub-vpn-tunnel.exe")
     monkeypatch.setenv("HPC_HUB_VPN_DIR", str(folder))
@@ -369,4 +396,106 @@ def test_a_tunnel_started_again_keeps_its_sign_in(server):
     with socket.create_connection(("127.0.0.1", port), timeout=10) as c:
         assert c.makefile("rb").readline() == b"SSH-2.0-far-side\r\n"
     assert not any(COOKIE in line for line in lines)
+    vpn.down()
+
+
+# -- Linux (2026-12-01): NetworkManager's VPN signs out whenever the laptop sleeps, so Duo every morning --------
+
+@pytest.fixture
+def linux(tmp_path, monkeypatch):
+    """A Linux of make-believe: HPC Hub ships only the tunnel; openconnect is the computer's."""
+    resources = tmp_path / "res"
+    (resources / "vpn").mkdir(parents=True)
+    (resources / "vpn" / "hpc-hub-vpn-tunnel").write_text("")
+    system = tmp_path / "usr-bin-openconnect"
+    system.write_text("")
+    monkeypatch.delenv("HPC_HUB_VPN_DIR", raising=False)
+    monkeypatch.setenv("HPC_HUB_RESOURCES", str(resources))
+    for name, on in (("WINDOWS", False), ("MAC", False), ("LINUX", True)):
+        monkeypatch.setattr(vpn_local, name, on)
+    monkeypatch.setattr(vpn_local, "OPENCONNECT", "openconnect")
+    monkeypatch.setattr(vpn_local, "TUNNEL", "hpc-hub-vpn-tunnel")
+    monkeypatch.setattr(vpn_local, "system_openconnect", lambda: system)
+    monkeypatch.setattr(config, "APP_FILE", tmp_path / "app.toml")
+    return resources, system
+
+
+def test_linux_uses_hpc_hubs_own_vpn_with_the_computers_openconnect(linux):
+    resources, system = linux
+    assert vpn_local.programs() == (system, resources / "vpn" / "hpc-hub-vpn-tunnel")
+    assert vpn_local.used(cluster("vpn.example.edu"))  # it stays signed in while the laptop sleeps
+
+
+def test_linux_keeps_networkmanagers_vpn_if_you_chose_it_or_something_is_missing(linux, monkeypatch):
+    resources, _ = linux
+    cfg = cluster("vpn.example.edu")
+    app = config.load_app(config.APP_FILE)
+    app.vpn_mode = "helper"  # Settings: HPC Hub's own VPN off
+    config.save_app(app, config.APP_FILE)
+    assert not vpn_local.used(cfg)
+    app.vpn_mode = ""
+    config.save_app(app, config.APP_FILE)
+    monkeypatch.setattr(vpn_local, "system_openconnect", lambda: None)
+    assert not vpn_local.used(cfg)  # no openconnect on this computer
+    monkeypatch.setattr(vpn_local, "system_openconnect", lambda: linux[1])
+    (resources / "vpn" / "hpc-hub-vpn-tunnel").unlink()
+    assert not vpn_local.used(cfg)  # an older HPC Hub without the tunnel
+
+
+def test_linux_vpn_only_is_networkmanagers(linux):
+    from hpc_hub.connect.session import ClusterSession
+    from hpc_hub.connect.vpn import Vpn
+    s = ClusterSession(cluster("vpn.example.edu"), None, SimpleNamespace(state_changed=print, log=print))
+    assert vpn_local.is_local(s.vpn)
+    s.vpn_only = True  # for the whole computer: the own VPN carries only HPC Hub's connections
+    assert type(s.vpn) is Vpn
+
+
+def test_openconnect_keeps_trying_to_get_back_in_after_the_laptop_wakes(linux):
+    vpn = vpn_local.LocalVpn(cluster("vpn.example.edu"), print)
+    i = vpn.extra_args.index("--reconnect-timeout")
+    assert int(vpn.extra_args[i + 1]) >= 1800  # openconnect's default is 5 minutes
+
+
+def test_closing_hpc_hub_leaves_the_vpn_up_for_the_next_one(monkeypatch):
+    stopped = []
+    monkeypatch.setattr(vpn_android, "_started", {"wulver": SimpleNamespace(poll=lambda: None, pid=11)})
+    monkeypatch.setattr(vpn_android, "_stoppers", {"wulver": lambda pid, proc: stopped.append(pid)})
+    monkeypatch.setattr(vpn_android.sys, "platform", "linux")
+    vpn_android._stop_all()
+    assert stopped == []  # picked up again when HPC Hub opens, with no new sign-in
+    monkeypatch.setattr(vpn_android.sys, "platform", "android")
+    vpn_android._stop_all()
+    assert stopped == [11]  # the phone app takes its tunnels with it
+
+
+@real
+def test_after_the_network_drops_the_vpn_and_the_ssh_through_it_go_on_without_a_new_sign_in(server):
+    """Owner, 2026-12-01: "when she connects again it won't ask Duo". The network goes away under the VPN (the
+    laptop slept); openconnect gets back in with the sign-in it has, and the connection to the cluster that was
+    open through it carries on: no new VPN sign-in, no new SSH login, so no Duo."""
+    server.keep_far = True
+    lines: list[str] = []
+    gateway = f"vpn.example.edu:{server.port}"
+    vpn = vpn_local.LocalVpn(cluster(gateway), lines.append)
+    vpn.up({"COOKIE": COOKIE, "HOST": gateway, "FINGERPRINT": server.pin, "RESOLVE": "vpn.example.edu:127.0.0.1"})
+    port = tunnels.local_port("login.example.edu", 22)
+    with socket.create_connection(("127.0.0.1", port), timeout=30) as c:
+        f = c.makefile("rwb")
+        assert f.readline() == b"SSH-2.0-far-side\r\n"
+        f.write(b"before\n")
+        f.flush()
+        assert f.readline() == b"before\n"
+
+        server.drop()
+        deadline = time.monotonic() + 30
+        while server.seen.count("tunnel") < 2 and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert server.seen.count("tunnel") == 2, f"openconnect didn't get back in: {server.seen} {lines[-5:]}"
+        assert "bye" not in server.seen and vpn.is_active()
+
+        f.write(b"after\n")  # the same connection, as an SSH login would be
+        f.flush()
+        assert f.readline() == b"after\n"
+    assert tunnels.local_port("login.example.edu", 22) == port
     vpn.down()

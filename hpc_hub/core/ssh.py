@@ -10,6 +10,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 
+from . import tunnels
 from .config import ClusterConfig
 from .fastshell import NODE_SLOTS, FastShell, FastShellError
 from .paths import WINDOWS, runtime_dir
@@ -114,7 +115,13 @@ class SshMaster:
         return command if command.startswith(prefix) else prefix + command
 
     def _target(self) -> list[str]:
-        return ["-p", str(self.cfg.port), "-l", self.username, "-S", str(self.control_path), "--", self.cfg.host]
+        """Through HPC Hub's own VPN the cluster is a local port (core/tunnels.py, as for asyncssh): ssh dials it
+        and checks the cluster's own host key. Before 2026-12-01 OpenSSH dialed the cluster directly, so on macOS
+        and Linux the own VPN carried nothing."""
+        local = tunnels.local_port(self.cfg.host, self.cfg.port)
+        via = (["-o", "HostName=127.0.0.1", "-o", f"HostKeyAlias={self.cfg.host}", "-p", str(local)] if local
+               else ["-p", str(self.cfg.port)])
+        return [*via, "-l", self.username, "-S", str(self.control_path), "--", self.cfg.host]
 
     def argv(self, command: str | None = None, tty: bool = False) -> list[str]:
         """ssh argv that rides the existing master (never prompts)."""

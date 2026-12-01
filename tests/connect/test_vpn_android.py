@@ -97,7 +97,7 @@ def fake_vpn(tmp_path, monkeypatch):
     monkeypatch.setattr(vpn_android, "UP_TIMEOUT", 15)
     (tmp_path / "run").mkdir()
     yield tmp_path
-    vpn_android._stop_all()
+    vpn_android._stop_all(everywhere=True)
 
 
 def cluster(cid="wulver", host="login.example.edu") -> ClusterConfig:

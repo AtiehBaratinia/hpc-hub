@@ -116,7 +116,9 @@ class ClusterSession(NodesMixin):
     def vpn(self) -> Vpn:
         if sys.platform == "android":
             return AndroidVpn(self.cfg, self._log)
-        if vpn_local.used(self.cfg):  # Windows without administrator: HPC Hub's own VPN
+        # HPC Hub's own VPN (Windows without administrator, macOS, Linux); it carries only HPC Hub's connections, so
+        # VPN only on Linux is NetworkManager's, for the whole computer
+        if vpn_local.used(self.cfg) and not (self.vpn_only and vpn_local.LINUX):
             return vpn_local.LocalVpn(self.cfg, self._log)
         if vpn_helper.needs_helper():  # Windows and macOS: the tunnel runs in the helper service
             return vpn_helper.HelperVpn(self.cfg, self._log, lambda title, text: self._confirm(title, text))
@@ -409,6 +411,9 @@ class ClusterSession(NodesMixin):
             vpn.ensure_profile()
         if self.vpn_only and vpn_local.is_local(vpn):
             raise VpnError(vpn_local.ONLY_HPC_HUB)
+        if vpn.resume():  # the sign-in from before the drop still works (HPC Hub's own VPN): no Duo
+            self._log("VPN connected again with the sign-in it had, so no Duo")
+            return
         env = self.askpass.env(token)
 
         def sign_in(duo: str = "") -> dict[str, str]:

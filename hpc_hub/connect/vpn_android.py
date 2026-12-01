@@ -252,8 +252,12 @@ def stop(pid: int, proc: subprocess.Popen | None = None, timeout: float = 5) -> 
 
 
 @atexit.register
-def _stop_all() -> None:
-    """The backend is quitting: the tunnels it started go with it."""
+def _stop_all(everywhere: bool = False) -> None:
+    """The phone app is quitting: the tunnels it started go with it. On a computer they stay, like the SSH login
+    and NetworkManager's VPN: HPC Hub opened again picks them up (is_active), with no new sign-in or Duo; Disconnect
+    (or Disconnect all and quit) still ends them (2026-12-01)."""
+    if sys.platform != "android" and not everywhere:
+        return
     with _lock:
         procs = [(cluster, proc, _stoppers.get(cluster)) for cluster, proc in _started.items()]
         _started.clear()

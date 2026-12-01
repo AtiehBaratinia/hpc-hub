@@ -212,6 +212,22 @@ jobs:
           HPC_HUB_TEST_OPENCONNECT="$PWD/app/src-tauri/vpn/openconnect/openconnect$exe" \
             python -m pytest -q -p no:cacheprovider tests/connect/test_vpn_local.py -rs
 
+      # Linux: HPC Hub's own VPN too (NetworkManager's signs out whenever the laptop sleeps). Only the tunnel ships
+      # (tauri.linux.conf.json); openconnect is the computer's, as for NetworkManager's VPN
+      - name: VPN tunnel (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          cargo build --release --manifest-path app/vpn-helper/Cargo.toml --bin hpc-hub-vpn-tunnel --example far_side
+          mkdir -p app/src-tauri/vpn
+          cp app/vpn-helper/target/release/hpc-hub-vpn-tunnel app/src-tauri/vpn/
+          app/src-tauri/vpn/hpc-hub-vpn-tunnel --version
+          sudo apt-get install -y -q openconnect >/dev/null
+          pip install -q pytest -r packaging/requirements-backend.txt
+          HPC_HUB_TEST_OPENCONNECT="$(command -v openconnect)" \
+            python -m pytest -q -p no:cacheprovider tests/connect/test_vpn_local.py -rs
+
       # The AppImage tools Tauri downloads (linuxdeploy and its GTK and GStreamer plugins), kept between builds
       - name: AppImage tools from an earlier build
         if: runner.os == 'Linux'

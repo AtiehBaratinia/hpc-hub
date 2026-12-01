@@ -1,8 +1,10 @@
-"""The VPN without administrator (Windows and macOS), as on the phone (vpn_android): openconnect runs as you and
+"""The VPN without administrator (Windows, macOS, and Linux, where it is the default because NetworkManager's VPN
+signs out whenever the laptop sleeps), as on the phone (vpn_android): openconnect runs as you and
 hands the tunnel to hpc-hub-vpn-tunnel (app/vpn-helper/src/tunnel_proxy), which forwards a local port to the
 cluster's SSH port with a TCP/IP stack of its own. Nothing is installed and the computer's network is untouched, so
 only HPC Hub's own connections use the VPN.
 
+On Linux the computer's openconnect runs it (upstream has --script-tun), and VPN only uses NetworkManager's.
 Used on macOS unless you chose the VPN helper (Settings: VPN without administrator off) or it is already set up;
 on Windows when the account isn't an administrator (the helper's prompt would ask for an administrator's
 password), or when you chose it: Settings, or Not now at the helper's prompt.
@@ -14,6 +16,7 @@ how it is stopped there."""
 
 import os
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -28,6 +31,7 @@ from . import vpn_android, vpn_helper
 from .vpn import VpnError
 
 MAC = sys.platform == "darwin"
+LINUX = sys.platform.startswith("linux")
 
 TUNNEL = "hpc-hub-vpn-tunnel.exe" if WINDOWS else "hpc-hub-vpn-tunnel"
 OPENCONNECT = "openconnect.exe" if WINDOWS else "openconnect"
@@ -35,6 +39,7 @@ NO_LOCAL = "This HPC Hub has no VPN without administrator yet. Update it, or set
 ONLY_HPC_HUB = ("HPC Hub's own VPN only carries HPC Hub's connections, so VPN only has nothing to do. For your "
                 "other programs, turn off VPN without administrator in Settings: HPC Hub then sets up its VPN "
                 "helper, which asks for permission once.")
+RECONNECT = 3600  # seconds openconnect keeps trying to get back in after the network dropped
 CREATE_NEW_PROCESS_GROUP = 0x0000_0200
 CREATE_NO_WINDOW = 0x0800_0000
 
@@ -50,7 +55,18 @@ def programs() -> tuple[Path, Path] | None:
         except VpnError:
             return None
         oc, tunnel = folder / "openconnect" / OPENCONNECT, folder / TUNNEL
+        if LINUX and not oc.is_file():  # Linux ships only the tunnel: the computer's openconnect does the rest
+            oc = system_openconnect() or oc
     return (oc, tunnel) if oc.is_file() and tunnel.is_file() else None
+
+
+def system_openconnect() -> Path | None:
+    """Linux: the openconnect the computer has (NetworkManager's VPN needs it too); sbin may not be on PATH."""
+    found = shutil.which("openconnect")
+    for path in ([found] if found else []) + ["/usr/sbin/openconnect", "/usr/bin/openconnect"]:
+        if Path(path).is_file():
+            return Path(path)
+    return None
 
 
 def mode() -> str:
@@ -72,10 +88,12 @@ def own_by_default(chosen: str) -> bool:
     """With this choice, does this computer use HPC Hub's own VPN? "" means: macOS always, unless the helper is
     already set up (it asks nothing more then); Windows when the account isn't an administrator, unless someone
     set the helper up for it."""
-    if not (WINDOWS or MAC) or programs() is None:
+    if not (WINDOWS or MAC or LINUX) or programs() is None:
         return False
     if chosen:
         return chosen == "own"
+    if LINUX:  # NetworkManager ends its VPN, signing it out, whenever the laptop sleeps; this one stays (2026-12-01)
+        return True
     helper_ready = vpn_helper.installed_version() == vpn_helper.VERSION
     if MAC:
         return not helper_ready
@@ -146,6 +164,9 @@ class LocalVpn(vpn_android.AndroidVpn):
         cafile = Path(self.openconnect).with_name("cert.pem")
         # macOS: the shipped openconnect knows no system certificates, so it gets a list (as with the helper)
         self.extra_args = ["--cafile", str(cafile)] if cafile.is_file() else []
+        # after the laptop wakes, openconnect gets back in with the sign-in it has for this long (the default is 5
+        # minutes), so the VPN, and the SSH login through it, go on without Duo
+        self.extra_args += ["--reconnect-timeout", str(RECONNECT)]
 
     def ensure_profile(self) -> None:
         if not self.cfg.vpn.gateway:

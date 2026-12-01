@@ -26,6 +26,7 @@ import { experimentsOf, type Experiments, type Preferences, type Profiles } from
 
 const isWindows = navigator.userAgent.includes('Windows')
 const isMac = navigator.userAgent.includes('Mac OS')
+const isLinux = !isWindows && !isMac && navigator.userAgent.includes('Linux') && !navigator.userAgent.includes('Android')
 
 export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit, onReset }:
   { onClose: () => void; onExperimental: (e: Experiments) => void; onDisconnectAndQuit: () => void
@@ -101,6 +102,11 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
         {(isWindows || isMac) && <Section title="VPN">
           <ToggleRow label="VPN without administrator"
             sub="HPC Hub's own VPN: nothing is installed and nothing asks for permission. Only HPC Hub's connections use it."
+            checked={prefs.own_vpn} onChange={(on) => save({ own_vpn: on })} />
+        </Section>}
+        {isLinux && <Section title="VPN">
+          <ToggleRow label="HPC Hub's own VPN"
+            sub="Stays signed in while the laptop sleeps, so Duo asks less. Only HPC Hub's connections use it. The system's VPN (NetworkManager) signs out whenever the laptop sleeps."
             checked={prefs.own_vpn} onChange={(on) => save({ own_vpn: on })} />
         </Section>}
         <Section title="Connections">

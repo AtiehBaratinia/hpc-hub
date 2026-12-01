@@ -730,6 +730,7 @@ def test_vpn_text_message_signs_in_again_with_the_texted_code(env, monkeypatch):
         sms_sent = False
         def is_active(self): return False
         def ensure_profile(self): pass
+        def resume(self): return False  # no sign-in from before to go on with
         def up(self, auth): calls.append(("up", auth["COOKIE"]))
         def authenticate(self, username, password, ask, on_duo, cancelled, env, duo):
             reply = duo("Second Password:", 1)
