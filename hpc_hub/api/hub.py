@@ -4,6 +4,7 @@ login asks, answered from the UI."""
 import json
 import secrets
 import threading
+import time
 from collections.abc import Callable
 from concurrent.futures import Future, InvalidStateError
 from concurrent.futures import TimeoutError as Timeout
@@ -15,6 +16,7 @@ from ..connect.state import State
 from ..core import config, credentials, paths, single, ssh
 
 QUESTION_SECONDS = 600
+LOCK_WAIT = 15.0  # seconds to wait for the HPC Hub you just closed to let go (it gets 2 s, see backend.rs)
 
 
 def session_json(s: ClusterSession) -> dict:
@@ -43,11 +45,24 @@ class Hub:
         self._questions: dict[str, Future] = {}
         self._up: dict[str, bool] = {}
 
-    def start(self) -> None:
-        if not single.take():
+    def start(self, wait: float = LOCK_WAIT) -> None:
+        """Become the only HPC Hub. The one you just closed may need a moment to let go; another one still open
+        leaves this one blocked (its page says so) until it closes, and then this one carries on by itself."""
+        if not single.take(wait):
             self.blocked = True  # sessions stay empty: nothing to adopt, check or connect
             self.emit("blocked", {"message": single.MESSAGE})
+            threading.Thread(target=self._wait_for_lock, name="single", daemon=True).start()
             return
+        self._begin()
+
+    def _wait_for_lock(self, poll: float = 1.0) -> None:
+        while not single.take():
+            time.sleep(poll)
+        self._begin()
+        self.blocked = False
+        self.emit("unblocked", {})
+
+    def _begin(self) -> None:
         self.askpass.start()
         self.sessions = {c.id: ClusterSession(c, self.askpass, self) for c in self.clusters}
         threading.Thread(target=self._adopt_all, daemon=True).start()

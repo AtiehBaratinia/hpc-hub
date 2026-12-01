@@ -1,5 +1,7 @@
 """One HPC Hub at a time: two logging in at once fight over Duo and the clusters answer "Permission denied"."""
 
+import time
+
 from .paths import runtime_dir
 
 try:
@@ -8,7 +10,7 @@ except ImportError:  # Windows
     import msvcrt
     fcntl = None
 
-MESSAGE = "Another HPC Hub is open. Close it, then open this one again."
+MESSAGE = "Another HPC Hub is open. Close it, and this one carries on by itself."
 _held = None  # the open lock file; the lock lasts as long as this process
 
 
@@ -21,8 +23,18 @@ def _lock(f) -> None:
         msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)  # the first byte, even past the end of the file
 
 
-def take() -> bool:
-    """True if this process is now the only HPC Hub. The lock goes away by itself when the process ends."""
+def take(wait: float = 0.0) -> bool:
+    """True if this process is now the only HPC Hub. The lock goes away by itself when the process ends. wait:
+    keep trying this long (the HPC Hub you just closed may still be finishing)."""
+    deadline = time.monotonic() + wait
+    while not _try():
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.25)
+    return True
+
+
+def _try() -> bool:
     global _held
     if _held is not None:
         return True
@@ -34,3 +46,20 @@ def take() -> bool:
         return False
     _held = f
     return True
+
+
+def release() -> None:
+    """This HPC Hub's window closed: the next one may take over now, not only once this process has ended."""
+    global _held
+    f, _held = _held, None
+    if f is None:
+        return
+    try:
+        if fcntl:
+            fcntl.flock(f, fcntl.LOCK_UN)
+        else:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+    except OSError:
+        pass
+    f.close()

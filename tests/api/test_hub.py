@@ -1,5 +1,6 @@
 import threading
 
+from hpc_hub.api import hub as hub_module
 from hpc_hub.api.hub import Hub
 
 
@@ -41,10 +42,11 @@ def test_stop_signing_in_ends_the_wait_for_the_sign_in_window():
 
 def test_second_app_leaves_the_clusters_alone(monkeypatch):
     from hpc_hub.core import single
-    monkeypatch.setattr(single, "take", lambda: False)
+    monkeypatch.setattr(single, "take", lambda wait=0.0: False)
     events = []
     h = Hub(lambda name, data: events.append(name))
-    h.start()
+    monkeypatch.setattr(h, "_wait_for_lock", lambda: None)  # waits on in the background (tested below)
+    h.start(wait=0)
     assert h.blocked and h.sessions == {} and events == ["blocked"]
     try:
         h.session("wulver")
@@ -89,3 +91,85 @@ def test_sessions_list_and_answers(monkeypatch):
         raise AssertionError("should refuse")
     except RuntimeError as e:
         assert "Another HPC Hub is open" in str(e)
+
+
+# -- 2026-12-01: "why again I see this page": HPC Hub restarted, and the one just closed still held the lock -------
+
+def test_a_new_hpc_hub_waits_for_the_one_just_closed(monkeypatch):
+    from hpc_hub.core import single
+    tries = []
+
+    def take(wait=0.0):
+        tries.append(wait)
+        return True  # the old one let go within the wait
+
+    monkeypatch.setattr(single, "take", take)
+    h = Hub(lambda name, data: None)
+    monkeypatch.setattr(h, "_begin", lambda: setattr(h, "began", True))
+    h.start()
+    assert tries == [hub_module.LOCK_WAIT] and hub_module.LOCK_WAIT >= 10 and h.began and not h.blocked
+
+
+def test_a_blocked_hpc_hub_carries_on_by_itself_when_the_other_closes(monkeypatch):
+    import threading
+
+    from hpc_hub.core import single
+    free = threading.Event()
+    monkeypatch.setattr(single, "take", lambda wait=0.0: free.is_set())
+    events = []
+    began = threading.Event()
+    h = Hub(lambda name, data: events.append(name))
+    monkeypatch.setattr(h, "_begin", began.set)
+    monkeypatch.setattr(h, "_wait_for_lock", lambda poll=0.01, f=Hub._wait_for_lock: f(h, poll))
+    h.start(wait=0)
+    assert h.blocked and events == ["blocked"] and not began.is_set()
+    free.set()  # the other HPC Hub closed
+    for _ in range(500):
+        if "unblocked" in events:
+            break
+        threading.Event().wait(0.01)
+    assert began.is_set() and not h.blocked and events == ["blocked", "unblocked"]
+    assert "carries on by itself" in single.MESSAGE
+
+
+def test_the_lock_is_let_go_when_the_window_closes(tmp_path, monkeypatch):
+    import subprocess
+    import sys
+
+    from hpc_hub.api.server import Server
+    from hpc_hub.core import single
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setattr(single, "_held", None)
+    assert single.take()
+    code = "from hpc_hub.core import single; print(single.take())"
+    env = {"XDG_RUNTIME_DIR": str(tmp_path), "PATH": "/usr/bin", "HOME": str(tmp_path), "SYSTEMROOT": "C:\\Windows"}
+
+    def other():
+        return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env).stdout.strip()
+
+    assert other() == "False"
+    server = Server(out=open(tmp_path / "out", "w"))
+    server.on_close.append(single.release)
+    server.serve(iter([]))  # stdin ended: the window is gone
+    assert other() == "True"  # a new HPC Hub takes over while this process may still be finishing
+
+
+def test_closing_does_not_wait_for_a_slow_call(monkeypatch):
+    import threading
+    import time
+
+    from hpc_hub.api import server as server_mod
+    from hpc_hub.api.server import Server
+    monkeypatch.setattr(server_mod, "CLOSE_WAIT", 0.2)
+    s = Server(out=open("/dev/null" if sys_platform() != "win32" else "NUL", "w"))
+    stuck = threading.Event()
+    s.pool.submit(stuck.wait, 30)  # a call stuck on the cluster
+    began = time.monotonic()
+    s.serve(iter([]))
+    assert time.monotonic() - began < 5
+    stuck.set()
+
+
+def sys_platform():
+    import sys
+    return sys.platform

@@ -1,8 +1,10 @@
 """python -m hpc_hub.api: the backend the Tauri app starts."""
 
+import atexit
+import os
 import sys
 
-from ..core import desktop_icon, hostenv
+from ..core import desktop_icon, hostenv, single
 
 hostenv.apply()  # before anything starts a program or opens TLS: as on this computer, not as in the bundle
 desktop_icon.refresh()  # Linux: the app menu gets the icon this version brought
@@ -14,6 +16,10 @@ protocol = sys.stdout
 sys.stdout = sys.stderr  # a stray print must never land in the protocol stream
 methods.load_all()
 server = Server(out=protocol)
+server.on_close.append(single.release)
 hub.start(server.emit)
 health.start()
 server.serve()
+atexit._run_exitfuncs()  # what quitting does anyway (vpn_android stops the tunnels it started)
+sys.stderr.flush()
+os._exit(0)  # the window is gone: nothing left behind (health checks, reconnects) may sign in after it

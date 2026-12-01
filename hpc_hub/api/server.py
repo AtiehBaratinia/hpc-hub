@@ -34,6 +34,7 @@ def method(name: str, slow: bool = False):
     return add
 
 
+CLOSE_WAIT = 2.0  # seconds what still runs gets after the window closed
 PART = 64 * 1024  # characters: a longer message goes out in parts (app/src/rpcParts.ts puts it back together)
 
 
@@ -42,6 +43,7 @@ class Server:
         self.out = out or sys.stdout
         self.lock = threading.Lock()
         self.parts = itertools.count(1)
+        self.on_close: list = []  # run when the window is gone (stdin ended)
         self.pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="rpc")
         self.slow_pool = ThreadPoolExecutor(max_workers=slow_workers, thread_name_prefix="rpc-slow")
 
@@ -106,5 +108,12 @@ class Server:
         for line in stream or sys.stdin:
             if line.strip():
                 self.handle(line)
-        self.pool.shutdown(wait=True)
-        self.slow_pool.shutdown(wait=True)
+        # the window closed (stdin ended): let the next HPC Hub take over now, and give what still runs a moment.
+        # The window kills only the launcher of a frozen backend after 2 s, so waiting for every call here kept
+        # the lock, and a new window said "already open" (2026-12-01)
+        for fn in self.on_close:
+            fn()
+        done = threading.Thread(target=lambda: (self.pool.shutdown(wait=True), self.slow_pool.shutdown(wait=True)),
+                                daemon=True)
+        done.start()
+        done.join(CLOSE_WAIT)

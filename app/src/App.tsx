@@ -24,6 +24,7 @@ import { Sidebar } from './components/Sidebar'
 import { ToastProvider } from './components/toast'
 import { EmptyState } from './components/ui/EmptyState'
 import { Spinner } from './components/ui/Spinner'
+import { useEvent } from './hooks'
 import { leave, NavContext } from './nav'
 import { Clusters } from './pages/Clusters'
 import { call } from './rpc'
@@ -114,6 +115,7 @@ export default function App() {
       .catch(() => {})
     call<SetupStatus>('setup.status').then(setSetup).catch(() => {})
   }, [])
+  useEvent('unblocked', () => location.reload())  // the other HPC Hub closed: this one carries on (hub.py)
   const showExperimental = (e: Experiments) => {
     setExperiments(e)
     if (off(page, e)) go('clusters')
