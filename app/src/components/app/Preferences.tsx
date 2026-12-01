@@ -64,14 +64,14 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
     <EDialog title="Settings" onClose={onClose} width={560}>
       {!prefs || !found ? <div className="grid h-40 place-items-center"><Spinner size={24} /></div> : <>
         <AppearanceGroup value={prefs.appearance} onChange={(appearance) => save({ appearance })} />
-        <Section title="Links" note="Links open in this browser. You can pick another each time.">
+        <Section title="Links" note="Links open in this browser. You can still pick a different one each time.">
           <Row label={<span className="whitespace-nowrap">Default for links</span>}>
             <Select label="Default for links" value={current} options={options}
               onChange={(v) => save({ browser_profile: v })} disabled={!profiles.length} />
           </Row>
           {!profiles.length && <Row label="No Chrome profiles found" sub="Install Google Chrome to pick a profile." />}
         </Section>
-        {setup && <Section title="Clusters" note="The ones you use. The others are hidden, their settings kept.">
+        {setup && <Section title="Clusters" note="Turn on the clusters you use. Hidden ones keep their settings.">
           {setup.choices.map((c) => (
             <ToggleRow key={c.id} label={c.name} sub={university(c) && !c.name.includes(university(c)) ? university(c) : undefined} checked={setup.chosen.includes(c.id)}
               onChange={(on) => {
@@ -90,46 +90,46 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
         </Section>}
         <Section title="Copy and paste">
           <ToggleRow label="Select to copy in terminals"
-            sub="Highlight text in a terminal to copy it."
+            sub="Highlighting text in a terminal copies it."
             checked={prefs.select_to_copy} onChange={(on) => save({ select_to_copy: on })} />
           <ToggleRow label="Select to copy everywhere"
-            sub="Highlight text anywhere in HPC Hub to copy it. Text boxes are left out."
+            sub="Highlighting text anywhere in HPC Hub copies it, except in text boxes."
             checked={prefs.select_everywhere} onChange={(on) => save({ select_everywhere: on })} />
           <ToggleRow label="Right-click to paste"
-            sub="One click pastes. Ctrl+right-click opens the Copy and Paste menu."
+            sub="A right-click pastes right away. Ctrl+right-click still opens the menu."
             checked={prefs.right_click_paste} onChange={(on) => save({ right_click_paste: on })} />
         </Section>
         {(isWindows || isMac) && <Section title="VPN">
           <ToggleRow label="VPN without administrator"
-            sub="HPC Hub's own VPN: nothing is installed and nothing asks for permission. Only HPC Hub's connections use it."
+            sub="Uses HPC Hub's own VPN, so nothing is installed and nothing asks for permission. Only HPC Hub's connections go through it."
             checked={prefs.own_vpn} onChange={(on) => save({ own_vpn: on })} />
         </Section>}
         {isLinux && <Section title="VPN">
           <ToggleRow label="HPC Hub's own VPN"
-            sub="Stays signed in while the laptop sleeps, so Duo asks less. Only HPC Hub's connections use it. The system's VPN (NetworkManager) signs out whenever the laptop sleeps."
+            sub="Stays signed in while your laptop sleeps, so you approve Duo less often. Only HPC Hub's connections go through it."
             checked={prefs.own_vpn} onChange={(on) => save({ own_vpn: on })} />
         </Section>}
         <Section title="Connections">
           <ToggleRow label="Connect again by itself"
-            sub="After the laptop sleeps or the network drops, HPC Hub connects again once the network is back and uses the same job. Duo may ask once."
+            sub="When your laptop wakes up or the network comes back, HPC Hub reconnects on its own and keeps your job. You may need to approve Duo once."
             checked={prefs.auto_reconnect !== false} onChange={(on) => save({ auto_reconnect: on })} />
         </Section>
         <Section title="Terminals">
           <ToggleRow label="Monitoring bar"
-            sub="CPU, memory and network of the host, under each terminal."
+            sub="Shows the CPU, memory and network use of the machine under each terminal."
             checked={prefs.monitor_bar} onChange={(on) => save({ monitor_bar: on })} />
         </Section>
         <Section title="Dictionary">
           <ToggleRow label="Look up words in chats"
-            sub="Double-click a word in a chat to see what it means and hear it. Only that word is sent, to dictionaryapi.dev."
+            sub="Double-click a word in a chat to see its meaning and hear it. Only that word is sent to dictionaryapi.dev."
             checked={prefs.dictionary} onChange={(on) => save({ dictionary: on })} />
         </Section>
-        <Section title="Experimental" note="They may change or break.">
-          <ToggleRow label="Papers" sub="Write LaTeX papers with their history, notes and the agent's help."
+        <Section title="Experimental" note="These are still being built and may change or break.">
+          <ToggleRow label="Papers" sub="Write LaTeX papers with version history, notes and help from an agent."
             checked={prefs.experimental_papers} onChange={(on) => save({ experimental_papers: on })} />
-          <ToggleRow label="Skills" sub="The Skills tab of Agents: what each agent knows on a cluster."
+          <ToggleRow label="Skills" sub="Adds a Skills tab to Agents, showing what each agent knows on a cluster."
             checked={prefs.experimental_skills} onChange={(on) => save({ experimental_skills: on })} />
-          <ToggleRow label="Scheduled agents" sub="The Scheduled tab of Agents: an agent runs a task on its own at set times."
+          <ToggleRow label="Scheduled agents" sub="Adds a Scheduled tab to Agents, where an agent can run a task on its own at set times."
             checked={prefs.experimental_schedules} onChange={(on) => save({ experimental_schedules: on })} />
         </Section>
         {prefs.experimental_papers && <PaperAgent />}
@@ -137,7 +137,7 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
           <Row label="Set up the phone app" opens onPress={() => setInner('phone')} />
           <UpdateRow onOpen={onClose} />
           <ToggleRow label="Beta updates"
-            sub="Fixes within minutes of being made, before a release. Less tested; turn off to wait for releases."
+            sub="Get fixes as soon as they're ready, before the next release. They're less tested, so turn this off if you'd rather wait."
             checked={!!prefs.beta_updates} onChange={(on) => {
               save({ beta_updates: on })
               setTimeout(() => void checkUpdates(), 500)  // look now, on the new channel
@@ -146,14 +146,14 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
           <Row label="Report a problem" opens onPress={() => { onClose(); openReport({ kind: 'user' }) }} />
           <Row label="Disconnect all and quit" danger onPress={onDisconnectAndQuit} />
         </Section>
-        <Section title="Back up" note="Your settings and saved logins in one file, locked with a password.">
+        <Section title="Back up" note="Save your settings and logins in one password-protected file.">
           <Row label="Export settings and logins" opens onPress={() => setInner('export')} />
           <Row label="Import from a backup" opens onPress={() => setInner('import')} />
         </Section>
         {onReset && <Section title="Start over">
-          <Row label="Reset HPC Hub" sub="Sign out and forget saved logins, settings and data, as if newly installed."
+          <Row label="Reset HPC Hub" sub="Signs you out and erases saved logins, settings and data, as if HPC Hub were just installed."
             opens danger onPress={() => onReset('reset')} />
-          <Row label="Uninstall HPC Hub" sub="Remove the app from this computer." opens danger
+          <Row label="Uninstall HPC Hub" sub="Removes HPC Hub from this computer." opens danger
             onPress={() => onReset('uninstall')} />
         </Section>}
         <div className="h-3" />
