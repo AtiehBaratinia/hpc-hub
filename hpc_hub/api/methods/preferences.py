@@ -13,7 +13,8 @@ def _json(app: config.AppSettings) -> dict:
     return {"browser_profile": app.browser_profile, **{k: getattr(app, k) for k in config.EXPERIMENTS},
             "select_to_copy": app.select_to_copy, "right_click_paste": app.right_click_paste,
             "select_everywhere": app.select_everywhere,
-            "monitor_bar": app.monitor_bar, "dictionary": app.dictionary, "appearance": app.appearance,
+            "monitor_bar": app.monitor_bar, "dictionary": app.dictionary,
+            "auto_reconnect": app.auto_reconnect, "appearance": app.appearance,
             "beta_updates": app.beta_updates, "own_vpn": vpn_local.own_by_default(app.vpn_mode)}
 
 
@@ -28,7 +29,7 @@ def set_(browser_profile: str | None = None, experimental_papers: bool | None = 
          select_to_copy: bool | None = None, right_click_paste: bool | None = None,
          select_everywhere: bool | None = None, monitor_bar: bool | None = None,
          appearance: str | None = None, beta_updates: bool | None = None, own_vpn: bool | None = None,
-         dictionary: bool | None = None) -> dict:
+         dictionary: bool | None = None, auto_reconnect: bool | None = None) -> dict:
     """Change what is given and save; returns all preferences."""
     with _lock:
         app = config.load_app(config.APP_FILE)
@@ -48,6 +49,8 @@ def set_(browser_profile: str | None = None, experimental_papers: bool | None = 
             app.monitor_bar = bool(monitor_bar)
         if dictionary is not None:
             app.dictionary = bool(dictionary)
+        if auto_reconnect is not None:
+            app.auto_reconnect = bool(auto_reconnect)
         if beta_updates is not None:
             app.beta_updates = bool(beta_updates)
         if own_vpn is not None:

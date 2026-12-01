@@ -8,6 +8,7 @@ import { agentIcon } from './agents/AgentIcon'
 import { PairPhoneDialog } from './app/PairPhoneDialog'
 import { leftText, useTimeLeft } from './app/watch'
 import { ClusterAction } from './ClusterAction'
+import { dropped } from './clusters/dropped'
 import { ComputeDialog } from './clusters/ComputeDialog'
 import { shortName } from './clusters/loginCopy'
 import { LogView } from './clusters/LogView'
@@ -35,6 +36,7 @@ const AGENTS: [string, string, LucideIcon][] = [['agent:claude', 'Claude', agent
 
 function status(s: Session, vpnOnly: boolean): [string, Tone] {
   if (s.state === 'Connected') return [vpnOnly ? 'VPN only' : 'Connected', 'connected']
+  if (dropped(s)) return s.reconnecting ? ['Waiting for the network', 'busy'] : ['Dropped', 'error']
   if (s.state === 'Error') return ["Didn't connect", 'error']
   if (s.state === 'Disconnected') return ['Not connected', 'off']
   return [s.state === DUO ? 'Approve Duo' : s.state === WAITING ? 'Getting a node' : s.state, 'busy']
@@ -105,10 +107,11 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
 
       <div className="flex flex-col gap-3 px-5 pt-3 pb-4">
         {(busy || (s.detail && !vpnOnly)) && (
-          <div className={`flex items-center gap-2 text-base ${s.state === 'Error' ? 'text-bad' : ''}`}>
+          <div className={`flex items-center gap-2 text-base ${s.state === 'Error' && !s.reconnecting ? 'text-bad' : ''}`}>
             {busy && <Spinner />}
-            <span className={`min-w-0 break-words ${s.state === DUO ? 'font-semibold' : ''}`}>{s.detail}</span>
-            {s.state === 'Error' && s.detail && <ReportLink className="ml-auto" error={`${c.name}: ${s.detail}`}
+            <span className={`min-w-0 break-words ${s.state === DUO ? 'font-semibold' : ''}`}>{s.detail}{dropped(s)
+              && (s.reconnecting ? '. HPC Hub connects again by itself once the network is back.' : '.')}</span>
+            {s.state === 'Error' && s.detail && !dropped(s) && <ReportLink className="ml-auto" error={`${c.name}: ${s.detail}`}
               cluster={c.id} />}
           </div>
         )}
@@ -144,7 +147,7 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
               : vpnOnly
                 ? <EButton onClick={() => run('clusters.disconnect')}>Disconnect</EButton>
                 : <EButton kind={primary ? 'primary' : 'plain'} className="min-w-[120px]" onClick={() => connect()}>
-                    {s.state === 'Error' ? 'Try again' : 'Connect'}</EButton>}
+                    {dropped(s) ? 'Reconnect' : s.state === 'Error' ? 'Try again' : 'Connect'}</EButton>}
           </div>
         )}
       </div>

@@ -41,6 +41,7 @@ class Listener(Protocol):
     def confirm(self, session: "ClusterSession", title: str, text: str) -> bool: ...  # yes or no
 
 
+LOST = "Connection lost"
 SSO_USER = "hpc-hub:sso-username"
 SSO_PASS = "hpc-hub:sso-password"
 
@@ -62,6 +63,8 @@ class ClusterSession(NodesMixin):
         self.limits = limits.cached(cfg.id)  # longest time per partition and QoS
         self.default_account: str | None = None  # looked up once per login
         self.pick_node = False  # connected and waiting for you to pick a node (cfg.ask_node)
+        self.auto = False  # this sign-in was started by HPC Hub itself after the connection dropped (api/reconnect)
+        self.waiting = False  # dropped, and will connect again by itself once the network is back
         self.wrong_password = False  # the last sign-in failed because the password was refused
 
     @property
@@ -121,9 +124,12 @@ class ClusterSession(NodesMixin):
         confirm = getattr(self.listener, "confirm", None)
         return bool(confirm and confirm(self, title, text))
 
-    def connect(self, ssh_login: Login, vpn_login: Login | None, vpn_only: bool = False) -> None:
+    def connect(self, ssh_login: Login, vpn_login: Login | None, vpn_only: bool = False, auto: bool = False) -> None:
         if self.state.busy:
             return
+        self.auto = auto
+        if auto:
+            self._log("Connecting again by itself after the connection dropped")
         self._cancel.clear()
         self.vpn_only = vpn_only
         self._set(State.VPN if self.cfg.vpn.enabled else State.SIGNING_IN)  # busy now, so a double-click is ignored
@@ -194,8 +200,17 @@ class ClusterSession(NodesMixin):
         return False
 
     def mark_lost(self) -> None:
-        if self.state == State.CONNECTED:
-            self._set(State.ERROR, "Connection lost")
+        if self.state != State.CONNECTED:
+            return
+        self._set(State.ERROR, LOST)
+        lost = getattr(self.listener, "lost", None)  # the app connects again by itself (api/reconnect.py)
+        if lost:
+            lost(self)
+
+    def set_waiting(self, on: bool) -> None:
+        if self.waiting != on:
+            self.waiting = on
+            self.listener.state_changed(self)
 
     # -- workers -------------------------------------------------------------
     def _connect(self, ssh_login: Login, vpn_login: Login | None) -> None:
@@ -444,6 +459,9 @@ class ClusterSession(NodesMixin):
             start = vpn_sso.start(self.cfg.vpn.gateway, ua)
             if not start:
                 raise VpnError("VPN server did not offer web sign-in")
+            if self.auto:  # nobody asked for a browser window: Reconnect opens it when you are there
+                self._log("The VPN wants you to sign in on a web page; press Reconnect to do that")
+                raise VpnError(LOST)
             self._log("vpn: web sign-in")
             profile = self.listener.pick_browser(self)
             if profile == chrome_window.CHOICE:

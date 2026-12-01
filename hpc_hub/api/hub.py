@@ -21,7 +21,7 @@ def session_json(s: ClusterSession) -> dict:
     a = s.allocation
     return {"id": s.cfg.id, "state": s.state.value, "detail": s.detail, "connected": s.connected,
             "node": a.node if a else "", "job": a.job_id if a else "", "owned": a.owned if a else False,
-            "pick_node": s.pick_node,
+            "pick_node": s.pick_node, "reconnecting": s.waiting,
             "wrong_password": s.wrong_password and s.state == State.ERROR}
 
 
@@ -127,6 +127,13 @@ class Hub:
         if s.connected and not was:
             for hook in CONNECTED:
                 threading.Thread(target=hook, args=(s.cfg.id,), daemon=True).start()
+
+    def lost(self, s: ClusterSession) -> None:
+        """Its connection dropped: connect again by itself once the network is back (reconnect.py)."""
+        from . import reconnect
+        from .methods.clusters import _blocker, _logins
+        if reconnect.start(s, _logins, _blocker):
+            self.log(s, "Connection lost; HPC Hub connects again by itself once the network is back")
 
     def log(self, s: ClusterSession, line: str) -> None:
         self.emit("log", {"id": s.cfg.id, "line": line})

@@ -9,6 +9,7 @@ import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Spinner } from '../ui/Spinner'
 import { useToast } from '../useToast'
+import { dropped as isDropped } from './dropped'
 import { shortName } from './loginCopy'
 
 type Switch = { id: string; name: string }
@@ -19,7 +20,7 @@ export function NotConnected({ cluster, session, what, compact }:
   const go = useGo()
   const [swap, setSwap] = useState<Switch | null>(null)
   const busy = !!session && BUSY.includes(session.state)
-  const dropped = session?.state === 'Error' && session.detail === 'Connection lost'
+  const dropped = isDropped(session)
 
   const connect = async (force = false) => {
     try {
@@ -38,7 +39,8 @@ export function NotConnected({ cluster, session, what, compact }:
     body = (
       <div className="flex min-h-[52px] flex-wrap items-center gap-3 rounded-xl border border-line px-[18px] py-2.5">
         <span className="min-w-0 flex-1 text-dim">
-          {busy ? `Connecting to ${name}…` : dropped ? `${name} dropped. Reconnect to see it.` : `Connect to see ${name}`}
+          {busy ? `Connecting to ${name}…` : dropped ? (session?.reconnecting ? `${name} dropped. It connects again once the network is back.`
+            : `${name} dropped. Reconnect to see it.`) : `Connect to see ${name}`}
         </span>
         {busy ? <Spinner size={14} /> : <Button size="sm" onClick={() => connect()}>{dropped ? 'Reconnect' : 'Connect'}</Button>}
       </div>
@@ -49,7 +51,9 @@ export function NotConnected({ cluster, session, what, compact }:
         <Spinner size={14} />Stop signing in</Button>} />
   } else if (dropped) {
     body = <EmptyState icon={Unplug} title={`${cluster.name} dropped`}
-      text="The connection was lost, for example after the laptop slept."
+      text={session?.reconnecting
+        ? 'The connection was lost, for example after the laptop slept. HPC Hub connects again by itself once the network is back.'
+        : 'The connection was lost, for example after the laptop slept.'}
       action={<Button kind="primary" onClick={() => connect()}>Reconnect</Button>} />
   } else {
     body = <EmptyState icon={Unplug} title={`${cluster.name} is not connected`} text={`Connect to see its ${what}.`}

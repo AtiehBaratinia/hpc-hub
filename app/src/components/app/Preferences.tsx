@@ -103,6 +103,11 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
             sub="HPC Hub's own VPN: nothing is installed and nothing asks for permission. Only HPC Hub's connections use it."
             checked={prefs.own_vpn} onChange={(on) => save({ own_vpn: on })} />
         </Section>}
+        <Section title="Connections">
+          <ToggleRow label="Connect again by itself"
+            sub="After the laptop sleeps or the network drops, HPC Hub connects again once the network is back and uses the same job. Duo may ask once."
+            checked={prefs.auto_reconnect !== false} onChange={(on) => save({ auto_reconnect: on })} />
+        </Section>
         <Section title="Terminals">
           <ToggleRow label="Monitoring bar"
             sub="CPU, memory and network of the host, under each terminal."

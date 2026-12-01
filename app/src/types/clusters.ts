@@ -106,6 +106,7 @@ export type Session = {
   job?: string
   owned?: boolean
   pick_node?: boolean  // connected, waiting for you to pick a node (ask_node)
+  reconnecting?: boolean  // dropped; connects again by itself once the network is back (api/reconnect.py)
   wrong_password?: boolean  // the last sign-in failed because the cluster refused the password
 }
 
