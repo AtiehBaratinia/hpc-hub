@@ -14,7 +14,7 @@ export function StatusLine({ file, look, left, folder }:
       <div className="flex h-7 items-center gap-4 overflow-hidden px-3 text-xs text-dim">
         {left}
         {folder ? <FolderPath path={folder} /> : <span className="flex-1" />}
-        {file && !file.loading && <FileLook file={file} look={look} />}
+        {file && !file.loading && !file.viewer && <FileLook file={file} look={look} />}
       </div>
     </div>
   )

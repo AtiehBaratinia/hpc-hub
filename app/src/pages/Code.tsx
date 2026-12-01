@@ -39,7 +39,6 @@ import { detect, detectIndent, type Lang } from '../components/code/languages'
 import { withFix } from '../components/code/sbatchEdit'
 import { ImageDialog } from '../components/files/ImageDialog'
 import { kindOf } from '../components/files/format'
-import { PdfDialog } from '../components/pdf/PdfDialog'
 import { closeFile, getFile, isDirty, openFile, reloadFile, replaceText, selectFile, setCursor, useCode }
   from '../components/code/store'
 import { undoAgentChange } from '../components/code/watch'
@@ -164,16 +163,15 @@ export function Code() {
     void here[how](c, path)
   }
 
-  // a PDF or a picture opens in its viewer, as on the Files page; the editor only says "Not a text file" for them
-  // (2026-12-01: main.pdf opened as an empty read-only text)
+  // a picture opens in its viewer, as on the Files page, and a PDF in a tab of its own with the PDF viewer (store.ts);
+  // the editor only said "Not a text file" for them (2026-12-01: main.pdf opened as an empty read-only text)
   const show = (c: string, path: string, line?: number) => {
     const k = kindOf(path)
-    if (k === 'pdf') setDialog(<PdfDialog cluster={c} path={path} subtitle={path} onClose={close} />)
-    else if (k === 'image') setDialog(<ImageDialog cluster={c} path={path} onClose={close} />)
+    if (k === 'image') setDialog(<ImageDialog cluster={c} path={path} onClose={close} />)
     else void openFile(c, path, line)
   }
   const openPath = (path: string) => show(cluster, path)
-  const openFind = () => setFind(handle.current?.selection().text.split('\n')[0] ?? '')
+  const openFind = () => { if (!file?.viewer) setFind(handle.current?.selection().text.split('\n')[0] ?? '') }
   usePageKeys({ goTo: () => cluster && setGoTo(true), save: file ? () => void save() : undefined,
     find: file ? openFind : undefined })
 
@@ -235,7 +233,7 @@ export function Code() {
           replaceText(file.key, text)
           size.check(text)
         }} />}
-        {file && !file.writable && !file.loading && !file.error && (
+        {file && !file.writable && !file.loading && !file.error && !file.viewer && (
           <p className="shrink-0 border-b border-line bg-window px-4 py-1.5 text-sm text-dim">
             Read-only: {file.readonlyReason || 'this file can\'t be changed here'}.</p>
         )}

@@ -26,6 +26,7 @@ export type OpenFile = {
   loading: boolean
   error: string
   version: number         // goes up when the text changes from outside the editor (reload, accepted proposal)
+  viewer?: 'pdf'          // shown in a viewer in the tab, not the editor (2026-12-01: "show it in here")
 }
 
 type SaveOutcome =
@@ -86,6 +87,10 @@ export async function openFile(cluster: string, path: string, line?: number): Pr
     key, cluster, path, name: path.split('/').pop() || path, text: '', saved: '', sha: '', mtime: 0, size: 0,
     eol: 'lf', writable: false, readonlyReason: '', lossy: false, editing: false,
     cursor: { line: line ?? 1, col: 0 }, loading: true, error: '', version: 0,
+  }
+  if (/\.pdf$/i.test(path)) {  // a PDF is a tab with the PDF viewer in it: the viewer reads it, not code.open
+    changed({ files: trim([...state.files, { ...placeholder, loading: false, viewer: 'pdf' }]), current: key })
+    return
   }
   changed({ files: trim([...state.files, placeholder]), current: key })
   try {
@@ -151,6 +156,7 @@ export function replaceText(key: string, text: string) {
 export async function reloadFile(key: string, keepEdits = false): Promise<void> {
   const f = getFile(key)
   if (!f) return
+  if (f.viewer) return patch(key, { version: f.version + 1 })  // the viewer reads the file again (PdfTab's key)
   try {
     const opened = await call<OpenedFile>('code.open', { cluster: f.cluster, path: f.path })
     const now = getFile(key)

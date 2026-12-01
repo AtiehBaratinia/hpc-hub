@@ -1,0 +1,28 @@
+import { useEffect, useMemo, useState } from 'react'
+
+import { readFile } from '../../pdf/load'
+import { ReadablePdf } from '../../pdf/ReadAloud'
+
+/** A PDF open on the Code page, in its tab: the same viewer as the Files page's, with Read aloud. */
+export default function PdfTab({ cluster, path }: { cluster: string; path: string }) {
+  const [data, setData] = useState<Uint8Array | null>(null)
+  const [progress, setProgress] = useState(0)
+  const [error, setError] = useState('')
+  const [focused, setFocused] = useState(false)
+  const source = useMemo(() => ({ cluster, path }), [cluster, path])
+
+  useEffect(() => {
+    let live = true
+    readFile(cluster, path, (p) => live && setProgress(p))
+      .then((d) => live && setData(d)).catch((e: Error) => live && setError(e.message))
+    return () => { live = false }
+  }, [cluster, path])
+
+  return (
+    <div className="h-full min-h-0">
+      <ReadablePdf data={data} source={source} zoom="auto" memory={`${cluster}:${path}`} loading={!data && !error}
+        progress={progress} focus={focused} onFocus={setFocused}
+        message={error ? <p className="text-bad">Could not read the PDF: {error}</p> : undefined} />
+    </div>
+  )
+}

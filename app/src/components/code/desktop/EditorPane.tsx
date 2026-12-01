@@ -12,6 +12,7 @@ import { readOnlyKeys } from './readOnly'
 import { lineCount } from './text'
 
 const Editor = lazy(() => import('../Editor'))
+const PdfTab = lazy(() => import('./PdfTab'))
 
 const spinner = <div className="grid h-full place-items-center"><Spinner size={24} /></div>
 
@@ -31,6 +32,8 @@ export function EditorPane({ file, start, connected, following, handle, onGoTo, 
       ) : file.loading ? spinner : file.error ? (
         <EmptyState icon={FileCode2} title={`Couldn't open ${file.name}`} text={file.error}
           action={<Button onClick={() => { closeFile(file.key); void openFile(file.cluster, file.path) }}>Try again</Button>} report />
+      ) : file.viewer === 'pdf' ? (
+        <Suspense fallback={spinner}><PdfTab key={`${file.key}:${file.version}`} cluster={file.cluster} path={file.path} /></Suspense>
       ) : (
         <Suspense fallback={spinner}>
           <Editor key={file.key} docKey={file.key} path={file.path} text={file.text} handle={handle}
