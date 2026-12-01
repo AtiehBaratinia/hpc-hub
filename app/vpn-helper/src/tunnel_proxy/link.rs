@@ -27,8 +27,8 @@ mod unix {
     const ROOM: libc::c_int = 1 << 20;
     /// How long a packet waits for openconnect to make room before it is dropped.
     const FULL_WAIT: Duration = Duration::from_millis(20);
-    /// The longest a recv waits. macOS doesn't wake a waiting recv when openconnect's end closes (the next one
-    /// says ECONNRESET), so without it the tunnel stayed after the VPN was gone, holding its port.
+    /// The longest a recv waits. macOS doesn't wake a waiting recv when openconnect's end closes, so without it
+    /// the tunnel stayed after the VPN was gone, holding its port.
     const RECV_WAIT: Duration = Duration::from_secs(1);
 
     impl Datagram {
@@ -62,6 +62,13 @@ mod unix {
         e.kind() == io::ErrorKind::WouldBlock || e.raw_os_error() == Some(libc::ENOBUFS)
     }
 
+    /// openconnect's end is closed. macOS says so only once, as an ECONNRESET for the next call on the socket, and a
+    /// send into the tunnel just then (a FIN, an ACK) takes it, so recv waited forever (1 CI run in 3, 2026-12-01).
+    /// The socket stays "not connected" though, and getpeername reads that without taking anything.
+    fn peer_gone(socket: &UnixDatagram) -> bool {
+        matches!(socket.peer_addr(), Err(e) if e.raw_os_error() == Some(libc::ENOTCONN))
+    }
+
     impl super::Link for Datagram {
         fn recv(&self, buf: &mut [u8]) -> io::Result<usize> {
             loop {
@@ -70,6 +77,9 @@ mod unix {
                     Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                     // RECV_WAIT passed: wait again (at once back: a non-blocking fd, so not in a tight loop)
                     Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {
+                        if cfg!(target_os = "macos") && peer_gone(&self.0) {
+                            return Err(io::ErrorKind::ConnectionReset.into());
+                        }
                         if start.elapsed() < RECV_WAIT / 2 {
                             std::thread::sleep(Duration::from_millis(10));
                         }

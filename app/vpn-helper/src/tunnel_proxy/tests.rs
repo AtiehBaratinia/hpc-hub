@@ -110,11 +110,30 @@ fn forwards_a_port_through_the_tunnel_by_name() {
     stop.store(true, Ordering::SeqCst);
     far.join().unwrap();
     // the tunnel goes: far_side's end is closed. On macOS that alone stops the stack (a waiting recv isn't woken
-    // there, the next one says ECONNRESET); Linux's recv waits on until our end is shut too
+    // there; within a second it sees the socket is no longer connected); Linux's recv waits on until our end is
+    // shut too
     if !cfg!(target_os = "macos") {
         ours.shutdown(std::net::Shutdown::Both).unwrap();
     }
     assert!(stack.recv_timeout(Duration::from_secs(10)).expect("the stack went on without the tunnel").is_ok());
+}
+
+/// macOS tells of openconnect's end closing only once, and a send can take that news before recv sees it: recv must
+/// still end (it waited forever, 1 CI run in 3 on macOS, 2026-12-01)
+#[cfg(target_os = "macos")]
+#[test]
+fn recv_ends_when_the_far_end_closes_even_after_a_send() {
+    use std::os::unix::net::UnixDatagram;
+    use std::time::Duration;
+
+    let (ours, theirs) = UnixDatagram::pair().unwrap();
+    let link = link::Datagram::new(ours);
+    drop(theirs);
+    // the packet the stack would send then (a FIN, an ACK): it gets the ECONNRESET meant for recv
+    let _ = link::Link::send(&link, &[0x45; 40]);
+    let (done, ended) = std::sync::mpsc::channel();
+    std::thread::spawn(move || done.send(link::Link::recv(&link, &mut [0; 2048]).is_err()));
+    assert!(ended.recv_timeout(Duration::from_secs(5)).expect("recv went on without the tunnel"));
 }
 
 /// macOS gives a datagram socket 4 KB, about three packets: the tunnel asks for more, or a fast transfer through it
