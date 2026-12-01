@@ -226,3 +226,80 @@ def test_connecting_again_is_on_until_you_turn_it_off(app_file):
     assert preferences.set_(auto_reconnect=False)["auto_reconnect"] is False
     assert not reconnect.enabled() and not config.load_app(app_file).auto_reconnect
     assert preferences.set_(monitor_bar=False)["auto_reconnect"] is False  # other changes keep it
+
+
+# -- the login from before the drop goes on (no Duo) ---------------------------------------------------------------
+# Owner, 2026-12-01: "when she connects again it won't ask Duo". Through a short sleep the cluster keeps the login
+# open; it answers again once the network is back, so it is waited for instead of signing in again.
+
+class Live:
+    """An ssh login: answers after `wakes` looks, or dies after `dies` looks."""
+
+    def __init__(self, wakes=None, dies=None):
+        self.wakes, self.dies, self.looks = wakes, dies, 0
+
+    def alive(self):
+        return self.dies is None or self.looks < self.dies
+
+
+def ride(monkeypatch, live, auto=True, vpn=None):
+    def works(ssh):
+        ssh.looks += 1
+        return ssh.wakes is not None and ssh.looks > ssh.wakes
+
+    monkeypatch.setattr(session_mod, "link_works", works)
+    monkeypatch.setattr(session_mod, "RIDE_POLL", 0.0)
+    rec = Listener()
+    s = session(rec)
+    s.auto = auto
+    if vpn is not None:
+        s.cfg = ClusterConfig(id="t", name="Test", host="fake")
+        s.cfg.vpn.enabled, s.vpn_used = True, True
+        monkeypatch.setattr(ClusterSession, "vpn", property(lambda self: SimpleNamespace(is_active=lambda: vpn)))
+        monkeypatch.setattr(session_mod, "reachable", lambda host, port, timeout=3: False)
+    return s.__class__._login_still_open(s, live), rec
+
+
+def test_after_a_drop_the_old_login_is_waited_for_and_used(monkeypatch):
+    live = Live(wakes=3)
+    ok, rec = ride(monkeypatch, live)
+    assert ok and live.looks == 4
+    assert any("no Duo if it does" in line for line in rec.lines)
+
+
+def test_a_login_the_cluster_ended_means_signing_in_again_at_once(monkeypatch):
+    live = Live(dies=2)
+    ok, rec = ride(monkeypatch, live)
+    assert not ok and live.looks == 2
+    assert any("ended that login" in line for line in rec.lines)
+
+
+def test_connect_you_press_does_not_wait(monkeypatch):
+    live = Live(wakes=3)
+    ok, _ = ride(monkeypatch, live, auto=False)
+    assert not ok and live.looks == 1
+
+
+def test_a_vpn_that_is_gone_is_not_waited_for(monkeypatch):
+    live = Live(wakes=3)
+    ok, _ = ride(monkeypatch, live, vpn=False)  # NetworkManager ended the VPN while the laptop slept
+    assert not ok and live.looks == 1
+    live = Live(wakes=3)
+    ok, _ = ride(monkeypatch, live, vpn=True)  # still up: it comes back, and so does the login
+    assert ok
+
+
+def test_waits_no_longer_than_the_limit(monkeypatch):
+    monkeypatch.setattr(session_mod, "RIDE_OUT", 0.05)
+    monkeypatch.setattr(session_mod, "RIDE_POLL", 0.01)
+    live = Live()
+    ok, _ = ride(monkeypatch, live)
+    assert not ok
+
+
+def test_ssh_keeps_a_quiet_login_long_enough_for_the_network_to_come_back():
+    from hpc_hub.core import ssh
+    opts = dict(ssh.COMMON[i + 1].split("=") for i in range(0, len(ssh.COMMON), 2))
+    assert int(opts["ServerAliveInterval"]) * int(opts["ServerAliveCountMax"]) >= 150
+    src = open(ssh.__file__.replace("ssh.py", "ssh_async.py"), encoding="utf-8").read()
+    assert "keepalive_interval=15, keepalive_count_max=12" in src  # Windows: the same 3 minutes

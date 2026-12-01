@@ -317,7 +317,7 @@ class AsyncSshMaster(SshMaster):
         async def connect(**more):
             return await asyncssh.create_connection(
                 lambda: _Client(self), self.cfg.host, self.cfg.port, username=self.username,
-                known_hosts=str(KNOWN_HOSTS), preferred_auth=AUTH, keepalive_interval=30, keepalive_count_max=3,
+                known_hosts=str(KNOWN_HOSTS), preferred_auth=AUTH, keepalive_interval=15, keepalive_count_max=12,
                 connect_timeout=30, login_timeout=timeout, **{**options, **more})
         try:
             conn, _ = await connect()

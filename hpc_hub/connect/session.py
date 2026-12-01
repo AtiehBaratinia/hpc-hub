@@ -42,6 +42,8 @@ class Listener(Protocol):
 
 
 LOST = "Connection lost"
+RIDE_OUT = 240.0  # longest wait for the login from before a drop to answer again (ssh gives up on it sooner)
+RIDE_POLL = 5.0
 SSO_USER = "hpc-hub:sso-username"
 SSO_PASS = "hpc-hub:sso-password"
 
@@ -257,7 +259,7 @@ class ClusterSession(NodesMixin):
 
         if not self.vpn_only and self.cfg.host and ssh_login.username:
             live = self.ssh or new_master(self.cfg, ssh_login.username, {}, self._log)
-            if link_works(live):  # still logged in (e.g. after an app restart): no VPN, no Duo
+            if self._login_still_open(live):  # still logged in (after an app restart or a sleep): no VPN, no Duo
                 self.ssh = live
                 self.vpn_used = self.cfg.vpn.enabled and self.vpn.is_active()
                 self._log("Still signed in to the cluster, so no Duo this time")
@@ -306,6 +308,35 @@ class ClusterSession(NodesMixin):
             self.askpass.unregister(token)
 
         self._after_login()
+
+    def _login_still_open(self, live) -> bool:
+        """The login answers. After a drop (auto) it is given time: through a short sleep the cluster keeps it open,
+        and it answers again once the network (and the VPN) are back. So it is waited for while its ssh still waits
+        for the cluster (ServerAlive*, a few minutes), and Duo is asked only when it is really gone."""
+        if link_works(live):
+            return True
+        if not self.auto or not live.alive() or self._vpn_gone():
+            return False
+        self._set(State.SIGNING_IN, "Picking up your login again")
+        self._log("Waiting for the login from before the drop to answer again (no Duo if it does)")
+        deadline = time.monotonic() + RIDE_OUT
+        while time.monotonic() < deadline and not self._cancel.is_set():
+            time.sleep(RIDE_POLL)
+            if not live.alive():
+                self._log("The cluster ended that login; signing in again")
+                return False
+            if link_works(live):
+                return True
+        return False
+
+    def _vpn_gone(self) -> bool:
+        """The login went through a VPN that is down now (on Linux, NetworkManager ends it when the laptop sleeps),
+        and the cluster can't be reached without it: that login can't answer again."""
+        try:
+            return (self.cfg.vpn.enabled and self.vpn_used and not self.vpn.is_active()
+                    and not reachable(self.cfg.host, self.cfg.port, timeout=5))
+        except OSError:
+            return False
 
     def _no_code_hint(self, err: str, asked: list[str]) -> str:
         """A code cluster that refuses before asking anything: the account has no authenticator set up there."""

@@ -16,8 +16,10 @@ from .paths import WINDOWS, runtime_dir
 
 COMMON = [
     "-o", "StrictHostKeyChecking=accept-new",
-    "-o", "ServerAliveInterval=30",
-    "-o", "ServerAliveCountMax=3",
+    # a login that doesn't answer for 3 minutes is closed: long enough for the Wi-Fi and the VPN to come back after
+    # the laptop wakes, so the same login goes on and Duo isn't asked again (session.py _login_still_open)
+    "-o", "ServerAliveInterval=15",
+    "-o", "ServerAliveCountMax=12",
 ]
 
 
