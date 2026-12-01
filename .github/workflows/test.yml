@@ -89,6 +89,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: app/src-tauri
+      # tauri.linux.conf.json ships app/src-tauri/vpn/ (Build puts the VPN tunnel there); the build script only
+      # needs it there
+      - run: mkdir -p app/src-tauri/vpn
       # the window shell's own tests: quick fixes checked at start, terminals start only the backend's ssh, ...
       - run: cargo test --locked --lib
         working-directory: app/src-tauri

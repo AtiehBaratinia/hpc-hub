@@ -416,6 +416,7 @@ def linux(tmp_path, monkeypatch):
     monkeypatch.setattr(vpn_local, "OPENCONNECT", "openconnect")
     monkeypatch.setattr(vpn_local, "TUNNEL", "hpc-hub-vpn-tunnel")
     monkeypatch.setattr(vpn_local, "system_openconnect", lambda: system)
+    monkeypatch.setattr(vpn_helper, "needs_helper", lambda: False)  # Linux has no VPN helper (tests run anywhere)
     monkeypatch.setattr(config, "APP_FILE", tmp_path / "app.toml")
     return resources, system
 
