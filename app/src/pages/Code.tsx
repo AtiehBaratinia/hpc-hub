@@ -37,6 +37,9 @@ import { discardDraft } from '../components/code/drafts'
 import type { EditorHandle } from '../components/code/Editor'
 import { detect, detectIndent, type Lang } from '../components/code/languages'
 import { withFix } from '../components/code/sbatchEdit'
+import { ImageDialog } from '../components/files/ImageDialog'
+import { kindOf } from '../components/files/format'
+import { PdfDialog } from '../components/pdf/PdfDialog'
 import { closeFile, getFile, isDirty, openFile, reloadFile, replaceText, selectFile, setCursor, useCode }
   from '../components/code/store'
 import { undoAgentChange } from '../components/code/watch'
@@ -98,7 +101,7 @@ export function Code() {
       const key = `${params.cluster}:${params.path}`
       if (params.readonly) readOnlyKeys.add(key)
       if (params.follow) addFollow(key)
-      void openFile(params.cluster, params.path, params.line ? Number(params.line) : undefined)
+      show(params.cluster, params.path, params.line ? Number(params.line) : undefined)
     }
   }, [params])  // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -161,7 +164,15 @@ export function Code() {
     void here[how](c, path)
   }
 
-  const openPath = (path: string) => void openFile(cluster, path)
+  // a PDF or a picture opens in its viewer, as on the Files page; the editor only says "Not a text file" for them
+  // (2026-12-01: main.pdf opened as an empty read-only text)
+  const show = (c: string, path: string, line?: number) => {
+    const k = kindOf(path)
+    if (k === 'pdf') setDialog(<PdfDialog cluster={c} path={path} subtitle={path} onClose={close} />)
+    else if (k === 'image') setDialog(<ImageDialog cluster={c} path={path} onClose={close} />)
+    else void openFile(c, path, line)
+  }
+  const openPath = (path: string) => show(cluster, path)
   const openFind = () => setFind(handle.current?.selection().text.split('\n')[0] ?? '')
   usePageKeys({ goTo: () => cluster && setGoTo(true), save: file ? () => void save() : undefined,
     find: file ? openFind : undefined })
@@ -246,7 +257,7 @@ export function Code() {
       {ask && (
         <AskPanel kind={ask.kind} askId={ask.id} onAsk={(id) => setAsk({ kind: ask.kind, id })}
           onClose={() => setAsk(null)} logText={() => file?.text ?? ''}
-          onOpenFile={(c, p) => void openFile(c, p)}
+          onOpenFile={(c, p) => show(c, p)}
           context={file ? { cluster: file.cluster, path: file.path,
             ...(selection.count > 0 ? { from_line: selection.from, to_line: selection.to } : {}) } : null} />
       )}

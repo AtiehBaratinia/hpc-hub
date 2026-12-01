@@ -24,8 +24,12 @@ const CODE = ['.py', '.sh', '.c', '.h', '.cpp', '.hpp', '.cu', '.java', '.js', '
 const DATA = ['.csv', '.tsv', '.h5', '.hdf5', '.nc', '.npy', '.npz', '.parquet', '.pkl', '.pt', '.ckpt', '.mat']
 
 export function kind(e: Entry): Kind {
-  if (isDir(e)) return 'folder'
-  const x = ext(e.name)
+  return isDir(e) ? 'folder' : kindOf(e.name)
+}
+
+/** A file's kind from its name alone (the Code page opens PDFs and pictures in their viewers, not the editor). */
+export function kindOf(name: string): Kind {
+  const x = ext(name)
   if (x === '.pdf') return 'pdf'
   if (IMAGES.includes(x)) return 'image'
   if (ARCHIVES.includes(x)) return 'archive'
