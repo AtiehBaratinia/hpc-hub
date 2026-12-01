@@ -18,8 +18,9 @@ CLI_INSTALL = f"""if ! command -v code >/dev/null 2>&1 && [ ! -x "{CLI_DIR}/code
   echo "Installing the VS Code command line in ~/vscode_cli (only this once)"
   case "$(uname -m)" in aarch64|arm64) arch=arm64 ;; *) arch=x64 ;; esac
   url="https://code.visualstudio.com/sha/download?build=stable&os=cli-alpine-$arch"
-  mkdir -p "{CLI_DIR}" && {{ curl -fsSL "$url" 2>/dev/null || wget -qO- "$url"; }} | tar -xz -C "{CLI_DIR}" \
-    || echo "Could not download the VS Code command line: this node may have no internet"
+  mkdir -p "{CLI_DIR}" && {{ curl -fsSL "$url" 2>/dev/null || wget -qO- "$url"; }} | tar -xz -C "{CLI_DIR}" 2>/dev/null
+  # whatever tar made of a failed download (macOS's takes empty input quietly), the program is there or it isn't
+  [ -x "{CLI_DIR}/code" ] || echo "Could not download the VS Code command line: this node may have no internet"
 fi
 export PATH="{CLI_DIR}:$PATH"
 """
