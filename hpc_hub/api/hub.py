@@ -44,6 +44,7 @@ class Hub:
         self.sessions: dict[str, ClusterSession] = {}
         self._questions: dict[str, Future] = {}
         self._up: dict[str, bool] = {}
+        self._ready_to_sleep = threading.Event()
 
     def start(self, wait: float = LOCK_WAIT) -> None:
         """Become the only HPC Hub. The one you just closed may need a moment to let go; another one still open
@@ -142,6 +143,17 @@ class Hub:
         if s.connected and not was:
             for hook in CONNECTED:
                 threading.Thread(target=hook, args=(s.cfg.id,), daemon=True).start()
+
+    def before_sleep(self) -> None:
+        """The laptop is about to sleep (sleep_watch.py): the window closes its terminals' views first, for at most
+        a few seconds, so the clusters have no output to send while nobody can answer."""
+        from . import sleep_watch
+        self._ready_to_sleep.clear()
+        self.emit("sleeping", {})
+        self._ready_to_sleep.wait(sleep_watch.HOLD)
+
+    def ready_to_sleep(self) -> None:
+        self._ready_to_sleep.set()
 
     def lost(self, s: ClusterSession) -> None:
         """Its connection dropped: connect again by itself once the network is back (reconnect.py)."""

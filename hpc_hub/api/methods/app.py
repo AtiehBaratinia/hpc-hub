@@ -36,3 +36,10 @@ def status() -> dict:
     from ...core import single
     from ..hub import hub
     return {"blocked": hub().blocked, "message": single.MESSAGE if hub().blocked else ""}
+
+
+@method("app.ready_to_sleep")
+def ready_to_sleep() -> None:
+    """The window closed its terminals' views for the laptop's sleep (hub.before_sleep)."""
+    from ..hub import hub
+    hub().ready_to_sleep()

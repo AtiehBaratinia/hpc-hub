@@ -15,15 +15,16 @@ JUMP = 20.0  # wall clock this far ahead of the monotonic clock: the computer sl
 
 class Health:
     def __init__(self, sessions: Callable[[], Iterable], every: float = EVERY, tick: float = TICK,
-                 after_wake: float = AFTER_WAKE):
+                 after_wake: float = AFTER_WAKE, on_awake: Callable[[str], None] | None = None):
         self.sessions, self.every, self.tick, self.after_wake = sessions, every, tick, after_wake
+        self.on_awake = on_awake  # a cluster's login answered after waking: its terminals may attach again
         self.jumps = True  # watch the clocks (off once logind tells us instead)
         self.stop = threading.Event()
         self._wake = threading.Event()
         self._busy: set[str] = set()
         self._lock = threading.Lock()
 
-    def check_all(self) -> None:
+    def check_all(self, woke: bool = False) -> None:
         """Check every connected session on its own thread; one still being checked is left alone."""
         for s in list(self.sessions()):
             if s.state != State.CONNECTED:
@@ -32,13 +33,15 @@ class Health:
                 if s.cfg.id in self._busy:
                     continue
                 self._busy.add(s.cfg.id)
-            threading.Thread(target=self._check_one, args=(s,), daemon=True).start()
+            threading.Thread(target=self._check_one, args=(s, woke), daemon=True).start()
 
-    def _check_one(self, s) -> None:
+    def _check_one(self, s, woke: bool = False) -> None:
         try:
             if not s.healthy():
                 s.mark_lost()
             else:
+                if woke and self.on_awake:
+                    self.on_awake(s.cfg.id)
                 s.check_node()
         except Exception:  # noqa: BLE001 - a check that breaks tells nothing; the next one tries again
             pass
@@ -63,7 +66,7 @@ class Health:
                 if self.stop.wait(self.after_wake):
                     return
                 wall, mono = time.time(), time.monotonic()
-                self.check_all()
+                self.check_all(woke=True)
                 last = mono
             elif now_mono - last >= self.every:
                 self.check_all()
@@ -103,8 +106,10 @@ def watch_sleep(on_resume: Callable[[], None]) -> bool:
 
 def start() -> Health:
     """Start watching the hub's sessions (python -m hpc_hub.api calls this once)."""
+    from . import sleep_watch
     from .hub import hub
-    h = Health(lambda: hub().sessions.values())
-    h.jumps = not watch_sleep(h.resumed)
+    h = Health(lambda: hub().sessions.values(), on_awake=lambda cluster: hub().emit("awake", {"cluster": cluster}))
+    # logind through jeepney (the app), else through PyGObject (run from the repository), else the clocks
+    h.jumps = not (sleep_watch.start(hub().before_sleep, h.resumed) or watch_sleep(h.resumed))
     threading.Thread(target=h.run, name="health", daemon=True).start()
     return h

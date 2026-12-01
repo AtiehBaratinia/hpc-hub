@@ -173,6 +173,7 @@ export async function continueChat(tab: Tab) {
 on('session', (d) => {
   const s = d as Session
   if (!s.connected) return
+  wake(s.id)  // signed in again after the sleep
   for (const tab of getState().tabs) {
     if (tab.cluster === s.id && tab.waiting) {
       tab.waiting = false
@@ -255,3 +256,36 @@ export function update(key: string, fields: Partial<Pick<Tab, 'title' | 'color'>
   if (tab) Object.assign(tab, fields)
   changed()
 }
+
+/** Linux, just before the laptop sleeps (api/sleep_watch.py): each cluster terminal stops showing its tmux session,
+ * so the cluster has no output to send while nobody can answer, and keeps the login longer (about 15 minutes with
+ * output waiting, 30 or more without; then waking needs a new login and Duo). The sessions run on. */
+const napping = new WeakSet<Tab>()
+
+export function sleepNow(tabs: Tab[] = getState().tabs) {
+  for (const tab of tabs) {
+    if (!tab.session || tab.pty === null || tab.ended) continue
+    const id = tab.pty
+    napping.add(tab)
+    tab.pty = null  // closing takes its exit handler away, so the tab is set as ended here
+    tab.ended = true
+    tab.input.splice(0).forEach((h) => h.dispose())
+    ptyClose(id).catch(() => {})
+    lostNote(tab, 'Paused while the laptop sleeps. It comes back when you do.')
+  }
+}
+
+/** The cluster's login answered after waking, or it signed in again: its paused terminals attach again. */
+export function wake(cluster: string, tabs: Tab[] = getState().tabs) {
+  for (const tab of tabs) {
+    if (tab.cluster !== cluster || !napping.has(tab)) continue
+    napping.delete(tab)
+    if (tab.pty === null && getState().tabs.includes(tab)) attachAgain(tab)
+  }
+}
+
+on('sleeping', () => {
+  sleepNow()
+  call('app.ready_to_sleep').catch(() => {})
+})
+on('awake', (d) => wake((d as { cluster: string }).cluster))
