@@ -82,7 +82,7 @@ def vscode_start(cluster: str, folder: str = "", target: str = "", job: str = ""
         elif running := slurm.find_job(s.ssh, VSCODE_JOBS):
             raise RuntimeError(f"You already have a VS Code job ({running.job_id}). Open that one, or stop it "
                                "first")
-        body = "\n".join(x for x in (remote.cd_part(v.workdir), v.setup, v.command) if x.strip())
+        body = vscode_job.job_body(remote.cd_part(v.workdir), v.setup, v.command)
         job_id = sbatch.submit(s.ssh, s.fit(picked), VSCODE_JOB, body)
     finally:
         lock.release()

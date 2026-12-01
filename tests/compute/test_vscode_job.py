@@ -88,3 +88,47 @@ def test_a_broken_connection_is_not_a_job_that_ended():
 
 def test_the_command_ends_with_its_marker():
     assert vscode_job.status_command("42").rstrip().endswith("echo @@end")
+
+
+# -- the VS Code command line, installed when the cluster has none (2026-12-01 report from a Mac) -------------------
+
+import shutil  # noqa: E402
+import subprocess  # noqa: E402
+import sys  # noqa: E402
+
+import pytest  # noqa: E402
+
+from hpc_hub.compute import vscode_job as vj  # noqa: E402
+
+
+def test_the_job_installs_the_command_line_after_the_setup_and_before_the_tunnel():
+    body = vj.job_body("cd ~/thesis", "module load VSCode", "$HOME/vscode_cli/code tunnel")
+    lines = body.splitlines()
+    assert lines[0] == "cd ~/thesis" and lines[1] == "module load VSCode"  # a module may bring its own code
+    assert lines[-1] == "$HOME/vscode_cli/code tunnel"
+    assert "command -v code" in body and 'export PATH="$HOME/vscode_cli:$PATH"' in body
+    assert "os=cli-alpine-$arch" in body and "arm64" in body
+
+
+@pytest.mark.skipif(sys.platform == "win32" or not shutil.which("bash"), reason="the job runs in bash on the cluster")
+def test_the_install_step_is_skipped_when_code_is_there_and_reports_a_failed_download(tmp_path):
+    home, bin_dir = tmp_path / "home", tmp_path / "bin"
+    (home / "vscode_cli").mkdir(parents=True)
+    bin_dir.mkdir()
+    fake = home / "vscode_cli" / "code"
+    fake.write_text("#!/bin/sh\necho fake-code\n")
+    fake.chmod(0o755)
+    bash = shutil.which("bash")  # by its full path: the second run's PATH has only the step's own tools
+    script = vj.CLI_INSTALL + "\ncode"
+    env = {"HOME": str(home), "PATH": f"{bin_dir}:/usr/bin:/bin"}
+    out = subprocess.run([bash, "-c", script], capture_output=True, text=True, env=env, timeout=30).stdout
+    assert out.strip() == "fake-code"  # already there: nothing downloaded, and it is on PATH
+    fake.unlink()
+    for tool in ("curl", "wget"):  # no internet on the node: both fail
+        (bin_dir / tool).write_text("#!/bin/sh\nexit 7\n")
+        (bin_dir / tool).chmod(0o755)
+    for tool in ("uname", "mkdir", "tar"):  # only what the step needs: no code from the test machine
+        (bin_dir / tool).symlink_to(shutil.which(tool))
+    env["PATH"] = str(bin_dir)
+    out = subprocess.run([bash, "-c", vj.CLI_INSTALL], capture_output=True, text=True, env=env, timeout=30).stdout
+    assert "Installing the VS Code command line" in out and "may have no internet" in out

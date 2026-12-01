@@ -33,6 +33,9 @@ def test_vscode_submits_a_job_and_follows_its_log(env):
     v = env.s.cfg.vscode
     assert v.open_in == "browser" and v.compute.cpus == 4 and v.workdir == "~"  # a project folder isn't the default
     assert any("--cpus-per-task=4" in r for r in env.s.ssh.ran)
+    # 2026-12-01 report: the job ran ~/vscode_cli/code, which only the owner had; now it installs it if missing
+    script = next(r for r in env.s.ssh.ran if "sbatch" in r)
+    assert "Installing the VS Code command line" in script and "cli-alpine" in script
 
 
 def test_vscode_uses_the_running_job(env, monkeypatch):

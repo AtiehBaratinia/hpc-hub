@@ -10,6 +10,24 @@ from .job_log import log_path
 from .sbatch import BATCH_DIR
 
 JOB_NAME = "hpc-hub-vscode"
+CLI_DIR = "$HOME/vscode_cli"
+# The VS Code command line, the first time: Microsoft's own build (a single program) into ~/vscode_cli, when the
+# cluster has no `code` of its own (2026-12-01 report from a Mac: Wulver's job ran $HOME/vscode_cli/code, which only
+# the owner had put there by hand, so it failed for everyone else). Runs after the cluster's setup (Yale's module).
+CLI_INSTALL = f"""if ! command -v code >/dev/null 2>&1 && [ ! -x "{CLI_DIR}/code" ]; then
+  echo "Installing the VS Code command line in ~/vscode_cli (only this once)"
+  case "$(uname -m)" in aarch64|arm64) arch=arm64 ;; *) arch=x64 ;; esac
+  url="https://code.visualstudio.com/sha/download?build=stable&os=cli-alpine-$arch"
+  mkdir -p "{CLI_DIR}" && {{ curl -fsSL "$url" 2>/dev/null || wget -qO- "$url"; }} | tar -xz -C "{CLI_DIR}" \
+    || echo "Could not download the VS Code command line: this node may have no internet"
+fi
+export PATH="{CLI_DIR}:$PATH"
+"""
+
+
+def job_body(cd: str, setup: str, command: str) -> str:
+    """The VS Code job's script: into the folder, the cluster's setup, VS Code's command line if missing, the tunnel."""
+    return "\n".join(x for x in (cd, setup, CLI_INSTALL, command) if x.strip())
 LOG_BYTES = 30_000  # the end of the log is enough: the links and the latest lines
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 # Queue reasons that never clear by themselves: the job would wait forever. Limits on all your jobs together
