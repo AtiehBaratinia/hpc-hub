@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { BackupPolicy, Folder, Plan, Summary } from '../../types/backup'
 import type { Place } from '../../types/files'
 import { risk } from './copy'
@@ -28,7 +29,8 @@ export type Group = { title: string; files: number; bytes: number; folders: Fold
 export function groupsOf(s: Summary): Group[] {
   const out: Group[] = []
   let from = -Infinity
-  for (const [upTo, title] of risk.groups) {
+  for (const [upTo, key] of risk.groups) {
+    const title = t(key)
     const ds = s.deadlines.filter((d) => d.days > from && d.days <= upTo)
     const folders = s.folders.filter((f) => f.at_risk_files > 0 && f.soonest_days != null
       && f.soonest_days > from && f.soonest_days <= upTo)

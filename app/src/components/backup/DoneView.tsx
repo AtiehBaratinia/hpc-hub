@@ -1,5 +1,6 @@
 import { BellRing, CircleAlert, CircleCheck, FileText } from 'lucide-react'
 
+import { t } from '../../i18n'
 import type { CopyResult } from '../../types/backup'
 import { useClusters } from '../clusters/store'
 import { EButton } from '../e/EButton'
@@ -34,15 +35,15 @@ export function DoneView({ cluster, result, onOpen, onWeekly, onAgain }: {
         <p className="text-md text-dim">{bad ? copy.mismatchHelp(helpFor(helpEmail)) : copy.checked(result.verified)}</p>
         {busy > 0 && <p className="text-md text-dim">{copy.busy(busy)}</p>}
         {failed > 0 && <p className="text-md text-dim">{copy.failed(failed)}</p>}
-        <p className="text-sm text-dim tabular-nums">{count(result.copied_files)} files, {gb(result.bytes)}</p>
+        <p className="text-sm text-dim tabular-nums">{t('clusters.backup.done.summary', { count: count(result.copied_files), size: gb(result.bytes) })}</p>
       </div>
       <div className="pt-5"><List>
-        {result.notes_path && <ItemRow icon={FileText} label="Notes on what was copied and left out"
+        {result.notes_path && <ItemRow icon={FileText} label={t('clusters.backup.done.notesRow')}
           sub={<span className="font-mono break-all">{result.notes_path.split('/').slice(-2).join('/')}</span>} />}
         <ItemRow icon={BellRing} label={copy.weekly} onPress={onWeekly} />
       </List></div>
-      {partial && <Section title="Not copied">
-        {[...result.busy.map((p) => [p, 'A job was still writing it']),
+      {partial && <Section title={t('clusters.backup.done.notCopied')}>
+        {[...result.busy.map((p) => [p, t('clusters.backup.done.jobWriting')]),
           ...result.failed.map((x) => [x.path, x.why])].map(([p, why]) => (
           <Row key={p} label={<span className="font-mono text-sm break-all">{p}</span>} sub={why} />
         ))}

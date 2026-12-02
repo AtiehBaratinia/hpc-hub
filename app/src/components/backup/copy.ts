@@ -1,147 +1,155 @@
+// The backup flow's words, read from the text file (clusters.backup.*) each time they are used, so they follow the
+// language; the getters keep the old shape (start.check, risk.headline(n, d)) for the desktop and the phone.
+import { t, tn, type TextKey } from '../../i18n'
 import type { Purge } from '../../types/backup'
 import { count, gb, when } from './format'
 
 export const start = {
-  title: 'Backup agent',
-  intro: (cluster: string, days: number) => `Scratch on ${cluster} deletes files after ${days} days. The backup agent `
-    + 'copies the work that matters to your project folder before then.',
-  noTimer: (cluster: string) => `Scratch on ${cluster} has no timer. Nothing here gets deleted by age.`,
-  check: 'Check my scratch',
-  anyway: 'Copy important work anyway',
-  hint: 'Takes about 20 minutes. You can close the app.',
-  agent: 'Let Claude sort unclear folders',
-  agentHint: 'Claude only looks. It can\'t change or run anything.',
-  last: (when: string) => `Last check ${when}.`,
-  seeLast: 'See the last check',
+  get title() { return t('clusters.backup.start.title') },
+  intro: (cluster: string, days: number) => t('clusters.backup.start.intro', { cluster, days }),
+  noTimer: (cluster: string) => t('clusters.backup.start.noTimer', { cluster }),
+  get check() { return t('clusters.backup.start.check') },
+  get anyway() { return t('clusters.backup.start.anyway') },
+  get hint() { return t('clusters.backup.start.hint') },
+  get agent() { return t('clusters.backup.start.agent') },
+  get agentHint() { return t('clusters.backup.start.agentHint') },
+  last: (when: string) => t('clusters.backup.start.last', { when }),
+  get seeLast() { return t('clusters.backup.start.seeLast') },
 }
 
 export const scanning = {
-  title: 'Checking your scratch',
-  stop: 'Stop',
-  failed: 'The check didn\'t finish',
-  again: 'Check again',
+  get title() { return t('clusters.backup.scanning.title') },
+  get stop() { return t('clusters.backup.scanning.stop') },
+  get failed() { return t('clusters.backup.scanning.failed') },
+  get again() { return t('clusters.backup.scanning.again') },
+}
+
+const BASIS: Record<Purge['basis'], TextKey> = {
+  oldest: 'clusters.backup.risk.basis.oldest', created: 'clusters.backup.risk.basis.created',
+  mtime: 'clusters.backup.risk.basis.mtime', atime: 'clusters.backup.risk.basis.atime',
 }
 
 export const risk = {
   headline: (files: number, horizon: number) => files
-    ? `${count(files)} files in scratch will be deleted in the next ${horizon} days`
-    : `Nothing in scratch gets deleted in the next ${horizon} days`,
+    ? t('clusters.backup.risk.headline', { count: count(files), days: horizon })
+    : t('clusters.backup.risk.headlineNothing', { days: horizon }),
   sub: (bytes: number, folders: number, soonest: number | null) => {
-    const size = `${gb(bytes)} in ${folders} ${folders === 1 ? 'folder' : 'folders'}.`
+    const size = tn('clusters.backup.risk.size', folders, { size: gb(bytes) })
     if (soonest == null) return size
-    if (soonest <= 0) return `${size} Some could go any day now.`
-    return `${size} The first ones go ${when(soonest)}.`
+    if (soonest <= 0) return t('clusters.backup.risk.sizeAnyDay', { size })
+    return t('clusters.backup.risk.sizeFirst', { size, when: when(soonest) })
   },
-  groups: [[0, 'Could be deleted any day now'], [7, 'Within a week'], [14, 'Within 2 weeks'],
-    [Infinity, 'Later']] as const,
-  basis: (_cluster: string, p: Purge) => ({
-    oldest: 'Days are counted from the oldest date on each file.',
-    created: 'Days are counted from when each file was made.',
-    mtime: 'Days are counted from when each file last changed.',
-    atime: 'Days are counted from when each file was last opened.',
-  })[p.basis],
-  full: (pct: number, cluster: string, days: number) =>
-    `Scratch is ${pct}% full. ${cluster} may delete files sooner than ${days} days.`,
-  partial: 'The check ran out of time before it saw every file. The numbers here are the least it found.',
-  busy: 'A job is writing here right now.',
-  plan: 'Make a plan',
-  again: 'Check again',
-  nothing: 'Your scratch is safe for now. HPC Hub can check again every week.',
+  /** The deadline groups, up to and including a day count; the titles are keys, read with t. */
+  groups: [[0, 'clusters.backup.risk.groups.anyDay'], [7, 'clusters.backup.risk.groups.week'],
+    [14, 'clusters.backup.risk.groups.twoWeeks'], [Infinity, 'clusters.backup.risk.groups.later']] as const,
+  basis: (_cluster: string, p: Purge) => t(BASIS[p.basis]),
+  full: (pct: number, cluster: string, days: number) => t('clusters.backup.risk.full', { pct, cluster, days }),
+  get partial() { return t('clusters.backup.risk.partial') },
+  get busy() { return t('clusters.backup.risk.busy') },
+  get plan() { return t('clusters.backup.risk.plan') },
+  get again() { return t('clusters.backup.risk.again') },
+  get nothing() { return t('clusters.backup.risk.nothing') },
 }
 
 export const plan = {
-  title: 'The plan',
-  keep: 'Keep',
-  leave: 'Leave out',
-  whole: 'Copy whole folders so each one stays complete',
-  wholeHint: 'Git repositories are always copied whole.',
-  onlySoon: (days: number) => `Only files deleted in the next ${days} days`,
-  onlySoonHint: 'Everything important in scratch is copied, also files that are safe for now.',
-  by: { rule: '', agent: 'Claude', you: 'You' } as Record<string, string>,
-  space: 'Check space',
-  empty: 'Nothing is kept. Turn on a row to copy it.',
-  leftEmpty: 'Nothing is left out.',
+  get title() { return t('clusters.backup.plan.title') },
+  get keep() { return t('clusters.backup.plan.keep') },
+  get leave() { return t('clusters.backup.plan.leave') },
+  get whole() { return t('clusters.backup.plan.whole') },
+  get wholeHint() { return t('clusters.backup.plan.wholeHint') },
+  onlySoon: (days: number) => t('clusters.backup.plan.onlySoon', { days }),
+  get onlySoonHint() { return t('clusters.backup.plan.onlySoonHint') },
+  /** Who picked a row: Claude, you, or '' for the rules. */
+  by: (who: string) => who === 'agent' ? 'Claude' : who === 'you' ? t('clusters.backup.plan.byYou') : '',
+  get space() { return t('clusters.backup.plan.space') },
+  get empty() { return t('clusters.backup.plan.empty') },
+  get leftEmpty() { return t('clusters.backup.plan.leftEmpty') },
 }
 
 export const space = {
-  title: 'Space in project',
-  uses: (bytes: string, exact: boolean) => `This copy uses ${exact ? '' : 'about '}${bytes} of your project folder.`,
-  after: (after: string, quota: string, pct: number) => `Project after the copy: ${after} of ${quota} (${pct}%).`,
-  noQuota: (after: string) => `Project after the copy: ${after}. HPC Hub could not read its size limit.`,
-  shared: (n: number) => `Your group shares this space. ${n} people use it.`,
-  where: (dest: string) => `Copies go to ${dest}, in the same folders as in scratch.`,
-  leaveBiggest: 'Leave out the biggest ones that can be made again',
-  homeCode: 'Put code in home',
-  homeCodeHint: 'Project here is not backed up. Your code fits in home, which is.',
-  notBacked: 'Project on this cluster is not backed up either.',
+  get title() { return t('clusters.backup.space.title') },
+  uses: (bytes: string, exact: boolean) =>
+    t(exact ? 'clusters.backup.space.uses' : 'clusters.backup.space.usesAbout', { size: bytes }),
+  after: (after: string, quota: string, pct: number) => t('clusters.backup.space.after', { after, quota, pct }),
+  noQuota: (after: string) => t('clusters.backup.space.noQuota', { after }),
+  shared: (n: number) => t('clusters.backup.space.shared', { people: n }),
+  where: (dest: string) => t('clusters.backup.space.where', { dest }),
+  get leaveBiggest() { return t('clusters.backup.space.leaveBiggest') },
+  get homeCode() { return t('clusters.backup.space.homeCode') },
+  get homeCodeHint() { return t('clusters.backup.space.homeCodeHint') },
+  get notBacked() { return t('clusters.backup.space.notBacked') },
   files: (adds: number, limit: number, has: number) =>
-    `This adds ${count(adds)} files. Project allows ${count(limit)} and has ${count(has)}.`,
-  tryFirst: 'Try it first',
-  retry: 'Try again',
-  tryHint: 'A trial run lists every file and checks the space. Nothing is copied yet.',
-  trying: 'Making the list of files',
-  ready: (files: number, bytes: string) => `Ready: ${count(files)} files, ${bytes}.`,
+    t('clusters.backup.space.files', { adds: count(adds), limit: count(limit), has: count(has) }),
+  get tryFirst() { return t('clusters.backup.space.tryFirst') },
+  get retry() { return t('clusters.backup.space.retry') },
+  get tryHint() { return t('clusters.backup.space.tryHint') },
+  get trying() { return t('clusters.backup.space.trying') },
+  ready: (files: number, bytes: string) => t('clusters.backup.space.ready', { count: count(files), size: bytes }),
   replaced: (n: number) => n
-    ? `${count(n)} files in project are older than the ones in scratch. They get replaced, and the old ones are kept `
-      + 'in .hpc-hub-replaced.'
-    : 'Nothing in project gets replaced.',
-  busy: (n: number) => `${count(n)} ${n === 1 ? 'file is' : 'files are'} busy and get copied next time.`,
-  copy: (bytes: string) => `Copy ${bytes} to project`,
-  back: 'Back to the plan',
+    ? t('clusters.backup.space.replaced', { count: count(n), folder: '.hpc-hub-replaced' })
+    : t('clusters.backup.space.replacedNone'),
+  busy: (n: number) => tn('clusters.backup.space.busy', n),
+  copy: (bytes: string) => t('clusters.backup.space.copy', { size: bytes }),
+  get back() { return t('clusters.backup.space.back') },
 }
 
 export const copying = {
-  title: (bytes: string) => `Copying ${bytes} to project`,
-  job: (_id: string) => 'You can close the app.',
-  stop: 'Stop copy',
-  stopTitle: 'Stop the copy?',
-  stopText: 'Files copied so far stay in project. Start again later and it goes on from there.',
-  keep: 'Keep copying',
-  verifying: 'Checking every file against the one in scratch',
+  title: (bytes: string) => t('clusters.backup.copying.title', { size: bytes }),
+  job: (_id: string) => t('clusters.backup.copying.job'),
+  get stop() { return t('clusters.backup.copying.stop') },
+  get stopTitle() { return t('clusters.backup.copying.stopTitle') },
+  get stopText() { return t('clusters.backup.copying.stopText') },
+  get keep() { return t('clusters.backup.copying.keep') },
+  get verifying() { return t('clusters.backup.copying.verifying') },
 }
 
 export const done = {
-  title: (files: number) => `Done. ${count(files)} files are safe in project.`,
-  checked: (how: string) => how === 'checksum'
-    ? 'Every file was checked against the one in scratch. Nothing in scratch was changed or deleted.'
-    : 'Every file was checked by size and date against the one in scratch. Nothing in scratch was changed or deleted.',
-  notes: 'Notes on what was copied and left out:',
-  open: 'Open in Files',
-  weekly: 'Check again next week',
-  partial: (copied: number, total: number) => `Copied ${count(copied)} of ${count(total)} files.`,
-  busy: (n: number) => `${count(n)} ${n === 1 ? 'file was' : 'files were'} still being written by a job. `
-    + `Copy ${n === 1 ? 'it' : 'them'} after the job ends.`,
-  failed: (n: number) => `${count(n)} ${n === 1 ? 'file' : 'files'} could not be read.`,
-  mismatch: (n: number) => `${count(n)} ${n === 1 ? 'file does not match the one' : 'files do not match the ones'} `
-    + 'in scratch.',
-  mismatchHelp: (help: string) => `Scratch still has them. Copy again, or write to ${help}.`,
-  again: 'Copy again',
-  newCheck: 'Check scratch again',
+  title: (files: number) => t('clusters.backup.done.title', { count: count(files) }),
+  checked: (how: string) =>
+    t(how === 'checksum' ? 'clusters.backup.done.checkedChecksum' : 'clusters.backup.done.checkedSize'),
+  get notes() { return t('clusters.backup.done.notes') },
+  get open() { return t('clusters.backup.done.open') },
+  get weekly() { return t('clusters.backup.done.weekly') },
+  partial: (copied: number, total: number) =>
+    t('clusters.backup.done.partial', { copied: count(copied), total: count(total) }),
+  busy: (n: number) => tn('clusters.backup.done.busy', n),
+  failed: (n: number) => tn('clusters.backup.done.failed', n),
+  mismatch: (n: number) => tn('clusters.backup.done.mismatch', n),
+  mismatchHelp: (help: string) => t('clusters.backup.done.mismatchHelp', { help }),
+  get again() { return t('clusters.backup.done.again') },
+  get newCheck() { return t('clusters.backup.done.newCheck') },
 }
 
 export const reminders = {
-  title: 'Reminders',
-  weekly: 'Check scratch every week',
-  weeklyHint: 'Runs even with your laptop off.',
-  day: 'Day',
-  time: 'Time',
-  every: (dayName: string, time: string) => `Every ${dayName} at ${time}`,
-  horizon: (days: number) => `Tell me when files are ${days} days from deletion`,
-  next: (when: string) => `Next check ${when}.`,
-  save: 'Save',
+  get title() { return t('clusters.backup.reminders.title') },
+  get weekly() { return t('clusters.backup.reminders.weekly') },
+  get weeklyHint() { return t('clusters.backup.reminders.weeklyHint') },
+  get day() { return t('clusters.backup.reminders.day') },
+  get time() { return t('clusters.backup.reminders.time') },
+  every: (dayName: string, time: string) => t('clusters.backup.reminders.every', { day: dayName, time }),
+  horizon: (days: number) => t('clusters.backup.reminders.horizon', { days }),
+  next: (when: string) => t('clusters.backup.reminders.next', { when }),
+  get save() { return t('clusters.backup.reminders.save') },
 }
 
 export const notices = {
-  atRisk: (cluster: string) => `Scratch on ${cluster}`,
-  done: 'Your backup is done',
-  doneText: (files: number) => `${count(files)} files are safe in project.`,
+  atRisk: (cluster: string) => t('clusters.backup.notices.atRisk', { cluster }),
+  get done() { return t('clusters.backup.notices.done') },
+  doneText: (files: number) => t('clusters.backup.notices.doneText', { count: count(files) }),
 }
 
 export const banner = {
-  files: (_files: number, soonest: number) => `Some scratch files go ${when(soonest)}.`,
-  see: 'See the plan',
-  usage: (days: number) => `Files here are deleted after ${days} days.`,
-  usageLink: 'See what is at risk',
+  files: (_files: number, soonest: number) => t('clusters.backup.banner.files', { when: when(soonest) }),
+  get see() { return t('clusters.backup.banner.see') },
+  usage: (days: number) => t('clusters.backup.banner.usage', { days }),
+  get usageLink() { return t('clusters.backup.banner.usageLink') },
 }
 
-export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+const DAY_KEYS: TextKey[] = ['clusters.backup.days.monday', 'clusters.backup.days.tuesday',
+  'clusters.backup.days.wednesday', 'clusters.backup.days.thursday', 'clusters.backup.days.friday',
+  'clusters.backup.days.saturday', 'clusters.backup.days.sunday']
+
+/** The week's days, Monday first; each one is read from the text file when it is used (DAYS[0], DAYS.map). */
+export const DAYS: readonly string[] = new Proxy(DAY_KEYS, {
+  get: (keys, p) => typeof p === 'string' && /^\d+$/.test(p) ? t(keys[Number(p)]) : Reflect.get(keys, p),
+})

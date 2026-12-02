@@ -1,6 +1,7 @@
 import { BellRing, CircleAlert } from 'lucide-react'
 import { useState } from 'react'
 
+import { t } from '../../i18n'
 import { useGo, usePageParams } from '../../nav'
 import { EButton } from '../e/EButton'
 import { EPage } from '../e/EPage'
@@ -66,7 +67,7 @@ export function BackupFlow({ id, name }: { id: string; name: string }) {
     <div className="h-full overflow-auto">
       <EPage note={b.policy?.scratch && <span className="font-mono text-sm">{b.policy.scratch}</span>}
         actions={<EButton icon={BellRing} onClick={() => setRemind('open')}>
-          {b.reminders?.enabled ? 'Weekly check on' : 'Reminders'}</EButton>}>
+          {t(b.reminders?.enabled ? 'clusters.backup.flow.weeklyOn' : 'clusters.backup.flow.reminders')}</EButton>}>
         <StepBar step={b.step} />
         {b.error && <p className="flex items-start gap-2 px-5 pb-4 text-bad">
           <CircleAlert size={16} className="mt-0.5 shrink-0" />{b.error}</p>}

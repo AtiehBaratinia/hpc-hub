@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { Summary } from '../../types/backup'
 import { Note } from '../e/Note'
 import { Section } from '../e/Section'
@@ -19,7 +20,7 @@ export function RiskView({ s, name }: { s: Summary; name: string }) {
       {full ? <Note>{risk.full(s.scratch_fill_pct, name, s.purge.days)}</Note> : null}
       {s.partial && <Note>{risk.partial}</Note>}
       {groupsOf(s).map((g) => (
-        <Section key={g.title} title={`${g.title} · ${count(g.files)} files, ${gb(g.bytes)}`}>
+        <Section key={g.title} title={t('clusters.backup.risk.groupTitle', { group: g.title, count: count(g.files), size: gb(g.bytes) })}>
           {g.folders.map((f) => <FolderLine key={f.path} f={f} />)}
         </Section>
       ))}

@@ -212,8 +212,229 @@
     "perHour": "{rate} SU an hour, only for the time it runs"
   },
   "time": {
-    "days": { "one": "{n} day", "other": "{n} days" },
+    "days": {
+      "one": "{n} day",
+      "other": "{n} days"
+    },
     "hours": "{n} h",
     "minutes": "{n} min"
+  },
+  "backup": {
+    "flow": {
+      "weeklyOn": "Weekly check on",
+      "reminders": "Reminders"
+    },
+    "start": {
+      "title": "Backup agent",
+      "intro": "Scratch on {cluster} deletes files after {days} days. The backup agent copies the work that matters to your project folder before then.",
+      "noTimer": "Scratch on {cluster} has no timer. Nothing here gets deleted by age.",
+      "check": "Check my scratch",
+      "anyway": "Copy important work anyway",
+      "hint": "Takes about 20 minutes. You can close the app.",
+      "agent": "Let Claude sort unclear folders",
+      "agentHint": "Claude only looks. It can't change or run anything.",
+      "last": "Last check {when}.",
+      "seeLast": "See the last check"
+    },
+    "scanning": {
+      "title": "Checking your scratch",
+      "stop": "Stop",
+      "failed": "The check didn't finish",
+      "again": "Check again",
+      "filesChecked": "Files checked",
+      "progress": "{checked} of about {expected} files",
+      "waiting": "Waiting for a node",
+      "stopChecking": "Stop checking"
+    },
+    "risk": {
+      "headline": "{count} files in scratch will be deleted in the next {days} days",
+      "headlineNothing": "Nothing in scratch gets deleted in the next {days} days",
+      "size": {
+        "one": "{size} in {n} folder.",
+        "other": "{size} in {n} folders."
+      },
+      "sizeAnyDay": "{size} Some could go any day now.",
+      "sizeFirst": "{size} The first ones go {when}.",
+      "groups": {
+        "anyDay": "Could be deleted any day now",
+        "week": "Within a week",
+        "twoWeeks": "Within 2 weeks",
+        "later": "Later"
+      },
+      "groupTitle": "{group} · {count} files, {size}",
+      "basis": {
+        "oldest": "Days are counted from the oldest date on each file.",
+        "created": "Days are counted from when each file was made.",
+        "mtime": "Days are counted from when each file last changed.",
+        "atime": "Days are counted from when each file was last opened."
+      },
+      "full": "Scratch is {pct}% full. {cluster} may delete files sooner than {days} days.",
+      "partial": "The check ran out of time before it saw every file. The numbers here are the least it found.",
+      "busy": "A job is writing here right now.",
+      "plan": "Make a plan",
+      "again": "Check again",
+      "nothing": "Your scratch is safe for now. HPC Hub can check again every week."
+    },
+    "folderLine": {
+      "git": "Git repository",
+      "files": "{count} files",
+      "goes": "goes {when}"
+    },
+    "plan": {
+      "title": "The plan",
+      "keep": "Keep",
+      "keepTitle": "Keep · {count} files, {size}",
+      "keepTitleAbout": "Keep · {count} files, about {size}",
+      "leave": "Leave out",
+      "whole": "Copy whole folders so each one stays complete",
+      "wholeHint": "Git repositories are always copied whole.",
+      "onlySoon": "Only files deleted in the next {days} days",
+      "onlySoonHint": "Everything important in scratch is copied, also files that are safe for now.",
+      "byYou": "You",
+      "byWhy": "{by}: {why}",
+      "itemSize": {
+        "one": "{n} file, {size}",
+        "other": "{n} files, {size}"
+      },
+      "space": "Check space",
+      "empty": "Nothing is kept. Turn on a row to copy it.",
+      "leftEmpty": "Nothing is left out."
+    },
+    "classes": {
+      "results": "Results",
+      "code": "Code",
+      "writing": "Writing and notes",
+      "inputs": "Inputs and settings",
+      "logs": "Logs",
+      "remake": "Can be made again",
+      "unsure": "Not sure"
+    },
+    "space": {
+      "title": "Space in project",
+      "uses": "This copy uses {size} of your project folder.",
+      "usesAbout": "This copy uses about {size} of your project folder.",
+      "after": "Project after the copy: {after} of {quota} ({pct}%).",
+      "noQuota": "Project after the copy: {after}. HPC Hub could not read its size limit.",
+      "shared": "Your group shares this space. {people} people use it.",
+      "where": "Copies go to {dest}, in the same folders as in scratch.",
+      "leaveBiggest": "Leave out the biggest ones that can be made again",
+      "homeCode": "Put code in home",
+      "homeCodeHint": "Project here is not backed up. Your code fits in home, which is.",
+      "notBacked": "Project on this cluster is not backed up either.",
+      "files": "This adds {adds} files. Project allows {limit} and has {has}.",
+      "tryFirst": "Try it first",
+      "retry": "Try again",
+      "tryHint": "A trial run lists every file and checks the space. Nothing is copied yet.",
+      "trying": "Making the list of files",
+      "ready": "Ready: {count} files, {size}.",
+      "replaced": "{count} files in project are older than the ones in scratch. They get replaced, and the old ones are kept in {folder}.",
+      "replacedNone": "Nothing in project gets replaced.",
+      "busy": {
+        "one": "{n} file is busy and get copied next time.",
+        "other": "{n} files are busy and get copied next time."
+      },
+      "copy": "Copy {size} to project",
+      "back": "Back to the plan",
+      "thisCopy": "This copy",
+      "aboutSize": "About {size}",
+      "projectAfter": "Project after",
+      "ofQuota": "{after} of {quota}",
+      "projectAfterCopy": "Project after the copy",
+      "full": "{pct}% full",
+      "fullShared": {
+        "one": "{pct}% full, shared by {n} person",
+        "other": "{pct}% full, shared by {n} people"
+      },
+      "goesTo": "Goes to"
+    },
+    "copying": {
+      "title": "Copying {size} to project",
+      "job": "You can close the app.",
+      "stop": "Stop copy",
+      "stopTitle": "Stop the copy?",
+      "stopText": "Files copied so far stay in project. Start again later and it goes on from there.",
+      "keep": "Keep copying",
+      "verifying": "Checking every file against the one in scratch",
+      "copied": "Copied",
+      "starting": "Starting"
+    },
+    "done": {
+      "title": "Done. {count} files are safe in project.",
+      "checkedChecksum": "Every file was checked against the one in scratch. Nothing in scratch was changed or deleted.",
+      "checkedSize": "Every file was checked by size and date against the one in scratch. Nothing in scratch was changed or deleted.",
+      "notes": "Notes on what was copied and left out:",
+      "notesRow": "Notes on what was copied and left out",
+      "open": "Open in Files",
+      "weekly": "Check again next week",
+      "partial": "Copied {copied} of {total} files.",
+      "busy": {
+        "one": "{n} file was still being written by a job. Copy it after the job ends.",
+        "other": "{n} files were still being written by a job. Copy them after the job ends."
+      },
+      "failed": {
+        "one": "{n} file could not be read.",
+        "other": "{n} files could not be read."
+      },
+      "mismatch": {
+        "one": "{n} file does not match the one in scratch.",
+        "other": "{n} files do not match the ones in scratch."
+      },
+      "mismatchHelp": "Scratch still has them. Copy again, or write to {help}.",
+      "helpDesk": "your cluster's help desk",
+      "again": "Copy again",
+      "newCheck": "Check scratch again",
+      "summary": "{count} files, {size}",
+      "notCopied": "Not copied",
+      "jobWriting": "A job was still writing it"
+    },
+    "reminders": {
+      "title": "Reminders",
+      "weekly": "Check scratch every week",
+      "weeklyHint": "Runs even with your laptop off.",
+      "day": "Day",
+      "time": "Time",
+      "every": "Every {day} at {time}",
+      "horizon": "Tell me when files are {days} days from deletion",
+      "next": "Next check {when}.",
+      "save": "Save",
+      "warnMe": "Warn me",
+      "daysAhead": {
+        "one": "{n} day ahead",
+        "other": "{n} days ahead"
+      }
+    },
+    "days": {
+      "monday": "Monday",
+      "tuesday": "Tuesday",
+      "wednesday": "Wednesday",
+      "thursday": "Thursday",
+      "friday": "Friday",
+      "saturday": "Saturday",
+      "sunday": "Sunday"
+    },
+    "notices": {
+      "atRisk": "Scratch on {cluster}",
+      "done": "Your backup is done",
+      "doneText": "{count} files are safe in project."
+    },
+    "banner": {
+      "files": "Some scratch files go {when}.",
+      "see": "See the plan",
+      "usage": "Files here are deleted after {days} days.",
+      "usageLink": "See what is at risk"
+    },
+    "when": {
+      "anyDay": "any day now",
+      "tomorrow": "tomorrow",
+      "inDays": "in {days} days, on {day}"
+    },
+    "stepBar": {
+      "label": "Steps",
+      "check": "Check",
+      "atRisk": "At risk",
+      "plan": "Plan",
+      "space": "Space",
+      "copy": "Copy"
+    }
   }
 }

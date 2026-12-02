@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { shortName as short } from '../clusters/loginCopy'
 
 const GB = 1024 ** 3
@@ -33,7 +34,7 @@ function day(days: number): string {
 /** "in 5 days, on Friday, Nov 6", "tomorrow", "any day now" */
 export function when(days: number | null): string {
   if (days == null) return ''
-  if (days <= 0) return 'any day now'
-  if (days === 1) return 'tomorrow'
-  return `in ${days} days, on ${day(days)}`
+  if (days <= 0) return t('clusters.backup.when.anyDay')
+  if (days === 1) return t('clusters.backup.when.tomorrow')
+  return t('clusters.backup.when.inDays', { days, day: day(days) })
 }

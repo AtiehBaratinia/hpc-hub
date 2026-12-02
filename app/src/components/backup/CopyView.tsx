@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { t } from '../../i18n'
 import type { Plan, Progress } from '../../types/backup'
 import { Confirm } from '../e/Confirm'
 import { EButton } from '../e/EButton'
@@ -19,9 +20,9 @@ export function CopyView({ plan, progress, job, onStop }: {
     <div className="flex flex-col gap-3">
       <h2 className="flex items-center gap-3 px-5 text-lg font-semibold"><Spinner size={18} />
         {copying.title(gb(total))}</h2>
-      <div className="px-5"><Bar value={share} label="Copied" /></div>
+      <div className="px-5"><Bar value={share} label={t('clusters.backup.copying.copied')} /></div>
       <p className="px-5 text-dim tabular-nums">
-        {progress?.state === 'verifying' ? copying.verifying : progress?.detail || 'Starting'}</p>
+        {progress?.state === 'verifying' ? copying.verifying : progress?.detail || t('clusters.backup.copying.starting')}</p>
       {job && <p className="px-5 text-sm text-dim">{copying.job(job)}</p>}
       <Actions><EButton onClick={() => setAsking(true)}>{copying.stop}</EButton></Actions>
       {asking && <Confirm title={copying.stopTitle} keep={copying.keep} act={copying.stop}

@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { Scan } from '../../types/backup'
 import { EButton } from '../e/EButton'
 import { Spinner } from '../ui/Spinner'
@@ -15,12 +16,13 @@ export function ScanningStep({ scan, onStop, onAgain }: { scan: Scan | null; onS
       <h2 className="flex items-center gap-3 px-5 text-lg font-semibold">{!failed && <Spinner size={18} />}
         {failed ? scanning.failed : scanning.title}</h2>
       {scan?.state === 'scanning' && p.expected
-        ? <div className="px-5"><Bar value={share} label="Files checked" /></div> : null}
+        ? <div className="px-5"><Bar value={share} label={t('clusters.backup.scanning.filesChecked')} /></div> : null}
       <p className="px-5 text-dim tabular-nums">{scan?.detail || (p.expected
-        ? `${count(p.checked ?? 0)} of about ${count(p.expected)} files` : 'Waiting for a node')}</p>
+        ? t('clusters.backup.scanning.progress', { checked: count(p.checked ?? 0), expected: count(p.expected) })
+        : t('clusters.backup.scanning.waiting'))}</p>
       {!failed && <p className="px-5 text-sm text-dim">{start.hint}</p>}
       <Actions>{failed ? <EButton kind="primary" onClick={onAgain}>{scanning.again}</EButton>
-        : <EButton onClick={onStop}>Stop checking</EButton>}</Actions>
+        : <EButton onClick={onStop}>{t('clusters.backup.scanning.stopChecking')}</EButton>}</Actions>
     </div>
   )
 }

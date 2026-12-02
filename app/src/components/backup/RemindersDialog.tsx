@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { t, tn } from '../../i18n'
 import type { Reminders } from '../../types/backup'
 import { ChoiceRow } from '../e/ChoiceRow'
 import { EDialog } from '../e/EDialog'
@@ -29,9 +30,9 @@ export function RemindersDialog({ value, onSave, onClose }: {
               className="h-9 rounded-lg border border-line-strong bg-window px-2.5 tabular-nums outline-none
                 focus:border-accent focus:ring-1 focus:ring-accent" />
           </label>
-          <ChoiceRow label="Warn me" value={String(r.horizon_days)}
+          <ChoiceRow label={t('clusters.backup.reminders.warnMe')} value={String(r.horizon_days)}
             onChange={(v) => setR({ ...r, horizon_days: Number(v) })}
-            options={HORIZONS.map((d) => ({ value: String(d), label: `${d} days ahead` }))} />
+            options={HORIZONS.map((d) => ({ value: String(d), label: tn('clusters.backup.reminders.daysAhead', d) }))} />
         </>}
       </List>
       {value?.next && r.enabled && <p className="px-5 pt-2 text-sm text-dim">{copy.next(new Date(value.next)

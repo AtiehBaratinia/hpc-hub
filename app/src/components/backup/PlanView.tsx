@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { Plan, PlanItem } from '../../types/backup'
 import { agentIcon } from '../agents/AgentIcon'
 import { EButton } from '../e/EButton'
@@ -21,7 +22,8 @@ export function PlanView({ plan, options, busy, onToggle, onOptions, onNext, onB
     <>
       {plan.agent_summary && <p className="flex items-start gap-3 px-5 text-md">
         <Claude size={18} className="mt-0.5 shrink-0" />{plan.agent_summary}</p>}
-      <Section title={`${copy.keep} · ${count(plan.files)} files, ${plan.exact ? '' : 'about '}${gb(plan.bytes)}`}>
+      <Section title={t(plan.exact ? 'clusters.backup.plan.keepTitle' : 'clusters.backup.plan.keepTitleAbout',
+        { count: count(plan.files), size: gb(plan.bytes) })}>
         {plan.items.length ? <PlanItems items={plan.items} busy={busy} onToggle={onToggle} />
           : <p className="border-b border-line px-5 py-3 text-dim">{copy.empty}</p>}
       </Section>
@@ -36,7 +38,7 @@ export function PlanView({ plan, options, busy, onToggle, onOptions, onNext, onB
           sub={options.everything ? copy.onlySoonHint : undefined} onChange={(on) => onOptions({ everything: !on })} />
       </Section>
       <Actions>
-        <EButton onClick={onBack}>Back</EButton>
+        <EButton onClick={onBack}>{t('common.back')}</EButton>
         <EButton kind="primary" disabled={busy || !plan.items.length} onClick={onNext}>{copy.space}</EButton>
         {busy && <Spinner />}
       </Actions>
