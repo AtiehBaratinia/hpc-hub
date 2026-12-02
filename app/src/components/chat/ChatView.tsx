@@ -6,6 +6,8 @@ import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffec
 
 import { useGo } from '../../nav'
 import { copyText } from '../app/clipboard'
+import { ContextMenu, type MenuItem } from '../files/ContextMenu'
+import { chatMenu } from './chatMenu'
 import { openLink } from '../app/openLink'
 import { splitHits } from '../reader/hits'
 import { TextFind } from '../reader/TextFind'
@@ -52,11 +54,12 @@ function Inline({ text }: { text: string }) {
 
   function piece(p: Piece, j: number) {
     return p.kind === 'path'
-    ? <a key={j} href="#" title={`Open ${p.spot.path} in Code`} onClick={(e) => { e.preventDefault(); open(p.spot) }}
+    ? <a key={j} href="#" title={`Open ${p.spot.path} in Code`} data-spot={JSON.stringify(p.spot)}
+        onClick={(e) => { e.preventDefault(); open(p.spot) }}
         className="text-accent-text decoration-1 underline-offset-2 hover:underline [overflow-wrap:anywhere]">
         {p.code ? <code className="rounded bg-inset px-1 font-mono text-[13px]"><Hl text={p.text} /></code> : <Hl text={p.text} />}</a>
     : p.kind === 'link'
-    ? <a key={j} href={p.url} title={p.url} onClick={(e) => { e.preventDefault(); void openLink(p.url) }}
+    ? <a key={j} href={p.url} title={p.url} data-url={p.url} onClick={(e) => { e.preventDefault(); void openLink(p.url) }}
         className="text-accent-text underline decoration-1 underline-offset-2 hover:decoration-2 [overflow-wrap:anywhere]"><Hl text={p.text} /></a>
     : p.kind === 'bold'
     ? <b key={j}><Hl text={p.text} /></b>
@@ -240,6 +243,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
   const [switching, setSwitching] = useState<Mode | null>(null)  // a mode switch on its way (a few presses)
   const [draft, setDraft] = useState(() => loadDraft(tab))  // what you typed comes back with the view
   const [slash, setSlash] = useState(false)
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number; items: MenuItem[][] } | null>(null)
   const [model, setModel] = useState('')  // what you just picked, until Claude's next answer says what it used
   const [effort, setEffort] = useState('')
   const used = state.using  // read from Claude's latest answer (chat_view.using): the menus show what it really uses
@@ -453,8 +457,20 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
       </div>
 
       <div ref={area} className="relative min-h-0 flex-1">
+      {menuAt && <ContextMenu x={menuAt.x} y={menuAt.y} sections={menuAt.items} onClose={() => setMenuAt(null)} />}
       {finding && <TextFind input={findBox} query={query} hit={hit} onQuery={setQuery} onStep={step} onClose={closeFind} />}
-      <div ref={list} className="h-full overflow-y-auto select-text"
+      <div ref={list} className="h-full overflow-y-auto select-text" onContextMenu={(e) => {
+          // our own menu: the web view's offered "Copy Link Location" for a path, which copied the page's own
+          // address (2026-12-01). A path: copy it or open it; a link: copy or open; a selection: copy it
+          const a = (e.target as HTMLElement).closest<HTMLElement>('a[data-spot], a[data-url]')
+          const picked = window.getSelection()?.toString() ?? ''
+          const items = chatMenu(a?.dataset.spot ? JSON.parse(a.dataset.spot) as Spot : null, a?.dataset.url ?? '', picked,
+            { copy: (t) => void Promise.resolve(copyText(t)).then(() => toast('Copied')).catch(() => toast('Could not copy')), open,
+              link: (u) => void openLink(u) })
+          if (!items.length) return
+          e.preventDefault()
+          setMenuAt({ x: e.clientX, y: e.clientY, items })
+        }}
         onDoubleClick={(e) => {  // a double-click, so a single click still just places the cursor or ends a selection
           if (!dictionary || !content.current) return
           const w = wordUnder(e, content.current)
