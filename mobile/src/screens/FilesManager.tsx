@@ -18,6 +18,7 @@ import { NameDialog } from '@shared/components/files/NameDialog'
 import { PathBar } from '@shared/components/files/PathBar'
 import { useListing } from '@shared/components/files/useListing'
 import { useTransfers } from '@shared/components/files/useTransfers'
+import { isMarkdown } from '@shared/components/markdown/viewMode'
 import { copyText } from '@shared/components/terminals/xterm'
 import { EmptyState } from '@shared/components/ui/EmptyState'
 import { Spinner } from '@shared/components/ui/Spinner'
@@ -80,7 +81,8 @@ export function FilesManager({ tabs }: { tabs?: ReactNode }) {
       onDownload={() => download(cluster, join(path, e.name))}
       onShare={() => download(cluster, join(path, e.name), 'share')} />)
   }
-  const edit = (e: Entry) => goPage('code', { cluster, path: join(path, e.name) })
+  // a Markdown file opens ready to type in (it shows as its page until then)
+  const edit = (e: Entry) => goPage('code', { cluster, path: join(path, e.name), ...(isMarkdown(e.name) ? { md: 'edit' } : {}) })
   const rename = (e: Entry) => layer(
     <NameDialog title={`Rename ${e.name}`} action="Rename" initial={e.name} onClose={close}
       onDone={(n) => call('files.rename', { cluster, path: join(path, e.name), name: n })

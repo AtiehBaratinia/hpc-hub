@@ -1,18 +1,20 @@
 // The bar over the open file, the desktop's: its path, Reload, Find, Ask and Save (with Follow for a log, Submit job
 // for a Slurm script). Tapping the path shows what a right click and the menus do on a desktop. A file opens in view
 // mode, so scrolling never brings up the keyboard: Edit, in Save's place, starts typing.
-import { Clock, Pencil, Play, RefreshCw, Save, Search, Send } from 'lucide-react'
+import { Clock, Eye, Pencil, Play, RefreshCw, Save, Search, Send } from 'lucide-react'
 
 import { isDirty, type OpenFile } from '@shared/components/code/store'
 import { Button } from '@shared/components/ui/Button'
 import { IconButton } from '@shared/components/ui/IconButton'
 import { Menu, type MenuItem } from '../../ui'
 
-export function FileBar({ file, slurm, following, asking, badge, canEdit, menu, log, onReload, onFind, onAsk, onSave,
-  onEdit, onSubmit, onFollow }: {
+// A Markdown file shows as its page (page): Edit shows the text to type in, and Page goes back to the page.
+export function FileBar({ file, slurm, following, asking, badge, canEdit, menu, log, page = false, markdown = false,
+  onReload, onFind, onAsk, onSave, onEdit, onSubmit, onFollow, onPage }: {
   file: OpenFile; slurm: boolean; following: boolean; asking: boolean; badge: number; canEdit: boolean
-  menu: MenuItem[][]; log: boolean; onReload: () => void; onFind: () => void; onAsk: () => void; onSave: () => void
-  onEdit: () => void; onSubmit: () => void; onFollow: () => void
+  menu: MenuItem[][]; log: boolean; page?: boolean; markdown?: boolean; onReload: () => void; onFind: () => void
+  onAsk: () => void; onSave: () => void; onEdit: () => void; onSubmit: () => void; onFollow: () => void
+  onPage?: () => void
 }) {
   const dirty = isDirty(file)
   return (
@@ -26,14 +28,16 @@ export function FileBar({ file, slurm, following, asking, badge, canEdit, menu, 
           {following ? <Clock size={14} /> : <Play size={14} />}{following ? 'Following' : 'Follow'}</Button>
       )}
       <IconButton icon={RefreshCw} label="Reload" size={14} className="!size-8" onClick={onReload} />
-      {!log && <IconButton icon={Search} label="Find" size={14} className="!size-8" onClick={onFind} />}
+      {!log && !page && <IconButton icon={Search} label="Find" size={14} className="!size-8" onClick={onFind} />}
+      {markdown && !page && onPage && <IconButton icon={Eye} label="Show as a page" size={14} className="!size-8"
+        onClick={onPage} />}
       <button type="button" onClick={onAsk} aria-pressed={asking} aria-label="Ask an agent about this file"
         className={`relative flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-semibold
           ${asking ? 'bg-selected' : 'active:bg-pressed'}`}>
         Ask{badge > 0 && <span className="grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[11px]
           text-white">{badge}</span>}
       </button>
-      {!canEdit || file.editing
+      {!canEdit || (file.editing && !page)
         ? <Button size="sm" kind={dirty ? 'primary' : 'ghost'} disabled={!dirty || !file.writable} onClick={onSave}>
             <Save size={14} /> Save</Button>
         : <Button size="sm" kind="ghost" onClick={onEdit}><Pencil size={14} /> Edit</Button>}

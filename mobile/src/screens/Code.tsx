@@ -24,6 +24,7 @@ import { closeFile, getFile, isDirty, openFile, reloadFile, replaceText, saveFil
   useCode, type OpenFile } from '@shared/components/code/store'
 import { onWatch, startWatch, undoAgentChange, type WatchEvent } from '@shared/components/code/watch'
 import { setActiveCluster, useActiveCluster } from '@shared/components/clusters/active'
+import { isMarkdown } from '@shared/components/markdown/viewMode'
 import { NotConnected } from '@shared/components/clusters/NotConnected'
 import { copyText } from '@shared/components/terminals/xterm'
 import { Spinner } from '@shared/components/ui/Spinner'
@@ -50,6 +51,7 @@ import { FolderPicker } from '../parts/projects/FolderPicker'
 import { BackLayer, Button, ConfirmDialog, Dialog, Field, MainButton, useToast, type MenuItem } from '../ui'
 
 const Editor = lazy(() => import('@shared/components/code/Editor'))
+const MarkdownView = lazy(() => import('@shared/components/markdown/MarkdownView'))
 
 const PREFS = 'hpc-hub-code-view'
 type Prefs = { wrap: boolean; fontSize: number }
@@ -137,7 +139,7 @@ export function Code() {
     if (params.folder) { rememberFolder(params.cluster, params.folder); setRootState(params.folder) }
     if (params.path) {
       if (params.readonly) readonly.current.add(`${params.cluster}:${params.path}`)
-      void open(params.cluster, params.path, Number(params.line) || undefined)
+      void open(params.cluster, params.path, Number(params.line) || undefined, params.md === 'edit')
     }
     const id = params.ask
     if (id) {
@@ -319,6 +321,8 @@ export function Code() {
   const copy = (text: string, done: string) => void copyText(text).then((ok) => toast(ok ? done : "Couldn't copy"))
   const log = !!f && isLog(f.path)
   const editable = !!f && !f.loading && !f.error && !locked(f)
+  // a Markdown file shows as its page until you tap Edit (the phone is too narrow for Split)
+  const page = !!f && !f.loading && !f.error && !f.editing && isMarkdown(f.path)
 
   // what tapping the path offers: the desktop has these on right clicks and menus
   const fileMenu: MenuItem[][] = !f ? [] : [
@@ -359,6 +363,7 @@ export function Code() {
             <FileTabs files={files} current={current} onClose={close} onTree={() => setTree(true)} />
             {!f.loading && <FileBar file={f} slurm={lang === 'slurm'} log={log} following={follow} asking={!!ask}
               badge={runningCount() || unseenCount()} canEdit={editable} menu={fileMenu} onReload={() => reload(f)}
+              page={page} markdown={isMarkdown(f.path)} onPage={() => setEditing(f.key, false)}
               onFind={() => setSearching(true)} onAsk={() => setAsk(ask ? null : { kind: 'free', id: null })}
               onSave={() => void save()} onEdit={() => { setEditing(f.key, true); editor.current?.setEditable(true) }}
               onSubmit={() => void submit(f)} onFollow={() => setFollow((x) => !x)} />}
@@ -381,7 +386,15 @@ export function Code() {
                   <LogFollow file={f} follow={follow} fontSize={view.fontSize}
                     onSpot={(s) => void open(f.cluster, s.path, s.line)} />
                 )}
-                {!f.loading && !f.error && !log && (
+                {page && (
+                  <div className="h-full overflow-auto" aria-label={`${f.name} as a page`}>
+                    <Suspense fallback={spinner}>
+                      <MarkdownView text={f.text} phone source={{ cluster: f.cluster, dir: parentDir(f.path) }}
+                        onOpenFile={(p, line) => void open(f.cluster, p, line)} className="!px-4 !pt-[18px] !pb-20" />
+                    </Suspense>
+                  </div>
+                )}
+                {!f.loading && !f.error && !log && !page && (
                   <Suspense fallback={spinner}>
                     <Editor docKey={f.key} path={f.path} text={f.text} editable={f.editing && !locked(f)} readOnly={locked(f)}
                       wrap={view.wrap} fontSize={view.fontSize} line={f.cursor.line} handle={editor}
@@ -415,7 +428,7 @@ export function Code() {
                 onAsk={() => setAsk({ kind: 'free', id: null })} onExplain={() => setAsk({ kind: 'explain', id: null })}
                 onReference={() => copy(reference(f.path, selection.fromLine, selection.toLine), 'Copied where it is')} />
             )}
-            {!keyboard && !f.loading && <StatusLine file={f} look={look} folder={root || undefined} />}
+            {!keyboard && !f.loading && <StatusLine file={f} look={look} folder={root || undefined} page={page} />}
             {keyboard && f.editing && !log && <KeyRow lang={lang} editor={editor} />}
           </>
         ) : (

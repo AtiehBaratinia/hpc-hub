@@ -1,9 +1,10 @@
 // A file from the cluster, to look at, in a window (the desktop's preview pane): text, images and PDFs (pdf.js,
 // fetched a few MB at a time). Edit opens it in the Code page; Download and Share copy it to this phone first.
 import { Download, FileQuestion, Pencil, Share2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 
 import { kind, MEDIA_LIMIT } from '@shared/components/files/format'
+import { isMarkdown } from '@shared/components/markdown/viewMode'
 import { readFile } from '@shared/components/pdf/load'
 import { Spinner } from '@shared/components/ui/Spinner'
 import { call } from '@shared/rpc'
@@ -12,6 +13,7 @@ import { Button, Dialog, EmptyState, useToast } from '../ui'
 import { ReadAloudPdf } from './ReadAloudPdf'
 
 const TEXT_LIMIT = 2 * 1024 * 1024
+const MarkdownView = lazy(() => import('@shared/components/markdown/MarkdownView'))
 
 export type FileActions = { onEdit?: () => void; onDownload?: () => void; onShare?: () => void }
 
@@ -24,9 +26,11 @@ export function FileSheet({ cluster, path, size = 0, onClose, onEdit, onDownload
     <Dialog title={name} onClose={onClose} width={640} actions={actions && <>
       {onShare && <Button icon={Share2} aria-label="Share" onClick={onShare} />}
       {onDownload && <Button icon={Download} className="flex-1" onClick={onDownload}>Download</Button>}
-      {onEdit && <Button kind="primary" icon={Pencil} className="flex-1" onClick={onEdit}>Edit</Button>}
+      {onEdit && <Button kind="primary" icon={Pencil} className="flex-1" onClick={onEdit}>
+        {isMarkdown(name) ? 'Edit in Code' : 'Edit'}</Button>}
     </>}>
       {pdf ? <PdfPreview cluster={cluster} path={path} size={size} onDownload={onDownload} />
+        : isMarkdown(name) ? <Preview cluster={cluster} path={path} onClose={onClose} />
         : <div className="px-5"><Preview cluster={cluster} path={path} onClose={onClose} /></div>}
     </Dialog>
   )
@@ -35,6 +39,7 @@ export function FileSheet({ cluster, path, size = 0, onClose, onEdit, onDownload
 function Preview({ cluster, path, onClose }: { cluster: string; path: string; onClose: () => void }) {
   const toast = useToast()
   const [file, setFile] = useState<FileData | null>(null)
+  const source = useMemo(() => ({ cluster, dir: path.slice(0, path.lastIndexOf('/')) || '/' }), [cluster, path])
   useEffect(() => {
     call<FileData>('files.read', { cluster, path, limit: TEXT_LIMIT }).then(setFile)
       .catch((e: Error) => { toast(e.message); onClose() })
@@ -43,6 +48,13 @@ function Preview({ cluster, path, onClose }: { cluster: string; path: string; on
   if (!file) return <div className="grid h-40 place-items-center"><Spinner size={28} /></div>
   if (file.kind === 'image') {
     return <img src={`data:${file.mime};base64,${file.data}`} alt="" className="mx-auto max-w-full" />
+  }
+  if (file.kind === 'text' && isMarkdown(path)) {
+    return (
+      <Suspense fallback={<div className="grid h-40 place-items-center"><Spinner size={28} /></div>}>
+        <MarkdownView text={file.text ?? ''} phone source={source} className="!px-4 !pt-2 !pb-6" />
+      </Suspense>
+    )
   }
   if (file.kind === 'text') {
     return (
