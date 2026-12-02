@@ -2,6 +2,7 @@
 // showed only the text left in Claude's box. The refusal now shows in the chat, and the box note points at it.
 import { describe, expect, it } from 'vitest'
 
+import { en } from '../../i18n'
 import backend from '../../../../hpc_hub/agents/chat_view.py?raw'
 import view from './ChatView.tsx?raw'
 import { hookBlocked, HOOK_NOTE, isHookNote, type ChatEvent } from './model'
@@ -23,6 +24,7 @@ describe('a message a hook refused', () => {
     expect(view).toContain("if (it.kind === 'note' && isHookNote(it.text))")
     expect(view).toContain('role="alert"')
     expect(view).toContain('{hookBlocked(state.events)')
-    expect(view).toContain('A hook in your Claude setup refused this message')
+    expect(view).toContain("t('terminals.chat.view.hookRefused', { who })")
+    expect(en.terminals.chat.view.hookRefused).toContain('A hook in your Claude setup refused this message')
   })
 })

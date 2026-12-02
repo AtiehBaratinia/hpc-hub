@@ -2,6 +2,7 @@
 // ChatGPT tabs too, like Claude's).
 import { describe, expect, it } from 'vitest'
 
+import { en } from '../../i18n'
 import terminal from '../terminals/TerminalView.tsx?raw'
 import { chatAgentOf, CHAT_AGENTS } from './agents'
 import { describe as describeTool, hunks, items, needsTerminal, AGY_COMMANDS, CODEX_COMMANDS, type ChatEvent }
@@ -76,13 +77,14 @@ describe("ChatGPT's chat", () => {
     expect(chatAgentOf('hpchub-claude-1-3f2a9c1e')?.controls).toBe(true)
     expect(view).toContain("const controls = agent.id === 'codex' ? (codexMenus || codexModel) : agent.controls && <>")  // ChatGPT: its own picker
     expect(view).toContain('{agent.commands.filter((c) => !phone || c.now).map((c) => (')  // the phone: only those it can show
-    expect(view).toContain('needsTerminal(t, agent.commands)')
+    expect(view).toContain('needsTerminal(msg, agent.commands)')
     expect(hook).toContain("chatAgentOf(tab.session)?.commands ?? COMMANDS")  // /new follows the new chat file
   })
 
   it('says its own name', () => {
-    expect(view).toContain('placeholder={`Message ${who}`}')
-    expect(view).toContain("label={`Copy ${who}'s reply`}")
+    expect(view).toContain("placeholder={t('terminals.chat.view.message', { who })}")
+    expect(view).toContain("label={t('terminals.chat.view.copyReply', { who })}")
+    expect([en.terminals.chat.view.message, en.terminals.chat.view.copyReply]).toEqual(['Message {who}', "Copy {who}'s reply"])
     expect(view).not.toMatch(/>Claude is |"Message Claude"|Copy Claude's reply/)
   })
 

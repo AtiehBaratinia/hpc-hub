@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { hear } from '../pdf/lookUp'
 import { Meanings } from '../pdf/Meanings'
 import { useEntry } from '../pdf/useEntry'
+import { t } from '../../i18n'
 import { Spinner } from '../ui/Spinner'
 import { place } from './words'
 
@@ -31,7 +32,7 @@ export function WordCard({ pick, box, onClose }: { pick: WordPick; box: HTMLElem
     { width: b.width, height: b.height })
   const sound = entry?.respelling || entry?.phonetic
   return (
-    <div ref={card} role="dialog" aria-label={`Dictionary: ${pick.word}`} data-no-dictionary
+    <div ref={card} role="dialog" aria-label={t('terminals.chat.word.label', { word: pick.word })} data-no-dictionary
       style={{ position: 'absolute', ...at }}
       className="chat-fade z-30 flex flex-col overflow-hidden rounded-xl border border-line-strong bg-window
         shadow-[var(--shadow-menu)]">
@@ -41,11 +42,11 @@ export function WordCard({ pick, box, onClose }: { pick: WordPick; box: HTMLElem
           {sound && <p className="text-sm break-words text-dim">{sound}</p>}
           {saying && saying !== '…' && <p className="text-sm text-bad">{saying}</p>}
         </div>
-        <button aria-label="Hear it" title="Hear it" onClick={say} disabled={saying === '…'}
+        <button aria-label={t('terminals.chat.word.hear')} title={t('terminals.chat.word.hear')} onClick={say} disabled={saying === '…'}
           className="grid size-8 shrink-0 place-items-center rounded-full border border-line-strong hover:bg-hover
             active:bg-pressed disabled:opacity-50">
           {saying === '…' ? <Spinner size={14} /> : <Volume2 size={15} />}</button>
-        <button aria-label="Close" title="Close" onClick={onClose}
+        <button aria-label={t('common.close')} title={t('common.close')} onClick={onClose}
           className="grid size-8 shrink-0 place-items-center rounded-md text-dim hover:bg-hover active:bg-pressed">
           <X size={15} /></button>
       </header>

@@ -3,6 +3,7 @@
 // and "111" landed in Claude's box.
 import { describe, expect, it, vi } from 'vitest'
 
+import { en } from '../../i18n'
 import hook from './useChat.ts?raw'
 import view from './ChatView.tsx?raw'
 
@@ -11,7 +12,8 @@ vi.mock('../../rpc', () => ({ call: vi.fn(), on: () => () => {} }))
 describe('picking an answer', () => {
   it('shows the pick at once, with no buttons to press again', () => {
     expect(view).toContain('onClick={() => pick(o)}')
-    expect(view).toContain('Sent: {answered.label}')
+    expect(view).toContain("t('terminals.chat.view.sent', { answer: answered.label })")
+    expect(en.terminals.chat.view.sent).toBe('Sent: {answer}')
     expect(view).toMatch(/answered\?\.id === askId \? \(/)
     expect(view).toContain('ANSWER_SHOWS_MS')  // a pick Claude never took: the buttons come back
   })

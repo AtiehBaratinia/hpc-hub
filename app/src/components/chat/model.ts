@@ -1,3 +1,5 @@
+import { t, tn } from '../../i18n'
+
 // The Chat view's data: what chat.read sends (hpc_hub/agents/chat_view.py for Claude, chat_codex.py for ChatGPT, all
 // in one shape: chat_agents.py) turned into what the view draws. Every string here came from the cluster: it is
 // shown as text, never as HTML.
@@ -76,42 +78,42 @@ export function describe(name: string, input: Record<string, unknown>, cwd = '')
   const path = shortPath(str(input.file_path ?? input.notebook_path ?? input.path), cwd)
   const plain = { detail: '', diff: null, todos: null }
   switch (name) {
-    case 'Read': return { ...plain, verb: 'Read', target: path }
+    case 'Read': return { ...plain, verb: t('terminals.chat.tool.read'), target: path }
     case 'Write': {
       const lines = str(input.content).split('\n')
-      return { ...plain, verb: 'Wrote', target: path, detail: `${lines.length} lines`,
+      return { ...plain, verb: t('terminals.chat.tool.wrote'), target: path, detail: tn('terminals.chat.tool.lines', lines.length),
         diff: lines.slice(0, 40).map((text) => ({ kind: 'add' as const, text })) }
     }
-    case 'Edit': return { ...plain, verb: 'Edited', target: path, diff: diff(str(input.old_string), str(input.new_string)) }
+    case 'Edit': return { ...plain, verb: t('terminals.chat.tool.edited'), target: path, diff: diff(str(input.old_string), str(input.new_string)) }
     case 'MultiEdit': {
       const edits = Array.isArray(input.edits) ? input.edits as Record<string, unknown>[] : []
-      return { ...plain, verb: 'Edited', target: path, detail: `${edits.length} changes`,
+      return { ...plain, verb: t('terminals.chat.tool.edited'), target: path, detail: tn('terminals.chat.tool.changes', edits.length),
         diff: edits.flatMap((e) => diff(str(e.old_string), str(e.new_string))) }
     }
-    case 'Bash': return { ...plain, verb: 'Ran', target: str(input.command).split('\n')[0], detail: str(input.description) }
-    case 'Grep': return { ...plain, verb: 'Searched for', target: str(input.pattern), detail: path }
-    case 'Glob': return { ...plain, verb: 'Looked for', target: str(input.pattern), detail: path }
-    case 'WebFetch': return { ...plain, verb: 'Read', target: str(input.url) }
-    case 'WebSearch': return { ...plain, verb: 'Searched the web for', target: str(input.query) }
-    case 'Task': case 'Agent': return { ...plain, verb: 'Asked a helper', target: str(input.description) }
+    case 'Bash': return { ...plain, verb: t('terminals.chat.tool.ran'), target: str(input.command).split('\n')[0], detail: str(input.description) }
+    case 'Grep': return { ...plain, verb: t('terminals.chat.tool.searchedFor'), target: str(input.pattern), detail: path }
+    case 'Glob': return { ...plain, verb: t('terminals.chat.tool.lookedFor'), target: str(input.pattern), detail: path }
+    case 'WebFetch': return { ...plain, verb: t('terminals.chat.tool.read'), target: str(input.url) }
+    case 'WebSearch': return { ...plain, verb: t('terminals.chat.tool.searchedWeb'), target: str(input.query) }
+    case 'Task': case 'Agent': return { ...plain, verb: t('terminals.chat.tool.askedHelper'), target: str(input.description) }
     case 'Patch': {  // ChatGPT's file changes: added with its content, updated with its hunks, or deleted
-      const moved = input.move_path ? `moved to ${shortPath(str(input.move_path), cwd)}` : ''
-      if (input.change === 'delete') return { ...plain, verb: 'Deleted', target: path, detail: moved }
+      const moved = input.move_path ? t('terminals.chat.tool.movedTo', { path: shortPath(str(input.move_path), cwd) }) : ''
+      if (input.change === 'delete') return { ...plain, verb: t('terminals.chat.tool.deleted'), target: path, detail: moved }
       if (input.change === 'add') {
         const lines = str(input.content).replace(/\n$/, '').split('\n')
-        return { ...plain, verb: 'Wrote', target: path, detail: `${lines.length} lines`,
+        return { ...plain, verb: t('terminals.chat.tool.wrote'), target: path, detail: tn('terminals.chat.tool.lines', lines.length),
           diff: lines.slice(0, 40).map((text) => ({ kind: 'add' as const, text })) }
       }
-      return { ...plain, verb: 'Edited', target: path, detail: moved, diff: input.diff ? hunks(str(input.diff)) : null }
+      return { ...plain, verb: t('terminals.chat.tool.edited'), target: path, detail: moved, diff: input.diff ? hunks(str(input.diff)) : null }
     }
     case 'Thinking': {  // a summary of the agent's reasoning, when it writes one
       const text = str(input.text)
-      return { ...plain, verb: 'Thought', target: text.split('\n')[0].replace(/\*\*/g, '').slice(0, 120), detail: text }
+      return { ...plain, verb: t('terminals.chat.tool.thought'), target: text.split('\n')[0].replace(/\*\*/g, '').slice(0, 120), detail: text }
     }
     case 'TodoWrite': {
       const todos = (Array.isArray(input.todos) ? input.todos : []) as Record<string, unknown>[]
-      return { ...plain, verb: 'To do', target: '', todos: todos.map((t) => ({ text: str(t.content),
-        status: (['pending', 'in_progress', 'completed'].includes(str(t.status)) ? t.status : 'pending') as Todo['status'] })) }
+      return { ...plain, verb: t('terminals.chat.tool.toDo'), target: '', todos: todos.map((td) => ({ text: str(td.content),
+        status: (['pending', 'in_progress', 'completed'].includes(str(td.status)) ? td.status : 'pending') as Todo['status'] })) }
     }
     default: return { ...plain, verb: name.replace(/^mcp__\w+__/, ''), target: '', detail: JSON.stringify(input).slice(0, 300) }
   }
@@ -193,66 +195,68 @@ export function items(events: ChatEvent[], cwd = '', draft = '', links: Record<s
 
 // What an agent wrote is drawn by the Markdown page (markdown/MarkdownView.tsx), as Markdown files are.
 
+// The lists' words are getters: read from the text when shown, not once when this file loads.
+
 export const MODELS = [
-  { value: 'fable', label: 'Fable', note: 'Newest, for the hardest problems' },
-  { value: 'opus', label: 'Opus', note: 'Very capable, for hard problems' },
-  { value: 'sonnet', label: 'Sonnet', note: 'Fast and strong, for most work' },
-  { value: 'haiku', label: 'Haiku', note: 'Quickest, for small edits' },
+  { value: 'fable', label: 'Fable', get note() { return t('terminals.chat.model.fable') } },
+  { value: 'opus', label: 'Opus', get note() { return t('terminals.chat.model.opus') } },
+  { value: 'sonnet', label: 'Sonnet', get note() { return t('terminals.chat.model.sonnet') } },
+  { value: 'haiku', label: 'Haiku', get note() { return t('terminals.chat.model.haiku') } },
 ]
 
 export const EFFORTS = [
-  { value: 'low', label: 'Low', note: 'Quick answers, least thinking' },
-  { value: 'medium', label: 'Medium', note: 'Some thinking' },
-  { value: 'high', label: 'High', note: 'Thinks things through' },
-  { value: 'xhigh', label: 'Extra high', note: 'More thinking for hard tasks' },
-  { value: 'max', label: 'Max', note: 'Most thinking, slowest' },
+  { value: 'low', get label() { return t('terminals.chat.level.low') }, get note() { return t('terminals.chat.effort.low') } },
+  { value: 'medium', get label() { return t('terminals.chat.level.medium') }, get note() { return t('terminals.chat.effort.medium') } },
+  { value: 'high', get label() { return t('terminals.chat.level.high') }, get note() { return t('terminals.chat.effort.high') } },
+  { value: 'xhigh', get label() { return t('terminals.chat.level.xhigh') }, get note() { return t('terminals.chat.effort.xhigh') } },
+  { value: 'max', get label() { return t('terminals.chat.level.max') }, get note() { return t('terminals.chat.effort.max') } },
 ]
 
 export const MODES: { value: Mode; label: string; note: string }[] = [
-  { value: 'ask', label: 'Ask', note: 'Asks before edits and commands' },
-  { value: 'edits', label: 'Edits', note: 'Edits files, asks before commands' },
-  { value: 'plan', label: 'Plan', note: 'Reads and plans, changes nothing' },
-  { value: 'auto', label: 'Auto', note: 'Goes ahead; asks only when a step looks risky' },
+  { value: 'ask', get label() { return t('terminals.chat.mode.ask.label') }, get note() { return t('terminals.chat.mode.ask.note') } },
+  { value: 'edits', get label() { return t('terminals.chat.mode.edits.label') }, get note() { return t('terminals.chat.mode.edits.note') } },
+  { value: 'plan', get label() { return t('terminals.chat.mode.plan.label') }, get note() { return t('terminals.chat.mode.plan.note') } },
+  { value: 'auto', get label() { return t('terminals.chat.mode.auto.label') }, get note() { return t('terminals.chat.mode.auto.note') } },
 ]
 
 // now: shows in the chat (false: opens a menu, or shows only in the terminal); newChat: starts a new chat file
 export type Command = { name: string; note: string; now: boolean; newChat?: boolean }
 
 export const COMMANDS: Command[] = [
-  { name: '/compact', note: 'Shorten the conversation to free context', now: true },
-  { name: '/clear', note: 'Start fresh in this session', now: true, newChat: true },
-  { name: '/cost', note: 'What this session has used', now: true },
-  { name: '/context', note: 'What fills the context', now: true },
-  { name: '/model', note: 'Choose the model', now: false },
-  { name: '/effort', note: 'Choose how hard Claude thinks', now: false },
+  { name: '/compact', get note() { return t('terminals.chat.command.compact') }, now: true },
+  { name: '/clear', get note() { return t('terminals.chat.command.startFresh') }, now: true, newChat: true },
+  { name: '/cost', get note() { return t('terminals.chat.command.cost') }, now: true },
+  { name: '/context', get note() { return t('terminals.chat.command.context') }, now: true },
+  { name: '/model', get note() { return t('terminals.chat.command.model') }, now: false },
+  { name: '/effort', get note() { return t('terminals.chat.command.effort') }, now: false },
 ]
 
 // ChatGPT's (Codex's) own: /status, /diff and /model show only in its terminal
 export const CODEX_COMMANDS: Command[] = [
-  { name: '/compact', note: 'Shorten the conversation to free context', now: true },
-  { name: '/new', note: 'Start a new chat in this session', now: true, newChat: true },
-  { name: '/init', note: 'Write an AGENTS.md for this folder', now: true },
-  { name: '/status', note: 'What this session uses', now: false },
-  { name: '/diff', note: 'The changes in this folder', now: false },
-  { name: '/model', note: 'Choose the model and its effort', now: false },
+  { name: '/compact', get note() { return t('terminals.chat.command.compact') }, now: true },
+  { name: '/new', get note() { return t('terminals.chat.command.newChat') }, now: true, newChat: true },
+  { name: '/init', get note() { return t('terminals.chat.command.init') }, now: true },
+  { name: '/status', get note() { return t('terminals.chat.command.status') }, now: false },
+  { name: '/diff', get note() { return t('terminals.chat.command.diff') }, now: false },
+  { name: '/model', get note() { return t('terminals.chat.command.modelEffort') }, now: false },
 ]
 
 // Antigravity's (agy's) own: /clear starts a new chat (the server follows it in agy's log), /model and /diff show
 // only in its terminal
 export const AGY_COMMANDS: Command[] = [
-  { name: '/clear', note: 'Start a new chat in this session', now: true, newChat: true },
-  { name: '/diff', note: 'The changes in this folder', now: false },
-  { name: '/model', note: 'Choose the model', now: false },
+  { name: '/clear', get note() { return t('terminals.chat.command.newChat') }, now: true, newChat: true },
+  { name: '/diff', get note() { return t('terminals.chat.command.diff') }, now: false },
+  { name: '/model', get note() { return t('terminals.chat.command.model') }, now: false },
 ]
 
 // Cursor's (cursor-agent's) own: /clear starts a new chat file; /model, /usage and /resume show only in its terminal
 export const CURSOR_COMMANDS: Command[] = [
-  { name: '/summarize', note: 'Shorten the conversation to free context', now: true },
-  { name: '/clear', note: 'Start a new chat in this session', now: true, newChat: true },
-  { name: '/commit', note: 'Ask Cursor to stage and commit the changes', now: true },
-  { name: '/usage', note: 'What your plan has used', now: false },
-  { name: '/resume', note: 'Go back to an earlier chat', now: false },
-  { name: '/model', note: 'Choose the model', now: false },
+  { name: '/summarize', get note() { return t('terminals.chat.command.compact') }, now: true },
+  { name: '/clear', get note() { return t('terminals.chat.command.newChat') }, now: true, newChat: true },
+  { name: '/commit', get note() { return t('terminals.chat.command.commit') }, now: true },
+  { name: '/usage', get note() { return t('terminals.chat.command.usage') }, now: false },
+  { name: '/resume', get note() { return t('terminals.chat.command.resume') }, now: false },
+  { name: '/model', get note() { return t('terminals.chat.command.model') }, now: false },
 ]
 
 /** A slash command HPC Hub can't show (it opens a menu in the terminal): the view switches to the terminal. */

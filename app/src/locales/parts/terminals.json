@@ -1,1 +1,131 @@
-{}
+{
+  "chat": {
+    "view": {
+      "copyReply": "Copy {who}'s reply",
+      "stoppedBefore": "Stopped before {who} answered · sent again below",
+      "default": "Default",
+      "phoneMenu": "{command} opens a menu the chat can't show. Use it in HPC Hub on your computer.",
+      "commandMenu": "That command opens a menu: answer it in the terminal",
+      "staysPickModel": "Your message stays in the box. Pick a model at the top instead",
+      "staysPickEffort": "Your message stays in the box. Pick an effort at the top instead",
+      "codexWorking": "ChatGPT is working. Change the model when it is done",
+      "codexAnswerFirst": "Answer ChatGPT first",
+      "codexPick": "Pick a model, then a reasoning level, right here",
+      "model": "Model",
+      "effort": "Effort",
+      "sends": "Sends {command} to {who}.",
+      "permissionMode": "Permission mode",
+      "stillStarting": "{who} is still starting",
+      "unknownPhone": "This chat started before HPC Hub could follow it, so it can't show here. Open it in HPC Hub on your computer, or start a new chat. Chats you start or resume from now on show here.",
+      "unknown": "This chat started before HPC Hub could follow it, so it shows only in the terminal. Chats you start or resume from now on show here.",
+      "openTheTerminal": "Open the terminal",
+      "starting": "{who} is starting…",
+      "earlier": "Earlier messages are in the terminal",
+      "sent": "Sent: {answer}",
+      "menuOpenPhone": "{who} has a menu open that the chat can't work. Close it to go on; your message sends after that.",
+      "menuOpen": "{who} has a menu open that only the terminal can work. Your message sends once it is closed.",
+      "closeMenu": "Close it (Esc)",
+      "openInTerminal": "Open in terminal",
+      "working": "{who} is working",
+      "stop": "Stop",
+      "stopWho": "Stop {who}",
+      "backgroundTip": "Ctrl+B: the command goes on in the background and {who} carries on",
+      "runInBackground": "Run in background",
+      "newMessages": "New messages",
+      "commands": "Commands",
+      "othersPhone": "Others open a menu: use them in HPC Hub on your computer.",
+      "others": "Others open the terminal for that step.",
+      "hookRefused": "A hook in your Claude setup refused this message (it says why above), so it is back in {who}'s box. Do what the hook asks, then send it again.",
+      "gaveBack": "{who} gave your message back, unsent. Edit it below and send: it replaces what is in {who}'s box.",
+      "unsent": "{who}'s box has text that wasn't sent: {text}. Sending a message replaces it.",
+      "clear": "Clear",
+      "editCopy": "Edit {who}'s copy",
+      "message": "Message {who}",
+      "send": "Send",
+      "enterSends": "Enter sends · Shift+Enter new line"
+    },
+    "tool": {
+      "read": "Read",
+      "wrote": "Wrote",
+      "edited": "Edited",
+      "ran": "Ran",
+      "searchedFor": "Searched for",
+      "lookedFor": "Looked for",
+      "searchedWeb": "Searched the web for",
+      "askedHelper": "Asked a helper",
+      "deleted": "Deleted",
+      "thought": "Thought",
+      "toDo": "To do",
+      "lines": { "one": "{n} line", "other": "{n} lines" },
+      "changes": { "one": "{n} change", "other": "{n} changes" },
+      "movedTo": "moved to {path}",
+      "failed": "failed",
+      "running": "running"
+    },
+    "model": {
+      "fable": "Newest, for the hardest problems",
+      "opus": "Very capable, for hard problems",
+      "sonnet": "Fast and strong, for most work",
+      "haiku": "Quickest, for small edits"
+    },
+    "level": {
+      "minimal": "Minimal",
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "xhigh": "Extra high",
+      "max": "Max",
+      "ultra": "Ultra"
+    },
+    "effort": {
+      "low": "Quick answers, least thinking",
+      "medium": "Some thinking",
+      "high": "Thinks things through",
+      "xhigh": "More thinking for hard tasks",
+      "max": "Most thinking, slowest"
+    },
+    "mode": {
+      "ask": { "label": "Ask", "note": "Asks before edits and commands" },
+      "edits": { "label": "Edits", "note": "Edits files, asks before commands" },
+      "plan": { "label": "Plan", "note": "Reads and plans, changes nothing" },
+      "auto": { "label": "Auto", "note": "Goes ahead; asks only when a step looks risky" }
+    },
+    "command": {
+      "compact": "Shorten the conversation to free context",
+      "startFresh": "Start fresh in this session",
+      "newChat": "Start a new chat in this session",
+      "cost": "What this session has used",
+      "context": "What fills the context",
+      "model": "Choose the model",
+      "effort": "Choose how hard Claude thinks",
+      "init": "Write an AGENTS.md for this folder",
+      "status": "What this session uses",
+      "diff": "The changes in this folder",
+      "modelEffort": "Choose the model and its effort",
+      "commit": "Ask Cursor to stage and commit the changes",
+      "usage": "What your plan has used",
+      "resume": "Go back to an earlier chat"
+    },
+    "agent": {
+      "waiting": "Waiting for {name} to start…",
+      "ready": "Write to {name} below: the chat shows here from your first message."
+    },
+    "pending": {
+      "waiting": "Waiting for {who}…",
+      "sending": "Sending…"
+    },
+    "menu": {
+      "copyPath": "Copy path",
+      "openInCode": "Open in Code",
+      "copyLink": "Copy link",
+      "openLink": "Open link"
+    },
+    "word": {
+      "label": "Dictionary: {word}",
+      "hear": "Hear it"
+    },
+    "openSpot": {
+      "nothingAt": "No file or folder at {path}"
+    }
+  }
+}

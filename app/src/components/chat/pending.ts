@@ -1,6 +1,7 @@
 // Your message in the chat the moment you send it. It showed only once Claude wrote it to its file and the next read
 // brought it, seconds later, so sending looked like nothing happened (2026-11-24 report: "when I send msg in claude
 // chat, it doesn't look real"). Until Claude's file has it, a dimmed copy stands at the end of the chat.
+import { t } from '../../i18n'
 import type { Item } from './model'
 
 export const QUEUED_MS = 4_000  // not in Claude's file yet after this while Claude works: it waits its turn
@@ -38,4 +39,4 @@ export function pend(text: string, items: Item[], waiting: Pending[], at: number
 
 /** What the dimmed copy says under it. Claude takes a message sent while it works only between two steps. */
 export const pendingNote = (p: Pending, busy: boolean, now: number, who = 'Claude') =>
-  busy && now - p.at >= QUEUED_MS ? `Waiting for ${who}…` : 'Sending…'
+  busy && now - p.at >= QUEUED_MS ? t('terminals.chat.pending.waiting', { who }) : t('terminals.chat.pending.sending')

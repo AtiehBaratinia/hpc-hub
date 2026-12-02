@@ -1,10 +1,12 @@
 // ChatGPT's Model and Effort menus, like Claude's (2026-12-01, the owner: "why is ChatGPT not like this"). The list is
 // Codex's own (~/.codex/models_cache.json, chat.codex_models); one /model line changes both and no menu opens.
+import { t, type TextKey } from '../../i18n'
 
 export type CodexModel = { slug: string; name: string; note: string; default: string; efforts: { value: string; note: string }[] }
 
-const LEVELS: Record<string, string> = { minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high',
-  max: 'Max', ultra: 'Ultra' }
+const LEVELS: Record<string, TextKey> = { minimal: 'terminals.chat.level.minimal', low: 'terminals.chat.level.low',
+  medium: 'terminals.chat.level.medium', high: 'terminals.chat.level.high', xhigh: 'terminals.chat.level.xhigh',
+  max: 'terminals.chat.level.max', ultra: 'terminals.chat.level.ultra' }
 
 /** The model the footer names ("GPT-6.2-Astra"), as its slug in the list; '' when the list doesn't have it. */
 export function codexSlug(list: CodexModel[], shown: string | undefined): string {
@@ -22,7 +24,7 @@ export function effortValue(shown: string | undefined): string {
 export const modelChoices = (list: CodexModel[]) => list.map((m) => ({ value: m.slug, label: m.name, note: m.note }))
 
 export const effortChoices = (m: CodexModel | undefined) =>
-  (m?.efforts ?? []).map((e) => ({ value: e.value, label: LEVELS[e.value] ?? e.value, note: e.note }))
+  (m?.efforts ?? []).map((e) => ({ value: e.value, label: Object.hasOwn(LEVELS, e.value) ? t(LEVELS[e.value]) : e.value, note: e.note }))
 
 /** Picking a model keeps the level when that model has it, else takes the model's own default. */
 export function modelLine(m: CodexModel, effort: string): string {

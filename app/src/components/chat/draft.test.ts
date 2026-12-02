@@ -82,7 +82,7 @@ describe('the message you just sent, still in Claude\'s box for a moment', () =>
   })
   it('the view hides it everywhere, and Stop or an emptied box ends it', () => {
     expect(view).toContain('const given = echo ? \'\' : inBox')
-    expect(view).toContain('sent.current = { text: t, at: Date.now(), seen: false }')
+    expect(view).toContain('sent.current = { text: msg, at: Date.now(), seen: false }')
     expect(view).toContain('if (sent.current?.seen) sent.current = null')
     expect(view).toContain('onClick={() => { sent.current = null; stop().catch(fail) }}')
   })

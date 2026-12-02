@@ -1,10 +1,14 @@
 // The chat view's wiring, read from its source (these unit tests run without a page to draw in).
 import { describe, expect, it } from 'vitest'
 
+import { en } from '../../i18n'
+
 import tab from '../terminals/makeTab.ts?raw'
 import view from './ChatView.tsx?raw'
 import code from '../markdown/CodeBlock.tsx?raw'
 import page from '../markdown/MarkdownView.tsx?raw'
+
+const words = en.terminals.chat.view
 
 describe('the chat view can be read, copied and followed', () => {
   // 2026-11-18: the app turns selection off everywhere, and the chat never turned it back on (owner's report)
@@ -43,7 +47,8 @@ describe('while Claude starts, and while a mode switch is on its way', () => {
   it('says Claude is starting', () => {
     expect(view).toContain('const wait = starting(screen)')
     expect(view).toMatch(/\{!state\.waiting && wait && \(/)
-    expect(view).toContain('{who} is starting…')  // Claude's or ChatGPT's name
+    expect(view).toContain("t('terminals.chat.view.starting', { who })")  // Claude's or ChatGPT's name
+    expect(words.starting).toBe('{who} is starting…')
   })
 
   it('the mode buttons wait for Claude, and the one clicked pulses until the switch is done', () => {
@@ -58,30 +63,34 @@ describe('stopping and editing a message (2026-11-22 report: messages ran togeth
     expect(view).toContain("const inBox = screen?.draft ?? ''")
     expect(view).toContain("const given = echo ? '' : inBox")  // not the message just sent, on its way in
     expect(view).toMatch(/setDraft\(\(d\) => d\.trim\(\) \? d : given\)/)  // never over what you are writing
-    expect(view).toContain("{who} gave your message back, unsent.")
+    expect(view).toContain("t('terminals.chat.view.gaveBack', { who })")
+    expect(words.gaveBack).toContain('{who} gave your message back, unsent.')
     expect(view).toContain("onClick={() => setDraft(given)}")
   })
   // 2026-11-30 report: /auto-mode-setup was open, the chat said only "still starting or has a menu open"
   it("a menu only the terminal can work is named, with the terminal and a safe Esc", () => {
     expect(view).toContain(': ask.menu ? (')
     expect(view).toContain('onClick={() => closeMenu().catch(fail)}')
-    expect(view).toContain('Close it (Esc)')
+    expect(view).toContain("t('terminals.chat.view.closeMenu')")
+    expect(words.closeMenu).toBe('Close it (Esc)')
   })
   // 2026-11-30 report: a "۵" typed in the terminal (Persian keyboard) showed as "Claude gave your message back"
   it("text typed into the box some other way is called that, and can be cleared without sending", () => {
     expect(view).toContain(": gaveBack(state.events, given)")
-    expect(view).toContain("{who}'s box has text that wasn't sent")
+    expect(view).toContain("tx('terminals.chat.view.unsent', { who,")
+    expect(words.unsent).toContain("{who}'s box has text that wasn't sent")
     expect(view).toMatch(/clear\(\)\.then\(/)
   })
   it('every message shows; one stopped and sent again is marked, never left out', () => {
     expect(view).toContain('items(state.events, state.cwd, given, state.links)')
-    expect(view).toContain('Stopped before {who} answered · sent again below')
+    expect(view).toContain("t('terminals.chat.view.stoppedBefore', { who })")
+    expect(words.stoppedBefore).toBe('Stopped before {who} answered · sent again below')
   })
   it('Stop goes through chat.stop (Esc only while Claude works), and a message not sent comes back to the box', () => {
     expect(view).toContain('stop().catch(fail)')
     expect(view).not.toContain("key('escape')")
-    expect(view).toMatch(/const keep = \(e: Error\) => \{ setDraft\(\(d\) => d\.trim\(\) \? d : t\); if \(p\) drop\(p\); fail\(e\) \}/)
-    expect(view).toContain('void send(t).catch(keep)')
+    expect(view).toMatch(/const keep = \(e: Error\) => \{ setDraft\(\(d\) => d\.trim\(\) \? d : msg\); if \(p\) drop\(p\); fail\(e\) \}/)
+    expect(view).toContain('void send(msg).catch(keep)')
   })
 })
 
@@ -89,7 +98,7 @@ describe('stopping and editing a message (2026-11-22 report: messages ran togeth
 // I should scroll myself"
 describe('the chat feels live', () => {
   it('your message shows at once, dimmed, until Claude\'s file has it (not a / command)', () => {
-    expect(view).toContain("const p = pends(t) ? pend(t, shownItems, pending, Date.now(), `pending-${++sends.current}`) : null")
+    expect(view).toContain("const p = pends(msg) ? pend(msg, shownItems, pending, Date.now(), `pending-${++sends.current}`) : null")
     expect(view).toContain('settle(pending, shownItems, given, now)')
     expect(view).toContain('{left.map((p) => (')
     expect(view).toContain('opacity-60')
@@ -101,7 +110,7 @@ describe('the chat feels live', () => {
     expect(view).toContain('grew.observe(body)')
     expect(view).toMatch(/<div ref=\{content\}/)
     expect(view).not.toContain('}, [shownItems.length, ask])')  // the old follow, on the count only
-    expect(view).toMatch(/sent\.current = \{ text: t, at: Date\.now\(\), seen: false \}\s+follow\(\)/)
+    expect(view).toMatch(/sent\.current = \{ text: msg, at: Date\.now\(\), seen: false \}\s+follow\(\)/)
   })
 
   it('a smooth scroll of ours never stops the following; you scrolling up does', () => {
@@ -116,7 +125,8 @@ describe('the chat feels live', () => {
 
   it('new messages below while you read further up: a button takes you there', () => {
     expect(view).toMatch(/!atEnd\.current\) setBelow\(true\)/)
-    expect(view).toContain('<ArrowDown size={12} />New messages</button>')
+    expect(view).toContain("<ArrowDown size={12} />{t('terminals.chat.view.newMessages')}</button>")
+    expect(words.newMessages).toBe('New messages')
     expect(view).toContain('<button onClick={follow}')
   })
 
@@ -128,7 +138,8 @@ describe('the chat feels live', () => {
     expect(view).toContain('<ToolCard t={it} rise={rise} />')
     expect(view).toContain('<Prose text={it.text} rise={rise} />')
     expect(view).toContain('${rise(askId)}')
-    expect(view).toContain('<span className="typing" aria-hidden="true"><span /><span /><span /></span>{who} is working')
+    expect(view).toContain('<span className="typing" aria-hidden="true"><span /><span /><span /></span>{t(\'terminals.chat.view.working\', { who })}')
+    expect(words.working).toBe('{who} is working')
   })
 })
 
@@ -159,7 +170,7 @@ describe('on the phone', () => {
   it('nothing leads into a terminal: a menu of the agent is closed with Esc, a command that opens one is held back', () => {
     expect(view).toContain('{ask.menu && phone ? (')
     expect(view).toContain(') : !phone && <button onClick={onTerminal}')
-    expect(view).toMatch(/if \(phone && needsTerminal\(t, agent\.commands\)\) \{[\s\S]+?return\s+\}/)
+    expect(view).toMatch(/if \(phone && needsTerminal\(msg, agent\.commands\)\) \{[\s\S]+?return\s+\}/)
     expect(view).toContain('{state.unknown && phone && (')
   })
   it('nothing shows only on hover: Copy is under each reply and on each code block', () => {
@@ -167,7 +178,8 @@ describe('on the phone', () => {
     expect(code).toContain("? 'h-8 px-2.5 active:bg-pressed' : 'hidden px-2 py-0.5 group-hover/code:block hover:text-text'")
   })
   it('Stop sits beside Send, and Enter makes a new line (Send sends)', () => {
-    expect(view).toContain('{screen?.busy && <button onClick={() => { sent.current = null; stop().catch(fail) }} aria-label={`Stop ${who}`}')
+    expect(view).toContain("{screen?.busy && <button onClick={() => { sent.current = null; stop().catch(fail) }} aria-label={t('terminals.chat.view.stopWho', { who })}")
+    expect(words.stopWho).toBe('Stop {who}')
     expect(view).toContain("if (!phone && e.key === 'Enter'")
   })
   it("Model and Effort open as panels from the bottom that Android's Back closes", () => {

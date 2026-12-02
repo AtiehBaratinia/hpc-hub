@@ -39,6 +39,6 @@ describe("Cursor's chat", () => {
     expect(got.map((i) => i.kind)).toEqual(['user', 'tool', 'text'])
     const read = got[1] as Extract<typeof got[number], { kind: 'tool' }>
     expect([read.verb, read.target, read.result]).toEqual(['Read', 'logs/run.out', ''])
-    expect(view).toContain('const body = t.diff || !!t.result?.trim() || t.detail')
+    expect(view).toContain('const body = tool.diff || !!tool.result?.trim() || tool.detail')
   })
 })

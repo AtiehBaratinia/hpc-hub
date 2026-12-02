@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { en } from '../../i18n'
 import { codexSlug, effortChoices, effortLine, effortValue, modelChoices, modelLine, type CodexModel } from './codexModels'
 import view from './ChatView.tsx?raw'
 
@@ -30,8 +31,9 @@ describe("ChatGPT's Model and Effort menus, like Claude's", () => {
   })
 
   it('shows them where Claude shows its own, and says to wait while ChatGPT works', () => {
-    expect(view).toContain('<Menu label="Model" value={codexNow} choices={modelChoices(codexList)}')
+    expect(view).toContain("<Menu label={t('terminals.chat.view.model')} value={codexNow} choices={modelChoices(codexList)}")
     expect(view).toContain("call<CodexModel[]>('chat.codex_models', { cluster: tab.cluster })")
-    expect(view).toContain('ChatGPT is working. Change the model when it is done')
+    expect(view).toContain("t('terminals.chat.view.codexWorking')")
+    expect(en.terminals.chat.view.codexWorking).toBe('ChatGPT is working. Change the model when it is done')
   })
 })

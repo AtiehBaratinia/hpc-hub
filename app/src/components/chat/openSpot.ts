@@ -1,5 +1,6 @@
 // A path in the agent's reply, clicked: only now is the cluster asked whether it is a file, a folder or nothing.
 import type { Go } from '../../nav'
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { FileState } from '../../types/code'
 import { resolve, type Spot } from './paths'
@@ -19,6 +20,6 @@ export async function openSpot(cluster: string, cwd: string, s: Spot, go: Go, sa
     await call('files.list', { cluster, path })
     go('code', { cluster, folder: path })
   } catch {
-    say(`No file or folder at ${path}`)
+    say(t('terminals.chat.openSpot.nothingAt', { path }))
   }
 }
