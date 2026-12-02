@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { t } from '../../i18n'
 import { AGENT_NAMES } from '../../types/terminals'
 import { shortName } from '../clusters/loginCopy'
 import { useClusters } from '../clusters/store'
@@ -22,7 +23,7 @@ export function StartMenu({ onStart }: { onStart: (cluster: string, name: string
   return (
     <div ref={box} className="relative">
       <EButton kind="primary" onClick={() => setOpen(!open)} aria-expanded={open}>
-        Start agent<ChevronDown size={16} /></EButton>
+        {t('terminals.agents.start.start')}<ChevronDown size={16} /></EButton>
       {open && (
         <div role="menu" className="menu-in absolute top-full right-0 z-30 mt-1.5 min-w-[240px] rounded-xl bg-raised p-1
           shadow-[var(--shadow-menu)]">
@@ -36,7 +37,7 @@ export function StartMenu({ onStart }: { onStart: (cluster: string, name: string
                     ? 'ask' : `agent:${a}`) }}
                     className="flex h-9 w-full items-center gap-3 rounded-md px-3 text-left hover:bg-hover">
                     <Icon size={16} className="shrink-0 text-dim" />
-                    {a === 'ask' ? 'Ask all agents' : AGENT_NAMES[a]}</button>
+                    {a === 'ask' ? t('terminals.tools.open.askAll') : AGENT_NAMES[a]}</button>
                 )
               })}
             </div>

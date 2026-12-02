@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Limits, Profile } from '../../types/clusters'
 import type { Place, ProjectList } from '../../types/projects'
@@ -59,9 +60,9 @@ export function ScheduleDialog({ cluster, clusterName, options: o, editing, onCl
   const qos = o.profile.qos ?? ''
   useEffect(() => {
     if (own) return
-    const t = setTimeout(() => call<Limits>('clusters.partitions', { cluster, partition, qos }).then(setLimits)
+    const timer = setTimeout(() => call<Limits>('clusters.partitions', { cluster, partition, qos }).then(setLimits)
       .catch(() => {}), 250)
-    return () => clearTimeout(t)
+    return () => clearTimeout(timer)
   }, [cluster, partition, qos, own])
 
   const rename = (role: string, at: string) => { if (!sc) setName(slug(`${role}-${base(at)}`)) }
@@ -84,7 +85,7 @@ export function ScheduleDialog({ cluster, clusterName, options: o, editing, onCl
 
   const save = () => {
     const at = time.trim()
-    const why = !task.trim() ? 'Write a task first' : !TIME.test(at) ? 'Time must look like 02:00' : ''
+    const why = !task.trim() ? t('terminals.schedules.edit.taskFirst') : !TIME.test(at) ? t('terminals.schedules.edit.timeLooks', { example: '02:00' }) : ''
     if (why) { setProblem(why); return }
     setSaving(true)
     const picked = days.map(Number).sort()
@@ -102,44 +103,44 @@ export function ScheduleDialog({ cluster, clusterName, options: o, editing, onCl
   const pickDays = (next: string[]) => setDays(!every && next.includes('all') ? [] : next.filter((d) => d !== 'all'))
 
   return (
-    <EDialog title={sc ? 'Edit schedule' : 'New schedule'} width={580} onClose={onClose}
+    <EDialog title={sc ? t('terminals.schedules.edit.editTitle') : t('terminals.schedules.edit.newTitle')} width={580} onClose={onClose}
       actions={<MainButton disabled={saving || !ok} onClick={save}>
-        {saving && <Spinner size={16} />}{sc && !sc.enabled ? 'Save' : 'Save and queue'}</MainButton>}>
+        {saving && <Spinner size={16} />}{sc && !sc.enabled ? t('common.save') : t('terminals.schedules.edit.saveQueue')}</MainButton>}>
       {problem && <p className="px-5 pb-2 font-semibold text-bad">{problem}</p>}
       <List>
-        <ChoiceRow label="Job" value={preset} onChange={pickPreset}
+        <ChoiceRow label={t('terminals.schedules.edit.job')} value={preset} onChange={pickPreset}
           options={o.presets.map((p, i) => ({ value: String(i), label: p.label }))} />
-        {o.agents.length > 1 && <ChoiceRow label="Agent" value={agent} onChange={setAgent}
+        {o.agents.length > 1 && <ChoiceRow label={t('terminals.schedules.edit.agent')} value={agent} onChange={setAgent}
           options={o.agents.map((a) => ({ value: a.id, label: a.name }))} />}
       </List>
       <div className="px-5 pt-2">
         <FolderField cluster={{ id: cluster, name: clusterName }} value={folder} onChange={pickFolder}
           projects={projects} />
-        <Field label="Name" value={name} onChange={(e) => setName(e.target.value)} />
-        <TextArea label="Task" value={task} rows={4} onChange={(e) => setTask(e.target.value)}
-          placeholder="Tell the agent what to do, like: update the plots in figures/ with the newest results" />
-        <div className="w-44"><Field label="Time (cluster time)" type="time" value={time}
+        <Field label={t('terminals.schedules.edit.name')} value={name} onChange={(e) => setName(e.target.value)} />
+        <TextArea label={t('terminals.schedules.edit.task')} value={task} rows={4} onChange={(e) => setTask(e.target.value)}
+          placeholder={t('terminals.schedules.edit.taskExample')} />
+        <div className="w-44"><Field label={t('terminals.schedules.edit.time')} type="time" value={time}
           onChange={(e) => setTime(e.target.value)} /></div>
         <div className="py-1.5">
-          <span className="mb-1.5 block text-sm text-dim">Days</span>
-          <Chips label="Days" value={every ? ['all'] : days} onChange={pickDays}
-            options={[['all', 'Every day'] as const, ...o.days.map((d, i) => [String(i + 1), d.slice(0, 3)] as const)]} />
+          <span className="mb-1.5 block text-sm text-dim">{t('terminals.schedules.edit.days')}</span>
+          <Chips label={t('terminals.schedules.edit.days')} value={every ? ['all'] : days} onChange={pickDays}
+            options={[['all', t('terminals.schedules.edit.everyDay')] as const, ...o.days.map((d, i) => [String(i + 1), d.slice(0, 3)] as const)]} />
         </div>
       </div>
       <section className="pt-5">
-        <h3 className="px-5 pb-2 text-xs font-semibold tracking-wide text-dim uppercase">Compute node</h3>
-        <div className="px-5 pb-2"><Segments label="Compute node" value={own ? 'own' : 'node'}
+        <h3 className="px-5 pb-2 text-xs font-semibold tracking-wide text-dim uppercase">{t('terminals.schedules.edit.computeNode')}</h3>
+        <div className="px-5 pb-2"><Segments label={t('terminals.schedules.edit.computeNode')} value={own ? 'own' : 'node'}
           onChange={(v) => setOwn(v === 'own')}
-          options={[['node', 'Your node settings'], ['own', 'Its own size']] as const} /></div>
+          options={[['node', t('terminals.schedules.edit.yourNode')], ['own', t('terminals.schedules.edit.ownSize')]] as const} /></div>
         {own
           ? <div className="pt-2"><NodeFields cluster={cluster} value={profile} onChange={fromProfile}
               onValid={setFits} /></div>
           : <>
               <p className="px-5 pb-3 text-sm text-dim">{computeText(ownFrom(o.profile, {}))}</p>
-              <List><DurationRow label="Time each run may take" minutes={minutes} max={limits?.longest}
+              <List><DurationRow label={t('terminals.schedules.edit.eachRun')} minutes={minutes} max={limits?.longest}
                 onChange={setMinutes} /></List>
             </>}
-        <p className="px-5 pt-2 text-sm text-dim">Runs at the set time, even with your laptop off.</p>
+        <p className="px-5 pt-2 text-sm text-dim">{t('terminals.schedules.edit.laptopOff')}</p>
       </section>
     </EDialog>
   )

@@ -126,7 +126,8 @@
     },
     "openSpot": {
       "nothingAt": "No file or folder at {path}"
-    }
+    },
+    "newConversation": "A new conversation started"
   },
   "page": {
     "connectFirst": "Connect a cluster first",
@@ -578,6 +579,104 @@
       "andSignIn": "Remove the program and its sign-in",
       "andSignInText": "{name} on {cluster} forgets your account. Next time it asks you to sign in.",
       "fine": "HPC Hub first stops {name}'s background server, if it has one. Tabs already open keep working until you close them. Your chats still show in HPC Hub's chat list."
+    }
+  },
+  "agents": {
+    "tabs": {
+      "label": "Agents",
+      "running": "Running",
+      "backup": "Backup",
+      "scheduled": "Scheduled",
+      "skills": "Skills",
+      "permissions": "Permissions"
+    },
+    "running": {
+      "connect": "Connect a cluster to see its agents.",
+      "none": "No agents running",
+      "noneNote": "An agent runs on a compute node and keeps going when you close the app."
+    },
+    "start": {
+      "start": "Start agent"
+    }
+  },
+  "skills": {
+    "add": {
+      "noneThere": "No skills found there.",
+      "couldNotLoad": "Could not load it: {error}",
+      "added": { "one": "Added {n} skill", "other": "Added {n} skills" },
+      "couldNotAdd": "Could not add skills: {error}",
+      "title": "Skills from git on {name}",
+      "addN": { "one": "Add {n} skill", "other": "Add {n} skills" },
+      "addSkills": "Add skills",
+      "add": "Add",
+      "repository": "Repository",
+      "look": "Look for skills",
+      "found": "Skills ({n})",
+      "filter": "Filter skills",
+      "addThemTo": "Add them to"
+    },
+    "addTo": {
+      "title": "Add {name}",
+      "addItTo": "Add it to",
+      "hasIt": "Has it already"
+    },
+    "list": {
+      "ours": "HPC Hub skills",
+      "in": "In {targets}",
+      "comesWith": "Comes with {target}: {names}",
+      "remove": "Remove {name}",
+      "none": "None added yet"
+    }
+  },
+  "schedules": {
+    "status": {
+      "running": "Running",
+      "runningNow": "Running now",
+      "paused": "Paused",
+      "waiting": "Waiting",
+      "next": "Next {when}",
+      "notQueued": "Not queued",
+      "notQueuedNote": "Edit it and save to queue it"
+    },
+    "log": {
+      "title": "Last answer of {name}",
+      "openFolder": "Open the logs folder",
+      "notRun": "It hasn't run yet. Answers go to {folder}.",
+      "empty": "The answer is empty."
+    },
+    "edit": {
+      "taskFirst": "Write a task first",
+      "timeLooks": "Time must look like {example}",
+      "editTitle": "Edit schedule",
+      "newTitle": "New schedule",
+      "saveQueue": "Save and queue",
+      "job": "Job",
+      "agent": "Agent",
+      "name": "Name",
+      "task": "Task",
+      "taskExample": "Tell the agent what to do, like: update the plots in figures/ with the newest results",
+      "time": "Time (cluster time)",
+      "days": "Days",
+      "everyDay": "Every day",
+      "computeNode": "Compute node",
+      "yourNode": "Your node settings",
+      "ownSize": "Its own size",
+      "eachRun": "Time each run may take",
+      "laptopOff": "Runs at the set time, even with your laptop off."
+    },
+    "row": {
+      "home": "Home folder",
+      "backupAgent": "Backup agent",
+      "scratch": "scratch",
+      "lastRun": "Last run {when}",
+      "notRun": "Not run yet",
+      "weeklyCheck": "Weekly scratch check",
+      "isOn": "{name} is on",
+      "isPaused": "{name} is paused",
+      "actions": "Actions for {name}",
+      "runNow": "Run once now",
+      "lastAnswer": "Last answer",
+      "changeInBackup": "Change in Backup"
     }
   }
 }

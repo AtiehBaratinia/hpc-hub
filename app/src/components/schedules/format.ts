@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { cores } from '../../types/clusters'
 import type { Compute, ScheduleStatus } from '../../types/schedules'
 import { gpuAmount } from '../clusters/gpus'
@@ -18,10 +19,10 @@ export const localWhen = (seconds: number) => stamp(new Date(seconds * 1000))
 export type Kind = 'ok' | 'warn' | 'dim'
 
 export function status(st: ScheduleStatus): { kind: Kind; label: string; note: string } {
-  if (st.state === 'RUNNING') return { kind: 'ok', label: 'Running', note: 'Running now' }
-  if (!st.enabled) return { kind: 'dim', label: 'Paused', note: '' }
-  if (st.state === 'PENDING') return { kind: 'dim', label: 'Waiting', note: `Next ${slurmWhen(st.start)}` }
-  return { kind: 'warn', label: 'Not queued', note: 'Edit it and save to queue it' }
+  if (st.state === 'RUNNING') return { kind: 'ok', label: t('terminals.schedules.status.running'), note: t('terminals.schedules.status.runningNow') }
+  if (!st.enabled) return { kind: 'dim', label: t('terminals.schedules.status.paused'), note: '' }
+  if (st.state === 'PENDING') return { kind: 'dim', label: t('terminals.schedules.status.waiting'), note: t('terminals.schedules.status.next', { when: slurmWhen(st.start) }) }
+  return { kind: 'warn', label: t('terminals.schedules.status.notQueued'), note: t('terminals.schedules.status.notQueuedNote') }
 }
 
 export function computeText(c: Compute): string {

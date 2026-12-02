@@ -1,5 +1,6 @@
 import { EllipsisVertical, FileText, Pencil, Play, Trash2 } from 'lucide-react'
 
+import { t } from '../../i18n'
 import type { ScheduleStatus } from '../../types/schedules'
 import { ItemRow } from '../e/ItemRow'
 import { StatusDot } from '../e/StatusDot'
@@ -14,13 +15,13 @@ export function ScheduleRow({ st, busy, onToggle, onRun, onLog, onEdit, onDelete
 }) {
   const s = status(st)
   const backup = isBackupCheck(st)
-  const where = st.folder.replace(/\/+$/, '') === '~' ? 'Home folder' : st.folder
-  const what = backup ? ['Backup agent', 'scratch', st.when] : [st.agent_name, where, st.when]
-  const how = [s.kind === 'ok' ? '' : s.note, st.last_run ? `Last run ${localWhen(st.last_run)}` : 'Not run yet',
+  const where = st.folder.replace(/\/+$/, '') === '~' ? t('terminals.schedules.row.home') : st.folder
+  const what = backup ? [t('terminals.schedules.row.backupAgent'), t('terminals.schedules.row.scratch'), st.when] : [st.agent_name, where, st.when]
+  const how = [s.kind === 'ok' ? '' : s.note, st.last_run ? t('terminals.schedules.row.lastRun', { when: localWhen(st.last_run) }) : t('terminals.schedules.row.notRun'),
     computeText(st.compute)].filter(Boolean)
   return (
     <ItemRow title={st.task} onPress={onEdit}
-      label={<span className="font-medium">{backup ? 'Weekly scratch check' : st.name}</span>}
+      label={<span className="font-medium">{backup ? t('terminals.schedules.row.weeklyCheck') : st.name}</span>}
       sub={<>
         <span className="flex items-center gap-1.5">
           <StatusDot tone={s.kind === 'ok' ? 'busy' : s.kind === 'warn' ? 'error' : st.enabled ? 'on' : 'off'} />
@@ -31,13 +32,13 @@ export function ScheduleRow({ st, busy, onToggle, onRun, onLog, onEdit, onDelete
         {busy ? <span className="grid size-10 place-items-center"><Spinner /></span>
           : <span className="grid h-10 w-12 place-items-center">
               <Switch checked={st.enabled} onChange={onToggle}
-                label={st.enabled ? `${st.name} is on` : `${st.name} is paused`} /></span>}
-        <Menu label={`Actions for ${st.name}`} trigger={<EllipsisVertical size={18} />}
+                label={st.enabled ? t('terminals.schedules.row.isOn', { name: st.name }) : t('terminals.schedules.row.isPaused', { name: st.name })} /></span>}
+        <Menu label={t('terminals.schedules.row.actions', { name: st.name })} trigger={<EllipsisVertical size={18} />}
           className="grid size-9 place-items-center rounded-md text-dim hover:bg-hover" groups={[[
-            { label: 'Run once now', icon: Play, onClick: onRun },
-            { label: 'Last answer', icon: FileText, onClick: onLog },
-            { label: backup ? 'Change in Backup' : 'Edit', icon: Pencil, onClick: onEdit },
-          ], [{ label: 'Delete', icon: Trash2, danger: true, onClick: onDelete }]]} />
+            { label: t('terminals.schedules.row.runNow'), icon: Play, onClick: onRun },
+            { label: t('terminals.schedules.row.lastAnswer'), icon: FileText, onClick: onLog },
+            { label: backup ? t('terminals.schedules.row.changeInBackup') : t('common.edit'), icon: Pencil, onClick: onEdit },
+          ], [{ label: t('common.delete'), icon: Trash2, danger: true, onClick: onDelete }]]} />
       </>} />
   )
 }

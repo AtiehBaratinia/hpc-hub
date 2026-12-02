@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import { t } from '../../i18n'
 import { useGo } from '../../nav'
 import { call } from '../../rpc'
 import type { ScheduleLog } from '../../types/schedules'
@@ -15,17 +16,17 @@ export function LogDialog({ cluster, name, onClose }: { cluster: string; name: s
     call<ScheduleLog>('schedules.log', { cluster, name }).then(setLog).catch((e: Error) => setError(e.message))
   }, [cluster, name])
   return (
-    <EDialog title={`Last answer of ${name}`} width={720} onClose={onClose}
+    <EDialog title={t('terminals.schedules.log.title', { name })} width={720} onClose={onClose}
       actions={log && <EButton className="w-full" onClick={() => { onClose(); go('files', { cluster, path: log.folder }) }}>
-        Open the logs folder</EButton>}>
+        {t('terminals.schedules.log.openFolder')}</EButton>}>
       <div className="px-5 pb-2">
         {error ? <p className="py-6 text-center text-bad">{error}</p>
           : !log ? <div className="grid h-40 place-items-center"><Spinner size={20} /></div>
-            : !log.path ? <p className="py-6 text-center text-dim">It hasn't run yet. Answers go to {log.folder}.</p>
+            : !log.path ? <p className="py-6 text-center text-dim">{t('terminals.schedules.log.notRun', { folder: log.folder })}</p>
               : <>
                   <p className="mb-2 text-sm break-all text-dim">{log.path}</p>
                   <pre className="max-h-[60vh] overflow-auto rounded-lg bg-soft p-4 font-mono text-sm whitespace-pre-wrap
-                    select-text">{log.text || 'The answer is empty.'}</pre>
+                    select-text">{log.text || t('terminals.schedules.log.empty')}</pre>
                 </>}
       </div>
     </EDialog>

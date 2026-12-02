@@ -1,5 +1,6 @@
 import { Bot, RefreshCw } from 'lucide-react'
 
+import { t } from '../../i18n'
 import { useGo } from '../../nav'
 import { AGENT_NAMES, type TmuxSession } from '../../types/terminals'
 import { shortName } from '../clusters/loginCopy'
@@ -18,9 +19,9 @@ import { StartMenu } from './StartMenu'
 
 /** "Claude · thesis" -> "thesis": the agent's name is on the line below. */
 function title(s: TmuxSession): string {
-  const t = s.title || s.name
+  const full = s.title || s.name
   const agent = `${AGENT_NAMES[s.agent]} · `
-  return t.startsWith(agent) ? t.slice(agent.length) : t
+  return full.startsWith(agent) ? full.slice(agent.length) : full
 }
 
 export function Running() {
@@ -37,19 +38,19 @@ export function Running() {
   const loading = live.some((c) => !listings[c.id])
 
   return (
-    <EPage note={live.length ? '' : 'Connect a cluster to see its agents.'} actions={<>
+    <EPage note={live.length ? '' : t('terminals.agents.running.connect')} actions={<>
       {loading && <Spinner />}
-      <IconBtn icon={RefreshCw} label="Refresh" onClick={refresh} />
+      <IconBtn icon={RefreshCw} label={t('common.refresh')} onClick={refresh} />
       <StartMenu onStart={(cluster, name, key) => tools.open(cluster, name, key)} />
     </>}>
-      {!rows.length && !loading && <EmptyState icon={Bot} title="No agents running"
-        text="An agent runs on a compute node and keeps going when you close the app." />}
+      {!rows.length && !loading && <EmptyState icon={Bot} title={t('terminals.agents.running.none')}
+        text={t('terminals.agents.running.noneNote')} />}
       {!!rows.length && (
         <List>
           {rows.map(({ cluster, name, s }) => (
             <ItemRow key={`${cluster}/${s.name}`} icon={iconOf(s.agent)} label={title(s)}
               onPress={() => { openSession(cluster, s); go('terminals') }}
-              sub={[AGENT_NAMES[s.agent], name, s.node, s.attached ? 'open elsewhere' : ''].filter(Boolean)
+              sub={[AGENT_NAMES[s.agent], name, s.node, s.attached ? t('terminals.session.openElsewhere') : ''].filter(Boolean)
                 .join(' · ')}
               trailing={<SessionMenu target={{ cluster, name: s.name, kind: s.kind, node: s.node, title: s.title }}
                 onChanged={refresh} />} />

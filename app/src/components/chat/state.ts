@@ -1,4 +1,5 @@
 // What the Chat view knows about one tab, and how each read adds to it.
+import { t } from '../../i18n'
 import type { ChatEvent, ReadAnswer, Screen } from './model'
 
 export type State = { events: ChatEvent[]; file: string; offset: number; trimmed: boolean; waiting: boolean
@@ -16,7 +17,7 @@ export function merge(s: State, r: ReadAnswer): State {
   const events = r.reset ? [] : s.events
   const links = r.reset || switched ? {} : { ...s.links }  // a new file links only its own lines
   for (const [line, before] of r.links ?? []) links[line] = before
-  const note: ChatEvent[] = switched ? [{ kind: 'note', id: `new-${r.file}`, text: 'A new conversation started' }] : []
+  const note: ChatEvent[] = switched ? [{ kind: 'note', id: `new-${r.file}`, text: t('terminals.chat.newConversation') }] : []
   const seen = new Set(events.map((e) => e.id))
   const fresh = (r.events ?? []).filter((e) => !seen.has(e.id))
   const using = { model: r.now?.model || s.using.model, effort: r.now?.effort || s.using.effort }
