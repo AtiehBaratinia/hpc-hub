@@ -3,14 +3,15 @@
 // is here, so the placement is in one place and tested (settingsPages.test.ts); Preferences.tsx draws each row.
 import type { TextKey } from '../../i18n'
 
-export type PageId = 'general' | 'terminals' | 'connection' | 'phone' | 'updates' | 'advanced'
+export type PageId = 'general' | 'clusters' | 'terminals' | 'phone' | 'updates' | 'help' | 'advanced'
 
 export const PAGES: { id: PageId; title: TextKey }[] = [
   { id: 'general', title: 'app.settings.pages.general' },
+  { id: 'clusters', title: 'app.settings.pages.clusters' },  // its own page (owner, 2026-12-02)
   { id: 'terminals', title: 'app.settings.pages.terminals' },
-  { id: 'connection', title: 'app.settings.pages.connection' },
   { id: 'phone', title: 'app.settings.pages.phone' },
   { id: 'updates', title: 'app.settings.pages.updates' },
+  { id: 'help', title: 'app.settings.pages.help' },  // apart from Updates (owner, 2026-12-02)
   { id: 'advanced', title: 'app.settings.pages.advanced' },
 ]
 
@@ -18,30 +19,29 @@ export const PAGES: { id: PageId; title: TextKey }[] = [
  *  as several (one switch per cluster). */
 export type RowId = 'theme' | 'clusters' | 'chromeProfiles' | 'linksDefault'
   | 'selectToCopy' | 'selectEverywhere' | 'rightClickPaste' | 'monitorBar' | 'lookUp'
-  | 'reconnect'
   | 'pairPhone'
   | 'checkUpdates' | 'beta' | 'report' | 'about'
   | 'papers' | 'skills' | 'schedules' | 'paperAgent' | 'ownVpn' | 'export' | 'import' | 'reset' | 'uninstall'
 
-export type SectionId = 'theme' | 'clusters' | 'links' | 'copyPaste' | 'terminals' | 'chats' | 'connection' | 'phone'
+export type SectionId = 'theme' | 'clusters' | 'links' | 'copyPaste' | 'terminals' | 'chats' | 'phone'
   | 'updates' | 'help' | 'tryEarly' | 'paperAgent' | 'vpn' | 'backUp' | 'startOver'
 
 /** The pages' headings, in order, and the rows under each. */
 export const LAYOUT: { page: PageId; section: SectionId; title: TextKey; rows: RowId[] }[] = [
   { page: 'general', section: 'theme', title: 'app.settings.theme', rows: ['theme'] },
-  { page: 'general', section: 'clusters', title: 'app.settings.clusters', rows: ['clusters'] },
-  { page: 'general', section: 'links', title: 'app.settings.links', rows: ['chromeProfiles', 'linksDefault'] },
+  { page: 'clusters', section: 'clusters', title: 'app.settings.clusters', rows: ['clusters'] },
   { page: 'terminals', section: 'copyPaste', title: 'app.settings.copyPaste',
     rows: ['selectToCopy', 'selectEverywhere', 'rightClickPaste'] },
   { page: 'terminals', section: 'terminals', title: 'app.settings.terminals', rows: ['monitorBar'] },
   { page: 'terminals', section: 'chats', title: 'app.settings.chats', rows: ['lookUp'] },
-  { page: 'connection', section: 'connection', title: 'app.settings.connection', rows: ['reconnect'] },
   { page: 'phone', section: 'phone', title: 'app.settings.phone', rows: ['pairPhone'] },
   { page: 'updates', section: 'updates', title: 'app.settings.updates', rows: ['checkUpdates', 'beta'] },
-  { page: 'updates', section: 'help', title: 'app.settings.help', rows: ['report', 'about'] },
+  { page: 'help', section: 'help', title: 'app.settings.help', rows: ['report', 'about'] },
   { page: 'advanced', section: 'tryEarly', title: 'app.settings.tryEarly', rows: ['papers', 'skills', 'schedules'] },
   { page: 'advanced', section: 'paperAgent', title: 'app.settings.papers.title', rows: ['paperAgent'] },
   { page: 'advanced', section: 'vpn', title: 'app.settings.vpn', rows: ['ownVpn'] },
+  // the Chrome profile picker: few want it, and it looks at Chrome (owner, 2026-12-02: "it should be in advanced")
+  { page: 'advanced', section: 'links', title: 'app.settings.links', rows: ['chromeProfiles', 'linksDefault'] },
   { page: 'advanced', section: 'backUp', title: 'app.settings.backUp', rows: ['export', 'import'] },
   { page: 'advanced', section: 'startOver', title: 'app.settings.startOver', rows: ['reset', 'uninstall'] },
 ]

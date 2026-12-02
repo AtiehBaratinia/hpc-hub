@@ -8,19 +8,18 @@ import { LAYOUT, lastPage, pageOf, PAGES, rememberPage, search, type Item, type 
 import src from './Preferences.tsx?raw'
 
 describe('the pages', () => {
-  it('are six, with the names the owner picked, the last one Advanced', () => {
+  it('are seven: Clusters, Updates and Help each on their own (owner, 2026-12-02), the last one Advanced', () => {
     expect(PAGES.map((p) => en.app.settings.pages[p.id])).toEqual(
-      ['General', 'Terminals and chats', 'Connection', 'Phone', 'Updates and help', 'Advanced'])
+      ['General', 'Clusters', 'Terminals and chats', 'Phone', 'Updates', 'Help', 'Advanced'])
   })
 
   it("put each setting where the mockup's table says", () => {
     const table: Record<RowId, PageId> = {
-      theme: 'general', clusters: 'general', chromeProfiles: 'general', linksDefault: 'general',
+      theme: 'general', clusters: 'clusters', chromeProfiles: 'advanced', linksDefault: 'advanced',
       selectToCopy: 'terminals', selectEverywhere: 'terminals', rightClickPaste: 'terminals', monitorBar: 'terminals',
       lookUp: 'terminals',
-      reconnect: 'connection',
       pairPhone: 'phone',
-      checkUpdates: 'updates', beta: 'updates', about: 'updates', report: 'updates',
+      checkUpdates: 'updates', beta: 'updates', about: 'help', report: 'help',
       ownVpn: 'advanced', papers: 'advanced', skills: 'advanced', schedules: 'advanced', paperAgent: 'advanced',
       export: 'advanced', import: 'advanced', reset: 'advanced', uninstall: 'advanced',
     }
@@ -53,7 +52,7 @@ describe('Search settings', () => {
   const rows = [
     { page: 'terminals' as const, items: [item('selectToCopy', 'Select to copy in terminals Highlighting text copies it.')] },
     { page: 'terminals' as const, items: [item('monitorBar', 'Monitoring bar Shows the CPU, memory and network use')] },
-    { page: 'general' as const, items: [item('cluster-wulver', 'Wulver NJIT Clusters'), item('cluster-delta', 'Delta NCSA Clusters')] },
+    { page: 'clusters' as const, items: [item('cluster-wulver', 'Wulver NJIT Clusters'), item('cluster-delta', 'Delta NCSA Clusters')] },
     { page: 'advanced' as const, items: [item('ownVpn', "HPC Hub's own VPN Stays signed in while your laptop sleeps")] },
     { page: 'terminals' as const, items: [item('rightClickPaste', 'Right-click to paste Ctrl+right-click still opens the menu.')] },
   ]
@@ -62,8 +61,8 @@ describe('Search settings', () => {
   it('shows only the matching rows, from every page, by page in the list order', () => {
     expect(keys('copy')).toEqual([['terminals', ['selectToCopy']]])
     expect(keys('VPN')).toEqual([['advanced', ['ownVpn']]])
-    expect(keys('clusters')).toEqual([['general', ['cluster-wulver', 'cluster-delta']]])
-    expect(keys('s')).toEqual([['general', ['cluster-wulver', 'cluster-delta']],
+    expect(keys('clusters')).toEqual([['clusters', ['cluster-wulver', 'cluster-delta']]])
+    expect(keys('s')).toEqual([['clusters', ['cluster-wulver', 'cluster-delta']],
       ['terminals', ['selectToCopy', 'monitorBar', 'rightClickPaste']], ['advanced', ['ownVpn']]])
   })
 

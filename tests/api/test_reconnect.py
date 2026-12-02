@@ -222,12 +222,12 @@ def app_file(tmp_path, monkeypatch):
     return path
 
 
-def test_connecting_again_is_on_until_you_turn_it_off(app_file):
-    assert preferences.get()["auto_reconnect"] is True
+def test_connecting_again_is_always_on(app_file):
+    """Owner, 2026-12-02: "it doesn't need to be optional, it can be enable always". An old app.toml that had it
+    off connects again too, and Settings no longer offers the switch."""
+    app_file.write_text("auto_reconnect = false\n")
     assert reconnect.enabled()
-    assert preferences.set_(auto_reconnect=False)["auto_reconnect"] is False
-    assert not reconnect.enabled() and not config.load_app(app_file).auto_reconnect
-    assert preferences.set_(monitor_bar=False)["auto_reconnect"] is False  # other changes keep it
+    assert "auto_reconnect" not in preferences.get()
 
 
 # -- the login from before the drop goes on (no Duo) ---------------------------------------------------------------

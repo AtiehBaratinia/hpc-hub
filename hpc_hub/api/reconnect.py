@@ -2,7 +2,8 @@
 network is back, as if you pressed Reconnect: the job you had is used again, and terminals and chats attach to their
 tmux sessions, which ran on while you were away. It tries once per drop, so Duo asks at most once; when that try
 fails the card says why and Reconnect is yours. A VPN that signs in on a web page is left for you (no window opens
-by itself). Settings > Connections turns it off (auto_reconnect).
+by itself). Always on (2026-12-02, owner: "it can be enabled always"; Disconnect still stops it): the old switch's
+auto_reconnect in app.toml is read no more.
 
 On the phone, while HPC Hub is out of sight (api/away.py), the try is a quiet one: it only waits for the login from
 before the drop to answer again (session._login_still_open). A sign-in that would ask for Duo waits until you open
@@ -17,7 +18,6 @@ from urllib.parse import urlsplit
 from ..connect.network import reachable
 from ..connect.session import LOST
 from ..connect.state import State
-from ..core import config
 
 WAIT = 12 * 3600.0  # stop waiting for the network after this long
 POLL = 10.0  # seconds between looks at the network
@@ -40,10 +40,7 @@ def _away() -> bool:
 
 
 def enabled() -> bool:
-    try:
-        return bool(config.load_app(config.APP_FILE).auto_reconnect)
-    except Exception:  # noqa: BLE001 - an unreadable app.toml keeps the default
-        return True
+    return True
 
 
 def network_back(cfg) -> bool:

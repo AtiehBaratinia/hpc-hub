@@ -8,7 +8,7 @@ type Acts = { copy: (text: string) => void; open: (spot: Spot) => void; link: (u
   inProfile?: (url: string) => void }
 
 /** What a right-click offers: on a file path, copy or open it; on a link, copy or open it, and open it in another
- *  Chrome profile when inProfile is given (Settings > General > Links: Choose a Chrome profile for links is on); with
+ *  Chrome profile when inProfile is given (Settings > Advanced > Links: Choose a Chrome profile for links is on); with
  *  text selected, copy that. Nothing (the page's own menu stays away too): an empty list. */
 export function chatMenu(spot: Spot | null, url: string, picked: string, a: Acts): MenuItem[][] {
   const out: MenuItem[][] = []

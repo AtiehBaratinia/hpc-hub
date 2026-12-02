@@ -12,7 +12,7 @@ export const setAsk = (fn: Ask | null) => { ask = fn }
 let known: Profiles | null = null
 
 /** The Chrome profiles and the default, read once; Preferences calls forgetProfiles() after a change. None unless
- *  Settings > General > Links > "Choose a Chrome profile for links" is on: then the backend doesn't look at Chrome. */
+ *  Settings > Advanced > Links > "Choose a Chrome profile for links" is on: then the backend doesn't look at Chrome. */
 export function getProfiles(): Promise<Profiles> {
   profiles ??= call<Profiles>('browser.profiles').catch(() => ({ profiles: [], default: '' }))
     .then((p) => { known = p; return p })

@@ -2,7 +2,7 @@
 // hpc-hub-review/mockups/settings-clean.html). Which row is on which page: settingsPages.ts. A search box over the list
 // finds rows on every page; Settings opens on the page used last; Disconnect all and quit has a bar of its own along
 // the bottom.
-import { ArrowLeftRight, Contrast, Power, RefreshCw, Settings2, Smartphone, SquareTerminal, type LucideIcon } from 'lucide-react'
+import { CircleHelp, Contrast, Power, RefreshCw, Server, Settings2, Smartphone, SquareTerminal, type LucideIcon } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 
 import { t } from '../../i18n'
@@ -39,7 +39,7 @@ const isMac = navigator.userAgent.includes('Mac OS')
 const isLinux = !isWindows && !isMac && navigator.userAgent.includes('Linux') && !navigator.userAgent.includes('Android')
 
 const ICONS: Record<PageId, LucideIcon> = {
-  general: Contrast, terminals: SquareTerminal, connection: ArrowLeftRight, phone: Smartphone, updates: RefreshCw,
+  general: Contrast, clusters: Server, terminals: SquareTerminal, phone: Smartphone, updates: RefreshCw, help: CircleHelp,
   advanced: Settings2,
 }
 
@@ -135,8 +135,6 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
         prefs.monitor_bar, (on) => save({ monitor_bar: on })),
       lookUp: () => toggle('lookUp', t('app.settings.lookUp'), t('app.settings.lookUpNote'),
         prefs.dictionary, (on) => save({ dictionary: on })),
-      reconnect: () => toggle('reconnect', t('app.settings.reconnect'), t('app.settings.reconnectNote'),
-        prefs.auto_reconnect !== false, (on) => save({ auto_reconnect: on })),
       pairPhone: () => opens('pairPhone', t('app.pairPhone.setUpTitle'), () => setInner('phone'), { sub: t('app.settings.phoneNote') }),
       checkUpdates: () => [{ key: 'checkUpdates', words: words(t('app.update.check'), t('app.settings.checkNow')),
         node: <UpdateRow key="checkUpdates" onOpen={onClose} /> }],
@@ -165,7 +163,6 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
     const notes: Partial<Record<(typeof LAYOUT)[number]['section'], string | undefined>> = {
       clusters: t('app.settings.clustersNote'),
       links: prefs.chrome_profiles ? t('app.settings.linksNote') : t('app.settings.linksOffNote'),
-      connection: vpn ? t('app.settings.vpnElsewhere', { page: t('app.settings.pages.advanced') }) : undefined,
       tryEarly: t('app.settings.experimentalNote'),
       paperAgent: t('app.settings.papers.note'),
       backUp: t('app.settings.backUpNote'),
