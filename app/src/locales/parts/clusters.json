@@ -764,5 +764,9 @@
       "orType": "Or type this key in the app:",
       "codeLabel": "Code from the app"
     }
+  },
+  "chromeWindow": {
+    "title": "Chrome window",
+    "sub": "Its own Chrome profile, kept apart from yours"
   }
 }
