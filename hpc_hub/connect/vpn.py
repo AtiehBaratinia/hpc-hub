@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 
 from ..core.config import ClusterConfig
 from ..core.paths import SSO_BIN, WINDOWS, runtime_dir
+from ..core.text import t
 from . import prompts
 
 PROMPT_END = re.compile(r"[:?\]]\s*$")
@@ -278,9 +279,9 @@ class Vpn:
                 raise VpnError(f"{self.cfg.name}'s VPN asks for a username first: add your VPN login in the "
                                "cluster's settings")
             if asked[prompts.PASSWORD] > 1:
-                raise VpnError("VPN rejected the password")
+                raise VpnError(t("backend.vpn.rejectedPassword"))
             tail = next((line for line in reversed(err) if line.strip()), "")
-            raise VpnError(f"VPN login failed: {tail}" if tail else "VPN login failed")
+            raise VpnError(t("backend.vpn.loginFailed", reason=tail) if tail else t("backend.vpn.loginFailedPlain"))
         return result
 
     def up(self, auth: dict[str, str]) -> None:

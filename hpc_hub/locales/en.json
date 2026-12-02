@@ -5737,5 +5737,12 @@
       "connectingTo": "Connecting to {list}",
       "listAnd": "{some} and {last}"
     }
+  },
+  "backend": {
+    "vpn": {
+      "rejectedPassword": "VPN rejected the password",
+      "loginFailed": "VPN login failed: {reason}",
+      "loginFailedPlain": "VPN login failed"
+    }
   }
 }

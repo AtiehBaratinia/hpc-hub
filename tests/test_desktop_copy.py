@@ -10,7 +10,7 @@ SRC = Path(__file__).resolve().parents[1] / "app" / "src"
 FILES = [p for p in SRC.rglob("*.ts*")
          if "demo" not in p.parts and p.name != "loginStrings.ts" and ".test." not in p.name]
 
-LOCALE = SRC / "locales" / "en.json"  # the app's words, by key (i18n.tsx)
+LOCALE = SRC.parents[1] / "hpc_hub" / "locales" / "en.json"  # the words of the app and the backend, by key
 
 
 def _texts(tree, at=""):

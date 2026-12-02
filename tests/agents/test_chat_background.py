@@ -73,6 +73,6 @@ def test_the_chat_view_has_the_button_and_the_key():
     hook = (ROOT / "app" / "src" / "components" / "chat" / "useChat.ts").read_text()
     assert "call('chat.background'" in hook
     assert "{screen.background && (" in view and "{t('terminals.chat.view.runInBackground')}</button>" in view
-    words = json.loads((ROOT / "app" / "src" / "locales" / "en.json").read_text(encoding="utf-8"))
+    words = json.loads((ROOT / "hpc_hub" / "locales" / "en.json").read_text(encoding="utf-8"))
     assert words["terminals"]["chat"]["view"]["runInBackground"] == "Run in background"
     assert "e.key.toLowerCase() === 'b'" in view and "if (!shown || !canBackground) return" in view

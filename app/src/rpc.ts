@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 
+import { fromWire, isWire } from './i18n'
 import { inTauri } from './components/app/platform'
 import { noteFailure } from './components/report/recent'
 import { Parts, type Part } from './rpcParts'
@@ -27,7 +28,9 @@ const ready = inTauri ? listen<string>('rpc', (e) => receive(e.payload)) : Promi
 
 /** One line from the backend: an event, an answer, or a part of a long one (put back together first). */
 function receive(line: string) {
-  const m: Message = JSON.parse(line)
+  // what the backend says to people comes as keys (hpc_hub/core/text.py): put into the app's language here, so the
+  // screens get plain text. Most lines have none, and are read as they are
+  const m: Message = line.includes('"$t"') ? JSON.parse(line, (_k, v) => (isWire(v) ? fromWire(v) : v)) : JSON.parse(line)
   if (m.method === 'part' && m.params) {
     const whole = parts.take(m.params as unknown as Part)
     if (whole !== null) receive(whole)

@@ -15,6 +15,7 @@ import traceback
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 
+from ..core import text
 from . import recent
 
 METHODS: dict[str, Callable] = {}
@@ -51,7 +52,7 @@ class Server:
         """One message as one line. A long one (a PDF, a file, a terminal's history) goes as parts, the lock let go
         between them: what other threads send meanwhile (a terminal's output, small answers) goes out in between,
         instead of waiting for all of it (one pipe carries everything to the window)."""
-        line = json.dumps(message, separators=(",", ":"), default=str)
+        line = json.dumps(text.wire(message), separators=(",", ":"), default=str)  # a Text: key and values
         if len(line) <= PART:
             with self.lock:
                 self.out.write(line + "\n")
@@ -92,9 +93,9 @@ class Server:
             except Exception as e:  # noqa: BLE001 - every failure goes back to the UI
                 trace = traceback.format_exc()
                 sys.stderr.write(trace)
-                message = str(e) or type(e).__name__
+                message = text.message(e)  # a Text keeps its key, so the app can say it in its language
                 # ref: the UI keeps it with the error it shows, so a bug report can send this traceback
-                ref = recent.note(name, message, trace)
+                ref = recent.note(name, str(message), trace)
                 data = {"ref": ref}
                 if isinstance(getattr(e, "kind", None), str):  # what kind of failure, for the UI to act on
                     data["kind"] = e.kind

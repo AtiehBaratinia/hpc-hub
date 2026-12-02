@@ -1,4 +1,4 @@
-// Every word people see in HPC Hub (the desktop app and the phone) comes from one file, locales/en.json, by key,
+// Every word people see in HPC Hub (the desktop app and the phone) comes from one file, hpc_hub/locales/en.json, by key,
 // so the wording is reviewed in one place and another language later means translating that file, not the code
 // (2026-12-02, the owner: "right now is English only but we want to make our app easy to support different language").
 //
@@ -11,7 +11,7 @@
 // another language orders words differently. Keys are <area>.<component>.<what>, in camelCase.
 import { Fragment, type ReactNode } from 'react'
 
-import english from './locales/en.json'
+import english from '../../hpc_hub/locales/en.json'  // the backend's words too (hpc_hub/core/text.py)
 
 export const en = english
 
@@ -74,4 +74,26 @@ export function tx(key: TextKey, slots: Record<string, ReactNode>): ReactNode {
     const m = /^\{(\w+)\}$/.exec(p)
     return <Fragment key={i}>{m && m[1] in slots ? slots[m[1]] : p}</Fragment>
   })
+}
+
+/** A backend's Text as it arrives (hpc_hub/core/text.py): its key, its values (themselves translated already), the
+ * count of a "one"/"other" text, and its English for a key this app doesn't know. */
+export type Wire = { $t: string; v?: Record<string, unknown>; n?: number; en: string }
+
+export function isWire(value: unknown): value is Wire {
+  return typeof value === 'object' && value !== null && typeof (value as Wire).$t === 'string'
+    && typeof (value as Wire).en === 'string'
+}
+
+/** What the backend said, in the app's language. */
+export function fromWire(w: Wire): string {
+  const vars: Vars = {}
+  for (const [k, v] of Object.entries(w.v ?? {})) vars[k] = isWire(v) ? fromWire(v) : String(v)
+  if (typeof w.n === 'number') {
+    const form = plurals.select(w.n) === 'one' ? 'one' : 'other'
+    const text = lookup(`${w.$t}.${form}`) ?? lookup(`${w.$t}.${form}`, en)
+    return text ? fill(text, { n: w.n.toLocaleString(language), ...vars }) : w.en
+  }
+  const text = lookup(w.$t) ?? lookup(w.$t, en)
+  return text ? fill(text, vars) : w.en
 }
