@@ -179,3 +179,34 @@ def test_move(tmp_path):
     assert remote_fs.move(sh, [str(sub)], str(sub)) == ["sub can't go inside itself"]
     assert remote_fs.move(sh, [str(sub)], str(tmp_path / "into")) == []  # already there: nothing to do
     assert sub.is_dir()
+
+
+# several items at once (2026-12-01: "I can't select multiple files ... or create a zip from them")
+
+def test_zip_many_puts_one_folders_items_in_one_archive():
+    cmd = remote_fs.zip_many_command(["/home/jdoe/draft/figures", "/home/jdoe/draft/main.tex"], "draft-files")
+    assert cmd.startswith("cd /home/jdoe/draft && ")
+    assert "zip -qry ./draft-files.zip ./figures ./main.tex" in cmd and "tar czf ./draft-files.tar.gz" in cmd
+    assert "./draft-files.zip" in remote_fs.zip_many_command(["/a/x"], "draft-files.zip")  # no .zip.zip
+
+
+@pytest.mark.parametrize("paths, name", [([], "x"), (["/a/x", "/b/y"], "x"), (["/a/x"], ""), (["/a/x"], "../up"),
+                                         (["/a/x"], "..")])
+def test_zip_many_refuses_mixed_folders_and_bad_names(paths, name):
+    with pytest.raises(remote_fs.FsError):
+        remote_fs.zip_many_command(paths, name)
+
+
+def test_zip_many_never_takes_a_name_as_an_option(tmp_path):
+    import shutil
+    import subprocess
+    import sys
+    if sys.platform == "win32" or not shutil.which("tar") or not shutil.which("bash"):
+        pytest.skip("the archive is made on the cluster: needs a Unix bash and tar")
+    (tmp_path / "--checkpoint-action=exec=touch hacked").write_text("x")
+    (tmp_path / "b.txt").write_text("y")
+    cmd = remote_fs.zip_many_command([str(tmp_path / "--checkpoint-action=exec=touch hacked"),
+                                      str(tmp_path / "b.txt")], "both")
+    subprocess.run([shutil.which("bash"), "-c", cmd], check=True, capture_output=True)
+    assert not (tmp_path / "hacked").exists()
+    assert (tmp_path / "both.zip").exists() or (tmp_path / "both.tar.gz").exists()

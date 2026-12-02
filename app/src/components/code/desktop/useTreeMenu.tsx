@@ -8,20 +8,21 @@ import { shortName } from '../../clusters/loginCopy'
 import { ConfirmDialog } from '../../files/ConfirmDialog'
 import { ContextMenu } from '../../files/ContextMenu'
 import { basename, isArchive, isDir, parent } from '../../files/format'
-import { pickFiles } from '../../files/local'
+import { pickFiles, useLocalFiles } from '../../files/local'
 import { NameDialog } from '../../files/NameDialog'
 import type { How } from '../../files/PasteDialog'
 import { usePaste } from '../../files/usePaste'
 import { copyText } from '../../terminals/xterm'
 import { useToast } from '../../useToast'
-import { treeMenu } from './treeNav'
+import { manyMenu, treeMenu } from './treeNav'
 
-type Menu = { x: number; y: number; path: string; entry: Entry | null }
+type Item = { path: string; entry: Entry }
+type Menu = { x: number; y: number; path: string; entry: Entry | null; many?: Item[] }
 
 /** What the tree does to its files: the right-click menu and its dialogs, with the Files page's rename, new folder,
  *  delete, zip and Copy/Move then Paste. After a change only the folder it touched loads again. */
 export function useTreeMenu({ cluster, root, load, expand, forget, upload, landed, open, onBrowse, onDownload,
-  onRoot }: {
+  onRoot, afterMany }: {
   cluster: string; root: string
   load: (dir: string) => void                    // list it again
   expand: (dir: string) => void                  // unfold it in the tree
@@ -30,12 +31,14 @@ export function useTreeMenu({ cluster, root, load, expand, forget, upload, lande
   landed: (id: string, dir: string) => void      // a copy into dir started; dir loads again when it ends
   open: (path: string, entry: Entry) => void
   onBrowse?: (path: string) => void; onDownload?: (path: string) => void; onRoot: (path: string) => void
+  afterMany?: () => void                         // several were acted on: the tree lets go of them
 }) {
   const toast = useToast()
   const { clusters, sessions } = useActiveCluster()
   const here = shortName(clusters?.find((c) => c.id === cluster) ?? { name: cluster })
   const connected = !!sessions[cluster]?.connected
   const [menu, setMenu] = useState<Menu | null>(null)
+  const { downloadAll } = useLocalFiles(cluster, here)
   const [dialog, setDialog] = useState<ReactNode>(null)
   const close = useCallback(() => setDialog(null), [])
   const failed = (e: Error) => toast(`Failed: ${e.message}`)
@@ -66,9 +69,62 @@ export function useTreeMenu({ cluster, root, load, expand, forget, upload, lande
     <NameDialog title="New folder" action="Create" onClose={close}
       onDone={(n) => call('files.mkdir', { cluster, path: dir, name: n })
         .then(() => { toast(`Created ${n}`); load(dir); expand(dir) }).catch(failed)} />)
+  const newFile = (dir: string) => setDialog(
+    <NameDialog title="New file" action="Create" onClose={close}
+      onDone={(n) => {
+        const path = `${dir.replace(/\/+$/, '')}/${n}`
+        call('code.new_file', { cluster, path })
+          .then(() => { toast(`Created ${n}`); load(dir); expand(dir); open(path, { name: n, kind: 'f', size: 0, mtime: 0 }) })
+          .catch(failed)
+      }} />)
   const uploadInto = (dir: string) => {
     pickFiles(`Upload to ${here}:${dir}`).then((paths) => { if (paths.length) { upload(paths, dir); expand(dir) } })
       .catch(failed)
+  }
+
+  /** The menu on several picked items of one folder. */
+  const actMany = (many: Item[]) => {
+    const paths = many.map((m) => m.path)
+    const dir = parent(paths[0])
+    const n = many.length
+    const then = () => { setMenu(null); afterMany?.() }
+    return manyMenu(n, {
+      download: () => { void downloadAll(paths); then() },
+      zip: () => {
+        then()
+        setDialog(<NameDialog title={`Make a zip of ${n} items`} action="Make zip" initial={basename(dir) || 'files'}
+          onClose={close} onDone={(name) => {
+            toast(`Zipping ${n} items on ${here}…`)
+            call('files.zip_many', { cluster, paths, name })
+              .then(() => { toast(`Made ${name.replace(/\.zip$/, '')}.zip`); load(dir) }).catch(failed)
+          }} />)
+      },
+      copy: () => {
+        hold(many.map((m) => m.entry), false, dir)
+        then()
+        toast(`Copied ${n} items. Right-click a folder, then Paste here`)
+      },
+      move: () => {
+        hold(many.map((m) => m.entry), true, dir)
+        then()
+        toast(`Moving ${n} items. Right-click a folder, then Move here`)
+      },
+      delete: () => {
+        then()
+        setDialog(<ConfirmDialog title={`Delete ${n} items?`} action="Delete" onClose={close}
+          text={`This permanently deletes them on ${here}, and any folder with everything inside.`}
+          onYes={() => {
+            void (async () => {
+              let gone = 0
+              for (const p of paths) {
+                try { await call('files.delete', { cluster, path: p }); forget(p); gone++ } catch (e) { failed(e as Error) }
+              }
+              toast(`Deleted ${gone} of ${n} items`)
+              load(dir)
+            })()
+          }} />)
+      },
+    })
   }
 
   const act = (path: string, entry: Entry | null) => {
@@ -97,6 +153,7 @@ export function useTreeMenu({ cluster, root, load, expand, forget, upload, lande
         onYes={() => call('files.delete', { cluster, path })
           .then(() => { forget(path); done(`Deleted ${name}`)() }).catch(failed)} />),
       newFolder: () => newFolder(path),
+      newFile: () => newFile(path),
       upload: () => uploadInto(path),
       paste,
     })
@@ -106,6 +163,13 @@ export function useTreeMenu({ cluster, root, load, expand, forget, upload, lande
     hold([entry], move, parent(path))
     navigator.clipboard?.writeText(path).catch(() => {})
     toast(`${move ? 'Moving' : 'Copied'} ${entry.name}. Right-click a folder, then Paste here`)
+  }
+
+  /** Right-click on one of several picked rows. */
+  const showMany = (ev: MouseEvent, many: Item[]) => {
+    ev.preventDefault()
+    ev.stopPropagation()
+    setMenu({ x: ev.clientX, y: ev.clientY, path: many[0].path, entry: many[0].entry, many })
   }
 
   /** Right-click on a row (entry) or on empty space (entry null, path the tree's folder). */
@@ -132,8 +196,8 @@ export function useTreeMenu({ cluster, root, load, expand, forget, upload, lande
   )
 
   const element = <>
-    {menu && <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} sections={act(menu.path, menu.entry)} />}
+    {menu && <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} sections={menu.many ? actMany(menu.many) : act(menu.path, menu.entry)} />}
     {dialog}
   </>
-  return { show, newFolder, uploadInto, heldLine, element, at: menu?.entry ? menu.path : null }
+  return { show, showMany, newFolder, newFile, uploadInto, heldLine, element, at: menu?.entry ? menu.path : null }
 }

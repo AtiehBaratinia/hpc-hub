@@ -7,7 +7,7 @@ import code from '../../../pages/Code.tsx?raw'
 import type { Entry } from '../../../types/files'
 import bar from './TreeBar.tsx?raw'
 import tree from './Tree.tsx?raw'
-import { crumbs, opens, followRoot, treeMenu, unfold, upOne, type TreeActions } from './treeNav'
+import { crumbs, followRoot, manyMenu, opens, pick, treeMenu, unfold, upOne, type TreeActions } from './treeNav'
 
 const f = (name: string): Entry => ({ name, kind: 'f', size: 1, mtime: 0 })
 const d = (name: string): Entry => ({ name, kind: 'd', size: 4096, mtime: 0 })
@@ -100,7 +100,7 @@ describe("the tree's toolbar", () => {
 
 describe("the tree's right-click menu", () => {
   const acts = () => Object.fromEntries(['open', 'browse', 'root', 'copyPath', 'download', 'rename', 'zip', 'copy',
-    'move', 'delete', 'newFolder', 'upload', 'paste'].map((k) => [k, vi.fn()])) as unknown as TreeActions
+    'move', 'delete', 'newFolder', 'newFile', 'upload', 'paste'].map((k) => [k, vi.fn()])) as unknown as TreeActions
   const labels = (m: ReturnType<typeof treeMenu>) => m.filter((s) => s.length).map((s) => s.map((i) => i.label))
   const shared = [['Copy path'], ['Download', 'Rename…', 'Make a zip', 'Copy, then paste on any cluster',
     'Move, then paste in another folder'], ['Delete…']]
@@ -118,11 +118,11 @@ describe("the tree's right-click menu", () => {
   })
   it("on a folder: make it the tree's, add to it, and Paste once something is put aside", () => {
     const m = labels(treeMenu('/home/jdoe/data', d('data'), true, acts()))
-    expect(m).toEqual([["Open as the tree's folder"], ['New folder…', 'Upload files here…', 'Paste here'], ...shared])
-    expect(labels(treeMenu('/home/jdoe/data', d('data'), false, acts()))[1]).toEqual(['New folder…', 'Upload files here…'])
+    expect(m).toEqual([["Open as the tree's folder"], ['New file…', 'New folder…', 'Upload files here…', 'Paste here'], ...shared])
+    expect(labels(treeMenu('/home/jdoe/data', d('data'), false, acts()))[1]).toEqual(['New file…', 'New folder…', 'Upload files here…'])
   })
   it("on empty space: the tree's folder", () => {
-    expect(labels(treeMenu('/home/jdoe', null, false, acts()))).toEqual([['New folder…', 'Upload files here…'],
+    expect(labels(treeMenu('/home/jdoe', null, false, acts()))).toEqual([['New file…', 'New folder…', 'Upload files here…'],
       ['Copy path']])
   })
   it('each item does its own thing', () => {
@@ -135,5 +135,33 @@ describe("the tree's right-click menu", () => {
     expect(a.paste).toHaveBeenCalledOnce()
     expect(a.download).toHaveBeenCalledOnce()
     expect(m.find((i) => i.label === 'Delete…')?.danger).toBe(true)
+  })
+})
+
+// 2026-12-01: "I can't select multiple files or folders ... copy them or create a zip from them"
+describe('picking several', () => {
+  const rows = ['/home/jdoe/d/a', '/home/jdoe/d/b', '/home/jdoe/d/c', '/home/jdoe/d/e']
+  it('Ctrl/⌘+click adds and drops, in one folder', () => {
+    let p = pick(null, rows[0], '/home/jdoe/d', rows, 'toggle')
+    p = pick(p, rows[2], '/home/jdoe/d', rows, 'toggle')
+    expect(p?.paths).toEqual([rows[0], rows[2]])
+    p = pick(p, rows[0], '/home/jdoe/d', rows, 'toggle')
+    expect(p?.paths).toEqual([rows[2]])
+    expect(pick(p, rows[2], '/home/jdoe/d', rows, 'toggle')).toBeNull()  // the last one dropped: nothing picked
+  })
+  it('Shift+click takes the rows between, either way', () => {
+    const p = pick(null, rows[3], '/home/jdoe/d', rows, 'toggle')
+    expect(pick(p, rows[1], '/home/jdoe/d', rows, 'range')?.paths).toEqual([rows[1], rows[2], rows[3]])
+  })
+  it('a click in another folder starts again there', () => {
+    const p = pick(null, rows[0], '/home/jdoe/d', rows, 'toggle')
+    expect(pick(p, '/home/jdoe/x/f', '/home/jdoe/x', ['/home/jdoe/x/f'], 'range'))
+      .toEqual({ dir: '/home/jdoe/x', paths: ['/home/jdoe/x/f'], anchor: '/home/jdoe/x/f' })
+  })
+  it('the menu on several offers download, a zip, copy, move and delete', () => {
+    const labels = manyMenu(3, { download: () => {}, zip: () => {}, copy: () => {}, move: () => {}, delete: () => {} })
+      .flat().map((i) => i.label)
+    expect(labels).toEqual(['Download 3 items', 'Make a zip of 3 items…', 'Copy, then paste on any cluster',
+      'Move, then paste in another folder', 'Delete 3 items…'])
   })
 })

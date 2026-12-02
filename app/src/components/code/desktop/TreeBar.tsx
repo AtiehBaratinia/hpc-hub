@@ -1,4 +1,4 @@
-import { ChevronRight, Eye, EyeOff, FolderPlus, RefreshCw, Upload } from 'lucide-react'
+import { ChevronRight, Eye, EyeOff, FilePlus, FolderPlus, RefreshCw, Upload } from 'lucide-react'
 import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react'
 
 import { IconButton } from '../../ui/IconButton'
@@ -6,9 +6,9 @@ import { crumbs } from './treeNav'
 
 /** Over the tree, as in Colab's Files pane: the project switcher and Upload, New folder, Refresh and hidden files;
  *  under them where the tree is, each folder a click away. */
-export function TreeBar({ head, root, home, hidden, onHidden, onUpload, onNewFolder, onRefresh, onRoot }: {
+export function TreeBar({ head, root, home, hidden, onHidden, onUpload, onNewFile, onNewFolder, onRefresh, onRoot }: {
   head: ReactNode; root: string; home: string; hidden: boolean
-  onHidden: () => void; onUpload: () => void; onNewFolder: () => void; onRefresh: () => void
+  onHidden: () => void; onUpload: () => void; onNewFile: () => void; onNewFolder: () => void; onRefresh: () => void
   onRoot: (path: string) => void
 }) {
   const line = useRef<HTMLDivElement>(null)
@@ -21,6 +21,7 @@ export function TreeBar({ head, root, home, hidden, onHidden, onUpload, onNewFol
       <div className="flex h-10 items-center gap-0.5 px-2">
         {head}
         <IconButton icon={Upload} label="Upload files here" small onClick={onUpload} />
+        <IconButton icon={FilePlus} label="New file" small onClick={onNewFile} />
         <IconButton icon={FolderPlus} label="New folder" small onClick={onNewFolder} />
         <IconButton icon={RefreshCw} label="Refresh" small onClick={onRefresh} />
         <button type="button" onClick={onHidden} aria-pressed={hidden} aria-label="Show hidden files"

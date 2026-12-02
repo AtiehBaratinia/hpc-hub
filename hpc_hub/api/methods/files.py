@@ -94,6 +94,14 @@ def make_zip(cluster: str, path: str) -> None:
     remote_fs.make_zip(hub().connected(cluster).ssh, path)
 
 
+@method("files.zip_many", slow=True)
+def zip_many(cluster: str, paths: list[str], name: str) -> None:
+    """Several files or folders of one folder into one archive, name.zip in that folder."""
+    if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
+        raise ValueError("paths: a list of paths")
+    remote_fs.zip_many(hub().connected(cluster).ssh, paths, name)
+
+
 @method("files.extract", slow=True)
 def extract(cluster: str, path: str) -> None:
     remote_fs.extract(hub().connected(cluster).ssh, path)

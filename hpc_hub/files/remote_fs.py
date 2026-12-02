@@ -249,6 +249,20 @@ def zip_command(path: str) -> str:
             f"else tar czf {q(name + '.tar.gz')} {q(name)}; fi")
 
 
+def zip_many_command(paths: list[str], name: str) -> str:
+    """Several files or folders of one folder into one archive, name.zip there (name.tar.gz without zip)."""
+    folders = {posixpath.split(p.rstrip("/"))[0] or "/" for p in paths}
+    if not paths or len(folders) != 1:
+        raise FsError("Pick files and folders from one folder")
+    name = name.strip().removesuffix(".zip").removesuffix(".tar.gz")
+    if not name or "/" in name or name in (".", ".."):
+        raise FsError("Name the zip without slashes")
+    items = " ".join(q("./" + posixpath.basename(p.rstrip("/"))) for p in paths)  # never read as options
+    out = "./" + name
+    return (f"cd {q(folders.pop())} && if command -v zip >/dev/null; then zip -qry {q(out + '.zip')} {items}; "
+            f"else tar czf {q(out + '.tar.gz')} {items}; fi")
+
+
 def unzip_command(path: str) -> str:
     parent, name = posixpath.split(path)
     name = "./" + name  # never an option, whatever the file is called
@@ -263,6 +277,10 @@ def unzip_command(path: str) -> str:
 
 def make_zip(ssh: SshMaster, path: str) -> None:
     _long(ssh, zip_command(path), timeout=3600)
+
+
+def zip_many(ssh: SshMaster, paths: list[str], name: str) -> None:
+    _long(ssh, zip_many_command(paths, name), timeout=3600)
 
 
 def extract(ssh: SshMaster, path: str) -> None:

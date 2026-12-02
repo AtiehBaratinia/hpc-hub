@@ -22,7 +22,7 @@ describe('a page the browser shows', () => {
 
 describe("the tree's right-click menu on a page", () => {
   it('has Open in browser and Download, wired to the page', () => {
-    expect(tree).toContain('onContextMenu={(ev) => menu.show(ev, path, e)}')
+    expect(tree).toContain('menu.show(ev, path, e)')
     expect(menu).toContain('browse: () => onBrowse?.(path)')
     expect(menu).toContain('download: () => onDownload?.(path)')
     expect(pane).toContain('onBrowse={onBrowse} onDownload={onDownload}')

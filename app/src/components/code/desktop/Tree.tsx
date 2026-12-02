@@ -12,7 +12,7 @@ import { basename, isDir, join, kind, parent } from '../../files/format'
 import { Spinner } from '../../ui/Spinner'
 import { inside } from './paths'
 import { TreeBar } from './TreeBar'
-import { opens, unfold, upOne } from './treeNav'
+import { opens, pick, unfold, upOne, type Picked } from './treeNav'
 import { useTreeMenu } from './useTreeMenu'
 
 type Node = { entries: Entry[] | null; error: string }
@@ -40,6 +40,8 @@ export function Tree({ cluster, root, home, head, current, onOpen, onOther, onBr
   const [nodes, setNodes] = useState<Record<string, Node>>({})
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [hidden, setHidden] = useState(false)
+  const [picked, setPicked] = useState<Picked | null>(null)  // several, Ctrl/⌘+click and Shift+click, in one folder
+  useEffect(() => setPicked(null), [cluster, root])
   const toast = useToast()
   const box = useRef<HTMLDivElement>(null)
   const [target, setTarget] = useState<string | null>(null)  // the folder files dragged here would go to
@@ -140,7 +142,7 @@ export function Tree({ cluster, root, home, head, current, onOpen, onOther, onBr
 
   const openFile = (path: string, e: Entry) => (opens(e) ? onOpen(path) : onOther(path))
   const menu = useTreeMenu({
-    cluster, root, load, onBrowse, onDownload, onRoot, open: openFile,
+    cluster, root, load, onBrowse, onDownload, onRoot, open: openFile, afterMany: () => setPicked(null),
     expand: (dir) => {
       if (dir === root) return
       setOpen((o) => new Set(o).add(dir))
@@ -157,6 +159,7 @@ export function Tree({ cluster, root, home, head, current, onOpen, onOther, onBr
 
   /** Up and down go along the rows, right unfolds a folder, left folds it or goes to the folder it is in. */
   const onKey = (ev: KeyboardEvent<HTMLDivElement>) => {
+    if (ev.key === 'Escape' && picked) { setPicked(null); ev.preventDefault(); return }
     const all = [...(box.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])]
     const i = all.indexOf(document.activeElement as HTMLElement)
     if (i < 0) return
@@ -183,8 +186,10 @@ export function Tree({ cluster, root, home, head, current, onOpen, onOther, onBr
     if (!list.length) {
       return <p data-drop={dir} className="py-1 text-sm text-dim" style={{ paddingLeft: 12 + depth * 14 }}>Empty</p>
     }
+    const siblings = list.map((e) => join(dir, e.name))
     return list.map((e) => {
       const path = join(dir, e.name)
+      const chosen = !!picked?.paths.includes(path)
       const isOpen = open.has(path)
       const folder = isDir(e)
       const Icon = iconOf(e, isOpen)
@@ -192,10 +197,27 @@ export function Tree({ cluster, root, home, head, current, onOpen, onOther, onBr
         <div key={path}>
           <button type="button" title={path} data-drop={folder ? path : dir} data-row data-path={path}
             data-dir={folder ? '' : undefined} aria-expanded={folder ? isOpen : undefined}
-            onClick={() => (folder ? toggle(path) : openFile(path, e))}
-            onContextMenu={(ev) => menu.show(ev, path, e)}
+            aria-selected={picked ? chosen : undefined}
+            onClick={(ev) => {
+              if (ev.ctrlKey || ev.metaKey || ev.shiftKey) {  // pick several, as in a file manager
+                ev.preventDefault()
+                return setPicked(pick(picked, path, dir, siblings, ev.shiftKey ? 'range' : 'toggle'))
+              }
+              setPicked(null)
+              if (folder) toggle(path)
+              else openFile(path, e)
+            }}
+            onContextMenu={(ev) => {
+              if (picked && chosen && picked.paths.length > 1) {
+                const byPath = new Map(list.map((x) => [join(dir, x.name), x]))
+                return menu.showMany(ev, picked.paths.flatMap((p) => byPath.get(p) ? [{ path: p, entry: byPath.get(p)! }] : []))
+              }
+              setPicked(null)
+              menu.show(ev, path, e)
+            }}
             className={`flex h-7 w-full items-center gap-1.5 truncate rounded-md pr-2 text-left text-sm
-              transition-colors duration-90 hover:bg-hover ${current === path ? 'bg-selected font-semibold'
+              transition-colors duration-90 hover:bg-hover ${chosen ? 'bg-selected ring-1 ring-accent/50'
+                : current === path ? 'bg-selected font-semibold'
                 : menu.at === path ? 'bg-hover' : ''}
               ${!folder && !opens(e) ? 'text-dim' : ''} ${folder && target === path ? 'bg-selected ring-2 ring-accent' : ''}`}
             style={{ paddingLeft: 6 + depth * 14 }}>
@@ -214,7 +236,8 @@ export function Tree({ cluster, root, home, head, current, onOpen, onOther, onBr
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <TreeBar head={head} root={root} home={home} hidden={hidden} onHidden={() => setHidden(!hidden)}
-        onUpload={() => menu.uploadInto(root)} onNewFolder={() => menu.newFolder(root)} onRefresh={refresh}
+        onUpload={() => menu.uploadInto(root)} onNewFile={() => menu.newFile(root)}
+        onNewFolder={() => menu.newFolder(root)} onRefresh={refresh}
         onRoot={onRoot} />
       <div ref={box} data-drop={root} onKeyDown={onKey} onContextMenu={(ev) => menu.show(ev, root, null)}
         className={`min-h-0 flex-1 overflow-auto px-1 pb-2 ${target === root ? 'rounded-md ring-2 ring-accent ring-inset' : ''}`}>
@@ -230,6 +253,14 @@ export function Tree({ cluster, root, home, head, current, onOpen, onOther, onBr
         {rows(root, 0)}
         {target && <p className="px-2 pt-2 text-xs text-dim">Drop to upload into {target.split('/').pop() || target}</p>}
       </div>
+      {picked && picked.paths.length > 1 && (
+        <div role="status" className="flex shrink-0 items-center gap-1 border-t border-line px-2 py-1 text-xs text-dim">
+          <span className="min-w-0 flex-1 truncate"><b className="text-text">{picked.paths.length} selected</b>.
+            Right-click one for download, zip, copy, move or delete.</span>
+          <button type="button" onClick={() => setPicked(null)}
+            className="h-6 shrink-0 rounded-md px-1.5 font-semibold hover:bg-hover">Clear</button>
+        </div>
+      )}
       {menu.heldLine}
       {menu.element}
     </div>

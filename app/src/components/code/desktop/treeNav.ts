@@ -48,17 +48,49 @@ export function followRoot(path: string, root: string, known: string[]): string 
 export type TreeActions = {
   open: () => void; browse: () => void; root: () => void; copyPath: () => void; download: () => void
   rename: () => void; zip: () => void; copy: () => void; move: () => void; delete: () => void
-  newFolder: () => void; upload: () => void; paste: () => void
+  newFolder: () => void; newFile: () => void; upload: () => void; paste: () => void
 }
 
 /** The tree's right-click menu: on a file, on a folder, or on empty space (entry null: the tree's folder). The Files
  *  page's menu, less what belongs to that page (Edit in Code, VS Code), with the tree's own Open first. */
 export function treeMenu(path: string, entry: Entry | null, canPaste: boolean, a: TreeActions): MenuItem[][] {
   const files = menuFor(entry, canPaste, { ...a, edit: () => {} })
-  if (!entry) return files
-  const here = [{ label: 'New folder…', onClick: a.newFolder }, { label: 'Upload files here…', onClick: a.upload },
+  if (!entry) return [[{ label: 'New file…', onClick: a.newFile }, ...files[0]], ...files.slice(1)]
+  const here = [{ label: 'New file…', onClick: a.newFile }, { label: 'New folder…', onClick: a.newFolder },
+    { label: 'Upload files here…', onClick: a.upload },
     ...(canPaste ? [{ label: 'Paste here', onClick: a.paste }] : [])]
   const first = isDir(entry) ? [{ label: "Open as the tree's folder", onClick: a.root }]
     : [{ label: 'Open', onClick: a.open }, ...(isPage(path) ? [{ label: 'Open in browser', onClick: a.browse }] : [])]
   return [first, isDir(entry) ? here : [], ...files.slice(1)]
+}
+
+/** Several files and folders picked in one folder (2026-12-01: "I can't select multiple files or folders ... copy
+ *  them or create a zip from them"). One folder at a time, so copy, move and zip have one place they come from. */
+export type Picked = { dir: string; paths: string[]; anchor: string }
+
+/** Ctrl/⌘+click (toggle) adds or drops one; Shift+click (range) takes everything from the last one clicked to this
+ *  one, in the order shown. A click in another folder starts again there. siblings: that folder's rows, in order. */
+export function pick(was: Picked | null, path: string, dir: string, siblings: string[], how: 'toggle' | 'range'):
+  Picked | null {
+  if (!was || was.dir !== dir) return { dir, paths: [path], anchor: path }
+  if (how === 'range') {
+    const a = siblings.indexOf(was.anchor), b = siblings.indexOf(path)
+    if (a < 0 || b < 0) return { dir, paths: [path], anchor: path }
+    return { dir, paths: siblings.slice(Math.min(a, b), Math.max(a, b) + 1), anchor: was.anchor }
+  }
+  const paths = was.paths.includes(path) ? was.paths.filter((p) => p !== path) : [...was.paths, path]
+  return paths.length ? { dir, paths, anchor: path } : null
+}
+
+export type ManyActions = { download: () => void; zip: () => void; copy: () => void; move: () => void
+  delete: () => void }
+
+/** The menu on several picked items: the Files page's, with Make a zip of them all. */
+export function manyMenu(count: number, a: ManyActions): MenuItem[][] {
+  return [
+    [{ label: `Download ${count} items`, onClick: a.download }, { label: `Make a zip of ${count} items…`, onClick: a.zip },
+      { label: 'Copy, then paste on any cluster', onClick: a.copy },
+      { label: 'Move, then paste in another folder', onClick: a.move }],
+    [{ label: `Delete ${count} items…`, onClick: a.delete, danger: true }],
+  ]
 }
