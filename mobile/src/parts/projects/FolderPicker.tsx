@@ -4,6 +4,7 @@ import { ArrowUp, Eye, EyeOff, Folder, FolderPlus, Pencil } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t, tn } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { Folder as FolderList, Place, Places, ProjectCluster } from '@shared/types/projects'
 import { Button, Chips, Field, List, MainButton, Row, Dialog } from '../../ui'
@@ -20,7 +21,7 @@ export function short(path: string, home: string) {
 export function FolderPicker({ cluster, start, onPick, onClose, projects = [] }:
   { cluster: ProjectCluster; start: string; onPick: (path: string) => void; onClose: () => void;
     projects?: Place[] }) {
-  const [places, setPlaces] = useState<Place[]>([{ label: 'Home', path: '~' }])
+  const [places, setPlaces] = useState<Place[]>(() => [{ label: t('phone.projects.picker.home'), path: '~' }])
   const [at, setAt] = useState<FolderList | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -55,52 +56,56 @@ export function FolderPicker({ cluster, start, onPick, onClose, projects = [] }:
   const folders = (at?.folders ?? []).filter((f) => hidden || !f.startsWith('.'))
 
   return (
-    <Dialog title={`Choose a folder on ${shortCluster(cluster.name)}`} onClose={onClose}
+    <Dialog title={t('phone.projects.picker.title', { cluster: shortCluster(cluster.name) })} onClose={onClose}
       actions={<MainButton disabled={!at} onClick={() => { if (at) { onClose(); onPick(at.path) } }}>
-        Choose this folder</MainButton>}>
+        {t('phone.projects.picker.choose')}</MainButton>}>
       <div className="px-5">
         <Chips one value={[]} onChange={([path]) => path && load(path)}
           options={jumps.map((p) => [p.path, p.label] as const)} />
       </div>
 
       <div className="mt-1 flex items-center gap-1 px-1">
-        <button aria-label="Up one folder" disabled={!at || at.path === '/'} onClick={() => at && load(parent(at.path))}
+        <button aria-label={t('phone.projects.picker.up')} disabled={!at || at.path === '/'} onClick={() => at && load(parent(at.path))}
           className="grid size-12 shrink-0 place-items-center rounded-full text-dim active:bg-pressed disabled:opacity-40">
           <ArrowUp size={22} /></button>
         <p className="min-w-0 flex-1 py-1 font-mono text-sm break-words">{wrapPath(at ? short(at.path, at.home) : start)}</p>
-        <button aria-label="Type a path" onClick={() => setTyping(typing === null ? at?.path ?? '' : null)}
+        <button aria-label={t('phone.projects.picker.typePath')} onClick={() => setTyping(typing === null ? at?.path ?? '' : null)}
           className="grid size-12 shrink-0 place-items-center rounded-full text-dim active:bg-pressed"><Pencil size={20} /></button>
-        <button aria-label={hidden ? 'Hide hidden folders' : 'Show hidden folders'} onClick={() => setHidden(!hidden)}
+        <button aria-label={hidden ? t('phone.projects.picker.hideHidden') : t('phone.projects.picker.showHidden')}
+          onClick={() => setHidden(!hidden)}
           className="grid size-12 shrink-0 place-items-center rounded-full text-dim active:bg-pressed">
           {hidden ? <EyeOff size={20} /> : <Eye size={20} />}</button>
       </div>
 
       {typing !== null && (
         <form className="px-5" onSubmit={(e) => { e.preventDefault(); if (typing.trim()) load(typing.trim()) }}>
-          <Field label="Go to a path" value={typing} autoFocus autoCapitalize="none" autoCorrect="off"
-            spellCheck={false} placeholder="~/myproj or /scratch" onChange={(e) => setTyping(e.target.value)} />
+          <Field label={t('phone.projects.picker.goTo')} value={typing} autoFocus autoCapitalize="none" autoCorrect="off"
+            spellCheck={false} placeholder={t('phone.projects.picker.goToPlaceholder')} onChange={(e) => setTyping(e.target.value)} />
         </form>
       )}
 
       {naming !== null && (
         <form className="px-5 pb-3" onSubmit={(e) => { e.preventDefault(); newFolder() }}>
-          <Field label="New folder name" value={naming} autoFocus autoCapitalize="none" autoCorrect="off"
+          <Field label={t('phone.projects.picker.newName')} value={naming} autoFocus autoCapitalize="none" autoCorrect="off"
             spellCheck={false} onChange={(e) => setNaming(e.target.value)} />
           <div className="flex gap-3">
-            <Button type="button" className="flex-1" onClick={() => setNaming(null)}>Don't make it</Button>
-            <Button type="submit" className="flex-1" disabled={!naming.trim()}>Make folder</Button>
+            <Button type="button" className="flex-1" onClick={() => setNaming(null)}>
+              {t('phone.projects.picker.dontMake')}</Button>
+            <Button type="submit" className="flex-1" disabled={!naming.trim()}>{t('phone.projects.picker.make')}</Button>
           </div>
         </form>
       )}
 
       {error && <p className="px-5 py-2 select-text text-bad">{error}</p>}
       <List>
-        {naming === null && <Row icon={FolderPlus} label="New folder here" onPress={() => setNaming('')} />}
+        {naming === null && <Row icon={FolderPlus} label={t('phone.projects.picker.newHere')}
+          onPress={() => setNaming('')} />}
         {loading && !at
           ? <div className="grid h-40 place-items-center"><Spinner size={24} /></div>
           : folders.length === 0
             ? <p className="py-10 text-center text-dim">
-                {at && at.folders.length ? `${at.folders.length} hidden folders` : 'No folders here'}</p>
+                {at && at.folders.length ? tn('phone.projects.picker.hiddenFolders', at.folders.length)
+                  : t('phone.projects.picker.none')}</p>
             : folders.map((f) => (
               <Row key={f} icon={Folder} label={<span className="break-all">{f}</span>} opens
                 onPress={() => at && load(join(at.path, f))} />
@@ -113,6 +118,6 @@ export function FolderPicker({ cluster, start, onPick, onClose, projects = [] }:
 
 /** A folder as a row's value: "Home folder" for ~, else the path in mono, wrapping after slashes. */
 export function folderText(path: string) {
-  return path === '~' || path === '~/' ? 'Home folder'
+  return path === '~' || path === '~/' ? t('phone.projects.homeFolder')
     : <span className="font-mono text-sm break-words">{wrapPath(path)}</span>
 }

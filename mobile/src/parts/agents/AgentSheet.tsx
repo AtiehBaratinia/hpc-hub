@@ -10,6 +10,7 @@ import { basename } from '@shared/components/files/format'
 import { chatPlace, sendable, when } from '@shared/components/tools/format'
 import { startAgent } from '@shared/components/tools/run'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t } from '@shared/i18n'
 import { useGo } from '@shared/nav'
 import { call } from '@shared/rpc'
 import type { AgentInfo, Chats, ToolSetup } from '@shared/types/tools'
@@ -56,23 +57,27 @@ export function AgentSheet({ setup, agent: a, project = '', onClose }:
   const list = chats?.chats ?? []
   const shown = list.filter((c) => words.every((w) => `${c.name} ${c.first} ${c.last} ${c.cwd}`.toLowerCase()
     .includes(w)))
-  const where = project ? `in ${basename(project)}` : `on ${shortName(setup)}`
-  const status = error ? `Could not read chats: ${error}` : !chats ? 'Loading your chats'
-    : list.length ? (chats.cached ? 'Checking for newer ones' : '')
-      : project ? 'No chats here yet.' : 'No chats yet.'
+  const title = project ? t('phone.agents.agentSheet.titleIn', { agent: a.name, folder: basename(project) })
+    : t('phone.agents.agentSheet.titleOn', { agent: a.name, cluster: shortName(setup) })
+  const status = error ? t('phone.agents.agentSheet.couldNotRead', { error })
+    : !chats ? t('phone.agents.agentSheet.loading')
+    : list.length ? (chats.cached ? t('phone.agents.agentSheet.checking') : '')
+      : project ? t('phone.agents.agentSheet.noChatsHere') : t('phone.agents.agentSheet.noChats')
 
   return (
-    <Dialog title={`${a.name} ${where}`} icon={agentIcon(a.id)} width={560} onClose={onClose}
-      actions={<MainButton disabled={asks && !fits} onClick={() => run(folder.trim() || '~', '')}>Start</MainButton>}>
+    <Dialog title={title} icon={agentIcon(a.id)} width={560} onClose={onClose}
+      actions={<MainButton disabled={asks && !fits} onClick={() => run(folder.trim() || '~', '')}>
+        {t('phone.agents.agentSheet.start')}</MainButton>}>
       <div className="px-5">
-        <TextArea label="Task (optional)" value={task} rows={3} onChange={(e) => setTask(e.target.value)}
-          placeholder="Fix the failing test in train.py" />
+        <TextArea label={t('phone.agents.agentSheet.task')} value={task} rows={3} onChange={(e) => setTask(e.target.value)}
+          placeholder={t('phone.agents.agentSheet.taskPlaceholder')} />
         <FolderField cluster={setup.id} name={setup.name} value={folder} onChange={setFolder} />
       </div>
       <Section>
-        <ToggleRow label="Use a new compute node" checked={newNode} onChange={setNewNode}
-          sub={newNode ? 'A node just for this agent' : setup.node ? `Shares ${setup.node} with your other sessions`
-            : 'Gets a node when it starts'} />
+        <ToggleRow label={t('phone.agents.node.useNew')} checked={newNode} onChange={setNewNode}
+          sub={newNode ? t('phone.agents.node.justThisAgent')
+            : setup.node ? t('phone.agents.node.shares', { node: setup.node })
+            : t('phone.agents.node.whenItStarts')} />
         {a.remote_label && <ToggleRow label={a.remote_label} sub={a.remote_hint} checked={remote} onChange={setRemote} />}
         {a.options.map((o) => (
           <div key={o.key} className="border-b border-line px-5 pb-2">
@@ -83,14 +88,15 @@ export function AgentSheet({ setup, agent: a, project = '', onClose }:
       </Section>
       {asks && cluster && <section className="pt-5">
         <h3 className="px-5 pb-1 text-xs font-semibold tracking-wide text-dim uppercase">
-          {newNode ? 'New compute node' : 'Compute node'}</h3>
-        <p className="px-5 pb-2.5 text-sm text-dim">{newNode ? 'Asked for when the agent starts.'
-          : 'You have no node yet, so it asks for one.'}</p>
+          {newNode ? t('phone.agents.node.newTitle') : t('phone.agents.node.title')}</h3>
+        <p className="px-5 pb-2.5 text-sm text-dim">{newNode ? t('phone.agents.node.askedAtStart')
+          : t('phone.agents.node.noNodeYet')}</p>
         <NodeFields cluster={cluster} value={profile} onChange={setProfile} onValid={setFits} now />
       </section>}
-      <Section title={project ? 'Or continue a chat here' : 'Or continue a chat'} note={status || undefined}>
+      <Section title={project ? t('phone.agents.agentSheet.continueHere') : t('phone.agents.agentSheet.continue')}
+        note={status || undefined}>
         {list.length > 6 && <div className="border-b border-line px-5 py-2">
-          <SearchField value={query} onChange={setQuery} placeholder="Search chats" /></div>}
+          <SearchField value={query} onChange={setQuery} placeholder={t('phone.agents.agentSheet.search')} /></div>}
         {!chats && !error && <div className="grid place-items-center border-b border-line py-5"><Spinner /></div>}
         {shown.map((c) => (
           <Row key={c.id} label={c.name} onPress={() => run(c.cwd || '~', c.id, c.name.slice(0, 40))}

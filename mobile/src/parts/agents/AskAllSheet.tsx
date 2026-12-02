@@ -7,6 +7,7 @@ import { useClusters } from '@shared/components/clusters/store'
 import { IconToggleRow } from '@shared/components/e/IconToggleRow'
 import { answersFolder, sendable } from '@shared/components/tools/format'
 import { startAsk } from '@shared/components/tools/run'
+import { t } from '@shared/i18n'
 import { useGo } from '@shared/nav'
 import { call } from '@shared/rpc'
 import type { ToolSetup } from '@shared/types/tools'
@@ -41,8 +42,8 @@ export function AskAllSheet({ setup, folder: first = '', onClose }:
   const chosen = setup.agents.filter((a) => picked[a.id] && usable(a.id)).map((a) => a.id)
 
   const ask = () => {
-    if (!prompt.trim()) { setNote('Write a prompt first'); return }
-    if (!chosen.length) { setNote('Pick at least one agent'); return }
+    if (!prompt.trim()) { setNote(t('phone.agents.askAll.writePrompt')); return }
+    if (!chosen.length) { setNote(t('phone.agents.askAll.pickAgent')); return }
     const where = folder.trim() || '~'
     onClose()
     startAsk(setup.id, { folder: where, out: out.trim() || answersFolder(where), prompt, agents: chosen, discuss,
@@ -50,35 +51,39 @@ export function AskAllSheet({ setup, folder: first = '', onClose }:
   }
 
   return (
-    <Dialog title={`Ask all on ${shortName(setup)}`} width={560} onClose={onClose}
-      actions={<MainButton disabled={!setup.node && !fits} onClick={ask}>Ask all</MainButton>}>
+    <Dialog title={t('phone.agents.askAll.title', { cluster: shortName(setup) })} width={560} onClose={onClose}
+      actions={<MainButton disabled={!setup.node && !fits} onClick={ask}>{t('phone.agents.askAll.button')}</MainButton>}>
       <div className="px-5">
         {note && <p className="pb-1 font-semibold text-bad">{note}</p>}
-        <TextArea label="Prompt" value={prompt} rows={5} onChange={(e) => { setPrompt(e.target.value); setNote('') }}
-          placeholder="Which of these two plotting scripts is easier to maintain, and why?" />
+        <TextArea label={t('phone.agents.askAll.prompt')} value={prompt} rows={5}
+          onChange={(e) => { setPrompt(e.target.value); setNote('') }}
+          placeholder={t('phone.agents.askAll.promptPlaceholder')} />
         <FolderField cluster={setup.id} name={setup.name} value={folder} onChange={setFolder} />
-        <Field label="Answers go to" value={out} placeholder="A new folder inside the one above" autoCapitalize="none"
-          autoCorrect="off" spellCheck={false} onChange={(e) => setOut(e.target.value)} />
+        <Field label={t('phone.agents.askAll.answersGoTo')} value={out} placeholder={t('phone.agents.askAll.answersPlaceholder')}
+          autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => setOut(e.target.value)} />
       </div>
-      <Section title="Who answers" note={checkFailed ? 'Could not check which agents are installed.'
-        : !found ? 'Checking which ones are installed' : undefined}>
+      <Section title={t('phone.agents.askAll.whoAnswers')} note={checkFailed ? t('phone.agents.askAll.checkFailed')
+        : !found ? t('phone.agents.askAll.checking') : undefined}>
         {setup.agents.map((a) => (
           <IconToggleRow key={a.id} icon={agentIcon(a.id)} label={a.name} disabled={!usable(a.id)}
-            checked={Boolean(picked[a.id]) && usable(a.id)} sub={usable(a.id) ? undefined : 'Not installed'}
+            checked={Boolean(picked[a.id]) && usable(a.id)}
+            sub={usable(a.id) ? undefined : t('phone.agents.askAll.notInstalled')}
             onChange={(on) => { if (usable(a.id)) { setPicked({ ...picked, [a.id]: on }); setNote('') } }} />
         ))}
-        <ToggleRow label="Let them read each other's answers" checked={discuss} onChange={setDiscuss}
-          sub="Each one answers again after reading the others" />
+        <ToggleRow label={t('phone.agents.askAll.discuss')} checked={discuss} onChange={setDiscuss}
+          sub={t('phone.agents.askAll.discussHint')} />
       </Section>
       {setup.node
-        ? <div className="pt-5"><List><Row label="Compute node" value={setup.node} /></List></div>
+        ? <div className="pt-5"><List><Row label={t('phone.agents.node.title')} value={setup.node} /></List></div>
         : <>
             {cluster && <section className="pt-5">
-              <h3 className="px-5 pb-1 text-xs font-semibold tracking-wide text-dim uppercase">Compute node</h3>
-              <p className="px-5 pb-2.5 text-sm text-dim">You have no node yet, so it asks for one.</p>
+              <h3 className="px-5 pb-1 text-xs font-semibold tracking-wide text-dim uppercase">
+                {t('phone.agents.node.title')}</h3>
+              <p className="px-5 pb-2.5 text-sm text-dim">{t('phone.agents.node.noNodeYet')}</p>
               <NodeFields cluster={cluster} value={profile} onChange={setProfile} onValid={setFits} now />
             </section>}
-            <Section><ToggleRow label="Use this size next time" checked={remember} onChange={setRemember} /></Section>
+            <Section><ToggleRow label={t('phone.agents.askAll.rememberSize')} checked={remember}
+              onChange={setRemember} /></Section>
           </>}
     </Dialog>
   )

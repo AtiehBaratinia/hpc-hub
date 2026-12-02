@@ -13,6 +13,7 @@ import { chatState } from '@shared/components/chat/useChat'
 import { MonitorBar } from '@shared/components/terminals/MonitorBar'
 import { park } from '@shared/components/terminals/park'
 import { start, type Tab } from '@shared/components/terminals/tabs'
+import { t } from '@shared/i18n'
 import { useGo } from '@shared/nav'
 import { useBackLayer } from '../../nav'
 import { Button, IconBtn } from '../../ui'
@@ -49,7 +50,7 @@ export function TerminalPane({ tab, shown }: { tab: Tab; shown: boolean }) {
           <span className="min-w-0 flex-1 text-sm break-words">{b.text}</span>
           {b.button && <Button small kind="primary" className="shrink-0"
             onClick={b.cluster ? () => go('clusters', { cluster: b.cluster! }) : b.action}>{b.button}</Button>}
-          <IconBtn icon={X} label="Dismiss" small iconSize={14} onClick={() => dismiss(tab, b.id)} />
+          <IconBtn icon={X} label={t('phone.sessions.pane.dismiss')} small iconSize={14} onClick={() => dismiss(tab, b.id)} />
         </div>
       ))}
       <div className="relative min-h-0 flex-1">

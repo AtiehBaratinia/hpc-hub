@@ -15,6 +15,7 @@ import { lockOk } from '@shared/components/permissions/lock'
 import { LockSetupDialog } from '@shared/components/permissions/LockSetupDialog'
 import { Spinner } from '@shared/components/ui/Spinner'
 import { useEvent } from '@shared/hooks'
+import { t } from '@shared/i18n'
 import { setLeaveGuard } from '@shared/nav'
 import { call } from '@shared/rpc'
 import type { Session } from '@shared/types'
@@ -23,8 +24,8 @@ import { useBackLayer, usePhoneNav } from '../../nav'
 import { BackLayer, Button, ConfirmDialog, EmptyState, IconBtn, PageBar, Row, Section, ToggleRow, useToast } from '../../ui'
 import { LockSection } from './LockSection'
 
-const count = (on: number, all: number) => all ? `${on} of ${all} allowed` : 'None yet'
-const OWN = 'Your own'
+const count = (on: number, all: number) => all ? t('phone.agents.permissions.allowed', { on, all })
+  : t('phone.agents.permissions.noneYet')
 type Open = { kind: 'commands'; group: CommandGroup } | { kind: 'activity' | 'setup' | 'off' }
 
 export function Permissions() {
@@ -32,6 +33,7 @@ export function Permissions() {
   const { open: openPage } = usePhoneNav()
   const { cluster: active, session, connected } = useActiveCluster()
   const cluster = active?.id ?? ''
+  const OWN = t('phone.agents.permissions.yourOwn')
   const [perm, setPerm] = useState<ClaudePermissions | null>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [error, setError] = useState('')
@@ -76,14 +78,15 @@ export function Permissions() {
     setSaving(true)
     call<ClaudePermissions>('permissions.save', { cluster, allowed: draft.allowed, trash: draft.trash, ask: draft.ask,
       accept_edits: draft.accept_edits, lock_config: perm.lock.set_up ? draft.lock : null })
-      .then((p) => { show(p); toast(`Saved on ${name}. Running Claude sessions pick it up when restarted`) })
-      .catch((e: Error) => toast(`Could not save: ${e.message}`))
+      .then((p) => { show(p); toast(t('phone.agents.permissions.saved', { cluster: name })) })
+      .catch((e: Error) => toast(t('phone.agents.permissions.couldNotSave', { error: e.message })))
       .finally(() => setSaving(false))
   }
   // The lock edits settings.json too: read it again before anything saves over it
   const lockDone = (message: string) => { setOpen(null); toast(message); load() }
   const lockAction = (method: string, message: string) => call(method, { cluster })
-    .then(() => lockDone(message)).catch((e: Error) => lockDone(`Could not do it: ${e.message}`))
+    .then(() => lockDone(message))
+    .catch((e: Error) => lockDone(t('phone.agents.permissions.couldNotDo', { error: e.message })))
 
   const custom = draft?.custom ?? []
   const known = (c: string) => perm?.groups.some((g) => g.commands.includes(c)) || custom.includes(c)
@@ -92,24 +95,26 @@ export function Permissions() {
   let body
   if (!active) body = <div className="grid h-64 place-items-center"><Spinner size={24} /></div>
   else if (!connected || error.startsWith('Connect to')) body = <div className="h-[60vh]"><NotConnected
-    cluster={active} session={session} what="agent permissions" /></div>
-  else if (error) body = <EmptyState icon={CircleAlert} title="Could not read Claude's settings" text={error} report />
+    cluster={active} session={session} what={t('phone.agents.permissions.what')} /></div>
+  else if (error) body = <EmptyState icon={CircleAlert} title={t('phone.agents.permissions.couldNotRead')} text={error}
+    report />
   else if (!perm || !draft) body = <div className="grid h-64 place-items-center"><Spinner size={24} /></div>
   else body = (
     <>
       <Section title="Claude">
-        <ToggleRow label="Edit files without asking" checked={draft.accept_edits}
+        <ToggleRow label={t('phone.agents.permissions.editWithoutAsking')} checked={draft.accept_edits}
           onChange={(v) => edit({ accept_edits: v })} />
-        <ToggleRow label="Move deleted files to the trash" sub="Kept for 7 days" checked={draft.trash}
-          onChange={(v) => edit({ trash: v })} />
+        <ToggleRow label={t('phone.agents.permissions.trash')} sub={t('phone.agents.permissions.trashHint')}
+          checked={draft.trash} onChange={(v) => edit({ trash: v })} />
       </Section>
-      <Section title="Ask first">
+      <Section title={t('phone.agents.permissions.askFirst')}>
         {perm.asks.map((a) => (
           <ToggleRow key={a.key} label={askLabel(a.key, a.label)} checked={draft.ask.includes(a.key)}
             onChange={(v) => edit({ ask: v ? [...draft.ask, a.key].sort() : draft.ask.filter((k) => k !== a.key) })} />
         ))}
       </Section>
-      <Section title="Run without asking" note="Anything not allowed here asks you first.">
+      <Section title={t('phone.agents.permissions.runWithoutAsking')}
+        note={t('phone.agents.permissions.runWithoutAskingNote')}>
         {perm.groups.map((g) => (
           <Row key={g.title} label={GROUPS[g.title] ?? g.title} opens onPress={() => setOpen({ kind: 'commands', group: g })}
             sub={count(g.commands.filter((c) => allowed.has(c)).length, g.commands.length)} />
@@ -120,8 +125,8 @@ export function Permissions() {
       <LockSection status={perm.lock} config={draft.lock} onConfig={(lock) => edit({ lock })}
         onSetUp={() => setOpen({ kind: 'setup' })} onOff={() => setOpen({ kind: 'off' })}
         onActivity={() => setOpen({ kind: 'activity' })}
-        onUnlock={() => lockAction('permissions.lock_reset', 'Unlocked')} />
-      <p className="px-5 pt-5 text-sm text-dim">ChatGPT and Antigravity ask before running commands.</p>
+        onUnlock={() => lockAction('permissions.lock_reset', t('phone.agents.permissions.unlocked'))} />
+      <p className="px-5 pt-5 text-sm text-dim">{t('phone.agents.permissions.othersAsk')}</p>
     </>
   )
 
@@ -131,9 +136,9 @@ export function Permissions() {
         <span className="flex-1" />
         {connected && <>
           {loading && <Spinner />}
-          <IconBtn icon={RefreshCw} label="Reload from the cluster" onClick={load} />
+          <IconBtn icon={RefreshCw} label={t('phone.agents.permissions.reload')} onClick={load} />
           <Button kind="primary" disabled={!dirty || saving || !numbersOk} onClick={save}>
-            {saving && <Spinner size={14} />}Save</Button>
+            {saving && <Spinner size={14} />}{t('common.save')}</Button>
         </>}
       </PageBar>
       <div className="min-h-0 flex-1 overflow-y-auto pb-6">{body}</div>
@@ -156,12 +161,14 @@ export function Permissions() {
         </BackLayer>
       )}
       {open?.kind === 'off' && (
-        <ConfirmDialog title={`Turn off the passcode lock on ${name}?`} keep="Keep the lock" confirm="Turn off" danger
-          text="Claude takes messages without a code again." onClose={() => setOpen(null)}
-          onConfirm={() => lockAction('permissions.lock_off', 'Passcode lock is off')} />
+        <ConfirmDialog title={t('phone.agents.permissions.turnOffTitle', { cluster: name })}
+          keep={t('phone.agents.permissions.keepLock')} confirm={t('phone.agents.permissions.turnOff')} danger
+          text={t('phone.agents.permissions.turnOffText')} onClose={() => setOpen(null)}
+          onConfirm={() => lockAction('permissions.lock_off', t('phone.agents.permissions.lockOff'))} />
       )}
       {leaving && (
-        <ConfirmDialog title="Throw away your changes?" keep="Keep editing" confirm="Throw away" danger
+        <ConfirmDialog title={t('phone.agents.permissions.throwAwayTitle')}
+          keep={t('phone.agents.permissions.keepEditing')} confirm={t('phone.agents.permissions.throwAway')} danger
           onClose={() => setLeaving(null)} onConfirm={() => { setLeaveGuard(null); leaving() }} />
       )}
     </>

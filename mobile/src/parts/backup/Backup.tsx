@@ -19,32 +19,36 @@ import { useBackup } from '@shared/components/backup/useBackup'
 import { useActiveCluster } from '@shared/components/clusters/active'
 import { NotConnected } from '@shared/components/clusters/NotConnected'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t, type TextKey } from '@shared/i18n'
 import { useGo, usePageParams } from '@shared/nav'
 import type { Plan, Progress, Reminders } from '@shared/types/backup'
 import { Button, ConfirmDialog, Dialog, EmptyState, List, MainButton, PageBar, PickDialog, Row, ToggleRow } from '../../ui'
 
 export function Backup() {
   const { clusters, cluster, session, connected, error } = useActiveCluster()
-  if (error) return <EmptyState icon={CircleAlert} title="Could not load clusters" text={error} report />
+  if (error) return <EmptyState icon={CircleAlert} title={t('phone.backup.couldNotLoad')} text={error} report />
   if (!clusters || !cluster) return <div className="grid h-full place-items-center"><Spinner size={24} /></div>
-  if (!connected) return <div className="h-[60vh]"><NotConnected cluster={cluster} session={session} what="scratch" /></div>
+  if (!connected) return <div className="h-[60vh]"><NotConnected cluster={cluster} session={session}
+    what={t('phone.backup.what')} /></div>
   return <Flow key={cluster.id} id={cluster.id} name={shortName(cluster.name)} />
 }
 
-const STEPS: [Step[], string][] = [[['start', 'scanning'], 'Check'], [['risk'], 'At risk'], [['plan'], 'Plan'],
-  [['space'], 'Space'], [['copy', 'done'], 'Copy']]
+/** Each step's name is a key, looked up when shown. */
+const STEPS: [Step[], TextKey][] = [[['start', 'scanning'], 'phone.backup.steps.check'],
+  [['risk'], 'phone.backup.steps.atRisk'], [['plan'], 'phone.backup.steps.plan'],
+  [['space'], 'phone.backup.steps.space'], [['copy', 'done'], 'phone.backup.steps.copy']]
 
 /** The desktop's step bar, each number over its name so the five fit. */
 function StepBar({ step }: { step: Step }) {
   const at = STEPS.findIndex(([s]) => s.includes(step))
   return (
-    <ol className="flex items-center justify-between px-5 pb-5" aria-label="Steps">
+    <ol className="flex items-center justify-between px-5 pb-5" aria-label={t('phone.backup.steps.label')}>
       {STEPS.map(([, title], i) => (
         <li key={title} aria-current={i === at ? 'step' : undefined}
           className={`flex flex-col items-center gap-1 text-xs ${i === at ? 'font-semibold' : 'text-dim'}`}>
           <span className={`grid size-6 place-items-center rounded-full font-semibold ${i === at
             ? 'bg-accent text-on-accent' : 'border border-line-strong'}`}>{i + 1}</span>
-          {title}
+          {t(title)}
         </li>
       ))}
     </ol>
@@ -101,7 +105,7 @@ function Flow({ id, name }: { id: string; name: string }) {
       <PageBar>
         <span className="min-w-0 flex-1 truncate font-mono text-sm text-dim">{b.policy?.scratch}</span>
         <Button icon={BellRing} onClick={() => setRemind('open')}>
-          {b.reminders?.enabled ? 'Weekly check on' : 'Reminders'}</Button>
+          {b.reminders?.enabled ? t('phone.backup.weeklyOn') : t('phone.backup.reminders')}</Button>
       </PageBar>
       <div className="min-h-0 flex-1 overflow-y-auto pb-6">
         <StepBar step={b.step} />
@@ -125,9 +129,9 @@ function CopyStep({ plan, progress, job, onStop }:
     <div className="flex flex-col gap-3">
       <h2 className="flex items-center gap-3 px-5 text-lg font-semibold"><Spinner size={18} />
         {copying.title(gb(total))}</h2>
-      <div className="px-5"><Bar value={share} label="Copied" /></div>
+      <div className="px-5"><Bar value={share} label={t('phone.backup.copied')} /></div>
       <p className="px-5 text-dim tabular-nums">
-        {progress?.state === 'verifying' ? copying.verifying : progress?.detail || 'Starting'}</p>
+        {progress?.state === 'verifying' ? copying.verifying : progress?.detail || t('phone.backup.starting')}</p>
       {job && <p className="px-5 text-sm text-dim">{copying.job(job)}</p>}
       <Actions><Button onClick={() => setAsking(true)}>{copying.stop}</Button></Actions>
       {asking && <ConfirmDialog title={copying.stopTitle} text={copying.stopText} keep={copying.keep} confirm={copying.stop}
@@ -156,7 +160,8 @@ function RemindersDialog({ value, onSave, onClose }:
               className="h-9 rounded-lg border border-line-strong bg-window px-2.5 tabular-nums outline-none
                 focus:border-accent focus:ring-1 focus:ring-accent" />
           </label>
-          <Row label="Warn me" value={`${r.horizon_days} days ahead`} opens onPress={() => setPicking('horizon')} />
+          <Row label={t('phone.backup.warnMe')} value={t('phone.backup.daysAhead', { n: r.horizon_days })} opens
+            onPress={() => setPicking('horizon')} />
         </>}
       </List>
       {value?.next && r.enabled && <p className="px-5 pt-2 text-sm text-dim">{copy.next(new Date(value.next)
@@ -164,9 +169,9 @@ function RemindersDialog({ value, onSave, onClose }:
       {picking === 'day' && <PickDialog title={copy.day} value={String(day)} onClose={() => setPicking('')}
         onPick={(v) => setR({ ...r, days: [Number(v)] })}
         options={DAYS.map((d, i) => ({ value: String(i + 1), label: d }))} />}
-      {picking === 'horizon' && <PickDialog title="Warn me" value={String(r.horizon_days)} onClose={() => setPicking('')}
-        onPick={(v) => setR({ ...r, horizon_days: Number(v) })}
-        options={HORIZONS.map((d) => ({ value: String(d), label: `${d} days ahead` }))} />}
+      {picking === 'horizon' && <PickDialog title={t('phone.backup.warnMe')} value={String(r.horizon_days)}
+        onClose={() => setPicking('')} onPick={(v) => setR({ ...r, horizon_days: Number(v) })}
+        options={HORIZONS.map((d) => ({ value: String(d), label: t('phone.backup.daysAhead', { n: d }) }))} />}
     </Dialog>
   )
 }

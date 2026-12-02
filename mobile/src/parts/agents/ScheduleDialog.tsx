@@ -7,6 +7,7 @@ import { Chips } from '@shared/components/e/Chips'
 import { ownFrom, type OwnCompute } from '@shared/components/schedules/compute'
 import { computeText } from '@shared/components/schedules/format'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { Cluster, Limits, Profile } from '@shared/types/clusters'
 import type { ScheduleOptions, ScheduleStatus } from '@shared/types/schedules'
@@ -48,9 +49,9 @@ export function ScheduleDialog({ cluster: c, options: o, editing: sc, onClose, o
   const qos = o.profile.qos ?? ''
   useEffect(() => {
     if (own) return
-    const t = setTimeout(() => call<Limits>('clusters.partitions', { cluster, partition, qos }).then(setLimits)
+    const timer = setTimeout(() => call<Limits>('clusters.partitions', { cluster, partition, qos }).then(setLimits)
       .catch(() => {}), 250)
-    return () => clearTimeout(t)
+    return () => clearTimeout(timer)
   }, [cluster, partition, qos, own])
 
   const rename = (role: string, at: string) => { if (!sc) setName(slug(`${role}-${base(at)}`)) }
@@ -73,7 +74,8 @@ export function ScheduleDialog({ cluster: c, options: o, editing: sc, onClose, o
 
   const save = () => {
     const at = time.trim()
-    const why = !task.trim() ? 'Write a task first' : !TIME.test(at) ? 'Time must look like 02:00' : ''
+    const why = !task.trim() ? t('phone.agents.scheduleDialog.writeTask')
+      : !TIME.test(at) ? t('phone.agents.scheduleDialog.timeFormat') : ''
     if (why) { setProblem(why); return }
     setSaving(true)
     const picked = days.map(Number).sort()
@@ -91,45 +93,52 @@ export function ScheduleDialog({ cluster: c, options: o, editing: sc, onClose, o
   const pickDays = (next: string[]) => setDays(!every && next.includes('all') ? [] : next.filter((d) => d !== 'all'))
 
   return (
-    <Dialog title={sc ? 'Edit schedule' : 'New schedule'} width={580} onClose={onClose}
-      actions={<MainButton disabled={saving || !ok} onClick={save}>
-        {saving && <Spinner size={16} />}{sc && !sc.enabled ? 'Save' : 'Save and queue'}</MainButton>}>
+    <Dialog title={sc ? t('phone.agents.scheduleDialog.editTitle') : t('phone.agents.scheduled.new')} width={580}
+      onClose={onClose} actions={<MainButton disabled={saving || !ok} onClick={save}>
+        {saving && <Spinner size={16} />}
+        {sc && !sc.enabled ? t('common.save') : t('phone.agents.scheduleDialog.saveAndQueue')}</MainButton>}>
       {problem && <p className="px-5 pb-2 font-semibold text-bad">{problem}</p>}
       <List>
-        <Row label="Job" value={o.presets[preset]?.label} opens onPress={() => setPicking('job')} />
-        {o.agents.length > 1 && <Row label="Agent" value={o.agents.find((a) => a.id === agent)?.name} opens
-          onPress={() => setPicking('agent')} />}
+        <Row label={t('phone.agents.scheduleDialog.job')} value={o.presets[preset]?.label} opens
+          onPress={() => setPicking('job')} />
+        {o.agents.length > 1 && <Row label={t('phone.agents.scheduleDialog.agent')}
+          value={o.agents.find((a) => a.id === agent)?.name} opens onPress={() => setPicking('agent')} />}
       </List>
       <div className="px-5 pt-2">
         <FolderField cluster={cluster} name={c.name} value={folder} onChange={pickFolder} />
-        <Field label="Name" value={name} autoCapitalize="none" autoCorrect="off" onChange={(e) => setName(e.target.value)} />
-        <TextArea label="Task" value={task} rows={4} onChange={(e) => setTask(e.target.value)}
-          placeholder="Tell the agent what to do, like: update the plots in figures/ with the newest results" />
-        <div className="w-44"><Field label="Time (cluster time)" type="time" value={time}
+        <Field label={t('phone.agents.scheduleDialog.name')} value={name} autoCapitalize="none" autoCorrect="off"
+          onChange={(e) => setName(e.target.value)} />
+        <TextArea label={t('phone.agents.scheduleDialog.task')} value={task} rows={4} onChange={(e) => setTask(e.target.value)}
+          placeholder={t('phone.agents.scheduleDialog.taskPlaceholder')} />
+        <div className="w-44"><Field label={t('phone.agents.scheduleDialog.time')} type="time" value={time}
           onChange={(e) => setTime(e.target.value)} /></div>
         <div className="py-1.5">
-          <span className="mb-1.5 block text-sm text-dim">Days</span>
-          <Chips label="Days" value={every ? ['all'] : days} onChange={pickDays}
-            options={[['all', 'Every day'] as const, ...o.days.map((d, i) => [String(i + 1), d.slice(0, 3)] as const)]} />
+          <span className="mb-1.5 block text-sm text-dim">{t('phone.agents.scheduleDialog.days')}</span>
+          <Chips label={t('phone.agents.scheduleDialog.days')} value={every ? ['all'] : days} onChange={pickDays}
+            options={[['all', t('phone.agents.scheduleDialog.everyDay')] as const,
+              ...o.days.map((d, i) => [String(i + 1), d.slice(0, 3)] as const)]} />
         </div>
       </div>
       <section className="pt-5">
-        <h3 className="px-5 pb-2 text-xs font-semibold tracking-wide text-dim uppercase">Compute node</h3>
-        <div className="px-5 pb-2"><Segments label="Compute node" value={own ? 'own' : 'node'}
+        <h3 className="px-5 pb-2 text-xs font-semibold tracking-wide text-dim uppercase">{t('phone.agents.node.title')}</h3>
+        <div className="px-5 pb-2"><Segments label={t('phone.agents.node.title')} value={own ? 'own' : 'node'}
           onChange={(v) => setOwn(v === 'own')}
-          options={[['node', 'Your node settings'], ['own', 'Its own size']] as const} /></div>
+          options={[['node', t('phone.agents.scheduleDialog.yourSettings')],
+            ['own', t('phone.agents.scheduleDialog.ownSize')]] as const} /></div>
         {own
           ? <div className="pt-2"><NodeFields cluster={c} value={profile} onChange={fromProfile} onValid={setFits} /></div>
           : <>
               <p className="px-5 pb-3 text-sm text-dim">{computeText(ownFrom(o.profile, {}))}</p>
-              <List><DurationRow label="Time each run may take" minutes={minutes} max={limits?.longest}
-                onChange={setMinutes} /></List>
+              <List><DurationRow label={t('phone.agents.scheduleDialog.runTime')} minutes={minutes}
+                max={limits?.longest} onChange={setMinutes} /></List>
             </>}
-        <p className="px-5 pt-2 text-sm text-dim">Runs at the set time, even with your laptop off.</p>
+        <p className="px-5 pt-2 text-sm text-dim">{t('phone.agents.scheduled.runsAt')}</p>
       </section>
-      {picking === 'job' && <PickDialog title="Job" value={String(preset)} onClose={() => setPicking('')}
-        options={o.presets.map((p, i) => ({ value: String(i), label: p.label }))} onPick={(v) => pickPreset(Number(v))} />}
-      {picking === 'agent' && <PickDialog title="Agent" value={agent} onClose={() => setPicking('')}
+      {picking === 'job' && <PickDialog title={t('phone.agents.scheduleDialog.job')} value={String(preset)}
+        onClose={() => setPicking('')} options={o.presets.map((p, i) => ({ value: String(i), label: p.label }))}
+        onPick={(v) => pickPreset(Number(v))} />}
+      {picking === 'agent' && <PickDialog title={t('phone.agents.scheduleDialog.agent')} value={agent}
+        onClose={() => setPicking('')}
         options={o.agents.map((a) => ({ value: a.id, label: a.name }))} onPick={setAgent} />}
     </Dialog>
   )

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { shortName } from '@shared/components/clusters/loginCopy'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { Folder as FolderList, Place, Places } from '@shared/types/projects'
 import { Button, Chips, Field, List, MainButton, Row, SearchField, Sheet } from '../../ui'
@@ -21,7 +22,7 @@ const SQUARE = 'grid size-12 shrink-0 place-items-center rounded-lg border borde
 export function FolderSheet({ cluster, name, start, onPick, onClose }: {
   cluster: string; name: string; start: string; onPick: (path: string) => void; onClose: () => void
 }) {
-  const [places, setPlaces] = useState<Place[]>([{ label: 'Home', path: '~' }])
+  const [places, setPlaces] = useState<Place[]>(() => [{ label: t('phone.sessions.folder.home'), path: '~' }])
   const [at, setAt] = useState<FolderList | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -53,34 +54,35 @@ export function FolderSheet({ cluster, name, start, onPick, onClose }: {
   const here = at ? tilde(at.path, at.home) : ''
   const shown = (at?.folders ?? []).filter((f) => !f.startsWith('.') && f.toLowerCase().includes(filter.toLowerCase()))
   return (
-    <Sheet title={`A folder on ${shortName({ name })}`} flush onClose={onClose}
-      actions={<MainButton disabled={!at} onClick={() => { onClose(); onPick(here) }}>Use this folder</MainButton>}>
+    <Sheet title={t('phone.sessions.folder.title', { cluster: shortName({ name }) })} flush onClose={onClose}
+      actions={<MainButton disabled={!at} onClick={() => { onClose(); onPick(here) }}>
+        {t('phone.sessions.folder.use')}</MainButton>}>
       <div className="px-4">
         <Chips one options={places.map((p) => [p.path, p.label] as const)} value={[]}
           onChange={([p]) => p && load(p)} />
         <div className="mt-2 flex items-center gap-2">
-          <button aria-label="Up" disabled={!at || at.path === '/'} onClick={() => at && load(parent(at.path))}
+          <button aria-label={t('phone.sessions.folder.up')} disabled={!at || at.path === '/'} onClick={() => at && load(parent(at.path))}
             className={`${SQUARE} disabled:opacity-40`}><ArrowUp size={22} /></button>
           <p className="min-w-0 flex-1 font-mono text-sm break-all">{here || '…'}</p>
-          <button aria-label="New folder here" onClick={() => setNaming('')} className={SQUARE}>
+          <button aria-label={t('phone.sessions.folder.newHere')} onClick={() => setNaming('')} className={SQUARE}>
             <FolderPlus size={22} /></button>
       </div>
       {naming !== null && (
         <div className="mt-2 flex items-end gap-2">
           <div className="min-w-0 flex-1">
-            <Field label="New folder" autoFocus value={naming} autoCapitalize="none" autoCorrect="off"
+            <Field label={t('phone.sessions.folder.newFolder')} autoFocus value={naming} autoCapitalize="none" autoCorrect="off"
               spellCheck={false} onChange={(e) => setNaming(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && create()} />
           </div>
-          <Button className="mb-2" disabled={!naming.trim()} onClick={create}>Create</Button>
+          <Button className="mb-2" disabled={!naming.trim()} onClick={create}>{t('phone.sessions.folder.create')}</Button>
         </div>
       )}
       {(at?.folders.length ?? 0) > 12 && <div className="mt-3"><SearchField value={filter} onChange={setFilter}
-        placeholder="Filter folders" /></div>}
+        placeholder={t('phone.sessions.folder.filter')} /></div>}
       {error && <p className="mt-3 text-bad">{error}</p>}
       </div>
       {loading && !at && <div className="grid h-40 place-items-center"><Spinner size={24} /></div>}
-      {at && !shown.length && <p className="py-8 text-center text-dim">No folders here</p>}
+      {at && !shown.length && <p className="py-8 text-center text-dim">{t('phone.sessions.folder.none')}</p>}
       {at && shown.length > 0 && (
         <List className="mt-3">
           {shown.map((f) => <Row key={f} icon={Folder} label={f} opens onPress={() => load(join(at.path, f))} />)}

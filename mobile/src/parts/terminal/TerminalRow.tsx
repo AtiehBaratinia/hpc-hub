@@ -8,6 +8,7 @@ import { SessionIcon } from '@shared/components/terminals/SessionIcon'
 import { sessionLines } from '@shared/components/terminals/sessionText'
 import { openSession } from '@shared/components/terminals/tabs'
 import { copyText } from '@shared/components/terminals/xterm'
+import { t } from '@shared/i18n'
 import type { TmuxSession } from '@shared/types/terminals'
 import { Menu, useToast } from '../../ui'
 import { useSessionMenu } from './sessionMenu'
@@ -22,9 +23,9 @@ export function TerminalRow({ cluster, s, nodes, open, onRefresh, chat = true }:
     onRefresh)
   const code = s.remote.startsWith('code:')
   const remote = () => {
-    if (!code) return openLink(s.remote).catch((e) => toast(`Could not open it: ${e}`))
+    if (!code) return openLink(s.remote).catch((e) => toast(t('phone.sessions.menu.couldNotOpen', { error: String(e) })))
     void copyText(s.remote.slice(5)).then(() =>
-      toast(`Pairing code ${s.remote.slice(5)} copied. In the ChatGPT app: Codex, connect a machine.`))
+      toast(t('phone.sessions.menu.pairingCopied', { code: s.remote.slice(5) })))
   }
   return (
     <div onClick={chat ? () => openSession(cluster, s) : undefined} className={`flex min-h-14 items-center gap-3
@@ -35,8 +36,8 @@ export function TerminalRow({ cluster, s, nodes, open, onRefresh, chat = true }:
         <div className="text-sm text-dim">{sub}</div>
       </div>
       <span className="contents" onClick={(e) => e.stopPropagation()}>
-        <Menu label="More" groups={[...(code || s.remote.startsWith('http') ? [[{ label: code
-          ? 'Copy ChatGPT pairing code' : 'Open in the Claude app', icon: code ? Copy : ExternalLink,
+        <Menu label={t('phone.sessions.menu.more')} groups={[...(code || s.remote.startsWith('http') ? [[{ label: code
+          ? t('phone.sessions.menu.copyPairing') : t('phone.sessions.menu.openClaude'), icon: code ? Copy : ExternalLink,
           onClick: () => void remote() }]] : []), items]} trigger={<MoreVertical size={18} />}
           className="grid size-10 shrink-0 place-items-center rounded-md text-dim active:bg-pressed" />
         {dialog}

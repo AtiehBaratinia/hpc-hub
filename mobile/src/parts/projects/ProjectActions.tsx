@@ -2,6 +2,7 @@
 // which is where a phone keeps them.
 import { FileText } from 'lucide-react'
 
+import { t } from '@shared/i18n'
 import { useGo } from '@shared/nav'
 import { call } from '@shared/rpc'
 import type { Project } from '@shared/types/projects'
@@ -21,9 +22,9 @@ export function OpenProject({ p, experimental, failed, onClose }:
     <Row key={a.label} icon={a.icon} label={a.label} opens onPress={() => { onClose(); a.onPick() }} />
   )
   return (
-    <Dialog title={`Open ${p.name}`} width={440} onClose={onClose}>
+    <Dialog title={t('phone.projects.open.title', { name: p.name })} width={440} onClose={onClose}>
       <List>{places.slice(0, 4).map(row)}</List>
-      <Section title="Agents">{places.slice(4).map(row)}</Section>
+      <Section title={t('phone.projects.open.agents')}>{places.slice(4).map(row)}</Section>
       {experimental && <div className="pt-5"><List>
         <Row icon={FileText} label="LaTeX" opens onPress={() => { onClose(); paper() }} />
       </List></div>}

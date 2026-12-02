@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 
 import { shortName } from '@shared/components/clusters/loginCopy'
 import { setNotify, startVscode, whenConnected } from '@shared/components/tools/run'
+import { t } from '@shared/i18n'
 import { useGo } from '@shared/nav'
 import { call } from '@shared/rpc'
 import type { ToolSetup, VsFound } from '@shared/types/tools'
@@ -24,7 +25,8 @@ export function useStart() {
     const [kind, what = ''] = key.split(':')
     try {
       await whenConnected(cluster, name)
-      const looking = kind === 'vscode' ? toast(`Looking for VS Code on ${shortName({ name })}…`) : undefined
+      const looking = kind === 'vscode'
+        ? toast(t('phone.agents.start.lookingForVsCode', { cluster: shortName({ name }) })) : undefined
       const [setup, found] = await Promise.all([call<ToolSetup>('tools.setup', { cluster }),
         kind === 'vscode' ? call<VsFound>('tools.vscode_find', { cluster }) : Promise.resolve(null)])
         .finally(() => looking?.())  // found it: the sheet opens, the note would only cover it
@@ -33,13 +35,14 @@ export function useStart() {
         if (v.ask === false) {  // Ask every time is off: the saved choices, a running job if there is one
           startVscode(cluster, name, { folder: folder || v.workdir || '~', target: 'browser', job: found.job?.id ?? '',
             replace_job: false, profile: null, remember: false, remember_folder: false }, true)
-            .catch((e: Error) => toast(`VS Code didn't start: ${e.message}`, { kind: 'error' }))
+            .catch((e: Error) => toast(t('phone.agents.start.vsCodeDidNotStart', { error: e.message }),
+              { kind: 'error' }))
           return
         }
         setSheet(<VsCodeSheet setup={setup} found={found} folder={folder} onClose={close} />)
       } else if (kind === 'agent') {
         const agent = setup.agents.find((a) => a.id === what)
-        if (!agent) throw new Error(`${name} has no agent called ${what}`)
+        if (!agent) throw new Error(t('phone.agents.start.noAgent', { cluster: name, agent: what }))
         setSheet(<AgentSheet key={`${cluster}-${what}`} setup={setup} agent={agent} project={folder} onClose={close} />)
       } else if (kind === 'ask') {
         setSheet(<AskAllSheet setup={setup} folder={folder} onClose={close} />)

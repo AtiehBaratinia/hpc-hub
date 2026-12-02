@@ -7,6 +7,7 @@ import { shortName } from '@shared/components/clusters/loginCopy'
 import { sendable } from '@shared/components/tools/format'
 import { inWords } from '@shared/components/tools/vscodeWords'
 import { startVscode } from '@shared/components/tools/run'
+import { t } from '@shared/i18n'
 import type { ToolSetup, VsFound } from '@shared/types/tools'
 import { MainButton, Section, Segments, Sheet, ToggleRow } from '../../ui'
 import { FolderField } from './FolderField'
@@ -33,34 +34,33 @@ export function VsCodeSheet({ setup, found, folder: first = '', onClose }:
     startVscode(setup.id, setup.name, { folder: folder.trim() || '~', target: 'browser', job: job?.id ?? '',
       replace_job: Boolean(job) && !keep, profile: keep ? null : sendable(profile), remember,
       remember_folder: !first, ask }, true)
-      .catch((e: Error) => toast(`VS Code didn't start: ${e.message}`, { kind: 'error' }))
+      .catch((e: Error) => toast(t('phone.agents.start.vsCodeDidNotStart', { error: e.message }), { kind: 'error' }))
   }
 
   return (
-    <Sheet title={`VS Code on ${shortName({ name: setup.name })}`} flush onClose={onClose}
-      actions={<MainButton icon={Globe} disabled={!keep && !fits} onClick={open}>Open in the browser</MainButton>}>
+    <Sheet title={t('phone.agents.vsCode.title', { cluster: shortName({ name: setup.name }) })} flush onClose={onClose}
+      actions={<MainButton icon={Globe} disabled={!keep && !fits} onClick={open}>{t('phone.agents.vsCode.open')}</MainButton>}>
       <div className="px-4">
-        <p className="pb-2 text-dim">It opens at vscode.dev in your browser. The first time, sign in with GitHub
-          when it asks.</p>
+        <p className="pb-2 text-dim">{t('phone.agents.vsCode.intro')}</p>
         {job && (
           <div className="py-2">
-            <p className="mb-2 font-medium">{job.node ? `VS Code is already running on node ${job.node}`
-              : 'A VS Code job is waiting in the queue'}</p>
+            <p className="mb-2 font-medium">{job.node ? t('phone.agents.vsCode.running', { node: job.node })
+              : t('phone.agents.vsCode.waiting')}</p>
             <Segments label="VS Code" value={keep ? 'keep' : 'new'} onChange={(x) => setKeep(x === 'keep')}
-              options={[['keep', 'Use it'], ['new', 'Start a new one']] as const} />
+              options={[['keep', t('phone.agents.vsCode.useIt')], ['new', t('phone.agents.vsCode.startNew')]] as const} />
             {keep && job.resources && <p className="mt-1.5 text-sm text-dim">{inWords(job.resources)}</p>}
           </div>
         )}
         <FolderField cluster={setup.id} name={setup.name} value={folder} onChange={setFolder} />
       </div>
       {!keep && cluster && <section className="pt-5">
-        <h3 className="px-4 pb-1 text-xs font-semibold tracking-wide text-dim uppercase">Compute node</h3>
-        <p className="px-4 pb-3 text-sm text-dim">VS Code runs as a job of its own.</p>
+        <h3 className="px-4 pb-1 text-xs font-semibold tracking-wide text-dim uppercase">{t('phone.agents.node.title')}</h3>
+        <p className="px-4 pb-3 text-sm text-dim">{t('phone.agents.vsCode.ownJob')}</p>
         <NodeFields cluster={cluster} value={profile} onChange={setProfile} onValid={setFits} />
       </section>}
       <Section>
-        {!keep && <ToggleRow label="Use these next time" checked={remember} onChange={setRemember} />}
-        <ToggleRow label="Ask every time" sub="Shows this screen before VS Code starts." checked={ask}
+        {!keep && <ToggleRow label={t('phone.agents.vsCode.remember')} checked={remember} onChange={setRemember} />}
+        <ToggleRow label={t('phone.agents.vsCode.ask')} sub={t('phone.agents.vsCode.askHint')} checked={ask}
           onChange={setAsk} />
       </Section>
     </Sheet>

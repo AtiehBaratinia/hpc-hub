@@ -4,6 +4,7 @@ import { ClipboardCopy, Copy, FileText, Folder, Pencil, MoreVertical, Trash2 } f
 
 import { clusterOf, openedText } from '@shared/components/projects/format'
 import type { Live } from '@shared/components/projects/live'
+import { t } from '@shared/i18n'
 import type { Project } from '@shared/types/projects'
 import { Button, IconBtn, Menu, StatusDot } from '../../ui'
 
@@ -29,21 +30,23 @@ export function ProjectRow({ p, live, act }: { p: Project; live: Live; act: RowA
           <div className="truncate pl-7 text-left text-sm text-dim [direction:rtl]"><bdi>{p.path}</bdi></div>
         </div>
         <span className="flex shrink-0 items-center">
-          {known && <Button small onClick={() => act.show(p)}>Open</Button>}
-          {known && <IconBtn icon={Copy} label="Copy or sync" small onClick={() => act.copy(p)} />}
-          <Menu label={`More for ${p.name}`} trigger={<MoreVertical size={18} />}
+          {known && <Button small onClick={() => act.show(p)}>{t('common.open')}</Button>}
+          {known && <IconBtn icon={Copy} label={t('phone.projects.row.copyOrSync')} small onClick={() => act.copy(p)} />}
+          <Menu label={t('phone.projects.row.moreFor', { name: p.name })} trigger={<MoreVertical size={18} />}
             className="grid size-9 shrink-0 place-items-center rounded-md text-dim active:bg-pressed"
             groups={[[
-              { label: 'Edit', icon: Pencil, onClick: () => act.edit(p) },
-              { label: 'Copy path', icon: ClipboardCopy, onClick: () => act.copyPath(p) },
-            ], [{ label: 'Remove from the list', icon: Trash2, danger: true, onClick: () => act.remove(p) }]]} />
+              { label: t('common.edit'), icon: Pencil, onClick: () => act.edit(p) },
+              { label: t('phone.projects.row.copyPath'), icon: ClipboardCopy, onClick: () => act.copyPath(p) },
+            ], [{ label: t('phone.projects.row.removeFromList'), icon: Trash2, danger: true,
+              onClick: () => act.remove(p) }]]} />
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-x-3 py-0.5 pr-3 pl-7 text-sm">
-        {known ? <span>{clusterOf(p)}</span> : <span className="text-dim">Not set up</span>}
-        <span className="text-dim">{p.group || 'Yours'}</span>
+        {known ? <span>{clusterOf(p)}</span> : <span className="text-dim">{t('phone.projects.row.notSetUp')}</span>}
+        <span className="text-dim">{p.group || t('phone.projects.yours')}</span>
         {opened && <span className="text-dim">{opened}</span>}
-        {running > 0 && <span className="ml-auto flex items-center gap-1.5 font-medium"><StatusDot tone="on" />{running} running</span>}
+        {running > 0 && <span className="ml-auto flex items-center gap-1.5 font-medium"><StatusDot tone="on" />
+          {t('phone.projects.row.running', { n: running })}</span>}
       </div>
     </div>
   )

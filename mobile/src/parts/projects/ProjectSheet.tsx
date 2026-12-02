@@ -3,6 +3,7 @@
 import { useState } from 'react'
 
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t, tx } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import { TEMPLATES, type Place, type Project, type ProjectCluster } from '@shared/types/projects'
 import { Field, MainButton, PickerSheet, Row, Dialog, ToggleRow } from '../../ui'
@@ -31,7 +32,7 @@ export function ProjectSheet({ mode, project, clusters, projects, onClose, onSav
 
   const browse = () => {
     if (!c) return
-    if (!c.connected) setError(`Connect to ${shortCluster(c.name)} on Clusters first.`)
+    if (!c.connected) setError(t('phone.projects.sheet.connectOnClusters', { cluster: shortCluster(c.name) }))
     else { setError(''); setOpen('folder') }
   }
 
@@ -42,10 +43,10 @@ export function ProjectSheet({ mode, project, clusters, projects, onClose, onSav
   }
 
   const save = () => {
-    if (!name.trim()) return setError('Give the project a name')
-    if (!target) return setError('Choose a folder')
-    if (!c) return setError('Pick a cluster')
-    if (create && !c.connected) return setError(`Connect to ${shortCluster(c.name)} first`)
+    if (!name.trim()) return setError(t('phone.projects.sheet.needName'))
+    if (!target) return setError(t('phone.projects.sheet.chooseFolder'))
+    if (!c) return setError(t('phone.projects.sheet.pickCluster'))
+    if (create && !c.connected) return setError(t('phone.projects.connectFirst', { cluster: shortCluster(c.name) }))
     setBusy(true)
     setError('')
     const req = create ? call<Project>('projects.create', { cluster, parent: path.trim() || '~', name, template, git })
@@ -55,41 +56,46 @@ export function ProjectSheet({ mode, project, clusters, projects, onClose, onSav
   }
 
   const mine: Place[] = projects.filter((p) => p.cluster === cluster).map((p) => ({ label: p.name, path: p.path }))
-  const title = create ? 'New project' : mode === 'edit' ? 'Edit project' : 'Add a folder'
+  const title = create ? t('phone.projects.newProject')
+    : mode === 'edit' ? t('phone.projects.sheet.editTitle') : t('phone.projects.sheet.addTitle')
   return (
     <>
       <Dialog title={title} onClose={onClose} actions={
-        <MainButton disabled={busy} onClick={save}>{busy ? <Spinner /> : create ? 'Create' : 'Save'}</MainButton>}>
+        <MainButton disabled={busy} onClick={save}>
+          {busy ? <Spinner /> : create ? t('phone.projects.sheet.create') : t('common.save')}</MainButton>}>
         {/* only the name is in the form: Enter there saves, and the rows' buttons below don't submit */}
         <form className="px-5 pb-3" onSubmit={(e) => { e.preventDefault(); save() }}>
-          <Field label="Name" value={name} placeholder="myproj, thesis…" autoCapitalize="none"
-            onChange={(e) => setName(e.target.value)} />
+          <Field label={t('phone.projects.sheet.name')} value={name} placeholder={t('phone.projects.sheet.namePlaceholder')}
+            autoCapitalize="none" onChange={(e) => setName(e.target.value)} />
           <button type="submit" hidden />
         </form>
         <div className="border-t border-line">
-          <Row label="Cluster" opens onPress={() => setOpen('cluster')}
-            value={c ? (c.connected ? shortCluster(c.name) : `${shortCluster(c.name)}, not connected`) : 'Pick one'} />
-          <Row label={create ? 'Inside' : 'Folder'} opens onPress={browse}
-            value={path.trim() ? folderText(path.trim()) : 'Choose'} />
+          <Row label={t('phone.projects.cluster')} opens onPress={() => setOpen('cluster')}
+            value={c ? (c.connected ? shortCluster(c.name)
+              : t('phone.projects.notConnectedValue', { cluster: shortCluster(c.name) })) : t('phone.projects.pickOne')} />
+          <Row label={create ? t('phone.projects.sheet.inside') : t('phone.projects.sheet.folder')} opens onPress={browse}
+            value={path.trim() ? folderText(path.trim()) : t('phone.projects.sheet.choose')} />
           {create && <>
-            <Row label="Start with" value={template} opens onPress={() => setOpen('template')} />
-            <ToggleRow label="Git repository" checked={git} onChange={setGit} />
+            <Row label={t('phone.projects.sheet.startWith')} value={template} opens onPress={() => setOpen('template')} />
+            <ToggleRow label={t('phone.projects.sheet.git')} checked={git} onChange={setGit} />
           </>}
         </div>
         {create && name.trim() && (
-          <p className="px-5 pt-2 text-sm text-dim">Makes <span className="font-mono break-words">{wrapPath(target)}</span></p>
+          <p className="px-5 pt-2 text-sm text-dim">{tx('phone.projects.sheet.makes',
+            { path: <span className="font-mono break-words">{wrapPath(target)}</span> })}</p>
         )}
         {error && <p className="px-5 pt-3 select-text text-bad">{error}</p>}
       </Dialog>
 
       {open === 'cluster' && (
-        <PickerSheet title="Cluster" value={cluster} onClose={() => setOpen('')}
+        <PickerSheet title={t('phone.projects.cluster')} value={cluster} onClose={() => setOpen('')}
           onPick={(v) => { setCluster(v); setPath(create ? '~' : ''); setError('') }}
-          options={clusters.map((x) => ({ value: x.id, label: shortCluster(x.name), hint: x.connected ? 'Connected' : 'Not connected' }))} />
+          options={clusters.map((x) => ({ value: x.id, label: shortCluster(x.name),
+            hint: x.connected ? t('phone.projects.connected') : t('phone.projects.notConnected') }))} />
       )}
       {open === 'template' && (
-        <PickerSheet title="Start with" value={template} onClose={() => setOpen('')} onPick={setTemplate}
-          options={TEMPLATES.map((t) => ({ value: t, label: t }))} />
+        <PickerSheet title={t('phone.projects.sheet.startWith')} value={template} onClose={() => setOpen('')}
+          onPick={setTemplate} options={TEMPLATES.map((x) => ({ value: x, label: x }))} />
       )}
       {open === 'folder' && c && (
         <FolderPicker cluster={c} start={path.trim() || '~'} projects={mine} onPick={picked}

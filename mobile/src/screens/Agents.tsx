@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react'
 import type { TabItem } from '@shared/components/app/Tabs'
 import { ClusterPicker } from '@shared/components/clusters/ClusterPicker'
 import { useClusters } from '@shared/components/clusters/store'
+import { t } from '@shared/i18n'
 import { useGo, usePageParams } from '@shared/nav'
 import { Permissions } from '../parts/agents/Permissions'
 import { Running } from '../parts/agents/Running'
@@ -18,10 +19,9 @@ import { Header } from '../parts/Header'
 import { Tabs } from '../ui'
 
 type AgentTab = 'running' | 'backup' | 'scheduled' | 'skills' | 'permissions'
-const ALL: TabItem<AgentTab>[] = [
-  { id: 'running', title: 'Running' }, { id: 'backup', title: 'Backup' }, { id: 'scheduled', title: 'Scheduled' },
-  { id: 'skills', title: 'Skills' }, { id: 'permissions', title: 'Permissions' },
-]
+const IDS: AgentTab[] = ['running', 'backup', 'scheduled', 'skills', 'permissions']
+/** The tabs with their names, looked up when shown. */
+const tabsOf = (): TabItem<AgentTab>[] => IDS.map((id) => ({ id, title: t(`phone.agents.tabs.${id}`) }))
 
 /** The sheet a start param asks for: claude or agent:claude, ask, vscode or vscode:browser (the phone has no app). */
 function startKey(start?: string): string {
@@ -36,8 +36,8 @@ export function Agents() {
   const params = usePageParams()
   const { clusters } = useClusters()
   const experiments = useExperiments()
-  const shown = (t: AgentTab) => (t !== 'scheduled' || experiments.schedules) && (t !== 'skills' || experiments.skills)
-  const asked = ALL.find((t) => t.id === params.tab)?.id ?? 'running'
+  const shown = (id: AgentTab) => (id !== 'scheduled' || experiments.schedules) && (id !== 'skills' || experiments.skills)
+  const asked = IDS.find((id) => id === params.tab) ?? 'running'
   const tab = shown(asked) ? asked : 'running'
   const start = useStart()
   const openStart = start.open
@@ -54,9 +54,9 @@ export function Agents() {
 
   return (
     <div className="flex h-full flex-col">
-      <Header title="Agents" chip={tab === 'running' ? undefined : <ClusterPicker />} />
-      <Tabs label="Agents" current={tab} tabs={ALL.filter((t) => shown(t.id))}
-        onPick={(t) => go('agents', { tab: t })} />
+      <Header title={t('phone.agents.title')} chip={tab === 'running' ? undefined : <ClusterPicker />} />
+      <Tabs label={t('phone.agents.title')} current={tab} tabs={tabsOf().filter((x) => shown(x.id))}
+        onPick={(x) => go('agents', { tab: x })} />
       <div className="flex min-h-0 flex-1 flex-col">
         {tab === 'running' && <Running onStart={openStart} />}
         {tab === 'backup' && <Backup />}

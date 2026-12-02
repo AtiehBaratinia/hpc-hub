@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { iconOf, STARTABLE } from '@shared/components/agents/startable'
 import { shortName } from '@shared/components/clusters/loginCopy'
 import { useClusters } from '@shared/components/clusters/store'
+import { t } from '@shared/i18n'
 import { AGENT_NAMES } from '@shared/types/terminals'
 import { useBackLayer } from '../../nav'
 import { Button } from '../../ui'
@@ -25,7 +26,7 @@ export function StartMenu({ onStart }: { onStart: (cluster: string, name: string
   return (
     <div ref={box} className="relative">
       <Button kind="primary" onClick={() => setOpen(!open)} aria-expanded={open}>
-        Start agent<ChevronDown size={16} /></Button>
+        {t('phone.agents.startMenu.button')}<ChevronDown size={16} /></Button>
       {open && (
         <div role="menu" className="menu-in absolute top-full right-0 z-30 mt-1.5 min-w-[240px] rounded-lg bg-raised
           py-1 shadow-[var(--shadow-menu)]">

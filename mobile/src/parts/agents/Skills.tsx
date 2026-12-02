@@ -11,6 +11,7 @@ import { AddToDialog } from '@shared/components/skills/AddTo'
 import { SkillSections } from '@shared/components/skills/SkillSections'
 import { useSkills } from '@shared/components/skills/useSkills'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { CatalogSkill, Skill } from '@shared/types/skills'
 import { BackLayer, Button, ConfirmDialog, EmptyState, IconBtn, PageBar, useToast } from '../../ui'
@@ -24,26 +25,27 @@ export function Skills() {
   const [choosing, setChoosing] = useState<CatalogSkill | null>(null)
   const [dialog, setDialog] = useState(false)
   const [removing, setRemoving] = useState<Skill | null>(null)
-  const label = (id: string) => list?.targets.find((t) => t.id === id)?.label ?? id
+  const label = (id: string) => list?.targets.find((x) => x.id === id)?.label ?? id
 
   const addOwn = (folder: string, skill: string, targets: string[]) => {
     setAdding(folder)
     call('skills.add', { cluster, folder, targets })
-      .then(() => { toast(`Added ${skill} to ${targets.map(label).join(', ')}`); load() })
-      .catch((e: Error) => toast(`Could not add ${skill}: ${e.message}`))
+      .then(() => { toast(t('phone.agents.skills.added', { skill, targets: targets.map(label).join(', ') })); load() })
+      .catch((e: Error) => toast(t('phone.agents.skills.couldNotAdd', { skill, error: e.message })))
       .finally(() => setAdding(''))
   }
   const remove = (k: Skill) => {
     call('skills.remove', { cluster, path: k.path, target: k.target })
-      .then(() => { toast(`Removed ${k.name}`); load() })
-      .catch((e: Error) => toast(`Could not remove ${k.name}: ${e.message}`))
+      .then(() => { toast(t('phone.agents.skills.removed', { name: k.name })); load() })
+      .catch((e: Error) => toast(t('phone.agents.skills.couldNotRemove', { name: k.name, error: e.message })))
   }
 
   let body
   if (active && (!connected || error.startsWith('Connect to'))) body = <div className="h-[60vh]"><NotConnected
-    cluster={active} session={session} what="skills" /></div>
+    cluster={active} session={session} what={t('phone.agents.skills.what')} /></div>
   else if ((!cluster && !error) || (!list && !error)) body = <div className="grid h-64 place-items-center"><Spinner size={24} /></div>
-  else if (error || !list) body = <EmptyState icon={CircleAlert} title="Could not read the skills" text={error} report />
+  else if (error || !list) body = <EmptyState icon={CircleAlert} title={t('phone.agents.skills.couldNotRead')}
+    text={error} report />
   else body = <SkillSections list={list} adding={adding} label={label} onAdd={setChoosing} onRemove={setRemoving} />
 
   return (
@@ -52,15 +54,16 @@ export function Skills() {
         <span className="flex-1" />
         {connected && <>
           {loading && list && <Spinner />}
-          <IconBtn icon={RefreshCw} label="Refresh" onClick={load} />
-          <Button kind="primary" icon={GitBranch} disabled={!list} onClick={() => setDialog(true)}>Add skills from git</Button>
+          <IconBtn icon={RefreshCw} label={t('common.refresh')} onClick={load} />
+          <Button kind="primary" icon={GitBranch} disabled={!list} onClick={() => setDialog(true)}>
+            {t('phone.agents.skills.addFromGit')}</Button>
         </>}
       </PageBar>
       <div className="min-h-0 flex-1 overflow-y-auto pb-6">{body}</div>
       {choosing && list && (
         <BackLayer onBack={() => setChoosing(null)}>
           <AddToDialog skill={choosing} targets={list.targets} onClose={() => setChoosing(null)}
-            onAdd={(t) => addOwn(choosing.folder, choosing.name, t)} />
+            onAdd={(targets) => addOwn(choosing.folder, choosing.name, targets)} />
         </BackLayer>
       )}
       {dialog && list && (
@@ -70,8 +73,10 @@ export function Skills() {
         </BackLayer>
       )}
       {removing && (
-        <ConfirmDialog title={`Remove ${removing.name}?`} danger keep="Keep it" confirm="Remove"
-          text={`${label(removing.target)} no longer has it on ${list ? shortName(list) : ''}. Its folder is deleted.`}
+        <ConfirmDialog title={t('phone.agents.skills.removeTitle', { name: removing.name })} danger
+          keep={t('phone.agents.keepIt')} confirm={t('common.remove')}
+          text={t('phone.agents.skills.removeText', { target: label(removing.target),
+            cluster: list ? shortName(list) : '' })}
           onClose={() => setRemoving(null)} onConfirm={() => remove(removing)} />
       )}
     </>

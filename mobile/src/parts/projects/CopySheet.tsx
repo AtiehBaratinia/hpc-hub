@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { size as formatSize } from '@shared/components/files/format'
 import { Spinner } from '@shared/components/ui/Spinner'
 import { useEvent } from '@shared/hooks'
+import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { CopyPlan, CopyTargets, Place, Places, Project } from '@shared/types/projects'
 import { MainButton, PickerSheet, Row, Segments, Dialog } from '../../ui'
@@ -61,9 +62,9 @@ export function CopySheet({ p, onClose, onStarted }:
   const [open, setOpen] = useState<'' | 'to' | 'folder'>('')
 
   useEffect(() => {
-    call<CopyTargets>('projects.copy_targets', { id: p.id }).then((t) => {
-      const dst = t.targets.find((x) => x.id === t.copy_to) ?? t.targets.find((x) => !x.same) ?? t.targets[0]
-      setInfo(t)
+    call<CopyTargets>('projects.copy_targets', { id: p.id }).then((got) => {
+      const dst = got.targets.find((x) => x.id === got.copy_to) ?? got.targets.find((x) => !x.same) ?? got.targets[0]
+      setInfo(got)
       setTo(dst?.id ?? '')
       setHow(dst && !dst.globus_missing ? 'globus' : 'phone')  // cluster to cluster: no phone data, no waiting
     }).catch((e: Error) => setError(e.message))
@@ -73,8 +74,8 @@ export function CopySheet({ p, onClose, onStarted }:
     }).catch((e: Error) => setPlanError(e.message))
   }, [p.id])
 
-  useEvent<{ id: string; connected: boolean }>('session', (s) => setInfo((t) => t && {
-    ...t, targets: t.targets.map((x) => x.id === s.id ? { ...x, connected: s.connected } : x) }))
+  useEvent<{ id: string; connected: boolean }>('session', (s) => setInfo((got) => got && {
+    ...got, targets: got.targets.map((x) => x.id === s.id ? { ...x, connected: s.connected } : x) }))
 
   const dst = info?.targets.find((x) => x.id === to)
   useEffect(() => {
@@ -96,74 +97,77 @@ export function CopySheet({ p, onClose, onStarted }:
   const nodeFirst = useAskForNode()
   const start = () => {
     if (!dst) return
-    if (!dst.connected) return setError(`Connect to ${shortCluster(dst.name)} first`)
+    if (!dst.connected) return setError(t('phone.projects.connectFirst', { cluster: shortCluster(dst.name) }))
     setBusy(true)
     call<{ id: string; chats: string }>('projects.copy', {
       id: p.id, to: dst.id, into: intoPath, how: sync ? 'globus' : 'laptop', size: files,
       skip: (plan?.parts ?? []).filter((x) => !keep[x.name]).map((x) => x.name), chats: picked.map((c) => c.id),
     }).then((r) => {
-      onStarted([r.id, r.chats].filter(Boolean), `Copying ${p.name} to ${shortCluster(dst.name)}`)
+      onStarted([r.id, r.chats].filter(Boolean),
+        t('phone.projects.copy.copying', { name: p.name, cluster: shortCluster(dst.name) }))
       onClose()
     }).catch((e: Error) => { setError(e.message); setBusy(false) })
   }
   // on its own cluster the copy runs there, on your compute node: never on the login node
-  const go = () => (dst?.same ? nodeFirst.guard(dst.id, 'The copy', start) : start())
+  const go = () => (dst?.same ? nodeFirst.guard(dst.id, t('phone.projects.copy.theCopy'), start) : start())
 
-  const pickFolder = () => dst?.connected ? setOpen('folder') : setError(`Connect to ${shortCluster(dst?.name ?? '')} first`)
+  const pickFolder = () => dst?.connected ? setOpen('folder')
+    : setError(t('phone.projects.connectFirst', { cluster: shortCluster(dst?.name ?? '') }))
 
-  let what = 'Measuring sizes'
-  if (planError || plan?.parts_error) what = `Couldn't measure it: ${planError || plan?.parts_error}`
-  else if (plan) what = 'Untick what stays behind.'
+  let what = t('phone.projects.copy.measuring')
+  if (planError || plan?.parts_error) what = t('phone.projects.copy.couldNotMeasure',
+    { error: planError || plan?.parts_error || '' })
+  else if (plan) what = t('phone.projects.copy.untick')
 
   return (
     <>
-      <Dialog title={`Copy ${p.name}`} onClose={onClose} actions={
+      <Dialog title={t('phone.projects.copy.title', { name: p.name })} onClose={onClose} actions={
         <MainButton disabled={!dst || !!missing || busy} onClick={go}>
-          {busy ? <Spinner /> : `Copy${plan ? ` ${formatSize(files)}` : ''}`}</MainButton>}>
+          {busy ? <Spinner /> : plan ? t('phone.projects.copy.buttonSize', { size: formatSize(files) })
+            : t('phone.projects.copy.button')}</MainButton>}>
         {!info ? <div className="grid h-40 place-items-center">
             {error ? <p className="text-bad">{error}</p> : <Spinner size={24} />}</div>
           : (
           <>
-            <Step title="Where to">
+            <Step title={t('phone.projects.copy.whereTo')}>
               <div className="border-t border-line">
-                <Row label="Cluster" opens onPress={() => setOpen('to')}
-                  value={dst ? `${shortCluster(dst.name)}${dst.same ? ', another folder'
-                    : dst.connected ? '' : ', not connected'}`
-                    : 'Pick one'} />
+                <Row label={t('phone.projects.cluster')} opens onPress={() => setOpen('to')}
+                  value={!dst ? t('phone.projects.pickOne')
+                    : dst.same ? t('phone.projects.copy.anotherFolder', { cluster: shortCluster(dst.name) })
+                    : dst.connected ? shortCluster(dst.name)
+                    : t('phone.projects.notConnectedValue', { cluster: shortCluster(dst.name) })} />
               </div>
               {spots.length > 0 && (
                 <div className="px-5 pt-3">
-                  <Segments label="Into" value={spot?.label ?? ''} options={spots.map((s) => [s.label, s.label] as const)}
+                  <Segments label={t('phone.projects.copy.into')} value={spot?.label ?? ''} options={spots.map((s) => [s.label, s.label] as const)}
                     onChange={(label) => {
                       const s = spots.find((x) => x.label === label)
                       if (s && !inside(intoPath, s.path)) setInto(s.path)
                     }} />
                   {spot?.label.startsWith('Scratch') && (
-                    <p className="pt-2 text-sm text-dim">Scratch gets cleaned up. Keep work you need in Project.</p>
+                    <p className="pt-2 text-sm text-dim">{t('phone.projects.copy.scratchNote')}</p>
                   )}
                 </div>
               )}
               <div className="mt-3 border-t border-line">
-                <Row label="Lands in" opens onPress={pickFolder} value={<span className="font-mono text-sm break-words">
+                <Row label={t('phone.projects.copy.landsIn')} opens onPress={pickFolder} value={<span className="font-mono text-sm break-words">
                   {wrapPath(`${intoPath.replace(/\/+$/, '')}/${info.name}`)}</span>} />
               </div>
             </Step>
 
-            {same ? <p className={NOTE}>{shortCluster(dst?.name ?? '')} copies it from folder to folder itself. Copying
-              again only sends what changed, and the files count for the group whose folder they land in.</p>
-              : <Step title="How">
+            {same ? <p className={NOTE}>{t('phone.projects.copy.sameNote', { cluster: shortCluster(dst?.name ?? '') })}</p>
+              : <Step title={t('phone.projects.copy.how')}>
               <div className="px-5">
-                <Segments label="How" value={how} onChange={setHow}
-                  options={[['globus', 'Globus'], ['phone', 'Through this phone']] as const} />
+                <Segments label={t('phone.projects.copy.how')} value={how} onChange={setHow}
+                  options={[['globus', 'Globus'], ['phone', t('phone.projects.copy.throughPhone')]] as const} />
               </div>
               <p className={NOTE}>
-                {sync ? 'Cluster to cluster. Copying again only sends what changed.'
-                  : 'Uses your mobile data. Keep HPC Hub open until it finishes.'}
-                {!sync && files > BIG && ' Globus is much faster for this much.'}</p>
-              {missing && <p className={NOTE}>Globus needs {missing} first. Set it up in Transfers.</p>}
+                {sync ? t('phone.projects.copy.syncNote') : t('phone.projects.copy.phoneNote')}
+                {!sync && files > BIG && ` ${t('phone.projects.copy.globusFaster')}`}</p>
+              {missing && <p className={NOTE}>{t('phone.projects.copy.globusNeeds', { what: missing })}</p>}
             </Step>}
 
-            <Step title="What to take">
+            <Step title={t('phone.projects.copy.whatToTake')}>
               <div className="border-t border-line">
                 {plan?.parts.map((x) => (
                   <Tick key={x.name} title={x.name} size={x.size} checked={!!keep[x.name]}
@@ -174,15 +178,16 @@ export function CopySheet({ p, onClose, onStarted }:
             </Step>
 
             {plan && (plan.chats.length > 0 || plan.chats_error) && (
-              <Step title="Claude chats">
+              <Step title={t('phone.projects.copy.claudeChats')}>
                 <div className="border-t border-line">
                   {plan.chats.map((c) => (
                     <Tick key={c.id} title={c.name} size={c.size} checked={!!chats[c.id]}
                       onChange={(v) => setChats({ ...chats, [c.id]: v })} />
                   ))}
                 </div>
-                <p className={NOTE}>{plan.chats_error ? `Couldn't read chats: ${plan.chats_error}`
-                  : 'Tick the ones to keep going there.'}</p>
+                <p className={NOTE}>{plan.chats_error
+                  ? t('phone.projects.copy.couldNotReadChats', { error: plan.chats_error })
+                  : t('phone.projects.copy.tickChats')}</p>
               </Step>
             )}
             {error && <p className="px-5 pt-4 select-text text-bad">{error}</p>}
@@ -192,16 +197,17 @@ export function CopySheet({ p, onClose, onStarted }:
       {nodeFirst.sheet}
 
       {open === 'to' && info && (
-        <PickerSheet title="Copy to" value={to} onClose={() => setOpen('')}
+        <PickerSheet title={t('phone.projects.copy.copyTo')} value={to} onClose={() => setOpen('')}
           onPick={(v) => {
             setTo(v)
             setInto(null)
             setError('')
-            if (info.targets.find((t) => t.id === v)?.globus_missing) setHow('phone')
+            if (info.targets.find((x) => x.id === v)?.globus_missing) setHow('phone')
           }}
-          options={info.targets.map((t) => ({ value: t.id,
-            label: t.same ? `${shortCluster(t.name)}, another folder` : shortCluster(t.name),
-            hint: t.same ? 'Like another group\'s Project' : t.connected ? 'Connected' : 'Not connected' }))} />
+          options={info.targets.map((x) => ({ value: x.id,
+            label: x.same ? t('phone.projects.copy.anotherFolder', { cluster: shortCluster(x.name) }) : shortCluster(x.name),
+            hint: x.same ? t('phone.projects.copy.likeProject')
+              : x.connected ? t('phone.projects.connected') : t('phone.projects.notConnected') }))} />
       )}
       {open === 'folder' && dst && (
         <FolderPicker cluster={dst} start={intoPath} onPick={setInto} onClose={() => setOpen('')} />

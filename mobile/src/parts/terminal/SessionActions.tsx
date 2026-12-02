@@ -8,6 +8,7 @@ import { tabKey } from '@shared/components/terminals/tabKey'
 import { getTab } from '@shared/components/terminals/tabStore'
 import { close, update } from '@shared/components/terminals/tabs'
 import { copyText } from '@shared/components/terminals/xterm'
+import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { Listing } from '@shared/types/terminals'
 import { ActionSheet, ConfirmSheet, Field, MainButton, Sheet, useToast } from '../../ui'
@@ -36,34 +37,36 @@ export function SessionActions({ target, onClose, onChanged, detach, onLinks }:
   const run = (method: string, extra: Record<string, unknown>, after: () => void = () => {}) => {
     call(method, { cluster: target.cluster, session: target.name, node: target.node, ...extra })
       .then(after)
-      .catch((e: Error) => toast(`That didn't work: ${e.message}`))
+      .catch((e: Error) => toast(t('phone.sessions.actions.didNotWork', { error: e.message })))
       .finally(onChanged)
   }
 
   if (step === 'rename') return <RenameSheet title={target.title} onClose={onClose}
     onRename={(label) => run('terminals.rename', { label, kind: target.kind }, () => update(key, { title: label }))} />
   if (step === 'stop') return (
-    <ConfirmSheet title={`Stop ${target.title}?`} danger keep="Keep it running" confirm="Stop session" onClose={onClose}
-      text="Everything running in it ends, like an agent or a build."
+    <ConfirmSheet title={t('phone.sessions.menu.stopTitle', { title: target.title })} danger
+      keep={t('phone.sessions.menu.keepRunning')} confirm={t('phone.sessions.menu.stopSession')} onClose={onClose}
+      text={t('phone.sessions.actions.endsText')}
       onConfirm={() => { if (getTab(key)) close(key); run('terminals.stop', { kind: target.kind }) }} />
   )
   const remote = target.remote ?? found
   const pair = remote.startsWith('code:') ? remote.slice(5) : ''
   const others = pair
-    ? [{ label: 'Copy ChatGPT pairing code', icon: Copy, onPick: () => { onClose(); copyText(pair).then((ok) =>
-        toast(ok ? `Pairing code ${pair} copied. In the ChatGPT app: Codex, connect a machine.` : 'Could not copy')) } }]
+    ? [{ label: t('phone.sessions.menu.copyPairing'), icon: Copy, onPick: () => { onClose(); copyText(pair).then((ok) =>
+        toast(ok ? t('phone.sessions.menu.pairingCopied', { code: pair }) : t('common.couldNotCopy'))) } }]
     : remote.startsWith('http')
-      ? [{ label: 'Open in the Claude app', icon: ExternalLink, onPick: () => { onClose()
-          openLink(remote).catch((err) => toast(`Could not open it: ${err}`)) } }]
+      ? [{ label: t('phone.sessions.menu.openClaude'), icon: ExternalLink, onPick: () => { onClose()
+          openLink(remote).catch((err) => toast(t('phone.sessions.menu.couldNotOpen', { error: String(err) }))) } }]
       : []
   return (
     <ActionSheet title={target.title} onClose={() => queueMicrotask(() => { if (!chosen.current) onClose() })}
       actions={[
-      ...(detach ? [{ label: 'Close (it keeps running)', icon: X, onPick: () => { onClose(); detach() } }] : []),
+      ...(detach ? [{ label: t('phone.sessions.actions.close'), icon: X, onPick: () => { onClose(); detach() } }] : []),
       ...others,
-      ...(onLinks ? [{ label: 'Links on the screen', icon: Link, onPick: () => { onClose(); onLinks() } }] : []),
-      { label: 'Rename', icon: Pencil, onPick: () => pick('rename') },
-      { label: 'Stop session', icon: Square, danger: true, onPick: () => pick('stop') },
+      ...(onLinks ? [{ label: t('phone.sessions.actions.links'), icon: Link, onPick: () => { onClose(); onLinks() } }]
+        : []),
+      { label: t('common.rename'), icon: Pencil, onPick: () => pick('rename') },
+      { label: t('phone.sessions.menu.stopSession'), icon: Square, danger: true, onPick: () => pick('stop') },
     ]} />
   )
 }
@@ -74,9 +77,9 @@ function RenameSheet({ title, onClose, onRename }:
   const ok = label.trim() !== ''
   const done = () => { if (ok) { onClose(); onRename(label.trim()) } }
   return (
-    <Sheet title="Rename session" onClose={onClose}
-      actions={<MainButton disabled={!ok} onClick={done}>Rename</MainButton>}>
-      <Field label="Name" autoFocus value={label} onChange={(e) => setLabel(e.target.value)}
+    <Sheet title={t('phone.sessions.actions.renameTitle')} onClose={onClose}
+      actions={<MainButton disabled={!ok} onClick={done}>{t('common.rename')}</MainButton>}>
+      <Field label={t('phone.sessions.actions.name')} autoFocus value={label} onChange={(e) => setLabel(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && done()} />
     </Sheet>
   )

@@ -17,6 +17,7 @@ import { setNotify } from '@shared/components/terminals/tabNotify'
 import { select } from '@shared/components/terminals/tabStore'
 import type { Tab } from '@shared/components/terminals/tabs'
 import { useTabs } from '@shared/components/terminals/useTabs'
+import { t } from '@shared/i18n'
 import { usePageParams } from '@shared/nav'
 import { AGENT_NAMES } from '@shared/types/terminals'
 import { useBackLayer } from '../nav'
@@ -34,8 +35,8 @@ export function Terminals({ shown }: { shown: boolean }) {
   const live = useLive()
   const { listings, refresh } = useListings(live)
   const all = useTabs()
-  const tabs = all.tabs.filter((t) => chatAgent(t))  // only chats show on the phone
-  const open = tabs.find((t) => t.key === all.current)
+  const tabs = all.tabs.filter((x) => chatAgent(x))  // only chats show on the phone
+  const open = tabs.find((x) => x.key === all.current)
   const params = usePageParams()
   const start = useStart()
   const [picking, setPicking] = useState<{ cluster: string; folder: string } | null>(null)
@@ -52,25 +53,25 @@ export function Terminals({ shown }: { shown: boolean }) {
   useBackLayer(() => { select(null); refresh() }, backToList)
 
   const newChat = () => {
-    if (!live.length) return toast('Connect a cluster first')
+    if (!live.length) return toast(t('phone.sessions.connectFirst'))
     setPicking({ cluster: '', folder: '' })
   }
 
   return (
     <div className="phone-chats flex h-full flex-col">
-      <Header title="Sessions" />
+      <Header title={t('phone.sessions.title')} />
       {open && <TabBar tabs={tabs} current={open.key} onChanged={refresh} />}
       <div className="relative min-h-0 flex-1">
-        {tabs.map((t) => <TerminalPane key={t.key} tab={t} shown={shown && t.key === open?.key} />)}
+        {tabs.map((x) => <TerminalPane key={x.key} tab={x} shown={shown && x.key === open?.key} />)}
         {!open && (
           <div className="absolute inset-0 flex flex-col overflow-y-auto bg-window pb-6">
             <div className="flex min-h-14 shrink-0 items-center gap-2 pr-3 pl-4">
-              <h2 className="flex-1 font-semibold">Agents</h2>
-              <IconBtn icon={RefreshCw} label="Refresh" onClick={refresh} />
-              <Button kind="primary" icon={Plus} onClick={newChat}>New session</Button>
+              <h2 className="flex-1 font-semibold">{t('phone.sessions.agents')}</h2>
+              <IconBtn icon={RefreshCw} label={t('common.refresh')} onClick={refresh} />
+              <Button kind="primary" icon={Plus} onClick={newChat}>{t('phone.sessions.newSession')}</Button>
             </div>
-            {!live.length && <div className="h-[50vh]"><EmptyState icon={MessagesSquare} title="No sessions yet"
-              text="Connect a cluster, then start Claude or ChatGPT here. It keeps going when you close the app." />
+            {!live.length && <div className="h-[50vh]"><EmptyState icon={MessagesSquare}
+              title={t('phone.sessions.noneTitle')} text={t('phone.sessions.noneText')} />
             </div>}
             {live.map((c) => <ClusterChats key={c.id} cluster={c} listed={listings[c.id]} tabs={tabs}
               onRefresh={refresh} />)}
@@ -93,20 +94,19 @@ function ClusterChats({ cluster, listed, tabs, onRefresh }: {
   const others = items.filter((s) => !chatAgentOf(s.name))
   const row = (s: (typeof items)[number], chat: boolean) => (
     <TerminalRow key={s.name} cluster={cluster.id} s={s} nodes={listing?.nodes ?? null} onRefresh={onRefresh}
-      chat={chat} open={tabs.some((t) => t.key === tabKey(cluster.id, s.name))} />
+      chat={chat} open={tabs.some((x) => x.key === tabKey(cluster.id, s.name))} />
   )
   return (
     <div className="mb-2">
       <h3 className="border-b border-line px-4 pt-4 pb-1.5 text-xs font-semibold tracking-wide text-dim uppercase">
         {shortName(cluster)}</h3>
       {!listing && listed?.error && <ListNote>{listed.error}</ListNote>}
-      {!listing && !listed?.error && <ListNote>Loading…</ListNote>}
-      {listing && !listing.has_tmux && !items.length && <ListNote>tmux is not installed here.</ListNote>}
-      {listing && listing.has_tmux && !chats.length && <ListNote>No agents running here.</ListNote>}
+      {!listing && !listed?.error && <ListNote>{t('common.loading')}</ListNote>}
+      {listing && !listing.has_tmux && !items.length && <ListNote>{t('phone.sessions.noTmux')}</ListNote>}
+      {listing && listing.has_tmux && !chats.length && <ListNote>{t('phone.sessions.noAgents')}</ListNote>}
       {chats.map((s) => row(s, true))}
       {others.length > 0 && <>
-        <p className="px-4 pt-4 pb-1.5 text-sm text-dim">Other sessions open in HPC Hub on your computer. They keep
-          running.</p>
+        <p className="px-4 pt-4 pb-1.5 text-sm text-dim">{t('phone.sessions.others')}</p>
         {others.map((s) => row(s, false))}
       </>}
     </div>
@@ -120,8 +120,8 @@ function NewChat({ live, cluster, onPick, onClose }: { live: Live[]; cluster: st
   const where = live.filter((c) => !cluster || c.id === cluster)
   const shown = where.length ? where : live
   return (
-    <Dialog title="New session" onClose={onClose}>
-      {!shown.length && <p className="px-5 pb-4 text-dim">Connect a cluster first.</p>}
+    <Dialog title={t('phone.sessions.newSession')} onClose={onClose}>
+      {!shown.length && <p className="px-5 pb-4 text-dim">{t('phone.sessions.connectFirstDot')}</p>}
       {shown.map((c) => (
         <Section key={c.id} title={shown.length > 1 || cluster ? shortName(c) : undefined}>
           {STARTABLE.map((a) => <Row key={a} icon={iconOf(a)} label={AGENT_NAMES[a]} opens
