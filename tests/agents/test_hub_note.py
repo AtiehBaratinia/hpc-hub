@@ -4,9 +4,10 @@ taken out of them. Run with the local bash and python3 standing in for the clust
 
 import json
 import os
+import shlex
 import subprocess
 
-from hpc_hub.agents import catalog, notes
+from hpc_hub.agents import ask_all, catalog, notes
 from hpc_hub.core.config import AgentSettings
 from tests.helpers import on_linux_cluster
 
@@ -134,3 +135,61 @@ def test_a_linked_claude_md_stays_a_link(tmp_path):
     (home / ".claude/CLAUDE.md").symlink_to(dots / "CLAUDE.md")
     _sh(notes.launch_command(), env)
     assert (home / ".claude/CLAUDE.md").is_symlink() and (dots / "CLAUDE.md").read_text() == "Mine.\n"
+
+
+# Headless runs (Ask all, schedules, code asks, the backup scan's sorting) get the same note: the job-size tip
+# reached them from CLAUDE.md and AGENTS.md before
+
+
+def _headless_env(tmp_path):
+    home, env = _home(tmp_path)
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "prompt.md").write_text("Say hi.")
+    return home, {**env, "OUT": str(out), "DIR": str(out)}  # the backup scan reads $DIR/prompt.md
+
+
+def test_headless_claude_and_codex_get_the_note_as_each_caller_runs_them(tmp_path):
+    from hpc_hub.api.methods.code_ask import agent_command as code_ask_command
+    from hpc_hub.backup.agent import agent_command as backup_command
+    home, env = _headless_env(tmp_path)
+    _sh(notes.launch_command(), env)
+    p = '"$OUT/prompt.md"'
+    claude, codex = AgentSettings(command="claude"), AgentSettings(command="codex")
+    for agent, line, wrap in [
+        (catalog.CLAUDE, ask_all.headless(catalog.CLAUDE, claude, p), "set -u; bash -c {q}"),  # Ask all's run.sh
+        (catalog.CODEX, ask_all.headless(catalog.CODEX, codex, p), "set -u; bash -c {q}"),
+        (catalog.CLAUDE, ask_all.headless(catalog.CLAUDE, claude, p),
+         'cd "$OUT" || exit 1\n{line} > "$OUT/log" 2>&1'),  # a schedule's script
+        (catalog.CLAUDE, code_ask_command(catalog.CLAUDE, claude), "bash -c {q}"),  # a code ask's run.sh
+        (catalog.CODEX, backup_command(catalog.CODEX, codex), '(cd "$OUT" && {line}) > /dev/null'),  # backup scan
+    ]:
+        (home / "args").unlink(missing_ok=True)
+        _sh(wrap.format(q=shlex.quote(line), line=line), env)
+        args = _args(home)
+        assert args[-1] == "Say hi."
+        if agent is catalog.CLAUDE:
+            assert args[0] == "-p"
+            assert args[args.index("--append-system-prompt") + 1] == notes.hub_note().rstrip("\n")
+        else:
+            i = args.index("developer_instructions=" + json.dumps(notes.hub_note()))
+            assert args[i - 1] == "-c" and args[1] == "exec"
+
+
+def test_headless_codex_keeps_the_persons_own_developer_instructions(tmp_path):
+    home, env = _headless_env(tmp_path)
+    _sh(notes.launch_command(), env)
+    (home / ".codex").mkdir()
+    (home / ".codex/config.toml").write_text('developer_instructions = """Mine."""\n')
+    _sh(ask_all.headless(catalog.CODEX, AgentSettings(command="codex"), '"$OUT/prompt.md"'), env)
+    assert not any(a.startswith("developer_instructions") for a in _args(home))
+
+
+def test_headless_without_a_note_and_after_a_failed_cd(tmp_path):
+    home, env = _headless_env(tmp_path)
+    line = ask_all.headless(catalog.CLAUDE, AgentSettings(command="claude"), '"$OUT/prompt.md"')
+    _sh(line, env)
+    assert "--append-system-prompt" not in _args(home) and _args(home)[-1] == "Say hi."
+    (home / "args").unlink()
+    subprocess.run(["bash", "-c", f"(cd {tmp_path}/missing 2>/dev/null && {line})"], env=env, timeout=30)
+    assert not (home / "args").exists()  # still one command: no folder, no agent

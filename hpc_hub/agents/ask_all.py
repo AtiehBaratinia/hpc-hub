@@ -6,7 +6,7 @@ import shlex
 from dataclasses import dataclass, replace
 
 from ..core.config import AgentSettings
-from .catalog import AGY, CLAUDE, CODEX, CURSOR, Agent
+from .catalog import AGY, CLAUDE, CLAUDE_NOTE, CLAUDE_NOTE_SET, CODEX, CODEX_NOTE, CODEX_NOTE_SET, CURSOR, Agent
 
 
 @dataclass
@@ -29,7 +29,10 @@ def shell_path(path: str) -> str:
 
 
 def headless(agent: Agent, s: AgentSettings, prompt_file: str) -> str:
-    """Command that runs one prompt non-interactively and prints the answer. prompt_file is a shell word."""
+    """Command that runs one prompt non-interactively and prints the answer. prompt_file is a shell word.
+    Claude and Codex get HPC Hub's note as in a tab (catalog.command, agents/notes.py): its job-size tip used to
+    reach them from their own instructions files. Their line is then one brace group, so callers can still put it
+    after `cd x &&`, redirect it, or run it with bash -c."""
     base = s.command.strip() or agent.id
     prompt = f'"$(cat {prompt_file})"'
     if agent is CODEX:
@@ -37,7 +40,7 @@ def headless(agent: Agent, s: AgentSettings, prompt_file: str) -> str:
         args += ["-s", "workspace-write"]
         if s.effort:
             args += ["-c", shlex.quote(f"model_reasoning_effort={s.effort}")]
-        return " ".join([base, *args, prompt])
+        return "{ " + CODEX_NOTE_SET + " ".join([base, *args, *CODEX_NOTE, prompt]) + "; }"
     # nobody is there to answer prompts: let it edit files (commands follow the cluster's allow list)
     mode = {CLAUDE: "acceptEdits", AGY: "accept-edits"}
     s = replace(s, mode=s.mode or mode.get(agent, ""))
@@ -45,8 +48,9 @@ def headless(agent: Agent, s: AgentSettings, prompt_file: str) -> str:
     if agent is AGY:  # agy's -p takes the prompt as its value, so it goes last
         return " ".join([base, "--add-dir", '"$OUT"', *opts, "-p", prompt])
     if agent is CLAUDE:
-        args = ["-p", "--add-dir", '"$OUT"']
-    elif agent is CURSOR:
+        line = " ".join([base, "-p", "--add-dir", '"$OUT"', *opts, *CLAUDE_NOTE, prompt])
+        return "{ " + CLAUDE_NOTE_SET + line + "; }"
+    if agent is CURSOR:
         args = ["-p", "--trust", "--add-dir", '"$OUT"']
     else:
         args = ["-p"]

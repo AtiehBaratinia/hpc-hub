@@ -2,7 +2,7 @@ import base64
 import re
 import subprocess
 
-from hpc_hub.agents import ask_all
+from hpc_hub.agents import ask_all, catalog
 from hpc_hub.agents.catalog import AGY, CLAUDE, CODEX, CURSOR
 from hpc_hub.core.config import AgentSettings
 
@@ -18,11 +18,14 @@ def _ask(discuss=False):
 
 def test_headless_flags():
     p = '"$OUT/.p"'
+    # Claude and Codex: HPC Hub's note too, as in a tab (tests/agents/test_hub_note.py runs these lines)
+    claude_note = " ".join(catalog.CLAUDE_NOTE)
     assert ask_all.headless(CLAUDE, AgentSettings(command="claude", model="opus"), p) == \
-        'claude -p --add-dir "$OUT" --model opus --permission-mode acceptEdits "$(cat "$OUT/.p")"'
+        ("{ " + catalog.CLAUDE_NOTE_SET + 'claude -p --add-dir "$OUT" --model opus --permission-mode acceptEdits '
+         f'{claude_note} "$(cat "$OUT/.p")"; }}')
     assert ask_all.headless(CODEX, AgentSettings(command="codex", effort="high"), p) == \
-        ('codex --no-daemon exec --skip-git-repo-check --add-dir "$OUT" -s workspace-write '
-         '-c model_reasoning_effort=high "$(cat "$OUT/.p")"')
+        ("{ " + catalog.CODEX_NOTE_SET + 'codex --no-daemon exec --skip-git-repo-check --add-dir "$OUT" '
+         f'-s workspace-write -c model_reasoning_effort=high {" ".join(catalog.CODEX_NOTE)} "$(cat "$OUT/.p")"; }}')
     assert ask_all.headless(AGY, AgentSettings(command="agy"), p) == \
         'agy --add-dir "$OUT" --mode accept-edits -p "$(cat "$OUT/.p")"'
     assert ask_all.headless(CURSOR, AgentSettings(command="cursor-agent"), p) == \

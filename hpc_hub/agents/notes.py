@@ -2,10 +2,11 @@
 
 Claude and Codex get HPC Hub's note (guard_files/hub_note.md: that they run inside HPC Hub, the buttons it has for
 what people ask, and hpchub-size) only when HPC Hub starts them, as extra instructions on their command line
-(catalog.command). prepare puts it on the cluster first, in ~/.hpc-hub/agents. The person's own ~/.claude/CLAUDE.md
-and ~/.codex/AGENTS.md are theirs (2026-12-02 owner: agents should know about HPC Hub, without our prompts in their
-files). An older HPC Hub put a job-size note in those two files, between two markers: prepare takes out that block,
-and only that, wherever it still is.
+(catalog.command for tabs, ask_all.headless for Ask all, schedules, code asks and the backup scan). prepare puts it
+on the cluster first, in ~/.hpc-hub/agents. The person's own ~/.claude/CLAUDE.md and ~/.codex/AGENTS.md are theirs
+(2026-12-02 owner: agents should know about HPC Hub, without our prompts in their files). An older HPC Hub put a
+job-size note in those two files, between two markers: prepare takes out that block, and only that, wherever it
+still is.
 
 Antigravity takes no extra instructions at launch, so its job-size note stays in ~/.gemini/GEMINI.md, between the
 same markers: a newer HPC Hub replaces its own text there and leaves the rest of the file alone, and a note you
