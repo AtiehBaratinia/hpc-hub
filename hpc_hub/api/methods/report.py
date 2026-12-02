@@ -14,6 +14,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from ...core import config, credentials, quickfix, scrub
+from ...core.text import Text, t
 from ...projects import store
 from .. import recent
 from ..server import method
@@ -203,23 +204,23 @@ def _shot(screenshot: str) -> str:
     if not screenshot:
         return ""
     if not screenshot.startswith(SHOT_PREFIX):
-        raise ValueError("The screenshot must be a PNG")
+        raise ValueError(t("backend.report.notPng"))
     if len(screenshot) - len(SHOT_PREFIX) > SHOT_BYTES * 4 // 3 + 4:
-        raise ValueError("The screenshot is too big to send")
+        raise ValueError(t("backend.report.tooBig"))
     return screenshot
 
 
-def _refused(e: urllib.error.HTTPError) -> str:
+def _refused(e: urllib.error.HTTPError) -> Text:
     if e.code == 429:
-        return "Too many reports were sent from here lately. Please try again in an hour."
+        return t("backend.report.tooMany")
     try:
         said = json.loads(e.read() or b"{}").get("error", "")
     except (ValueError, AttributeError, OSError):
         said = ""
     if 400 <= e.code < 500:
-        return f"The report server turned the report down: {said}" if said else \
-            f"The report server turned the report down (HTTP {e.code})."
-    return f"The report server has a problem right now (HTTP {e.code}). Please try again later."
+        return t("backend.report.turnedDown", reason=str(said)) if said else \
+            t("backend.report.turnedDownCode", code=e.code)
+    return t("backend.report.serverProblem", code=e.code)
 
 
 @method("report.send")
@@ -247,14 +248,14 @@ def send(report: dict, screenshot: str = "") -> dict:
     except urllib.error.HTTPError as e:
         raise RuntimeError(_refused(e)) from None
     except (TimeoutError, socket.timeout):
-        raise RuntimeError(f"The report server did not answer in {TIMEOUT} seconds. Please try again.") from None
+        raise RuntimeError(t("backend.report.noAnswer", seconds=TIMEOUT)) from None
     except urllib.error.URLError as e:
         if isinstance(e.reason, TimeoutError):
-            raise RuntimeError(f"The report server did not answer in {TIMEOUT} seconds. Please try again.") from None
-        raise RuntimeError("Could not reach the report server. Check that you are online and try again.") from None
+            raise RuntimeError(t("backend.report.noAnswer", seconds=TIMEOUT)) from None
+        raise RuntimeError(t("backend.report.unreachable")) from None
     except (OSError, ValueError):
-        raise RuntimeError("The report server sent an answer HPC Hub could not read.") from None
+        raise RuntimeError(t("backend.report.unreadable")) from None
     rid = answer.get("id") if isinstance(answer, dict) else None
     if not isinstance(rid, str) or not rid:
-        raise RuntimeError("The report server sent an answer HPC Hub could not read.")
+        raise RuntimeError(t("backend.report.unreadable"))
     return {"id": rid}

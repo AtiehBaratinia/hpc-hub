@@ -1,7 +1,8 @@
 """Quick fixes (hpc_hub/core/quickfix.py): which one is in use, whether a newer one is out, and
 installing it. The window restarts the app afterwards."""
 
-from ...core import quickfix
+from ...core import quickfix, text
+from ...core.text import t
 from ..server import method
 
 
@@ -23,11 +24,11 @@ def quick_fix_install() -> dict:
     """Download and check the newest quick fix; it is used from the next start."""
     fix = quickfix.check()
     if not fix:
-        raise RuntimeError("There is no newer quick fix for this version")
+        raise RuntimeError(t("backend.updates.noNewerFix"))
     try:
         return quickfix.install(fix)
     except quickfix.BadFix as e:
-        raise RuntimeError(f"The quick fix wasn't installed: {e}") from None
+        raise RuntimeError(t("backend.updates.notInstalled", error=text.message(e))) from None
 
 
 @method("updates.quick_fix_stage", slow=True)

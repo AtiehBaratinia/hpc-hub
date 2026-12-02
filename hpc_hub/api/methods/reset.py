@@ -2,6 +2,7 @@
 and quits right after: the folders go once it has closed."""
 
 from ...core import config, reset
+from ...core.text import t
 from ..server import method
 
 
@@ -21,7 +22,7 @@ def info() -> dict:
     from ..hub import hub
     return {"folders": [reset.shown(p) for p in reset.places() if p.exists()],
             "clusters": [c.name for c in hub().clusters],
-            "kept": ["Your SSH keys and known hosts (~/.ssh)", "Your files and jobs on the clusters"]}
+            "kept": [t("backend.reset.keptKeys", path="~/.ssh"), t("backend.reset.keptFiles")]}
 
 
 @method("app.reset")

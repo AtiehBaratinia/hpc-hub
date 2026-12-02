@@ -2,6 +2,7 @@
 
 from ..backup.model import Purge
 from ..core.cluster_settings import FILE_KEYCHAIN, ClusterConfig, ComputeProfile, VsCodeSettings
+from ..core.text import t
 from .site import Site
 
 
@@ -31,5 +32,5 @@ SITE = Site(
     gpu_docs=(("", "gpu-shared"), ("", "gpu"), ("", "gpu-debug")),
     untyped_gpu=("V100", 32),  # Expanse lists its GPUs without a type
     scan_args="--constraint=lustre",  # only nodes that see its Lustre scratch
-    code_sign_in="Choose Log In Using Globus, then ACCESS CI, and sign in with your ACCESS login.",
+    code_sign_in=t("backend.app.sdscCodeSignIn"),
 )

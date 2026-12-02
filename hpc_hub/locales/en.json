@@ -5743,6 +5743,28 @@
       "rejectedPassword": "VPN rejected the password",
       "loginFailed": "VPN login failed: {reason}",
       "loginFailedPlain": "VPN login failed"
+    },
+    "app": {
+      "sdscCodeSignIn": "Choose Log In Using Globus, then ACCESS CI, and sign in with your ACCESS login."
+    },
+    "report": {
+      "notPng": "The screenshot must be a PNG",
+      "tooBig": "The screenshot is too big to send",
+      "tooMany": "Too many reports were sent from here lately. Please try again in an hour.",
+      "turnedDown": "The report server turned the report down: {reason}",
+      "turnedDownCode": "The report server turned the report down (HTTP {code}).",
+      "serverProblem": "The report server has a problem right now (HTTP {code}). Please try again later.",
+      "noAnswer": "The report server did not answer in {seconds} seconds. Please try again.",
+      "unreachable": "Could not reach the report server. Check that you are online and try again.",
+      "unreadable": "The report server sent an answer HPC Hub could not read."
+    },
+    "updates": {
+      "noNewerFix": "There is no newer quick fix for this version",
+      "notInstalled": "The quick fix wasn't installed: {error}"
+    },
+    "reset": {
+      "keptKeys": "Your SSH keys and known hosts ({path})",
+      "keptFiles": "Your files and jobs on the clusters"
     }
   }
 }
