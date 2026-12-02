@@ -1,7 +1,7 @@
 // One cluster on the phone: the desktop's card (components/ClusterCard.tsx), the status under the name so gear and
 // ⋮ fit on one line. Once connected: the node and the actions. Sign in in ⋮ opens the Sign-in window.
 import { Bot, ChevronDown, Code, Cpu, Folder, MoreVertical, Plug, Power, ScanQrCode, Server, Settings, Smartphone,
-  SquareTerminal, Users, type LucideIcon } from 'lucide-react'
+  MessagesSquare, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { agentIcon } from '@shared/components/agents/AgentIcon'
@@ -26,7 +26,7 @@ type Open = '' | 'settings' | 'login' | 'compute' | 'request' | 'phone' | 'relea
 
 const AGENTS: [string, string, LucideIcon][] = [['claude', 'Claude', agentIcon('claude')],
   ['codex', 'ChatGPT', agentIcon('codex')], ['agy', 'Antigravity', agentIcon('agy')],
-  ['cursor', 'Cursor', agentIcon('cursor')], ['ask', 'Ask all agents', Users]]
+  ['cursor', 'Cursor', agentIcon('cursor')]]  // each opens as a chat; Ask all needs a terminal, so it is the computer's
 
 function status(s: Session, vpnOnly: boolean): [string, Tone] {
   if (s.state === 'Connected') return [vpnOnly ? 'VPN only' : 'Connected', 'connected']
@@ -116,10 +116,10 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
                   {a.owned ? '' : ', started elsewhere'}{left !== null && ` · ${leftText(left)}`}</span></span>
               : <><span className="text-dim">No compute node</span>
                   <button type="button" onClick={() => setOpen('request')} disabled={busy}
-                    className="font-semibold disabled:opacity-50">Get one</button></>}
+                    className="-my-3 min-h-11 px-1 font-semibold disabled:opacity-50">Get one</button></>}
           </div>
           <div className="mx-auto grid w-full max-w-[320px] grid-cols-2 gap-2 [&>button]:w-full [&>button]:justify-center">
-            <ClusterAction icon={SquareTerminal} label="Terminal" onClick={() => go('terminals', { cluster: c.id, new: '1' })} />
+            <ClusterAction icon={MessagesSquare} label="New chat" onClick={() => go('terminals', { cluster: c.id, new: '1' })} />
             <ClusterAction icon={Code} label="VS Code" onClick={() => go('agents', { cluster: c.id, start: 'vscode' })} />
             <ClusterAction icon={Folder} label="Files" onClick={() => go('files', { cluster: c.id })} />
             <Menu groups={agents} label={`Agents on ${short}`} trigger={<><Bot size={16} className="text-dim" />Agents

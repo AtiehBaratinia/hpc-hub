@@ -1,12 +1,20 @@
 // The desktop's sidebar as a drawer, opened from the top left of every page: the same items, order, names and icons
 // (components/app/pages.ts), the experimental ones hidden until they are on in Settings, and the desktop's footer
-// with the connected clusters and Settings.
+// with the connected clusters and Settings. Terminals is Chats here: the phone shows agents' chats, no terminal.
+import { MessagesSquare } from 'lucide-react'
+
 import { GROUPS, HOME, type Item, type Page } from '@shared/components/app/pages'
 import { SidebarFooter } from '@shared/components/app/SidebarFooter'
 import { useBackLayer, usePhoneNav } from '../nav'
 import { useExperiments } from './experiments'
 
-function Link({ item, on, onPick }: { item: Item; on: boolean; onPick: (p: Page) => void }) {
+/** What the phone calls a desktop page, where it differs. */
+export const PHONE_ITEMS: Partial<Record<Page, Pick<Item, 'title' | 'icon'>>> = {
+  terminals: { title: 'Chats', icon: MessagesSquare },
+}
+
+function Link({ item: desktop, on, onPick }: { item: Item; on: boolean; onPick: (p: Page) => void }) {
+  const item = { ...desktop, ...PHONE_ITEMS[desktop.page] }
   const Icon = item.icon
   return (
     <button onClick={() => onPick(item.page)} aria-current={on ? 'page' : undefined}

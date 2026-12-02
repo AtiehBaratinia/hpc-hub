@@ -63,7 +63,7 @@ describe('stopping and editing a message (2026-11-22 report: messages ran togeth
   })
   // 2026-11-30 report: /auto-mode-setup was open, the chat said only "still starting or has a menu open"
   it("a menu only the terminal can work is named, with the terminal and a safe Esc", () => {
-    expect(view).toContain('{ask.menu ? (')
+    expect(view).toContain(': ask.menu ? (')
     expect(view).toContain('onClick={() => closeMenu().catch(fail)}')
     expect(view).toContain('Close it (Esc)')
   })
@@ -151,5 +151,28 @@ describe('a long chat stays quick', () => {
   it("opening a path is the same function from draw to draw (a new one draws every link in the chat again)", () => {
     expect(view).toContain('<Open.Provider value={open}>')
     expect(view).toMatch(/const open = useCallback\(\(s: Spot\) => \{[\s\S]+?\}, \[\]\)/)
+  })
+})
+
+// 2026-12-01 owner: "can you add chats to the Android app, and make it mobile friendly", then "I don't want to have a
+// terminal on the phone, the terminal is very hard to use"
+describe('on the phone', () => {
+  it('nothing leads into a terminal: a menu of the agent is closed with Esc, a command that opens one is held back', () => {
+    expect(view).toContain('{ask.menu && phone ? (')
+    expect(view).toContain(') : !phone && <button onClick={onTerminal}')
+    expect(view).toMatch(/if \(phone && needsTerminal\(t, agent\.commands\)\) \{[\s\S]+?return\s+\}/)
+    expect(view).toContain('{state.unknown && phone && (')
+  })
+  it('nothing shows only on hover: Copy is under each reply and on each code block', () => {
+    expect(view).toContain('{phone && copy}')
+    expect(view).toContain("? 'h-8 px-2.5 active:bg-pressed' : 'hidden px-2 py-0.5 group-hover/code:block hover:text-text'")
+  })
+  it('Stop sits beside Send, and Enter makes a new line (Send sends)', () => {
+    expect(view).toContain('{screen?.busy && <button onClick={() => { sent.current = null; stop().catch(fail) }} aria-label={`Stop ${who}`}')
+    expect(view).toContain("if (!phone && e.key === 'Enter'")
+  })
+  it("Model and Effort open as panels from the bottom that Android's Back closes", () => {
+    expect(view).toContain('useBack(() => setOpen(false), open)')
+    expect(view).toContain('{open && phone && (')
   })
 })

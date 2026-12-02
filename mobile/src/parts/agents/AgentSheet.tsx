@@ -71,7 +71,7 @@ export function AgentSheet({ setup, agent: a, project = '', onClose }:
       </div>
       <Section>
         <ToggleRow label="Use a new compute node" checked={newNode} onChange={setNewNode}
-          sub={newNode ? 'A node just for this agent' : setup.node ? `Shares ${setup.node} with your terminals`
+          sub={newNode ? 'A node just for this agent' : setup.node ? `Shares ${setup.node} with your other sessions`
             : 'Gets a node when it starts'} />
         {a.remote_label && <ToggleRow label={a.remote_label} sub={a.remote_hint} checked={remote} onChange={setRemote} />}
         {a.options.map((o) => (

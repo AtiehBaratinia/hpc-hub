@@ -78,12 +78,17 @@ export const PickerSheet = PickDialog
 /** The desktop's tab row, scrolling sideways when there isn't room (under a page's Header). */
 export function Tabs<T extends string>({ tabs, current, onPick, label }:
   { tabs: TabItem<T>[]; current: T; onPick: (id: T) => void; label: string }) {
+  const row = useRef<HTMLDivElement>(null)
+  // the picked tab is never left cut off at the edge of a narrow phone
+  useEffect(() => {
+    row.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [current])
   return (
-    <div role="tablist" aria-label={label} className="flex shrink-0 gap-1 overflow-x-auto border-b border-line px-2
-      [scrollbar-width:none]">
+    <div ref={row} role="tablist" aria-label={label} className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-line
+      px-2 [scrollbar-width:none]">
       {tabs.map(({ id, title, icon: Icon }) => (
         <button key={id} role="tab" aria-selected={id === current} onClick={() => onPick(id)}
-          className={`-mb-px flex h-11 shrink-0 items-center gap-2 border-b-2 px-2.5 font-semibold ${
+          className={`-mb-px flex h-11 shrink-0 items-center gap-2 border-b-2 px-2 font-semibold ${
             id === current ? 'border-accent text-text' : 'border-transparent text-dim active:text-text'}`}>
           {Icon && <Icon size={16} />}{title}
         </button>
@@ -254,7 +259,8 @@ export function ListRow({ icon: Icon, title, subtitle, trailing, onClick, danger
 function BottomSheet({ title, onClose, children }: { title?: string; onClose: () => void; children: ReactNode }) {
   useBackLayer(onClose)
   return (
-    <div className="fixed inset-0 z-50 flex flex-col justify-end bg-scrim" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex flex-col justify-end bg-scrim" style={{ bottom: 'var(--kb, 0px)' }}
+      onClick={onClose}>
       <div role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}
         className="max-h-[85%] overflow-y-auto rounded-t-[14px] bg-raised px-4 pt-2 pb-[calc(var(--bottom)+16px)]
           shadow-[var(--shadow-dialog)]">

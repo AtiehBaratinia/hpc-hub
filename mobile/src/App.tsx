@@ -8,9 +8,10 @@ import { DemoCrash, PageBoundary } from '@shared/components/report/PageBoundary'
 import { ReportHost } from '@shared/components/report/ReportHost'
 import { Spinner } from '@shared/components/ui/Spinner'
 import { firstPlace, NavProvider, usePhoneNav, type PhonePage } from './nav'
-import { Drawer } from './parts/Drawer'
+import { Drawer, PHONE_ITEMS } from './parts/Drawer'
 import { Header } from './parts/Header'
 import { useExperiments } from './parts/experiments'
+import { watchKeyboard } from './parts/keyboard'
 import { Questions } from './parts/Questions'
 import { PhoneWatch } from './parts/watchPhone'
 import { Clusters } from './screens/Clusters'
@@ -34,7 +35,7 @@ const PAGES: Record<Exclude<PhonePage, 'clusters' | 'terminals'>, ComponentType>
 }
 
 const TITLES: Record<string, string> = Object.fromEntries([HOME, ...GROUPS.flatMap(([, items]) => items)]
-  .map((i) => [i.page, i.title]))
+  .map((i) => [i.page, PHONE_ITEMS[i.page]?.title ?? i.title]))
 
 function Page() {
   const { place } = usePhoneNav()
@@ -52,8 +53,9 @@ function Screens() {
   useEffect(() => setReportPage(place.params.tab ? `${place.page}/${place.params.tab}` : place.page),
     [place.page, place.params.tab])
   const shown = place.page === 'terminals'
+  useEffect(watchKeyboard, [])  // the page ends above the on-screen keyboard
   return (
-    <div className="flex h-full flex-col pt-[var(--top)] pb-[var(--bottom)]">
+    <div className="phone-shell flex h-full flex-col pt-[var(--top)]">
       <main className="relative min-h-0 flex-1">
         <Suspense fallback={<div className="grid h-full place-items-center"><Spinner size={28} /></div>}>
           {!hidden && <PageBoundary key={place.page} header={<Header title={TITLES[place.page] ?? ''} />}>

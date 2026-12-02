@@ -1,23 +1,20 @@
 // Code: a light editor for files on the cluster (docs/design/code.md). The start view picks a project; a file shows
-// the desktop's tab row, path bar and status line. The file tree and the Ask panel slide over the file, its terminals
-// come up from the bottom. Files open in view mode so scrolling never brings up the keyboard; Edit starts typing,
+// the desktop's tab row, path bar and status line. The file tree and the Ask panel slide over the file. No terminal
+// panel: the phone has no terminal (2026-12-01 owner), a script runs as a job (Submit) instead. Files open in view mode so scrolling never brings up the keyboard; Edit starts typing,
 // with a row of keys above the keyboard. Open files stay open on other pages, and unsaved edits survive closing the app.
 import { Copy, Folder, Hash } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 
 import { getAsk, loadAsks, runningCount, unseenCount, useAsks } from '@shared/components/code/ask'
 import { AskPanel } from '@shared/components/code/desktop/AskPanel'
-import { useFolderSessions } from '@shared/components/code/desktop/folderSessions'
 import { GoToFile } from '@shared/components/code/desktop/GoToFile'
 import { closeFolderTerminals } from '@shared/components/code/desktop/panel'
 import { folderName, inside } from '@shared/components/code/desktop/paths'
 import { StatusLine, type Look } from '@shared/components/code/desktop/StatusLine'
-import { TerminalToggle } from '@shared/components/code/desktop/TerminalToggle'
 import { parentDir } from '@shared/components/code/desktop/text'
 import { Tree } from '@shared/components/code/desktop/Tree'
 import { useJobSize } from '@shared/components/code/desktop/useJobSize'
 import { usePlaces } from '@shared/components/code/desktop/usePlaces'
-import { useTerminalPanel } from '@shared/components/code/desktop/useTerminalPanel'
 import { openFolder, rememberFolder } from '@shared/components/code/desktop/workspace'
 import { discardDraft, findDraft, keepDrafts, type Draft } from '@shared/components/code/drafts'
 import type { EditorHandle, Selection } from '@shared/components/code/Editor'
@@ -28,8 +25,6 @@ import { closeFile, getFile, isDirty, openFile, reloadFile, replaceText, saveFil
 import { onWatch, startWatch, undoAgentChange, type WatchEvent } from '@shared/components/code/watch'
 import { setActiveCluster, useActiveCluster } from '@shared/components/clusters/active'
 import { NotConnected } from '@shared/components/clusters/NotConnected'
-import { getTab } from '@shared/components/terminals/tabStore'
-import { openNew } from '@shared/components/terminals/tabs'
 import { copyText } from '@shared/components/terminals/xterm'
 import { Spinner } from '@shared/components/ui/Spinner'
 import { useGo, usePageParams } from '@shared/nav'
@@ -37,7 +32,6 @@ import { call } from '@shared/rpc'
 import type { Limits } from '@shared/types/clusters'
 import type { AskKind } from '@shared/types/code'
 import { useBackLayer } from '../nav'
-import { useAskForNode } from '../parts/AskForNode'
 import { Header } from '../parts/Header'
 import { Banners, type Banner } from '../parts/code/Banners'
 import { ConflictChoice, ConflictSheet, type Compare } from '../parts/code/ConflictSheet'
@@ -49,9 +43,8 @@ import { SearchBar } from '../parts/code/SearchBar'
 import { SelectionBar } from '../parts/code/SelectionBar'
 import { Start } from '../parts/code/Start'
 import { Switcher } from '../parts/code/Switcher'
-import { TerminalPanel } from '../parts/code/TerminalPanel'
 import { TreeTop } from '../parts/code/TreeTop'
-import { folderOf, isLog, lastError, preloadLanguage, reference, runCommand, shortCluster } from '../parts/code/util'
+import { folderOf, isLog, lastError, preloadLanguage, reference, shortCluster } from '../parts/code/util'
 import { useEditorKeyboard } from '../parts/keyboard'
 import { FolderPicker } from '../parts/projects/FolderPicker'
 import { BackLayer, Button, ConfirmDialog, Dialog, Field, MainButton, useToast, type MenuItem } from '../ui'
@@ -72,7 +65,6 @@ type Confirm = { kind: 'close' | 'reload' | 'theirs'; file: OpenFile } | null
 export function Code() {
   const toast = useToast()
   const go = useGo()
-  const nodeFirst = useAskForNode()
   const params = usePageParams()
   const { files, current } = useCode()
   useAsks()  // redraw the Ask badge as asks change
@@ -86,7 +78,6 @@ export function Code() {
 
   const [root, setRootState] = useState(() => openFolder(cluster))  // the open folder, '' for none
   const places = usePlaces(cluster)
-  const { panel, setPanel } = useTerminalPanel(root)
   const [tree, setTree] = useState(false)
   const [goTo, setGoTo] = useState(false)
   const [browsing, setBrowsing] = useState(false)
@@ -111,7 +102,6 @@ export function Code() {
 
   useBackLayer(() => setTree(false), tree)
   useBackLayer(() => setAsk(null), !!ask)
-  useBackLayer(() => setPanel(false), panel && !!root)
 
   const clusterName = (id: string) => shortCluster(clusters?.find((c) => c.id === id)?.name ?? id)
   const connected = (id: string) => !!sessions[id]?.connected
@@ -124,9 +114,6 @@ export function Code() {
   }, [cluster])
   useEffect(() => { setRootState(openFolder(cluster)) }, [cluster])
   const project = root ? folderName(root, places.home, places.projects) : ''
-  const live = active && connected(cluster) && root
-    ? { id: cluster, name: active.name, node: sessions[cluster]?.node ?? '', job: sessions[cluster]?.job ?? '' } : null
-  const terminals = useFolderSessions(live, root)
 
   // watching the open files, and keeping unsaved edits, while the page is open
   useEffect(() => {
@@ -254,27 +241,6 @@ export function Code() {
     }
   }
 
-  async function runInTerminal(file: OpenFile, command: string) {
-    if (isDirty(file) && !(await save(file))) return
-    const node = sessions[file.cluster]?.node
-    try {
-      const key = await openNew(file.cluster, { name: `run ${file.name}`, node: !!node, folder: folderOf(file.path), color: '' })
-      const tab = getTab(key)
-      go('terminals')
-      // the terminal needs a moment to start its tmux session before it takes text
-      for (let i = 0; i < 6 && tab; i++) {
-        await new Promise((r) => setTimeout(r, 800))
-        try {
-          await call('terminals.send', { cluster: file.cluster, session: tab.session, node: tab.node, text: command })
-          return
-        } catch { /* not ready yet */ }
-      }
-      toast(`Type ${command} in the terminal to run it`)
-    } catch (e) {
-      toast((e as Error).message)
-    }
-  }
-
   // -- what the banners say about the open file -----------------------------------------------------------------
   const banners: Banner[] = []
   if (f && !f.loading && !f.error) {
@@ -353,7 +319,6 @@ export function Code() {
   const copy = (text: string, done: string) => void copyText(text).then((ok) => toast(ok ? done : "Couldn't copy"))
   const log = !!f && isLog(f.path)
   const editable = !!f && !f.loading && !f.error && !locked(f)
-  const command = f && !f.loading ? runCommand(f.path, f.text) : ''
 
   // what tapping the path offers: the desktop has these on right clicks and menus
   const fileMenu: MenuItem[][] = !f ? [] : [
@@ -364,9 +329,7 @@ export function Code() {
     [...(log ? [] : [{ label: 'Go to line', onClick: () => { setLineText(''); setGotoLine(true) } }]),
       { label: view.wrap ? "Don't wrap long lines" : 'Wrap long lines', onClick: () => changeView({ wrap: !view.wrap }) },
       { label: 'Bigger text', onClick: () => changeView({ fontSize: Math.min(22, view.fontSize + 1) }) },
-      { label: 'Smaller text', onClick: () => changeView({ fontSize: Math.max(10, view.fontSize - 1) }) },
-      ...(command && !log ? [{ label: 'Run in a terminal',
-        onClick: () => nodeFirst.guard(f.cluster, 'Your script', () => void runInTerminal(f, command)) }] : [])],
+      { label: 'Smaller text', onClick: () => changeView({ fontSize: Math.max(10, view.fontSize - 1) }) }],
     [{ label: 'Close file', onClick: () => close(f) }],
   ]
 
@@ -446,17 +409,13 @@ export function Code() {
                   </Suspense>
                 )}
               </div>
-              {root && panel && <TerminalPanel cluster={cluster} live={live} folder={root} name={project} home={places.home}
-                sessions={terminals} onHide={() => setPanel(false)} />}
             </div>
             {selection && (
               <SelectionBar selection={selection} onCopy={() => copy(selection.text, 'Copied')}
                 onAsk={() => setAsk({ kind: 'free', id: null })} onExplain={() => setAsk({ kind: 'explain', id: null })}
                 onReference={() => copy(reference(f.path, selection.fromLine, selection.toLine), 'Copied where it is')} />
             )}
-            {!keyboard && !f.loading && <StatusLine file={f} look={look} folder={root || undefined}
-              left={root ? <TerminalToggle shown={panel} count={terminals.here.length} onToggle={() => setPanel(!panel)} />
-                : undefined} />}
+            {!keyboard && !f.loading && <StatusLine file={f} look={look} folder={root || undefined} />}
             {keyboard && f.editing && !log && <KeyRow lang={lang} editor={editor} />}
           </>
         ) : (
@@ -542,7 +501,6 @@ export function Code() {
           setEvents((all) => { const { [compare.file.key]: _, ...rest } = all; return rest })
           setCompare(null)
         }} />}
-      {nodeFirst.sheet}
     </div>
   )
 }

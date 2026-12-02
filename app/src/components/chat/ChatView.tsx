@@ -1,7 +1,11 @@
 // The Chat view of a Claude or ChatGPT tab: the conversation, the tool cards, what the agent asks, and a box to write
 // to it. The terminal stays underneath, untouched; this only reads the agent's file and types into its session.
 // What differs between agents (its name, its / commands, Claude's model and mode switches) is in agents.ts.
-import { ArrowDown, Brain, Check, ChevronDown, Copy, FileText, ListTodo, Pencil, Search, SquareTerminal, Wrench } from 'lucide-react'
+// phone: the Android app's layout (mobile/src/parts/terminal/TerminalPane.tsx): full width, big taps, nothing that
+// shows only on hover, the Model and Effort lists as panels from the bottom, Stop beside Send. The phone has no
+// terminal (2026-12-01 owner: "the terminal is very hard to use"), so nothing there leads into one: a menu of the
+// agent's own is closed with Esc, and a / command that opens one is left for the computer.
+import { ArrowDown, Brain, Check, ChevronDown, Copy, FileText, ListTodo, Pencil, Search, Square, SquareTerminal, Wrench } from 'lucide-react'
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { useGo } from '../../nav'
@@ -37,6 +41,12 @@ const Find = createContext('')
 const Open = createContext<(s: Spot) => void>(() => {})
 // the agent's name, for what the chat says ("Copy ChatGPT's reply")
 const Who = createContext('Claude')
+// on a phone: the phone's layout, and Android's Back for what opens over the chat
+const Phone = createContext(false)
+/** Android's Back closes what is open (the phone's useBackLayer). */
+export type UseBack = (onBack: () => void, active: boolean) => void
+const noBack: UseBack = () => {}
+const Back = createContext<UseBack>(noBack)
 
 /** Text with what you look for marked. */
 function Hl({ text }: { text: string }) {
@@ -69,14 +79,16 @@ function Inline({ text }: { text: string }) {
   }
 }
 
-/** A small Copy button, shown when you point at what it copies. */
+/** A small Copy button, shown when you point at what it copies (on a phone, always there, under the reply). */
 function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
   const toast = useToast()
+  const phone = useContext(Phone)
   return (
     <button aria-label={label} title={label} onClick={() => copyText(text).then(() => toast('Copied')).catch((e: Error) => toast(e.message))}
-      className="absolute top-1.5 right-1.5 hidden items-center gap-1 rounded-md border border-line-strong bg-window px-2 py-0.5
-        text-xs text-dim group-hover:flex hover:text-text">
-      <Copy size={12} />Copy</button>
+      className={phone ? '-ml-2 flex h-9 items-center gap-1.5 self-start rounded-md px-2 text-sm text-dim active:bg-pressed'
+        : `absolute top-1.5 right-1.5 hidden items-center gap-1 rounded-md border border-line-strong bg-window px-2 py-0.5
+        text-xs text-dim group-hover:flex hover:text-text`}>
+      <Copy size={phone ? 14 : 12} />Copy</button>
   )
 }
 
@@ -84,16 +96,18 @@ function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) 
 // isn't read into blocks again
 const Prose = memo(function Prose({ text, rise }: { text: string; rise: string }) {
   const who = useContext(Who)
+  const phone = useContext(Phone)
   const parts = useMemo(() => blocks(text), [text])
+  const copy = <CopyButton text={text} label={`Copy ${who}'s reply`} />
   return (
-    <div className={`group relative flex flex-col gap-2 pr-16 leading-[1.6]${rise}`}>
-      <CopyButton text={text} label={`Copy ${who}'s reply`} />
+    <div className={`group relative flex flex-col gap-2 ${phone ? '' : 'pr-16 '}leading-[1.6]${rise}`}>
+      {!phone && copy}
       {parts.map((b, i) => b.code
         ? <div key={i} className="group/code relative">
             <pre className="m-0 overflow-x-auto rounded-lg bg-inset px-3 py-2 font-mono text-[13px]"><Hl text={b.text} /></pre>
             <button aria-label="Copy the code" title="Copy the code" onClick={() => void copyText(b.text)}
-              className="absolute top-1.5 right-1.5 hidden rounded-md border border-line-strong bg-window px-2 py-0.5 text-xs text-dim
-                group-hover/code:block hover:text-text">Copy</button>
+              className={`absolute top-1.5 right-1.5 rounded-md border border-line-strong bg-window text-xs text-dim ${phone
+                ? 'h-8 px-2.5 active:bg-pressed' : 'hidden px-2 py-0.5 group-hover/code:block hover:text-text'}`}>Copy</button>
           </div>
         : b.table
           ? <div key={i} className="overflow-x-auto rounded-lg border border-line">
@@ -109,6 +123,7 @@ const Prose = memo(function Prose({ text, rise }: { text: string; rise: string }
           : b.heading
             ? <div key={i} className={`font-semibold ${b.heading <= 2 ? 'text-base' : 'text-sm'} mt-1`}><Inline text={b.text} /></div>
             : <p key={i} className="m-0 whitespace-pre-wrap"><Inline text={b.text} /></p>)}
+      {phone && copy}
     </div>
   )
 })
@@ -119,6 +134,7 @@ const ICON: Record<string, typeof FileText> = { Read: FileText, Edit: Pencil, Mu
 function ToolCard({ t, rise }: { t: Tool; rise: string }) {
   const [open, setOpen] = useState(false)
   const q = useContext(Find)
+  const phone = useContext(Phone)
   const Icon = ICON[t.name] ?? Wrench
   if (t.todos) {
     return (
@@ -139,7 +155,8 @@ function ToolCard({ t, rise }: { t: Tool; rise: string }) {
   return (
     <div className={`overflow-hidden rounded-xl border bg-card ${t.error ? 'border-bad/50' : 'border-line'}${rise}`}>
       <button onClick={() => setOpen(!shown)} aria-expanded={shown} disabled={!body}
-        className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm hover:bg-hover disabled:hover:bg-transparent">
+        className={`flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm hover:bg-hover disabled:hover:bg-transparent${
+          phone ? ' min-h-11 active:bg-pressed' : ''}`}>
         <Icon size={15} className="shrink-0 text-dim" />
         <b className="shrink-0 font-semibold">{t.verb}</b>
         <span className="min-w-0 truncate font-mono text-[12.5px] text-dim"><Hl text={t.target} /></span>
@@ -173,17 +190,18 @@ function ToolCard({ t, rise }: { t: Tool; rise: string }) {
  * of the chat or key typed in the box (2,000 items took 110 ms each time). */
 const Row = memo(function Row({ it, rise }: { it: Item; rise: string }) {
   const who = useContext(Who)
+  const most = useContext(Phone) ? 'max-w-[88%]' : 'max-w-[78%]'  // how wide your messages may get
   if (it.kind === 'tool') return <ToolCard t={it} rise={rise} />
   if (it.kind === 'user' && it.again) {  // stopped before an answer, sent again below: kept, quietly
     return (
-      <div className={`flex max-w-[78%] flex-col items-end gap-1 self-end${rise}`}>
+      <div className={`flex ${most} flex-col items-end gap-1 self-end${rise}`}>
         <div className="rounded-2xl border border-dashed border-line-strong px-4 py-2.5 whitespace-pre-wrap text-dim"><Hl text={it.text} /></div>
         <span className="text-xs text-dim">Stopped before {who} answered · sent again below</span>
       </div>
     )
   }
   if (it.kind === 'user') {
-    return <div className={`max-w-[78%] self-end rounded-2xl bg-control px-4 py-2.5 whitespace-pre-wrap${rise}`}><Hl text={it.text} /></div>
+    return <div className={`${most} self-end rounded-2xl bg-control px-4 py-2.5 whitespace-pre-wrap [overflow-wrap:anywhere]${rise}`}><Hl text={it.text} /></div>
   }
   if (it.kind === 'command') {
     return <div className={`self-end font-mono text-sm text-dim${rise}`}><Hl text={it.text} /></div>
@@ -199,6 +217,9 @@ const Row = memo(function Row({ it, rise }: { it: Item; rise: string }) {
 function Menu<T extends string>({ label, value, choices, onPick, note }: { label: string; value: string
   choices: { value: T; label: string; note: string }[]; onPick: (v: T) => void; note: string }) {
   const [open, setOpen] = useState(false)
+  const phone = useContext(Phone)
+  const useBack = useContext(Back)
+  useBack(() => setOpen(false), open)
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
@@ -208,12 +229,35 @@ function Menu<T extends string>({ label, value, choices, onPick, note }: { label
   }, [open])
   const shown = choices.find((c) => c.value === value)?.label ?? 'Default'
   return (
-    <div ref={box} className="relative">
+    <div ref={box} className="relative shrink-0">
       <button onClick={() => setOpen(!open)} aria-expanded={open}
-        className="flex h-8 items-center gap-1.5 rounded-lg border border-line-strong px-2.5 text-sm hover:bg-hover">
-        <span className="text-dim">{label}</span><b className="font-semibold">{shown}</b><ChevronDown size={12} />
+        className={`flex items-center gap-1.5 rounded-lg border border-line-strong px-2.5 text-sm hover:bg-hover ${
+          phone ? 'h-9 whitespace-nowrap active:bg-pressed' : 'h-8'}`}>
+        {phone && !choices.some((c) => c.value === value) ? <span>{label}</span>
+          : <>{!phone && <span className="text-dim">{label}</span>}<b className="font-semibold">{shown}</b></>}
+        <ChevronDown size={12} />
       </button>
-      {open && (
+      {open && phone && (  // a panel from the bottom: a list under the button would be cut by the row that scrolls
+        <div className="fixed inset-0 z-50 flex flex-col justify-end bg-scrim" style={{ bottom: 'var(--kb, 0px)' }}
+          onClick={() => setOpen(false)}>
+          <div role="menu" aria-label={label} onClick={(e) => e.stopPropagation()}
+            className="chat-in max-h-[85%] overflow-y-auto rounded-t-2xl bg-raised px-2 pt-2 pb-[calc(var(--bottom,0px)+12px)]
+              shadow-[var(--shadow-dialog)]">
+            <div className="mx-auto mb-1 h-1 w-9 rounded-full bg-line-strong" />
+            <div className="px-3 pt-2 pb-1 font-semibold">{label}</div>
+            {choices.map((c) => (
+              <button key={c.value} role="menuitem" onClick={() => { setOpen(false); onPick(c.value) }}
+                className={`flex min-h-14 w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left
+                  active:bg-pressed ${c.value === value ? 'bg-hover' : ''}`}>
+                <span><b className="block font-semibold">{c.label}</b><span className="text-sm text-dim">{c.note}</span></span>
+                {c.value === value && <Check size={18} className="shrink-0 text-accent" />}
+              </button>
+            ))}
+            <div className="mt-1 border-t border-line px-3 pt-2.5 pb-1 text-sm text-dim">{note}</div>
+          </div>
+        </div>
+      )}
+      {open && !phone && (
         <div role="menu" aria-label={label}
           className="menu-in absolute top-9 left-0 z-30 w-64 rounded-xl bg-raised p-1.5 shadow-[var(--shadow-menu)]">
           {choices.map((c) => (
@@ -233,9 +277,11 @@ function Menu<T extends string>({ label, value, choices, onPick, note }: { label
 
 const ANSWER_SHOWS_MS = 6000  // a pick still on Claude's screen after this: its buttons come back
 
-export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; shown: boolean
-  title: ReactNode; toggle: ReactNode; onTerminal: () => void }) {
+/** phone: the Android app's layout; useBack: Android's Back closes the Model and Effort panels there. */
+export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false, useBack = noBack }: { tab: Tab
+  shown: boolean; title: ReactNode; toggle: ReactNode; onTerminal: () => void; phone?: boolean; useBack?: UseBack }) {
   const toast = useToast()
+  const input = useRef<HTMLTextAreaElement>(null)
   const go = useGo()
   const { state, send, key, clear, closeMenu, stop, background, mode } = useChat(tab, shown)
   const agent = chatAgentOf(tab.session) ?? CHAT_AGENTS[0]
@@ -403,6 +449,10 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
   const submit = (text = draft) => {
     const t = text.trim()
     if (!t) return
+    if (phone && needsTerminal(t, agent.commands)) {  // its menu needs the terminal, which the phone doesn't have
+      toast(`${t.split(/\s/)[0]} opens a menu the chat can't show. Use it in HPC Hub on your computer.`)
+      return
+    }
     const mine = text === draft  // a command from the / menu leaves what you typed in the box
     const p = pends(t) ? pend(t, shownItems, pending, Date.now(), `pending-${++sends.current}`) : null
     if (p) { setPending((ps) => [...ps, p]); setNow(p.at) }
@@ -425,32 +475,32 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
     else toast(`Your message stays in the box. Pick ${c === '/model' ? 'a model' : 'an effort'} at the top instead`)
   }
 
-  return (
-    <Find.Provider value={q}>
-    <Who.Provider value={who}>
-    <Open.Provider value={open}>
-    <div className="absolute inset-0 z-[6] flex flex-col bg-view">
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-4 py-2">
-        {toggle}
-        {title}
-        <span className="flex-1" />
-        {agent.id === 'codex' && (  // ChatGPT: its own picker (a model, then a reasoning level) opens as cards here
-          <button type="button" disabled={wait || !!screen?.ask || !!screen?.busy} onClick={() => { send('/model').catch(fail) }}
-            title="Opens ChatGPT's model picker here: pick a model, then a reasoning level"
-            className="flex h-8 items-center gap-1.5 rounded-lg border border-line-strong px-2.5 text-sm hover:bg-hover
-              disabled:opacity-50">
-            <span className="text-dim">Model</span><b className="font-semibold">{screen?.using?.model || 'Pick'}</b>
-            {screen?.using?.effort && <><span className="text-dim">· Effort</span>
-              <b className="font-semibold">{screen.using.effort}</b></>}
-            <ChevronDown size={12} />
-          </button>
-        )}
-        {agent.controls && <>
+  // on a phone the box grows with what you write, up to a few lines, and Enter makes a new line (Send sends)
+  useLayoutEffect(() => {
+    const el = input.current
+    if (!phone || !el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 132)}px`
+  }, [draft, phone])
+
+  // ChatGPT: its own picker (a model, then a reasoning level) opens as cards here
+  const codexModel = (
+    <button type="button" disabled={wait || !!screen?.ask || !!screen?.busy} onClick={() => { send('/model').catch(fail) }}
+      title="Opens ChatGPT's model picker here: pick a model, then a reasoning level"
+      className={`flex shrink-0 items-center gap-1.5 rounded-lg border border-line-strong text-sm hover:bg-hover
+        disabled:opacity-50 ${phone ? 'h-9 px-3' : 'h-8 px-2.5'}`}>
+      <span className="text-dim">Model</span><b className="font-semibold">{screen?.using?.model || 'Pick'}</b>
+      {screen?.using?.effort && <><span className="text-dim">· Effort</span>
+        <b className="font-semibold">{screen.using.effort}</b></>}
+      <ChevronDown size={12} />
+    </button>
+  )
+  const controls = agent.id === 'codex' ? codexModel : agent.controls && <>
         <Menu label="Model" value={model || modelFamily(used.model)} choices={MODELS} note="Sends /model to Claude."
           onPick={(v) => { setModel(v); send(`/model ${v}`).catch(fail) }} />
         <Menu label="Effort" value={effort || used.effort} choices={EFFORTS} note="Sends /effort to Claude."
           onPick={(v) => { setEffort(v); send(`/effort ${v}`).catch(fail) }} />
-        <div role="group" aria-label="Permission mode" className="flex rounded-lg border border-line-strong p-0.5">
+        <div role="group" aria-label="Permission mode" className="flex shrink-0 rounded-lg border border-line-strong p-0.5">
           {MODES.map((m) => (
             <button key={m.value} title={wait ? 'Claude is still starting' : m.note} aria-pressed={screen?.mode === m.value}
               disabled={wait || !!switching}
@@ -458,19 +508,44 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
                 setSwitching(m.value as Mode)
                 mode(m.value as Mode).catch(fail).finally(() => setSwitching(null))
               }}
-              className={`h-7 rounded-md px-2.5 text-sm disabled:cursor-default ${switching === m.value
+              className={`${phone ? 'h-8 px-3' : 'h-7 px-2.5'} rounded-md text-sm disabled:cursor-default ${switching === m.value
                 ? 'animate-pulse bg-hover' : screen?.mode === m.value ? 'bg-selected font-semibold'
                 : wait ? 'text-dim opacity-60' : 'text-dim hover:bg-hover'}`}>
               {m.label}</button>
           ))}
         </div>
-        </>}
+        </>
+  const small = phone ? 'h-10 px-3.5 text-sm active:bg-pressed' : 'h-8 px-3 text-sm'  // a button in a card
+
+  return (
+    <Find.Provider value={q}>
+    <Who.Provider value={who}>
+    <Open.Provider value={open}>
+    <Phone.Provider value={phone}>
+    <Back.Provider value={useBack}>
+    <div className="absolute inset-0 z-[6] flex flex-col bg-view">
+      {phone ? (
+        // one row: Chat | Terminal, then Claude's switches (they scroll sideways), or where the chat runs. The tab bar
+        // above already names the chat.
+        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line pl-3">
+          {toggle}
+          {controls
+            ? <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pr-3 [scrollbar-width:none]">{controls}</div>
+            : <div className="min-w-0 flex-1 pr-3">{title}</div>}
+        </div>
+      ) : (
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-4 py-2">
+        {toggle}
+        {title}
+        <span className="flex-1" />
+        {controls}
       </div>
+      )}
 
       <div ref={area} className="relative min-h-0 flex-1">
       {menuAt && <ContextMenu x={menuAt.x} y={menuAt.y} sections={menuAt.items} onClose={() => setMenuAt(null)} />}
       {finding && <TextFind input={findBox} query={query} hit={hit} onQuery={setQuery} onStep={step} onClose={closeFind} />}
-      <div ref={list} className="h-full overflow-y-auto select-text" onContextMenu={(e) => {
+      <div ref={list} className="h-full overflow-y-auto select-text overscroll-contain" onContextMenu={(e) => {
           // our own menu: the web view's offered "Copy Link Location" for a path, which copied the page's own
           // address (2026-12-01). A path: copy it or open it; a link: copy or open; a selection: copy it
           const a = (e.target as HTMLElement).closest<HTMLElement>('a[data-spot], a[data-url]')
@@ -503,12 +578,18 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
         onWheelCapture={() => { if (word) setWord(null) }}
         onPointerDown={() => { gliding.current = false }}
         onKeyDown={() => { gliding.current = false }}>
-        <div ref={content} className="mx-auto flex w-full max-w-[820px] flex-col gap-3.5 px-6 pt-5 pb-3">
-          {state.unknown && (
+        <div ref={content} className={`mx-auto flex w-full max-w-[820px] flex-col gap-3.5 ${phone ? 'px-3 pt-3' : 'px-6 pt-5'} pb-3`}>
+          {state.unknown && phone && (
+            <div className="rounded-xl border border-line bg-card p-4 text-sm">
+              This chat started before HPC Hub could follow it, so it can't show here. Open it in HPC Hub on your
+              computer, or start a new chat. Chats you start or resume from now on show here.
+            </div>
+          )}
+          {state.unknown && !phone && (
             <div className="rounded-xl border border-line bg-card p-4 text-sm">
               This chat started before HPC Hub could follow it, so it shows only in the terminal. Chats you start or
               resume from now on show here.
-              <div className="mt-3"><button onClick={onTerminal} className="h-8 rounded-lg border border-line-strong px-3 hover:bg-hover">Open the terminal</button></div>
+              <div className="mt-3"><button onClick={onTerminal} className={`${small} rounded-lg border border-line-strong hover:bg-hover`}>Open the terminal</button></div>
             </div>
           )}
           {state.waiting && !state.unknown && <div className="py-10 text-center text-sm text-dim">
@@ -521,44 +602,51 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
           {state.trimmed && <div className="text-center text-xs text-dim">Earlier messages are in the terminal</div>}
           {shownItems.map((it) => <Row key={it.id} it={it} rise={rise(it.id)} />)}
           {left.map((p) => (  // yours, on its way: dimmed until Claude's file has it, then that one stands here
-            <div key={p.id} className="chat-in flex max-w-[78%] flex-col items-end gap-1 self-end">
-              <div className="rounded-2xl bg-control px-4 py-2.5 whitespace-pre-wrap opacity-60"><Hl text={p.text} /></div>
+            <div key={p.id} className={`chat-in flex ${phone ? 'max-w-[88%]' : 'max-w-[78%]'} flex-col items-end gap-1 self-end`}>
+              <div className="rounded-2xl bg-control px-4 py-2.5 whitespace-pre-wrap opacity-60 [overflow-wrap:anywhere]"><Hl text={p.text} /></div>
               <span className="text-xs text-dim">{pendingNote(p, !!screen?.busy, now, who)}</span>
             </div>
           ))}
           {ask && (
             <div key={askId} className={`flex flex-col gap-2.5 rounded-xl border p-3.5 ${ask.permission ? 'border-warn/50 bg-warn-bg' : 'border-accent/40 bg-accent-soft'}${rise(askId)}`}>
               <div className="font-semibold">{ask.question}</div>
-              {ask.detail && <pre className="m-0 max-h-40 overflow-auto rounded-lg bg-inset px-3 py-2 font-mono text-[12.5px]">{ask.detail}</pre>}
+              {ask.detail && <pre className={`m-0 max-h-40 overflow-auto rounded-lg bg-inset px-3 py-2 font-mono text-[12.5px]${phone ? ' whitespace-pre-wrap [overflow-wrap:anywhere]' : ''}`}>{ask.detail}</pre>}
               {answered?.id === askId ? (
-                <div className="flex items-center gap-2 text-sm text-dim" role="status">
+                <div className={`flex items-center gap-2 text-sm text-dim${phone ? ' min-h-12' : ''}`} role="status">
                   <span className="size-2 animate-pulse rounded-full bg-[var(--color-orange)]" />Sent: {answered.label}
                 </div>
-              ) : <div className="flex flex-col gap-1.5">
+              ) : <div className={`flex flex-col ${phone ? 'gap-2' : 'gap-1.5'}`}>
                 {ask.options.map((o) => (
                   <button key={o.key} onClick={() => pick(o)}
-                    className="rounded-lg border border-line-strong bg-window px-3 py-2 text-left text-sm hover:bg-hover">
+                    className={`rounded-lg border border-line-strong bg-window px-3 text-left hover:bg-hover ${phone
+                      ? 'min-h-12 py-2.5 active:bg-pressed' : 'py-2 text-sm'}`}>
                     {/^\d$/.test(o.key) && <span className="mr-2 text-dim">{o.key}</span>}{o.label}</button>
                 ))}
               </div>}
-              {ask.menu ? (
+              {ask.menu && phone ? (
+                <div className="flex flex-col gap-2">
+                  <p className="m-0 text-sm text-dim">{who} has a menu open that the chat can't work. Close it to go on; your message sends after that.</p>
+                  <button onClick={() => closeMenu().catch(fail)} className={`${small} self-start rounded-lg border border-line-strong bg-window`}>Close it (Esc)</button>
+                </div>
+              ) : ask.menu ? (
                 <div className="flex flex-col gap-2">
                   <p className="m-0 text-sm text-dim">{who} has a menu open that only the terminal can work. Your message sends once it is closed.</p>
-                  <div className="flex gap-2">
-                    <button onClick={onTerminal} className="h-8 rounded-lg border border-line-strong bg-window px-3 text-sm hover:bg-hover">Open in terminal</button>
-                    <button onClick={() => closeMenu().catch(fail)} className="h-8 rounded-lg border border-line-strong bg-window px-3 text-sm hover:bg-hover">Close it (Esc)</button>
+                  <div className="flex flex-wrap gap-2">
+                    <button onClick={onTerminal} className={`${small} rounded-lg border border-line-strong bg-window hover:bg-hover`}>Open in terminal</button>
+                    <button onClick={() => closeMenu().catch(fail)} className={`${small} rounded-lg border border-line-strong bg-window hover:bg-hover`}>Close it (Esc)</button>
                   </div>
                 </div>
-              ) : <button onClick={onTerminal} className="self-start text-sm text-dim underline hover:text-text">Open in terminal</button>}
+              ) : !phone && <button onClick={onTerminal} className="self-start text-sm text-dim underline hover:text-text">Open in terminal</button>}
             </div>
           )}
           {screen?.busy && (
-            <div className="chat-fade flex items-center gap-2 text-sm text-dim">
+            <div className="chat-fade flex flex-wrap items-center gap-2 text-sm text-dim">
               <span className="typing" aria-hidden="true"><span /><span /><span /></span>{who} is working
-              <button onClick={() => { sent.current = null; stop().catch(fail) }} className="ml-2 rounded-md border border-line-strong px-2 py-0.5 text-xs hover:bg-hover">Stop</button>
+              {/* on a phone Stop sits beside Send */}
+              {!phone && <button onClick={() => { sent.current = null; stop().catch(fail) }} className="ml-2 rounded-md border border-line-strong px-2 py-0.5 text-xs hover:bg-hover">Stop</button>}
               {screen.background && (
                 <button onClick={() => background().catch(fail)} title={`Ctrl+B: the command goes on in the background and ${who} carries on`}
-                  className="rounded-md border border-line-strong px-2 py-0.5 text-xs hover:bg-hover">Run in background</button>
+                  className={`rounded-md border border-line-strong hover:bg-hover ${phone ? 'h-9 px-3 text-sm' : 'px-2 py-0.5 text-xs'}`}>Run in background</button>
               )}
             </div>
           )}
@@ -569,30 +657,33 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
       {below && (
         <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center">
           <button onClick={follow}
-            className="chat-in pointer-events-auto flex h-7 items-center gap-1.5 rounded-full border border-line-strong bg-window px-3
-              text-xs shadow-[var(--shadow-menu)] hover:bg-hover">
+            className={`chat-in pointer-events-auto flex items-center gap-1.5 rounded-full border border-line-strong bg-window
+              shadow-[var(--shadow-menu)] hover:bg-hover ${phone ? 'h-10 px-4 text-sm' : 'h-7 px-3 text-xs'}`}>
             <ArrowDown size={12} />New messages</button>
         </div>
       )}
       </div>
 
-      <div className="shrink-0 px-6 pb-4">
+      <div className={`shrink-0 ${phone ? 'border-t border-line px-2 pt-2 pb-2' : 'px-6 pb-4'}`}>
         <div className="relative mx-auto w-full max-w-[820px]">
           {slash && (
             <div role="menu" aria-label="Commands"
-              className="menu-in absolute bottom-full left-0 z-30 mb-2 w-96 rounded-xl bg-raised p-1.5 shadow-[var(--shadow-menu)]">
-              {agent.commands.map((c) => (
+              className={`menu-in absolute bottom-full left-0 z-30 mb-2 rounded-xl bg-raised p-1.5 shadow-[var(--shadow-menu)] ${phone
+                ? 'right-0 max-h-[50vh] overflow-y-auto' : 'w-96'}`}>
+              {agent.commands.filter((c) => !phone || c.now).map((c) => (
                 <button key={c.name} role="menuitem" onClick={() => command(c.name)}
-                  className="flex w-full items-baseline gap-3 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-hover">
+                  className={`flex w-full items-baseline gap-3 rounded-lg px-2.5 text-left text-sm hover:bg-hover ${phone
+                    ? 'min-h-11 py-2.5 active:bg-pressed' : 'py-2'}`}>
                   <span className="w-20 shrink-0 font-mono text-accent-text">{c.name}</span><span className="text-dim">{c.note}</span>
                 </button>
               ))}
-              <div className="mt-1 border-t border-line px-2.5 pt-2 pb-1 text-xs text-dim">Others open the terminal for that step.</div>
+              <div className="mt-1 border-t border-line px-2.5 pt-2 pb-1 text-xs text-dim">{phone
+                ? 'Others open a menu: use them in HPC Hub on your computer.' : 'Others open the terminal for that step.'}</div>
             </div>
           )}
           {given && (
-            <div className="mb-2 flex items-center gap-2 rounded-lg bg-accent-soft px-3 py-1.5 text-sm">
-              <span className="min-w-0 flex-1">{hookBlocked(state.events)
+            <div className={`mb-2 flex items-center gap-2 rounded-lg bg-accent-soft px-3 py-1.5 text-sm${phone ? ' flex-wrap' : ''}`}>
+              <span className={phone ? 'w-full' : 'min-w-0 flex-1'}>{hookBlocked(state.events)
                 ? <>A hook in your Claude setup refused this message (it says why above), so it is back in {who}'s box.
                   Do what the hook asks, then send it again.</>
                 : gaveBack(state.events, given)
@@ -600,21 +691,33 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
                 : <>{who}'s box has text that wasn't sent: <b className="[overflow-wrap:anywhere]">"{given.length > 60 ? `${given.slice(0, 60)}…` : given}"</b>.
                   Sending a message replaces it.</>}</span>
               <button onClick={() => { const was = given; clear().then(() => setDraft((d) => d.trim() === was.trim() ? '' : d)).catch(fail) }}
-                className="shrink-0 rounded-md border border-line-strong bg-window px-2 py-0.5 text-xs hover:bg-hover">
+                className={`shrink-0 rounded-md border border-line-strong bg-window hover:bg-hover ${phone ? 'h-9 px-3' : 'px-2 py-0.5 text-xs'}`}>
                 Clear</button>
               {draft.trim() !== given.trim() && (
                 <button onClick={() => setDraft(given)}
-                  className="shrink-0 rounded-md border border-line-strong bg-window px-2 py-0.5 text-xs hover:bg-hover">
+                  className={`shrink-0 rounded-md border border-line-strong bg-window hover:bg-hover ${phone ? 'h-9 px-3' : 'px-2 py-0.5 text-xs'}`}>
                   Edit {who}'s copy</button>
               )}
             </div>
           )}
-          <div className="flex flex-col gap-2 rounded-2xl border border-line-strong bg-window px-3 py-2.5">
+          <div className={phone ? 'flex items-end gap-1.5 rounded-3xl border border-line-strong bg-window p-1'
+            : 'flex flex-col gap-2 rounded-2xl border border-line-strong bg-window px-3 py-2.5'}>
             <label htmlFor={`msg-${tab.key}`} className="sr-only">Message {who}</label>
-            <textarea id={`msg-${tab.key}`} rows={2} value={draft} placeholder={`Message ${who}`}
+            {phone && <button onClick={() => setSlash(!slash)} aria-label="Commands" aria-expanded={slash}
+              className="size-10 shrink-0 rounded-full font-mono text-dim active:bg-pressed">/</button>}
+            <textarea ref={input} id={`msg-${tab.key}`} rows={phone ? 1 : 2} value={draft} placeholder={`Message ${who}`}
               onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }}
-              className="resize-none bg-transparent leading-[21px] outline-none placeholder:text-faint" />
+              onKeyDown={(e) => { if (!phone && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }}
+              enterKeyHint={phone ? 'enter' : undefined}
+              className={`resize-none bg-transparent outline-none placeholder:text-faint ${phone
+                ? 'min-h-10 min-w-0 flex-1 py-2 text-[16px] leading-6' : 'leading-[21px]'}`} />
+            {phone ? <>
+              {screen?.busy && <button onClick={() => { sent.current = null; stop().catch(fail) }} aria-label={`Stop ${who}`}
+                className="flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-line-strong px-3 text-sm active:bg-pressed">
+                <Square size={12} fill="currentColor" />Stop</button>}
+              <button onClick={() => submit()} disabled={!draft.trim()}
+                className="h-10 shrink-0 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-40">Send</button>
+            </> : (
             <div className="flex items-center gap-1.5">
               <button onClick={() => setSlash(!slash)} aria-label="Commands" aria-expanded={slash}
                 className="h-7 min-w-7 rounded-md border border-line-strong px-2 font-mono text-dim hover:bg-hover">/</button>
@@ -623,10 +726,13 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
               <button onClick={() => submit()} disabled={!draft.trim()}
                 className="h-7 rounded-md bg-accent px-3 text-sm font-semibold text-on-accent disabled:opacity-40">Send</button>
             </div>
+            )}
           </div>
         </div>
       </div>
     </div>
+    </Back.Provider>
+    </Phone.Provider>
     </Open.Provider>
     </Who.Provider>
     </Find.Provider>

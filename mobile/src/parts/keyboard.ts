@@ -45,3 +45,27 @@ function subscribe(fn: () => void) {
 export function useEditorKeyboard(): boolean {
   return useSyncExternalStore(subscribe, () => up, () => false)
 }
+
+/** Any page: while the on-screen keyboard is up, --kb on <html> is how much of the window it covers, so the page
+ *  (App.tsx) and the windows over it (index.css) end above it, and a box at the bottom (the chat's) stays in view.
+ *  html[data-kb] is set meanwhile. Where the WebView makes the window itself smaller, --kb stays 0. Call once. */
+export function watchKeyboard(): () => void {
+  const vv = window.visualViewport
+  if (!vv) return () => {}
+  const root = document.documentElement
+  const check = () => {
+    const covered = Math.max(0, Math.round(window.innerHeight - vv.height))
+    if (covered > LIFT) {
+      root.style.setProperty('--kb', `${covered}px`)
+      root.dataset.kb = ''
+      if (vv.offsetTop > 0) window.scrollTo(0, 0)  // the page fits above the keyboard now: nothing to pan to
+    } else if ('kb' in root.dataset) {
+      root.style.removeProperty('--kb')
+      delete root.dataset.kb
+    }
+  }
+  vv.addEventListener('resize', check)
+  vv.addEventListener('scroll', check)
+  check()
+  return () => { vv.removeEventListener('resize', check); vv.removeEventListener('scroll', check) }
+}

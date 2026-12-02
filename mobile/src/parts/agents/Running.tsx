@@ -1,9 +1,11 @@
 // Agents › Running: every agent session on your connected clusters (Claude, ChatGPT, Antigravity, Cursor, Ask all),
-// each with its agent's logo. Tap one to open it in Terminals; the three dots rename or stop it.
+// each with its agent's logo. Tap one to open its chat; one with no chat (Ask all) opens on the computer. The three
+// dots rename or stop it.
 import { Bot, Copy, ExternalLink, MoreVertical, Pencil, RefreshCw, Square } from 'lucide-react'
 import { useState } from 'react'
 
 import { iconOf } from '@shared/components/agents/startable'
+import { chatAgentOf } from '@shared/components/chat/agents'
 import { openLink } from '@shared/components/app/openLink'
 import { shortName } from '@shared/components/clusters/loginCopy'
 import { useListings, useLive } from '@shared/components/terminals/data'
@@ -27,6 +29,7 @@ function title(s: TmuxSession): string {
 }
 
 export function Running({ onStart }: { onStart: (cluster: string, name: string, key: string) => void }) {
+  const toast = useToast()
   const live = useLive()
   const { listings, refresh } = useListings(live)
   const go = useGo()
@@ -52,7 +55,8 @@ export function Running({ onStart }: { onStart: (cluster: string, name: string, 
         {rows.length > 0 && <List>
           {rows.map(({ cluster, name, s }) => (
             <ItemRow key={`${cluster}/${s.name}`} icon={iconOf(s.agent)} label={title(s)}
-              onPress={() => { openSession(cluster, s); go('terminals') }}
+              onPress={() => { if (!chatAgentOf(s.name)) return toast('This one opens in HPC Hub on your computer.')
+                openSession(cluster, s); go('terminals') }}
               sub={[AGENT_NAMES[s.agent], name, s.node, s.attached ? 'open elsewhere' : ''].filter(Boolean).join(' · ')}
               trailing={<SessionMenu cluster={cluster} s={s} onChanged={refresh} />} />
           ))}

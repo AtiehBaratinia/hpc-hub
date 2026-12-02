@@ -57,8 +57,14 @@ of the drawer, as on the desktop. Files keeps Browse and Transfers as tabs; Agen
   (`useBackLayer`), so Back closes the top one first, then goes to Clusters, and only then leaves the app.
 - **Pieces** (`mobile/src/ui.tsx`): full-screen sheets, bottom sheets for actions, confirms and pickers, list rows,
   chips, search and text fields, most of them the desktop's own (`mobile/REDESIGN.md`). Long-press opens actions
-  instead of a right-click menu; nothing depends on hover.
-- **Terminals** have a key row over the keyboard (Esc, Tab, Ctrl, arrows).
+  instead of a right-click menu; nothing depends on hover. The desktop's windows come up from the bottom, full
+  width (`mobile/src/index.css`), and the desktop's small buttons answer a finger 6 px above and below them.
+- **Keyboard:** the WebView shrinks only the visual viewport when the keyboard opens, so `parts/keyboard.ts` puts
+  its height in `--kb`; the page, full-screen sheets and windows end above it.
+- **No terminal** (2026-12-01 owner: "the terminal is very hard to use"). The desktop's Terminals page is Chats:
+  agent sessions (Claude, ChatGPT, Antigravity, Cursor) open as the desktop's Chat view in its phone layout
+  (`ChatView` with `phone`), with nothing that leads into a terminal. Other sessions (a shell, VS Code, Ask all) are
+  listed to rename or stop and open on the computer. New chat starts an agent; the Code page has no terminal panel.
 - **What only Android can do** (pick files, save to Downloads, open or share a file, stay connected in the
   background) goes through `mobile/src/parts/native.ts`.
 - **Read aloud** in the PDF viewers speaks with the phone's own text to speech (`SpeechPlugin.kt`,

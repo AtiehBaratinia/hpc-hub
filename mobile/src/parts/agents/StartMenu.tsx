@@ -32,14 +32,13 @@ export function StartMenu({ onStart }: { onStart: (cluster: string, name: string
           {where.map((c, n) => (
             <div key={c.id} className={n ? 'mt-1 border-t border-line pt-1' : ''}>
               <div className="px-3 pt-1.5 pb-0.5 text-xs font-semibold text-dim">{shortName(c)}</div>
-              {[...STARTABLE, 'ask'].map((a) => {
+              {STARTABLE.map((a) => {  /* each opens as a chat (Ask all needs a terminal: the computer's) */
                 const Icon = iconOf(a)
                 return (
-                  <button key={a} role="menuitem" onClick={() => { setOpen(false); onStart(c.id, c.name, a === 'ask'
-                    ? 'ask' : `agent:${a}`) }}
-                    className="flex h-10 w-full items-center gap-3 px-3 text-left active:bg-pressed">
+                  <button key={a} role="menuitem" onClick={() => { setOpen(false); onStart(c.id, c.name, `agent:${a}`) }}
+                    className="flex h-12 w-full items-center gap-3 px-3 text-left active:bg-pressed">
                     <Icon size={16} className="shrink-0 text-dim" />
-                    {a === 'ask' ? 'Ask all agents' : AGENT_NAMES[a]}</button>
+                    {AGENT_NAMES[a]}</button>
                 )
               })}
             </div>

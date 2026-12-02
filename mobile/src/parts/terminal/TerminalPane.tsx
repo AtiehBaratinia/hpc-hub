@@ -1,41 +1,45 @@
-// One open terminal: its xterm, what happened to its connection (the desktop's banners, Reconnect included), and the
-// monitoring bar. The same xterm comes back when you return. Each terminal stays attached while you look elsewhere:
-// it sits in this pane unless a pane on screen (the Code page's panel) has taken it.
+// One open agent session on the phone, as its chat: the desktop's ChatView in its phone layout, what happened to its
+// connection (the desktop's banners, Reconnect included), and the monitoring bar. The phone shows no terminal
+// (2026-12-01 owner: "I don't want to have a terminal on the phone, the terminal is very hard to use"): the session's
+// xterm stays attached out of sight, so the tab keeps its connection, and only the chat is on screen.
 import { X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 
 import '@xterm/xterm/css/xterm.css'
 
 import { dismiss } from '@shared/components/terminals/banners'
-import { HistoryFrame } from '@shared/components/terminals/history/HistoryFrame'
+import { ChatView } from '@shared/components/chat/ChatView'
+import { chatState } from '@shared/components/chat/useChat'
 import { MonitorBar } from '@shared/components/terminals/MonitorBar'
+import { park } from '@shared/components/terminals/park'
 import { start, type Tab } from '@shared/components/terminals/tabs'
 import { useGo } from '@shared/nav'
 import { useBackLayer } from '../../nav'
 import { Button, IconBtn } from '../../ui'
-import { swipeScroll } from './swipeScroll'
 
-const FONT = 12
-
-export function TerminalPane({ tab, shown, monitor = true, rail = false }:
-  { tab: Tab; shown: boolean; monitor?: boolean; rail?: boolean }) {
-  const host = useRef<HTMLDivElement>(null)
+export function TerminalPane({ tab, shown }: { tab: Tab; shown: boolean }) {
   const go = useGo()
 
   useEffect(() => {
-    const box = host.current!
-    if (shown || !tab.el.isConnected) box.append(tab.el)
+    // the xterm lives in the page but out of the window (park.ts), so xterm draws nothing
+    // at a laptop window's size, so the agent's own screen (which the chat reads) is laid out as it is there
+    Object.assign(tab.el.style, { position: 'fixed', top: '0', left: '-10000px', width: '800px', height: '480px',
+      pointerEvents: 'none' })
+    document.body.append(tab.el)
+    park(tab.el, true)
     if (!tab.term.element) tab.term.open(tab.el)
-    tab.term.options.fontSize = FONT
+    tab.term.options.fontSize = 12
     start(tab)
-    const fit = () => { if (box.offsetWidth > 0 && box.offsetHeight > 0 && tab.term.element) tab.fit.fit() }
-    const watch = new ResizeObserver(() => requestAnimationFrame(fit))
-    watch.observe(box)
-    const stopSwipe = swipeScroll(box, () => tab.term.element)
-    return () => { watch.disconnect(); stopSwipe(); if (tab.el.parentElement === box) tab.el.remove() }
-  }, [tab, shown])
+    requestAnimationFrame(() => { if (tab.term.element) tab.fit.fit() })
+    return () => {
+      tab.el.remove()
+      park(tab.el, false)
+      Object.assign(tab.el.style, { position: '', top: '', left: '', width: '', height: '', pointerEvents: '' })
+    }
+  }, [tab])
 
-  const terminal = <div ref={host} className="min-h-0 flex-1 touch-none py-1 pl-1" onClick={() => tab.term.focus()} />
+  const cwd = chatState(tab.key).cwd
+  const where = <span className="block truncate text-sm text-dim">{[tab.node, cwd].filter(Boolean).join(' · ')}</span>
 
   return (
     <div className={`absolute inset-0 flex flex-col bg-view ${shown ? '' : 'invisible'}`}>
@@ -48,8 +52,11 @@ export function TerminalPane({ tab, shown, monitor = true, rail = false }:
           <IconBtn icon={X} label="Dismiss" small iconSize={14} onClick={() => dismiss(tab, b.id)} />
         </div>
       ))}
-      {rail ? <HistoryFrame tab={tab} shown={shown} phone useBack={useBackLayer}>{terminal}</HistoryFrame> : terminal}
-      {monitor && tab.session && tab.cluster && <div className="phone-monitor">
+      <div className="relative min-h-0 flex-1">
+        <ChatView tab={tab} shown={shown} phone useBack={useBackLayer} toggle={null} title={where}
+          onTerminal={() => {}} />
+      </div>
+      {tab.session && tab.cluster && <div className="phone-monitor">
         <MonitorBar cluster={tab.cluster} session={tab.session} node={tab.node} shown={shown} /></div>}
     </div>
   )
