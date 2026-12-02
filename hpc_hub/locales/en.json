@@ -99,11 +99,6 @@
       "selectEverywhereNote": "Highlighting text anywhere in HPC Hub copies it, except in text boxes.",
       "rightClickPaste": "Right-click to paste",
       "rightClickPasteNote": "A right-click pastes right away. Ctrl+right-click still opens the menu.",
-      "vpn": "VPN",
-      "ownVpn": "VPN without administrator",
-      "ownVpnNote": "Uses HPC Hub's own VPN, so nothing is installed and nothing asks for permission. Only HPC Hub's connections go through it.",
-      "ownVpnLinux": "HPC Hub's own VPN",
-      "ownVpnLinuxNote": "Stays signed in while your laptop sleeps, so you approve Duo less often. Only HPC Hub's connections go through it.",
       "terminals": "Terminals",
       "chats": "Chats",
       "monitorBar": "Monitoring bar",
@@ -6056,8 +6051,7 @@
       "tunnelLate": "VPN tunnel did not come up in time",
       "openconnectStopped": "openconnect stopped",
       "openconnectStoppedCode": "openconnect stopped ({code})",
-      "noLocal": "This HPC Hub has no VPN without administrator yet. Update it, or set up the VPN helper.",
-      "onlyHpcHub": "HPC Hub's own VPN only carries HPC Hub's connections, so VPN only has nothing to do. For your other programs, turn off VPN without administrator in Settings: HPC Hub then sets up its VPN helper, which asks for permission once.",
+      "noLocal": "This copy of HPC Hub is missing its own VPN. Install the latest HPC Hub to get it back.",
       "noVpnHere": "This copy of HPC Hub has no VPN. Use campus Wi-Fi, then connect again.",
       "couldNotStart": "Could not start the VPN: {error}",
       "hostSilent": "The VPN is on, but {host} doesn't answer. Try again in a minute.",
@@ -6072,7 +6066,6 @@
       "helperNotInstalled": "The VPN helper was not installed (permission was not given, or it failed)",
       "helperSilent": "The VPN helper was installed but doesn't answer",
       "noAdmin": "If you don't have one: connect with your university's own VPN app (the one IT installs), or use the campus network. HPC Hub then signs in without its own VPN.",
-      "askOrOwn": "{system} asks for your permission once, then the VPN works for every program on this computer. Not now: HPC Hub uses its own VPN, which needs no permission. Only HPC Hub's connections go through it. You can change this in Settings.",
       "askAdmin": "This Windows account isn't an administrator, so Windows asks for an administrator's name and password, once. {ways}",
       "askOnce": "{system} asks for your permission once. After that, Connect starts the VPN by itself.",
       "confirmTitle": "Let HPC Hub start the VPN",
@@ -6083,7 +6076,12 @@
       "helperNeedsHost": "The VPN helper can't connect to {host} until it is set up again. Connect again to do it.",
       "cannotReachServer": "Cannot reach VPN server: {error}",
       "signInRefused": "VPN server did not accept the sign-in",
-      "cannotCheckCertificate": "Cannot check VPN server certificate: {error}"
+      "cannotCheckCertificate": "Cannot check VPN server certificate: {error}",
+      "askVpnOnly": "VPN only connects your other programs through the VPN helper. {system} asks for your permission once. After that, VPN only starts the VPN by itself.",
+      "vpnOnlyNeedsHelper": "VPN only needs the VPN helper, which asks for your permission once. Choose VPN only again and allow it to connect your other programs. Connect works without it.",
+      "vpnOnlyNeedsHelperNoAdmin": "VPN only needs the VPN helper, which an administrator allows once. Connect works without it. {ways}",
+      "vpnOnlyInstallFailed": "{error}. VPN only needs the VPN helper, which asks for your permission once. Choose VPN only again to try once more. Connect works without it.",
+      "vpnOnlyInstallFailedNoAdmin": "{error}. VPN only needs the VPN helper, which an administrator allows once. Connect works without it. {ways}"
     },
     "app": {
       "sdscCodeSignIn": "Choose Log In Using Globus, then ACCESS CI, and sign in with your ACCESS login."

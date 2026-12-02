@@ -1,13 +1,14 @@
-"""The VPN without administrator (Windows, macOS, and Linux, where it is the default because NetworkManager's VPN
-signs out whenever the laptop sleeps), as on the phone (vpn_android): openconnect runs as you and
+"""HPC Hub's own VPN, on Windows, macOS and Linux, as on the phone (vpn_android): openconnect runs as you and
 hands the tunnel to hpc-hub-vpn-tunnel (app/vpn-helper/src/tunnel_proxy), which forwards a local port to the
-cluster's SSH port with a TCP/IP stack of its own. Nothing is installed and the computer's network is untouched, so
-only HPC Hub's own connections use the VPN.
+cluster's SSH port with a TCP/IP stack of its own. Nothing is installed, nothing asks for an administrator, and the
+computer's network is untouched, so only HPC Hub's own connections use the VPN. It stays signed in while the laptop
+sleeps, where NetworkManager's VPN signs out.
 
-On Linux the computer's openconnect runs it (upstream has --script-tun), and VPN only uses NetworkManager's.
-Used on macOS unless you chose the VPN helper (Settings: VPN without administrator off) or it is already set up;
-on Windows when the account isn't an administrator (the helper's prompt would ask for an administrator's
-password), or when you chose it: Settings, or Not now at the helper's prompt.
+Connecting a cluster always uses it when this HPC Hub has its programs (2026-12-02, owner: "why is it optional?
+make it enable always"); without them (an old or partial install) the system's VPN does, as before. VPN only is for
+the computer's other programs, which this VPN doesn't carry, so it is always the system's: NetworkManager's on
+Linux, the VPN helper's on Windows and macOS (connect/session.py, the vpn property).
+On Linux the computer's openconnect runs it (upstream has --script-tun).
 
 macOS's openconnect has --script-tun (the tunnel is a socket, VPNFD); stopping it with SIGTERM logs out and hangs
 up on the forwarder. openconnect for Windows learned it from packaging/vpn/openconnect-windows-script-tun.patch:
@@ -24,7 +25,6 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from ..core import config
 from ..core.config import ClusterConfig
 from ..core.paths import WINDOWS, runtime_dir
 from ..core.text import t
@@ -37,7 +37,6 @@ LINUX = sys.platform.startswith("linux")
 TUNNEL = "hpc-hub-vpn-tunnel.exe" if WINDOWS else "hpc-hub-vpn-tunnel"
 OPENCONNECT = "openconnect.exe" if WINDOWS else "openconnect"
 NO_LOCAL = t("backend.vpn.noLocal")
-ONLY_HPC_HUB = t("backend.vpn.onlyHpcHub")
 RECONNECT = vpn_android.RECONNECT  # seconds openconnect keeps trying to get back in after the network dropped
 TAIL = 0.2  # seconds between looks at the VPN's messages while it comes up
 TAIL_LATER = 2.0  # the same once it is up: it says little then, and the laptop's battery counts
@@ -45,20 +44,37 @@ CREATE_NEW_PROCESS_GROUP = 0x0000_0200
 CREATE_NO_WINDOW = 0x0800_0000
 
 
-def programs() -> tuple[Path, Path] | None:
-    """The shipped openconnect and forwarder (HPC_HUB_VPN_DIR: tests), or None when this copy has none."""
+def _wanted() -> tuple[Path, Path] | None:
+    """Where the openconnect and the forwarder would be (HPC_HUB_VPN_DIR: tests), or None without the app's
+    resources."""
     if os.environ.get("HPC_HUB_VPN_DIR"):
         here = Path(os.environ["HPC_HUB_VPN_DIR"])
-        oc, tunnel = here / OPENCONNECT, here / TUNNEL
-    else:
-        try:
-            folder = vpn_helper.bundle()
-        except VpnError:
-            return None
-        oc, tunnel = folder / "openconnect" / OPENCONNECT, folder / TUNNEL
-        if LINUX and not oc.is_file():  # Linux ships only the tunnel: the computer's openconnect does the rest
-            oc = system_openconnect() or oc
-    return (oc, tunnel) if oc.is_file() and tunnel.is_file() else None
+        return here / OPENCONNECT, here / TUNNEL
+    try:
+        folder = vpn_helper.bundle()
+    except VpnError:
+        return None
+    oc, tunnel = folder / "openconnect" / OPENCONNECT, folder / TUNNEL
+    if LINUX and not oc.is_file():  # Linux ships only the tunnel: the computer's openconnect does the rest
+        oc = system_openconnect() or oc
+    return oc, tunnel
+
+
+def programs() -> tuple[Path, Path] | None:
+    """The shipped openconnect and forwarder, or None when this copy has none."""
+    found = _wanted()
+    return found if found and found[0].is_file() and found[1].is_file() else None
+
+
+def missing() -> str:
+    """Why this computer can't use HPC Hub's own VPN, for the log ("" if it can)."""
+    if not (WINDOWS or MAC or LINUX):
+        return f"there is none for {sys.platform}"
+    found = _wanted()
+    if found is None:
+        return "this copy of HPC Hub has no VPN programs"
+    gone = [str(path) for path in found if not path.is_file()]
+    return f"{' and '.join(gone)} not found" if gone else ""
 
 
 def system_openconnect() -> Path | None:
@@ -70,40 +86,10 @@ def system_openconnect() -> Path | None:
     return None
 
 
-def mode() -> str:
-    """Settings: "own", "helper", or "" (the system's default)."""
-    try:
-        return config.load_app(config.APP_FILE).vpn_mode
-    except (OSError, ValueError):
-        return ""
-
-
-def choose() -> None:
-    """You said Not now to the helper: HPC Hub's own VPN from now on (Settings turns it off again)."""
-    app = config.load_app(config.APP_FILE)
-    app.vpn_mode = "own"
-    config.save_app(app, config.APP_FILE)
-
-
-def own_by_default(chosen: str) -> bool:
-    """With this choice, does this computer use HPC Hub's own VPN? "" means: macOS always, unless the helper is
-    already set up (it asks nothing more then); Windows when the account isn't an administrator, unless someone
-    set the helper up for it."""
-    if not (WINDOWS or MAC or LINUX) or programs() is None:
-        return False
-    if chosen:
-        return chosen == "own"
-    if LINUX:  # NetworkManager ends its VPN, signing it out, whenever the laptop sleeps; this one stays (2026-12-01)
-        return True
-    helper_ready = vpn_helper.installed_version() == vpn_helper.VERSION
-    if MAC:
-        return not helper_ready
-    return vpn_helper.standard_user() and not helper_ready
-
-
 def used(cfg: ClusterConfig) -> bool:
-    """Is this the VPN for cfg?"""
-    return cfg.vpn.enabled and own_by_default(mode())
+    """Does connecting cfg (not VPN only) use HPC Hub's own VPN? Always, where its programs are. A choice saved in
+    app.toml by an older HPC Hub (vpn_mode, own_vpn) is no longer read."""
+    return cfg.vpn.enabled and not missing()
 
 
 # -- processes, on Windows by their program's name --------------------------------------------------------

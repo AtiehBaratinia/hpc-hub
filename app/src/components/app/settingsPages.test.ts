@@ -20,7 +20,7 @@ describe('the pages', () => {
       lookUp: 'terminals',
       pairPhone: 'phone',
       checkUpdates: 'updates', beta: 'updates', about: 'help', report: 'help',
-      menuBar: 'advanced', ownVpn: 'advanced', papers: 'advanced', skills: 'advanced', schedules: 'advanced', paperAgent: 'advanced',
+      menuBar: 'advanced', papers: 'advanced', skills: 'advanced', schedules: 'advanced', paperAgent: 'advanced',
       export: 'advanced', import: 'advanced', reset: 'advanced', uninstall: 'advanced',
     }
     for (const [row, page] of Object.entries(table)) expect([row, pageOf(row as RowId)]).toEqual([row, page])
@@ -41,9 +41,10 @@ describe('the pages', () => {
     expect(src).not.toContain("rows: ['disconnectQuit'")
   })
 
-  it("the VPN row is still each system's own", () => {
-    expect(src).toContain("isWindows || isMac ? [t('app.settings.ownVpn'), t('app.settings.ownVpnNote')]")
-    expect(src).toContain(": isLinux ? [t('app.settings.ownVpnLinux'), t('app.settings.ownVpnLinuxNote')] : null")
+  it("has no VPN switch: connecting always uses HPC Hub's own VPN (owner, 2026-12-02: \"make it enable always\")", () => {
+    expect(LAYOUT.some((s) => s.rows.some((r) => /vpn/i.test(r)) || /vpn/i.test(s.section))).toBe(false)
+    expect(src).not.toMatch(/own_?vpn/i)
+    expect(Object.keys(en.app.settings).filter((k) => /vpn/i.test(k))).toEqual([])
   })
 })
 
@@ -53,22 +54,22 @@ describe('Search settings', () => {
     { page: 'terminals' as const, items: [item('selectToCopy', 'Select to copy in terminals Highlighting text copies it.')] },
     { page: 'terminals' as const, items: [item('monitorBar', 'Monitoring bar Shows the CPU, memory and network use')] },
     { page: 'clusters' as const, items: [item('cluster-wulver', 'Wulver NJIT Clusters'), item('cluster-delta', 'Delta NCSA Clusters')] },
-    { page: 'advanced' as const, items: [item('ownVpn', "HPC Hub's own VPN Stays signed in while your laptop sleeps")] },
+    { page: 'advanced' as const, items: [item('menuBar', 'Menu bar Shows File, Edit and View across the top of the window')] },
     { page: 'terminals' as const, items: [item('rightClickPaste', 'Right-click to paste Ctrl+right-click still opens the menu.')] },
   ]
   const keys = (q: string) => search(q, rows).map((p) => [p.page, p.items.map((i) => i.key)])
 
   it('shows only the matching rows, from every page, by page in the list order', () => {
     expect(keys('copy')).toEqual([['terminals', ['selectToCopy']]])
-    expect(keys('VPN')).toEqual([['advanced', ['ownVpn']]])
+    expect(keys('WINDOW')).toEqual([['advanced', ['menuBar']]])
     expect(keys('clusters')).toEqual([['clusters', ['cluster-wulver', 'cluster-delta']]])
     expect(keys('s')).toEqual([['clusters', ['cluster-wulver', 'cluster-delta']],
-      ['terminals', ['selectToCopy', 'monitorBar', 'rightClickPaste']], ['advanced', ['ownVpn']]])
+      ['terminals', ['selectToCopy', 'monitorBar', 'rightClickPaste']], ['advanced', ['menuBar']]])
   })
 
   it('every word of the query counts, case does not', () => {
     expect(keys('  right   MENU ')).toEqual([['terminals', ['rightClickPaste']]])
-    expect(keys('right vpn')).toEqual([])
+    expect(keys('right window')).toEqual([])
   })
 
   it('nothing typed: no results (the page shows instead); nothing found: none', () => {

@@ -79,7 +79,9 @@ Wulver and Yale use a university VPN. Your computer needs a short setup the firs
 
 You can connect several clusters' VPNs at the same time on Windows, macOS, and Linux, as long as each uses split tunnel. Split tunnel is the default. Only that cluster's traffic and its own domain names go through its VPN, and the rest of your internet stays as it is. HPC Hub asks before switching only when one of the VPNs sends all your traffic through itself. That happens when split tunnel is turned off in that cluster's settings.
 
-On Windows and macOS, the first time you connect, HPC Hub asks to set up its VPN helper.
+HPC Hub connects through its own VPN, which needs no administrator and nothing installed. Only HPC Hub's own connections go through it.
+
+**Connect VPN only** puts your other programs on the VPN too. On Windows and macOS, the first time you use it, HPC Hub asks to set up its VPN helper.
 
 1. Select **Set up**.
 2. Approve the system prompt.

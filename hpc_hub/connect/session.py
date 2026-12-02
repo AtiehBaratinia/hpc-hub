@@ -119,12 +119,14 @@ class ClusterSession(NodesMixin):
     def vpn(self) -> Vpn:
         if sys.platform == "android":
             return AndroidVpn(self.cfg, self._log)
-        # HPC Hub's own VPN (Windows without administrator, macOS, Linux); it carries only HPC Hub's connections, so
-        # VPN only on Linux is NetworkManager's, for the whole computer
-        if vpn_local.used(self.cfg) and not (self.vpn_only and vpn_local.LINUX):
+        # connecting: HPC Hub's own VPN, always where its programs are (vpn_local). It carries only HPC Hub's
+        # connections, so VPN only, for the computer's other programs, is the system's: the helper on Windows and
+        # macOS (it asks for permission once), NetworkManager's on Linux. Both are also the way in without them
+        if not self.vpn_only and vpn_local.used(self.cfg):
             return vpn_local.LocalVpn(self.cfg, self._log)
         if vpn_helper.needs_helper():  # Windows and macOS: the tunnel runs in the helper service
-            return vpn_helper.HelperVpn(self.cfg, self._log, lambda title, text: self._confirm(title, text))
+            return vpn_helper.HelperVpn(self.cfg, self._log, lambda title, text: self._confirm(title, text),
+                                        vpn_only=self.vpn_only)
         return Vpn(self.cfg, self._log)
 
     def _confirm(self, title: str, text: str) -> bool:
@@ -161,6 +163,14 @@ class ClusterSession(NodesMixin):
         vpn_up = self.cfg.vpn.enabled and self.vpn.is_active()
         ssh = new_master(self.cfg, username, {}, self._log) if username and self.cfg.host else None
         alive = bool(ssh and ssh.alive())
+        if self.cfg.vpn.enabled and not alive and vpn_local.is_local(self.vpn):
+            # HPC Hub's own VPN carries only the SSH login, so up without it is no VPN only: Connect uses it again.
+            # VPN only from before runs on the system's VPN (the helper's, NetworkManager's)
+            if vpn_up:
+                self._log("HPC Hub's own VPN is still up from before; Connect uses it")
+            self.vpn_only = True
+            vpn_up = self.vpn.is_active()
+            self.vpn_only = False
         if not (vpn_up or alive) or self.state != State.DISCONNECTED:
             return
         self.vpn_used, self.vpn_only = vpn_up, not alive
@@ -424,15 +434,9 @@ class ClusterSession(NodesMixin):
         gw = urlsplit(self.cfg.vpn.gateway if "//" in self.cfg.vpn.gateway else "//" + self.cfg.vpn.gateway)
         if gw.hostname and not reachable(gw.hostname, gw.port or 443, timeout=8):
             raise VpnError(t("backend.vpn.cantReachServer", server=gw.hostname, host=self.cfg.host))
-        try:
-            vpn.ensure_profile()
-        except vpn_helper.UseOwnVpn:
-            vpn_local.choose()
-            self._log("Using HPC Hub's own VPN, which needs no administrator (Settings can change it)")
-            vpn = self.vpn
-            vpn.ensure_profile()
-        if self.vpn_only and vpn_local.is_local(vpn):
-            raise VpnError(vpn_local.ONLY_HPC_HUB)
+        if not (self.vpn_only or sys.platform == "android" or vpn_local.is_local(vpn)):  # an old or partial install
+            self._log(f"HPC Hub's own VPN can't run here ({vpn_local.missing()}), so the system's VPN connects")
+        vpn.ensure_profile()
         if vpn.resume():  # the sign-in from before the drop still works (HPC Hub's own VPN): no Duo
             self._log("VPN connected again with the sign-in it had, so no Duo")
             return

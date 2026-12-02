@@ -79,11 +79,11 @@ Yale's key page only loads on campus or on the VPN. To open that page from somew
 !!! warning
     The cluster's server identity changed since you last connected. Check with the cluster's HPC team before you connect.
 
-## The VPN won't start on Windows or macOS
+## VPN only won't start on Windows or macOS
 
-The first time you connect the VPN, Windows or macOS asks once for permission for the VPN helper. If you declined, approve it the next time you connect.
+The first time you select **Connect VPN only**, Windows or macOS asks once for permission for the VPN helper. If you declined, approve it the next time. **Connect** works without the helper.
 
-1. Connect again.
+1. Select **Connect VPN only** again.
 2. Approve the VPN helper when asked.
 
 ## The phone drops the connection in the background

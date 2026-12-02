@@ -17,8 +17,10 @@ One **Connect** button runs your cluster's VPN, sign-in and Duo or authenticator
 - A wrong password opens a window to type it again, and HPC Hub stops after one try so your account isn't locked.
 - Several clusters connected at once, each through its own VPN: only that cluster's traffic and names go through
   it, and the rest of your internet stays as it is.
-- On Windows and macOS, the VPN works without administrator rights too: HPC Hub runs its own VPN, which only its
-  own connections use, so nothing asks for a password and a school or lab computer still connects.
+- HPC Hub connects through its own VPN on Windows, macOS and Linux: only its own connections use it, nothing asks
+  for an administrator's password, a school or lab computer still connects, and it stays signed in while the laptop
+  sleeps. **Connect VPN only** puts the computer's other programs on the VPN (on Windows and macOS through a helper
+  that asks for permission once).
 
 <p align="center"><img src="docs/screenshots/clusters.png" alt="Cluster cards" width="720"></p>
 

@@ -33,10 +33,6 @@ class HelperMissing(VpnError):
     """No helper, or one that speaks another version: it has to be installed (once)."""
 
 
-class UseOwnVpn(VpnError):
-    """You said Not now to the helper: HPC Hub's own VPN (vpn_local), which needs no administrator."""
-
-
 def request(message: dict, timeout: float = 15, address: str | None = None) -> dict:
     """One request, one answer (a JSON line each way)."""
     line = (json.dumps(message) + "\n").encode()
@@ -237,12 +233,16 @@ def up_request(cfg: ClusterConfig, auth: dict[str, str]) -> dict:
 
 class HelperVpn(Vpn):
     """Vpn for Windows and macOS: same sign-in (with the openconnect that ships with the app), the tunnel through
-    the helper. confirm(title, text) asks you before the one-time install; False: you said no."""
+    the helper. confirm(title, text) asks you before the one-time install; False: you said no. Used for VPN only
+    (vpn_only: the computer's other programs), and to connect a cluster when this HPC Hub lacks its own VPN
+    (vpn_local)."""
 
     def __init__(self, cfg: ClusterConfig, log: Callable[[str], None],
-                 confirm: Callable[[str, str], bool] = lambda title, text: False, address: str | None = None):
+                 confirm: Callable[[str, str], bool] = lambda title, text: False, address: str | None = None,
+                 vpn_only: bool = False):
         super().__init__(cfg, log)
         self.confirm = confirm
+        self.vpn_only = vpn_only
         self.address = address  # tests: a socket of their own
         self.openconnect = str(openconnect_program())
         self.external_browser = ""  # SAML gateways use the in-app sign-in (vpn_sso), not an external browser
@@ -261,16 +261,16 @@ class HelperVpn(Vpn):
         host = urlsplit(self.cfg.vpn.gateway if "//" in self.cfg.vpn.gateway else "//" + self.cfg.vpn.gateway)
         system = "Windows" if WINDOWS else "macOS"
         standard = standard_user()
-        own = self.own_vpn_available()
-        if own:
-            text = t("backend.vpn.askOrOwn", system=system)
-        elif standard:
+        if standard:
             text = t("backend.vpn.askAdmin", ways=NO_ADMIN)
+        elif self.vpn_only:
+            text = t("backend.vpn.askVpnOnly", system=system)
         else:
             text = t("backend.vpn.askOnce", system=system)
-        if not self.confirm(t("backend.vpn.confirmTitle"), text):
-            if own:
-                raise UseOwnVpn("HPC Hub's own VPN from now on")
+        if not self.confirm(t("backend.vpn.confirmTitle"), text):  # Not now: no VPN this time, nothing else changes
+            if self.vpn_only:
+                raise VpnError(t("backend.vpn.vpnOnlyNeedsHelperNoAdmin", ways=NO_ADMIN) if standard
+                               else t("backend.vpn.vpnOnlyNeedsHelper"))
             if standard:
                 raise VpnError(t("backend.vpn.needsHelperNoAdmin", ways=NO_ADMIN))
             raise VpnError(t("backend.vpn.needsHelper"))
@@ -278,6 +278,9 @@ class HelperVpn(Vpn):
         try:
             install([host.hostname or self.cfg.vpn.gateway])
         except VpnError as e:
+            if self.vpn_only:
+                raise VpnError(t("backend.vpn.vpnOnlyInstallFailedNoAdmin", error=message(e), ways=NO_ADMIN)
+                               if standard else t("backend.vpn.vpnOnlyInstallFailed", error=message(e))) from e
             raise VpnError(t("backend.vpn.installFailedNoAdmin", error=message(e), ways=NO_ADMIN)) if standard else e
         self.log("VPN helper installed")
 
@@ -291,11 +294,6 @@ class HelperVpn(Vpn):
         self.log(f"Setting the VPN helper up again for {host}")
         host_of = urlsplit(self.cfg.vpn.gateway if "//" in self.cfg.vpn.gateway else "//" + self.cfg.vpn.gateway)
         install([host_of.hostname or self.cfg.vpn.gateway, host])
-
-    def own_vpn_available(self) -> bool:
-        """This HPC Hub has its own VPN to offer instead (vpn_local)."""
-        from . import vpn_local
-        return vpn_local.programs() is not None
 
     def _status(self) -> dict:
         return _checked(request({"op": "status", "name": tunnel_name(self.cfg.id)}, address=self.address))

@@ -8,17 +8,20 @@ making a tunnel needs admin rights. So:
    host. openconnect ships inside the app (`<resources>/vpn/`).
 2. **A small helper runs the tunnel as admin**: a Windows service or a macOS launchd daemon. It only starts and
    stops `openconnect --cookie-on-stdin` for gateways it was told about at install time.
-3. **It is installed once**, the first time you connect a cluster with a VPN: the app asks, then Windows (UAC) or
-   macOS (password) asks for permission once. An app update with a newer helper asks again.
+3. **It is installed once**, the first time you choose **VPN only** (or connect without HPC Hub's own VPN, below):
+   the app asks, then Windows (UAC) or macOS (password) asks for permission once. An app update with a newer
+   helper asks again. **Not now** means VPN only doesn't connect this time; nothing else changes.
 
-## Without administrator (Windows and macOS)
+## HPC Hub's own VPN (Windows, macOS and Linux)
 
 The helper needs an administrator once, and a Windows account that isn't one can't install it at all. So HPC Hub
-also has a VPN of its own, as on the phone (docs/design/android.md), used (connect/vpn_local.py):
+also has a VPN of its own, as on the phone (docs/design/android.md), in connect/vpn_local.py. Connecting a cluster
+**always** uses it (2026-12-02, owner: "why is it optional? make it enable always"; there is no Settings switch
+any more, and a choice an older HPC Hub saved in app.toml is not read). Only when this copy of HPC Hub lacks its
+programs (an old or partial install) does connecting fall back to the system's VPN, and the log says why.
 
-- on macOS by default, unless the helper is already set up (it asks nothing more then);
-- on Windows on an account that isn't an administrator;
-- after **Not now** at the helper's prompt, or with Settings > **VPN without administrator**.
+**VPN only** is for the computer's other programs, which HPC Hub's own VPN doesn't carry, so it always uses the
+system's VPN: the helper on Windows and macOS, NetworkManager's on Linux.
 
 How it works:
 
@@ -34,11 +37,10 @@ How it works:
   127.0.0.1:port to the cluster's SSH port, and looks names up with the VPN's DNS. HPC Hub's SSH dials that port
   (core/tunnels.py; OpenSSH with HostName=127.0.0.1 and the cluster's HostKeyAlias), so terminals, files, jobs
   and agents all work.
-- Linux uses it too, by default (2026-12-01): NetworkManager's VPN signs out whenever the laptop sleeps, so every
+- Linux uses it too (2026-12-01): NetworkManager's VPN signs out whenever the laptop sleeps, so every
   wake meant Duo. This one stays: openconnect gets back in with its sign-in (`--reconnect-timeout` 1 hour), the
   SSH login through it goes on, and closing HPC Hub leaves it up for the next one. Only the tunnel ships with the
-  Linux app; openconnect is the computer's. VPN only stays NetworkManager's. Other programs on the computer don't use the
-  VPN, and **VPN only** has nothing to do.
+  Linux app; openconnect is the computer's. Other programs on the computer don't use this VPN.
 - tests/connect/test_vpn_local.py runs it end to end against a make-believe AnyConnect server and cluster: on
   Linux with the system's openconnect, and in the Windows and macOS builds with the shipped ones.
 

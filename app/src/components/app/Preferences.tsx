@@ -36,10 +36,6 @@ import { lastPage, LAYOUT, PAGES, rememberPage, search, type Item, type PageId, 
 import { ThemePicker } from './ThemePicker'
 import { experimentsOf, type Experiments, type Preferences, type Profiles } from './types'
 
-const isWindows = navigator.userAgent.includes('Windows')
-const isMac = navigator.userAgent.includes('Mac OS')
-const isLinux = !isWindows && !isMac && navigator.userAgent.includes('Linux') && !navigator.userAgent.includes('Android')
-
 const ICONS: Record<PageId, LucideIcon> = {
   general: Contrast, clusters: Server, terminals: SquareTerminal, phone: Smartphone, updates: RefreshCw, help: CircleHelp,
   advanced: Settings2,
@@ -92,9 +88,6 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
       [{ key, words: words(label, sub), node: <ToggleRow key={key} label={label} sub={sub} checked={checked} onChange={change} /> }]
     const opens = (key: RowId, label: string, press: () => void, more: { sub?: string; danger?: boolean } = {}): Drawn[] =>
       [{ key, words: words(label, more.sub), node: <Row key={key} label={label} sub={more.sub} danger={more.danger} opens onPress={press} /> }]
-    // the VPN row differs per system: Windows and macOS choose the VPN that needs no administrator, Linux its own
-    const vpn = isWindows || isMac ? [t('app.settings.ownVpn'), t('app.settings.ownVpnNote')]
-      : isLinux ? [t('app.settings.ownVpnLinux'), t('app.settings.ownVpnLinuxNote')] : null
 
     const rows: Record<RowId, () => Drawn[]> = {
       theme: () => [{ key: 'theme', words: words(t('app.settings.theme'), ...THEMES.map((th) => t(`app.settings.themes.${th.id}`))),
@@ -158,7 +151,6 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
         prefs.experimental_schedules, (on) => save({ experimental_schedules: on })),
       paperAgent: () => !prefs.experimental_papers ? [] : [{ key: 'paperAgent',
         words: words(t('app.settings.papers.agent'), t('app.settings.papers.note')), node: <PaperAgentRow key="paperAgent" /> }],
-      ownVpn: () => !vpn ? [] : toggle('ownVpn', vpn[0], vpn[1], prefs.own_vpn, (on) => save({ own_vpn: on })),
       export: () => opens('export', t('app.backupFile.exportTitle'), () => setInner('export')),
       import: () => opens('import', t('app.backupFile.importTitle'), () => setInner('import')),
       reset: () => !onReset ? [] : opens('reset', t('app.settings.reset'), () => onReset('reset'),

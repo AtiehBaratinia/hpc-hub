@@ -15,17 +15,17 @@ export const PAGES: { id: PageId; title: TextKey }[] = [
   { id: 'advanced', title: 'app.settings.pages.advanced' },
 ]
 
-/** Every setting, by name. A row may draw as none (a VPN row on another system, Reset without a way to reset), or
- *  as several (one switch per cluster). */
+/** Every setting, by name. A row may draw as none (the menu bar on a Mac, Reset without a way to reset), or as
+ *  several (one switch per cluster). */
 export type RowId = 'theme' | 'clusters' | 'chromeProfiles' | 'linksDefault'
   | 'selectToCopy' | 'selectEverywhere' | 'rightClickPaste' | 'monitorBar' | 'lookUp'
   | 'pairPhone'
   | 'checkUpdates' | 'beta' | 'report' | 'about'
-  | 'menuBar' | 'papers' | 'skills' | 'schedules' | 'paperAgent' | 'ownVpn' | 'export' | 'import' | 'reset'
+  | 'menuBar' | 'papers' | 'skills' | 'schedules' | 'paperAgent' | 'export' | 'import' | 'reset'
   | 'uninstall'
 
 export type SectionId = 'theme' | 'clusters' | 'links' | 'copyPaste' | 'terminals' | 'chats' | 'phone'
-  | 'updates' | 'help' | 'window' | 'tryEarly' | 'paperAgent' | 'vpn' | 'backUp' | 'startOver'
+  | 'updates' | 'help' | 'window' | 'tryEarly' | 'paperAgent' | 'backUp' | 'startOver'
 
 /** The pages' headings, in order, and the rows under each. */
 export const LAYOUT: { page: PageId; section: SectionId; title: TextKey; rows: RowId[] }[] = [
@@ -41,7 +41,6 @@ export const LAYOUT: { page: PageId; section: SectionId; title: TextKey; rows: R
   { page: 'advanced', section: 'window', title: 'app.settings.window', rows: ['menuBar'] },
   { page: 'advanced', section: 'tryEarly', title: 'app.settings.tryEarly', rows: ['papers', 'skills', 'schedules'] },
   { page: 'advanced', section: 'paperAgent', title: 'app.settings.papers.title', rows: ['paperAgent'] },
-  { page: 'advanced', section: 'vpn', title: 'app.settings.vpn', rows: ['ownVpn'] },
   // the Chrome profile picker: few want it, and it looks at Chrome (owner, 2026-12-02: "it should be in advanced")
   { page: 'advanced', section: 'links', title: 'app.settings.links', rows: ['chromeProfiles', 'linksDefault'] },
   { page: 'advanced', section: 'backUp', title: 'app.settings.backUp', rows: ['export', 'import'] },

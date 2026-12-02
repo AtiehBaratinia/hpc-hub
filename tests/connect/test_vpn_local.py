@@ -26,8 +26,11 @@ from types import SimpleNamespace
 import pytest
 
 from hpc_hub.connect import vpn_android, vpn_helper, vpn_local
+from hpc_hub.connect.vpn import VpnError
 from hpc_hub.core import config, tunnels
 from hpc_hub.core.config import ClusterConfig
+from hpc_hub.core.credentials import Login
+from hpc_hub.core.text import t
 
 ROOT = Path(__file__).resolve().parents[2]
 EXE = ".exe" if sys.platform == "win32" else ""
@@ -281,41 +284,137 @@ def windows(tmp_path, monkeypatch):
     return folder
 
 
-def test_a_standard_windows_account_gets_hpc_hubs_own_vpn(windows, monkeypatch):
-    cfg = cluster("vpn.example.edu")
-    monkeypatch.setattr(vpn_helper, "standard_user", lambda: True)
-    assert vpn_local.used(cfg)
-    monkeypatch.setattr(vpn_helper, "installed_version", lambda address=None: vpn_helper.VERSION)
-    assert not vpn_local.used(cfg)  # IT installed the helper for it: the full VPN
+def system(monkeypatch, name: str) -> None:
+    """Make believe this is Windows, macOS or Linux (the programs stay where the windows fixture put them)."""
+    for flag, on in (("WINDOWS", name == "windows"), ("MAC", name == "mac"), ("LINUX", name == "linux")):
+        monkeypatch.setattr(vpn_local, flag, on)
+    monkeypatch.setattr(vpn_helper, "needs_helper", lambda: name != "linux")
 
 
-def test_an_administrator_gets_it_after_saying_not_now(windows, monkeypatch):
-    cfg = cluster("vpn.example.edu")
+def session(vpn_only: bool = False):
+    from hpc_hub.connect.session import ClusterSession
+    lines: list[str] = []
+    s = ClusterSession(cluster("vpn.example.edu"), None,
+                       SimpleNamespace(state_changed=lambda s: None, log=lambda s, line: lines.append(line)))
+    s.vpn_only = vpn_only
+    return s, lines
+
+
+@pytest.mark.parametrize("name", ["windows", "mac", "linux"])
+def test_connecting_always_uses_hpc_hubs_own_vpn(windows, monkeypatch, name):
+    """No switch any more (2026-12-02, owner: "why is it optional? make it enable always"): an administrator, a
+    helper that is set up, and a choice an older HPC Hub saved in app.toml all leave it on."""
+    system(monkeypatch, name)
     monkeypatch.setattr(vpn_helper, "standard_user", lambda: False)
-    assert not vpn_local.used(cfg)
-    vpn_local.choose()
-    assert vpn_local.used(cfg) and config.load_app(config.APP_FILE).vpn_mode == "own"
+    monkeypatch.setattr(vpn_helper, "installed_version", lambda address=None: vpn_helper.VERSION)
+    config.APP_FILE.write_text('[app]\nvpn_mode = "helper"\nown_vpn = false\n')
+    cfg = cluster("vpn.example.edu")
+    assert vpn_local.used(cfg)
+    assert vpn_local.is_local(session()[0].vpn)
+    assert config.load_app(config.APP_FILE).vpn_mode == "helper"  # an old file still loads, and nothing reads it
 
 
 def test_never_without_its_programs_or_off_windows(windows, monkeypatch):
     cfg = cluster("vpn.example.edu")
-    monkeypatch.setattr(vpn_helper, "standard_user", lambda: True)
     (windows / "hpc-hub-vpn-tunnel.exe").unlink()
     assert not vpn_local.used(cfg)
+    assert vpn_local.missing() == f"{windows / 'hpc-hub-vpn-tunnel.exe'} not found"
     (windows / "hpc-hub-vpn-tunnel.exe").write_text("")
+    assert vpn_local.missing() == ""
     monkeypatch.setattr(vpn_local, "WINDOWS", False)
     assert not vpn_local.used(cfg)
 
 
-def test_the_helpers_prompt_offers_it_and_not_now_chooses_it(windows, monkeypatch):
-    monkeypatch.setattr(vpn_helper, "WINDOWS", True)
+@pytest.mark.parametrize("name", ["windows", "mac"])
+def test_without_its_programs_connecting_falls_back_to_the_helper_and_says_why(windows, monkeypatch, name):
+    system(monkeypatch, name)
+    (windows / "openconnect.exe").unlink()
+    s, lines = session()
+    assert type(s.vpn) is vpn_helper.HelperVpn and not s.vpn.vpn_only
+    monkeypatch.setattr(vpn_helper.HelperVpn, "is_active", lambda self: False)
+    monkeypatch.setattr(vpn_helper.HelperVpn, "ensure_profile", lambda self: (_ for _ in ()).throw(VpnError("stop")))
+    monkeypatch.setattr("hpc_hub.connect.session.reachable", lambda host, port, timeout=3.0: True)
+    with pytest.raises(VpnError, match="stop"):
+        s._bring_up_vpn(Login("jdoe", "pw"), "token")
+    assert f"HPC Hub's own VPN can't run here ({windows / 'openconnect.exe'} not found), so the system's VPN " \
+           "connects" in lines
+
+
+@pytest.mark.parametrize("name", ["windows", "mac"])
+def test_vpn_only_uses_the_helper_on_windows_and_macos(windows, monkeypatch, name):
+    """VPN only is for the computer's other programs, which HPC Hub's own VPN doesn't carry."""
+    system(monkeypatch, name)
+    s, _ = session(vpn_only=True)
+    assert type(s.vpn) is vpn_helper.HelperVpn and s.vpn.vpn_only
+
+
+def test_after_a_restart_vpn_only_from_before_is_picked_up_on_the_helper(windows, monkeypatch):
+    from hpc_hub.connect.session import State
+    system(monkeypatch, "mac")
+    up = {"own": False, "helper": True}
+    monkeypatch.setattr(vpn_local.LocalVpn, "is_active", lambda self: up["own"])
+    monkeypatch.setattr(vpn_helper.HelperVpn, "is_active", lambda self: up["helper"])
+    s, _ = session()
+    s.adopt("")
+    assert (s.state, s.vpn_only, s.vpn_used) == (State.CONNECTED, True, True)
+    assert type(s.vpn) is vpn_helper.HelperVpn
+    up.update(own=True, helper=False)  # HPC Hub's own VPN without its SSH login is no VPN only: Connect uses it
+    s, lines = session()
+    s.adopt("")
+    assert s.state == State.DISCONNECTED and not s.vpn_only
+    assert "HPC Hub's own VPN is still up from before; Connect uses it" in lines
+
+
+def test_not_now_at_the_helpers_prompt_means_no_vpn_only_this_time(windows, monkeypatch):
+    """Nothing else changes: no setting is saved, and Connect still uses HPC Hub's own VPN."""
+    system(monkeypatch, "mac")
     monkeypatch.setattr(vpn_helper, "standard_user", lambda: False)
+    monkeypatch.setattr(vpn_helper.HelperVpn, "is_active", lambda self: False)
+    monkeypatch.setattr("hpc_hub.connect.session.reachable", lambda host, port, timeout=3.0: True)
     asked: list[str] = []
-    vpn = vpn_helper.HelperVpn(cluster("vpn.example.edu"), print,
-                               lambda title, text: asked.append(text) or False)
-    with pytest.raises(vpn_helper.UseOwnVpn):
+    s, _ = session(vpn_only=True)
+    s._confirm = lambda title, text: asked.append(text) or False
+    with pytest.raises(VpnError) as e:
+        s._bring_up_vpn(Login("jdoe", "pw"), "token")
+    assert asked == [t("backend.vpn.askVpnOnly", system="macOS")]
+    assert str(e.value) == t("backend.vpn.vpnOnlyNeedsHelper")
+    assert "VPN only needs the VPN helper" in str(e.value)
+    assert not config.APP_FILE.exists()
+    s.vpn_only = False
+    assert vpn_local.is_local(s.vpn)
+
+
+def test_vpn_only_without_an_administrator_says_what_it_needs(windows, monkeypatch):
+    system(monkeypatch, "windows")
+    monkeypatch.setattr(vpn_helper, "WINDOWS", True)
+    monkeypatch.setattr(vpn_helper, "standard_user", lambda: True)
+    vpn = vpn_helper.HelperVpn(cluster("vpn.example.edu"), print, lambda title, text: False, vpn_only=True)
+    with pytest.raises(VpnError) as e:
         vpn.ensure_profile()
-    assert "Not now: HPC Hub uses its own VPN" in asked[0]
+    assert str(e.value) == t("backend.vpn.vpnOnlyNeedsHelperNoAdmin", ways=vpn_helper.NO_ADMIN)
+
+    def refused(hosts):
+        raise VpnError("Windows said no")
+
+    monkeypatch.setattr(vpn_helper, "install", refused)
+    vpn = vpn_helper.HelperVpn(cluster("vpn.example.edu"), print, lambda title, text: True, vpn_only=True)
+    with pytest.raises(VpnError) as e:
+        vpn.ensure_profile()
+    assert str(e.value).startswith("Windows said no. VPN only needs the VPN helper, which an administrator allows")
+    monkeypatch.setattr(vpn_helper, "standard_user", lambda: False)
+    with pytest.raises(VpnError) as e:
+        vpn.ensure_profile()
+    assert str(e.value) == t("backend.vpn.vpnOnlyInstallFailed", error="Windows said no")
+
+
+def test_the_old_vpn_only_refusal_and_the_switch_are_gone():
+    import hpc_hub.connect.session as session_mod
+    words = json.loads((Path(vpn_local.__file__).parents[1] / "locales" / "en.json").read_text(encoding="utf-8"))
+    assert "onlyHpcHub" not in words["backend"]["vpn"] and "askOrOwn" not in words["backend"]["vpn"]
+    assert not hasattr(vpn_local, "ONLY_HPC_HUB") and not hasattr(vpn_local, "choose")
+    assert not hasattr(vpn_helper, "UseOwnVpn")
+    assert "ONLY_HPC_HUB" not in Path(session_mod.__file__).read_text(encoding="utf-8")
+    assert "VPN without administrator" not in json.dumps(words)
 
 
 def test_the_forwarder_is_quoted_for_windows(windows, tmp_path, monkeypatch):
@@ -329,24 +428,7 @@ def test_the_forwarder_is_quoted_for_windows(windows, tmp_path, monkeypatch):
                              "52011:login.example.edu:22 -k 30 --pid-file ")
 
 
-def test_a_mac_uses_hpc_hubs_own_vpn_unless_you_chose_the_helper(windows, monkeypatch):
-    monkeypatch.setattr(vpn_local, "WINDOWS", False)
-    monkeypatch.setattr(vpn_local, "MAC", True)
-    monkeypatch.setattr(vpn_helper, "standard_user", lambda: False)  # an administrator, even
-    cfg = cluster("vpn.example.edu")
-    assert vpn_local.used(cfg)  # nothing to install, so nothing asks for a password
-    monkeypatch.setattr(vpn_helper, "installed_version", lambda address=None: vpn_helper.VERSION)
-    assert not vpn_local.used(cfg)  # set up before: the full VPN, and it asks nothing more
-    monkeypatch.setattr(vpn_helper, "installed_version", lambda address=None: "1")
-    assert vpn_local.used(cfg)  # an older helper would ask again to update: not that
-    app = config.load_app(config.APP_FILE)
-    app.vpn_mode = "helper"
-    config.save_app(app, config.APP_FILE)
-    assert not vpn_local.used(cfg)  # you chose the helper in Settings
-
-
 def test_no_cluster_vpn_no_vpn(windows, monkeypatch):
-    monkeypatch.setattr(vpn_helper, "standard_user", lambda: True)
     cfg = cluster("vpn.example.edu")
     cfg.vpn.enabled = False
     assert not vpn_local.used(cfg)
@@ -428,20 +510,20 @@ def test_linux_uses_hpc_hubs_own_vpn_with_the_computers_openconnect(linux):
     assert vpn_local.used(cluster("vpn.example.edu"))  # it stays signed in while the laptop sleeps
 
 
-def test_linux_keeps_networkmanagers_vpn_if_you_chose_it_or_something_is_missing(linux, monkeypatch):
+def test_linux_keeps_networkmanagers_vpn_only_if_something_is_missing(linux, monkeypatch):
     resources, _ = linux
     cfg = cluster("vpn.example.edu")
-    app = config.load_app(config.APP_FILE)
-    app.vpn_mode = "helper"  # Settings: HPC Hub's own VPN off
-    config.save_app(app, config.APP_FILE)
-    assert not vpn_local.used(cfg)
-    app.vpn_mode = ""
-    config.save_app(app, config.APP_FILE)
+    config.APP_FILE.write_text('[app]\nvpn_mode = "helper"\n')  # an older HPC Hub's switch, turned off
+    assert vpn_local.used(cfg)
     monkeypatch.setattr(vpn_local, "system_openconnect", lambda: None)
     assert not vpn_local.used(cfg)  # no openconnect on this computer
     monkeypatch.setattr(vpn_local, "system_openconnect", lambda: linux[1])
     (resources / "vpn" / "hpc-hub-vpn-tunnel").unlink()
     assert not vpn_local.used(cfg)  # an older HPC Hub without the tunnel
+    from hpc_hub.connect.session import ClusterSession
+    from hpc_hub.connect.vpn import Vpn
+    s = ClusterSession(cfg, None, SimpleNamespace(state_changed=print, log=print))
+    assert type(s.vpn) is Vpn
 
 
 def test_linux_vpn_only_is_networkmanagers(linux):

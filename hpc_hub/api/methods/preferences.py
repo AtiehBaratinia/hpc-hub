@@ -2,7 +2,6 @@
 
 import threading
 
-from ...connect import vpn_local
 from ...core import config
 from ...core.text import t
 from ..server import method
@@ -17,7 +16,7 @@ def _json(app: config.AppSettings) -> dict:
             "select_everywhere": app.select_everywhere,
             "monitor_bar": app.monitor_bar, "dictionary": app.dictionary,
             "appearance": app.appearance, "menu_bar": app.menu_bar,
-            "beta_updates": app.beta_updates, "own_vpn": vpn_local.own_by_default(app.vpn_mode)}
+            "beta_updates": app.beta_updates}
 
 
 def profiles_on(app: config.AppSettings) -> bool:
@@ -35,7 +34,7 @@ def set_(browser_profile: str | None = None, experimental_papers: bool | None = 
          experimental_skills: bool | None = None, experimental_schedules: bool | None = None,
          select_to_copy: bool | None = None, right_click_paste: bool | None = None,
          select_everywhere: bool | None = None, monitor_bar: bool | None = None,
-         appearance: str | None = None, beta_updates: bool | None = None, own_vpn: bool | None = None,
+         appearance: str | None = None, beta_updates: bool | None = None,
          dictionary: bool | None = None,
          chrome_profiles: bool | None = None, menu_bar: bool | None = None) -> dict:
     """Change what is given and save; returns all preferences."""
@@ -65,8 +64,6 @@ def set_(browser_profile: str | None = None, experimental_papers: bool | None = 
             app.beta_updates = bool(beta_updates)
         if menu_bar is not None:
             app.menu_bar = bool(menu_bar)
-        if own_vpn is not None:
-            app.vpn_mode = "own" if own_vpn else "helper"
         if appearance is not None:
             if appearance not in config.APPEARANCES:
                 raise ValueError(t("backend.settings.appearanceIs", choices=", ".join(config.APPEARANCES)))

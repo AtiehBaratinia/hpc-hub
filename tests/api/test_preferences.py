@@ -18,7 +18,7 @@ def test_defaults(app_file):
                                  "right_click_paste": False, "select_everywhere": False,
                                  "monitor_bar": True, "dictionary": False,
                                  "appearance": "system", "menu_bar": False,
-                                 "beta_updates": False, "own_vpn": False}
+                                 "beta_updates": False}
 
 
 def test_set_saves_and_keeps_the_rest(app_file):
@@ -26,7 +26,7 @@ def test_set_saves_and_keeps_the_rest(app_file):
     on = {**OFF, "experimental_papers": True, "select_to_copy": True, "right_click_paste": False,
           "select_everywhere": False,
           "monitor_bar": True, "dictionary": False, "appearance": "system", "menu_bar": False,
-          "beta_updates": False, "own_vpn": False}
+          "beta_updates": False}
     assert preferences.set_(experimental_papers=True) == {"browser_profile": "", "chrome_profiles": False, **on}
     # a Chrome profile for links only with that switch on (off by default: test_browser.py)
     assert preferences.set_(chrome_profiles=True, browser_profile=" Uni ") == {"browser_profile": "Uni",
@@ -50,7 +50,7 @@ def test_the_old_single_switch_turns_all_three_on(app_file):
                                  "right_click_paste": False, "select_everywhere": False,
                                  "monitor_bar": True, "dictionary": False,
                                  "appearance": "dark", "menu_bar": False,
-                                 "beta_updates": False, "own_vpn": False}
+                                 "beta_updates": False}
     preferences.set_(experimental_skills=False)  # saved in the new keys; the old one is gone
     text = app_file.read_text()
     assert "experimental = " not in text and "experimental_skills = false" in text
@@ -66,7 +66,7 @@ def test_back_to_the_system_browser(app_file):
                                  "right_click_paste": False, "select_everywhere": False,
                                  "monitor_bar": True, "dictionary": False,
                                  "appearance": "system", "menu_bar": False,
-                                 "beta_updates": False, "own_vpn": False}
+                                 "beta_updates": False}
 
 
 def test_select_to_copy(app_file):
@@ -107,19 +107,20 @@ def test_select_to_copy_everywhere(app_file):
     assert config.load_app(app_file).select_everywhere
 
 
-def test_the_vpn_choice_is_saved(app_file):
-    preferences.set_(own_vpn=True)
-    assert config.load_app(app_file).vpn_mode == "own"
-    preferences.set_(own_vpn=False)
-    assert config.load_app(app_file).vpn_mode == "helper"
+def test_there_is_no_vpn_choice_any_more(app_file):
+    """Connecting always uses HPC Hub's own VPN (2026-12-02, owner: "make it enable always")."""
+    assert "own_vpn" not in preferences.get()
+    with pytest.raises(TypeError):
+        preferences.set_(own_vpn=False)
 
 
-def test_the_older_vpn_switch_still_counts(app_file):
+def test_an_older_app_toml_with_the_vpn_switch_still_loads(app_file):
     app_file.parent.mkdir(parents=True, exist_ok=True)
-    app_file.write_text("[app]\nown_vpn = true\n")
-    assert config.load_app(app_file).vpn_mode == "own"
-    app_file.write_text("[app]\nown_vpn = false\n")  # every Settings save wrote it: false is no choice
-    assert config.load_app(app_file).vpn_mode == ""
+    app_file.write_text('[app]\nown_vpn = false\nvpn_mode = "helper"\nappearance = "dark"\n')
+    assert preferences.get()["appearance"] == "dark" and "own_vpn" not in preferences.get()
+    preferences.set_(monitor_bar=False)  # saving keeps the old field (nothing reads it) and drops the older one
+    assert "own_vpn" not in app_file.read_text()
+    assert config.load_app(app_file).vpn_mode == "helper"
 
 
 def test_the_dictionary_is_off_until_you_turn_it_on(app_file):
