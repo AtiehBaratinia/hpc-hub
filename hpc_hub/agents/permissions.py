@@ -21,25 +21,37 @@ CLAUDE_MD = ".claude/CLAUDE.md"
 TRASH_NOTE = ("# Deleting files\nNever use rm. Use `trash <paths>` (same flags as rm); it keeps files for 7 days "
               "in a .trash folder. `trash --list` shows them.\n")
 
+# the groups of commands, by id; their title and note: backend.agents.permissions.group.<id> in the words file
 GROUPS = [
-    ("Read and search", "Only look at files and the system", """grep rg head tail cat less ls cd pwd echo printf sed
+    ("read", """grep rg head tail cat less ls cd pwd echo printf sed
         awk cut sort uniq wc nl tr diff cmp comm paste column tac find which type file stat du df realpath readlink
         basename dirname date seq sleep true test env printenv export source hostname nproc lscpu free ps pgrep
         ulimit md5sum sha256sum strings ldd od xxd jq tree zcat"""),
-    ("Files", "Make, copy, move and pack files", "mkdir cp mv ln touch tee chmod rmdir zip unzip tar gzip gunzip "
-                                                 "xargs timeout"),
-    ("Code and builds", "A script can do anything your account can", "python3 python bash sh make cmake gcc g++ nvcc "
-                                                                      "gdb perf"),
-    ("LaTeX and PDF", "", "pdflatex latexmk bibtex biber pdftotext pdfinfo pdftoppm"),
-    ("Jobs", "Submitting uses your group's hours", "squeue sacct sinfo sacctmgr sreport sstat seff sshare sprio "
-                                                  "scontrol sbatch srun module ml quota hpchub-size"),
-    ("Git", "Force push has its own switch", "git gh"),
-    ("Network", "Download, copy to and sign in to other machines", "ssh scp rsync curl wget"),
-    ("Processes and agents", "", "kill pkill codex claude"),
+    ("files", "mkdir cp mv ln touch tee chmod rmdir zip unzip tar gzip gunzip xargs timeout"),
+    ("code", "python3 python bash sh make cmake gcc g++ nvcc gdb perf"),
+    ("latex", "pdflatex latexmk bibtex biber pdftotext pdfinfo pdftoppm"),
+    ("jobs", "squeue sacct sinfo sacctmgr sreport sstat seff sshare sprio scontrol sbatch srun module ml quota "
+             "hpchub-size"),
+    ("git", "git gh"),
+    ("network", "ssh scp rsync curl wget"),
+    ("processes", "kill pkill codex claude"),
 ]
-GROUPS = [(title, note, cmds.split()) for title, note, cmds in GROUPS]
-KNOWN = {c for _, _, cmds in GROUPS for c in cmds}
-ASKS = [("scancel", "Cancel jobs"), ("force_push", "Force push"), ("discard", "Throw away unsaved changes")]
+GROUPS = [(gid, cmds.split()) for gid, cmds in GROUPS]
+NOTED = {"read", "files", "code", "jobs", "git", "network"}  # the groups with a note under their title
+KNOWN = {c for _, cmds in GROUPS for c in cmds}
+ASKS = ["scancel", "force_push", "discard"]
+ASK_WORDS = {"scancel": "scancel", "force_push": "forcePush", "discard": "discard"}  # backend.agents.permissions.ask.*
+
+
+def group_json(id: str, commands: list[str]) -> dict:
+    """A group as the app shows it: its id (what the app compares), its title and note in words."""
+    key = f"backend.agents.permissions.group.{id}"
+    return {"id": id, "title": t(f"{key}.title"), "note": t(f"{key}.note") if id in NOTED else "",
+            "commands": commands}
+
+
+def ask_label(key: str) -> str:
+    return t(f"backend.agents.permissions.ask.{ASK_WORDS[key]}")
 COMMANDS = {"scancel": "scancel", "force_push": "git push --force", "discard": "git reset --hard, git clean -f"}
 RULE = re.compile(r"^Bash\(([^:() ]+):\*\)$")
 
@@ -48,7 +60,7 @@ RULE = re.compile(r"^Bash\(([^:() ]+):\*\)$")
 class Permissions:
     allowed: set[str] = field(default_factory=set)  # program names
     trash: bool = True  # rm is blocked, trash is used instead
-    ask: set[str] = field(default_factory=lambda: {k for k, _ in ASKS})
+    ask: set[str] = field(default_factory=lambda: set(ASKS))
     accept_edits: bool = True  # Claude edits files without asking
     settings: dict = field(default_factory=dict)  # the whole settings.json, kept as is apart from our keys
 
@@ -76,7 +88,7 @@ def parse(settings_text: str, guard_text: str) -> Permissions:
     if not has_hook:  # never set up by HPC Hub: start from the suggested list
         return Permissions(allowed=allowed or defaults(), accept_edits=True, settings=settings)
     return Permissions(allowed=allowed, trash=bool(guard.get("trash", True)) if guard else True,
-                       ask=set(guard.get("ask", [])) if guard else {k for k, _ in ASKS},
+                       ask=set(guard.get("ask", [])) if guard else set(ASKS),
                        accept_edits=perm.get("defaultMode") == "acceptEdits", settings=settings)
 
 

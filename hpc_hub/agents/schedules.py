@@ -18,33 +18,33 @@ from .catalog import BY_ID, Agent
 
 ROOT = ".hpc-hub/schedules"  # under $HOME
 JOB_PREFIX = "hpc-hub-sched-"
-DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 DAY_KEYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")  # their words: backend.schedules.day.*
 
 BRANCH_RULES = ("Work on a new git branch named agent/{role}-<today's date> (if the folder is a git repository), "
                 "make small commits with short messages, and do not push. If tests exist, run them before you "
                 "commit. Finish with a short summary of what you changed and why.")
-PRESETS = {
-    "Clean the code": (
+# ready-made tasks by role (their names: backend.schedules.preset.<role>); the task goes to the agent as it is
+PRESETS = [
+    (
         "cleanup",
         "Clean up the code in this folder without changing what it does: remove dead code and duplication, "
         "split files that are too long into small modules that each do one thing, and simplify where it "
         "clearly helps. Follow CODING_STANDARDS.md or similar docs if the repository has them. "
         + BRANCH_RULES.format(role="cleanup")),
-    "Find bugs and write tests": (
+    (
         "bugs",
         "Look for bugs in this folder. Read the code, run the tests, and add tests for important logic that "
         "has none. For every real bug you find, first write a test that fails because of it, then fix it. "
         + BRANCH_RULES.format(role="bugs")),
-    "Make my jobs faster": (
+    (
         "jobs",
         "Make my Slurm jobs faster and cheaper. Look at my jobs from the last 7 days with "
         "sacct -u $USER -S now-7days -X -o JobID,JobName,Partition,QOS,AllocCPUS,ReqMem,MaxRSS,Elapsed,"
         "TotalCPU,Timelimit,State and at the job scripts in this folder. Find waste (low CPU use, much more "
         "memory or time than needed, work that could be a job array or run in parallel, slow I/O) and change "
         "the scripts to fix it. " + BRANCH_RULES.format(role="jobs")),
-    "Custom task": ("task", ""),
-}
+    ("task", ""),
+]
 
 
 @dataclass

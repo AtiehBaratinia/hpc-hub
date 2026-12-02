@@ -1,11 +1,11 @@
-import { t, tn } from '../../i18n'
+import { locale, t, tn } from '../../i18n'
 import type { Allocation } from '../../types/usage'
 import { n } from './format'
 
 /** '2027-03-13' -> 'Mar 13' (with the year: 'Mar 13, 2027'). */
 export function day(iso: string, year = false): string {
   const [y, m, d] = iso.split('-').map(Number)
-  return new Date(y, m - 1, d).toLocaleDateString('en-US',
+  return new Date(y, m - 1, d).toLocaleDateString(locale(),
     { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) })
 }
 

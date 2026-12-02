@@ -1,4 +1,4 @@
-import { t, tn } from '../../i18n'
+import { locale, t, tn } from '../../i18n'
 
 export const basename = (p: string) => p.replace(/\/+$/, '').split('/').pop() || p
 export const dirname = (p: string) => p.slice(0, Math.max(0, p.lastIndexOf('/'))) || '/'
@@ -17,7 +17,7 @@ export function ago(ts: number): string {
   if (s < 3600) return tn('latex.ago.minutes', Math.floor(s / 60))
   if (s < 86400) return tn('latex.ago.hours', Math.floor(s / 3600))
   if (s < 30 * 86400) return tn('latex.ago.days', Math.floor(s / 86400))
-  return new Date(ts * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  return new Date(ts * 1000).toLocaleDateString(locale(), { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 export const TEXT_EXT = ['.tex', '.bib', '.sty', '.cls', '.bst', '.txt', '.md', '.csv', '.dat', '.py', '.sh', '.cfg',

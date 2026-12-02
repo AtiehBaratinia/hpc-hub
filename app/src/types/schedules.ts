@@ -26,7 +26,8 @@ export type ScheduleStatus = Schedule & {
   last_log: string
 }
 
-export type Preset = { label: string; role: string; task: string }
+/** id: the role (cleanup, bugs, jobs, task), missing from an older backend; label comes in the app language. */
+export type Preset = { id?: string; label: string; role: string; task: string }
 
 export type ScheduleOptions = {
   agents: { id: string; name: string }[]

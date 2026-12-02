@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from hpc_hub.agents import chat_view, research, schedules
+from hpc_hub.agents import catalog, chat_view, permissions, research, schedules
 from hpc_hub.agents.lock import activity
 from hpc_hub.api import server as rpc
 from hpc_hub.api.methods import jobs as job_methods
@@ -125,7 +125,7 @@ def test_the_desktop_lock_and_tools_say_it_by_key():
     assert said(gone)["v"]["why"]["$t"] == "backend.desktop.jobGone"
     assert said(activity.activity("2026-10-24 09:12:03 wrong code 2 of 3 in main")) == {
         "$t": "backend.agents.lock.line", "en": "Oct 24, 09:12 · Wrong code, 2 of 3",
-        "v": {"month": "Oct", "day": 24, "clock": "09:12",
+        "v": {"month": {"$t": "backend.dates.month.oct", "en": "Oct"}, "day": 24, "clock": "09:12",
               "what": {"$t": "backend.agents.lock.wrongCode", "en": "Wrong code, 2 of 3", "v": {"a": "2", "b": "3"}}}}
     assert said(research.token_error("HTTP 401: Bad credentials"))["$t"] == "backend.research.tokenRefused"
 
@@ -137,7 +137,12 @@ def test_every_key_made_from_parts_is_in_the_words_file():
             + [f"backend.schedules.day.{k}" for k in schedules.DAY_KEYS]
             + [lay.stays for lay in research.LAYOUTS.values()]
             + [f"backend.agents.lock.{k}" for _, k in activity._EVENTS]
-            + [f"backend.compute.invalidChars.{k}" for k in ("queue", "account", "billing", "gpuType")])
+            + [f"backend.compute.invalidChars.{k}" for k in ("queue", "account", "billing", "gpuType")]
+            + [f"backend.dates.month.{k}" for k in job_text.MONTHS]
+            + [f"backend.schedules.preset.{role}" for role, _ in schedules.PRESETS]
+            + [f"backend.agents.permissions.group.{g}.title" for g, _ in permissions.GROUPS]
+            + [f"backend.agents.permissions.group.{g}.note" for g in permissions.NOTED]
+            + [f"backend.agents.permissions.ask.{k}" for k in permissions.ASK_WORDS.values()])
     source = (ROOT / "hpc_hub" / "compute" / "job_text.py").read_text(encoding="utf-8")
     groups = ("status", "resources", "files")
     keys += [f"backend.jobs.details.group.{g}" for g in groups]
@@ -160,6 +165,23 @@ def test_the_new_words_follow_the_wording_rules():
     for area in areas:
         for s in every(words[area]):
             assert not re.search("[–—]", s) and s == s.strip() and "  " not in s, s
+
+
+def test_lists_of_names_are_ids_with_words_by_key():
+    """Permission groups, schedule presets and days, agent options and dates: the app compares the id and shows the
+    words in its language."""
+    group = permissions.group_json("jobs", ["squeue"])
+    assert group["id"] == "jobs" and group["title"] == "Jobs" and said(group["title"])["$t"].endswith("jobs.title")
+    assert permissions.group_json("latex", [])["note"] == ""
+    assert said(permissions.ask_label("force_push")) == {"$t": "backend.agents.permissions.ask.forcePush",
+                                                         "en": "Force push"}
+    model = catalog.CLAUDE.options[0]
+    assert model.label == "Model" and said(model.label)["$t"] == "backend.agents.option.model"
+    assert model.choices[0] == ("", "Default") and said(model.choices[0][1])["$t"] == "backend.agents.choice.default"
+    assert model.choices[1] == ("opus", "Opus")  # a model's name stays as its maker writes it
+    assert said(catalog.CLAUDE.remote_label)["$t"] == "backend.agents.remote.remoteControl"
+    when = said(job_text.date_text("2026-10-24T09:31:05"))
+    assert when["en"] == "Oct 24, 09:31" and when["v"]["month"]["$t"] == "backend.dates.month.oct"
 
 
 def test_a_node_size_is_said_by_parts_each_by_key():

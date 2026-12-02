@@ -1,4 +1,4 @@
-import { t, type TextKey } from '../../i18n'
+import { locale, t, type TextKey } from '../../i18n'
 import type { Job } from '../../types/jobs'
 import type { Account } from '../../types/usage'
 
@@ -33,7 +33,7 @@ export function sortJobs(jobs: Job[], key: SortKey, desc: boolean): Job[] {
   })
 }
 
-const n = (v: number) => v.toLocaleString('en-US')
+const n = (v: number) => v.toLocaleString(locale())
 
 /** "mygroup: 500 hours left (SU) of 1,000, you used 20". "SU" is said once, in brackets. */
 export function usageText(accounts: Account[]): string {

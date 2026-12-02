@@ -116,10 +116,10 @@ export function Permissions() {
       <Section title={t('phone.agents.permissions.runWithoutAsking')}
         note={t('phone.agents.permissions.runWithoutAskingNote')}>
         {perm.groups.map((g) => (
-          <Row key={g.title} label={GROUPS[g.title] ?? g.title} opens onPress={() => setOpen({ kind: 'commands', group: g })}
+          <Row key={g.id ?? g.title} label={GROUPS[g.title] ?? g.title} opens onPress={() => setOpen({ kind: 'commands', group: g })}
             sub={count(g.commands.filter((c) => allowed.has(c)).length, g.commands.length)} />
         ))}
-        <Row label={OWN} opens onPress={() => setOpen({ kind: 'commands', group: { title: OWN, note: '', commands: custom } })}
+        <Row label={OWN} opens onPress={() => setOpen({ kind: 'commands', group: { id: 'own', title: OWN, note: '', commands: custom } })}
           sub={count(custom.filter((c) => allowed.has(c)).length, custom.length)} />
       </Section>
       <LockSection status={perm.lock} config={draft.lock} onConfig={(lock) => edit({ lock })}
@@ -144,8 +144,8 @@ export function Permissions() {
       <div className="min-h-0 flex-1 overflow-y-auto pb-6">{body}</div>
       {group && draft && (
         <BackLayer onBack={() => setOpen(null)}>
-          <CommandsDialog group={group} own={group.title === OWN} allowed={allowed} known={known}
-            commands={group.title === OWN ? custom : group.commands} onChange={tick}
+          <CommandsDialog group={group} own={group.id === 'own'} allowed={allowed} known={known}
+            commands={group.id === 'own' ? custom : group.commands} onChange={tick}
             onAdd={(cmd) => edit({ custom: [...draft.custom, cmd], allowed: [...draft.allowed, cmd].sort() })}
             onClose={() => setOpen(null)} />
         </BackLayer>

@@ -1,5 +1,6 @@
 // Demo data for the terminal rail: a made-up Claude session's history and its marks, kept in the browser. Run
 // hpchub-term-1022-200000 ("Finished run") to see an ended session: its marks only have their saved text.
+import { t } from '../i18n'
 import type { HistoryOutline, HistoryWindow, Mark, MarksAnswer } from '../types/terminals'
 
 const ENDED = 'hpchub-term-1022-200000'
@@ -138,7 +139,7 @@ export const answers: Record<string, unknown> = {
   'terminals.outline': outline,
   'terminals.marks': ({ session }: { session: string }) => resolved(session),
   'terminals.mark_add': ({ session, name, line, rows, text }: { session: string; name: string; line: number; rows: number; text: string }) => {
-    const mark = { id: `m${Date.now()}-${++seq}`, name: name.trim() || 'Mark', line, rows, text, created: Math.floor(Date.now() / 1000) }
+    const mark = { id: `m${Date.now()}-${++seq}`, name: name.trim() || t('terminals.history.mark'), line, rows, text, created: Math.floor(Date.now() / 1000) }
     save(session, [...load(session), mark])
     return mark
   },

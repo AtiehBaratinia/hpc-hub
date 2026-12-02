@@ -1,4 +1,4 @@
-import { t } from '../../../../i18n'
+import { locale, t } from '../../../../i18n'
 import type { Blame } from '../../../../types/history'
 
 export type Cell = { first: boolean; who: string; age: string; fresh: number; uncommitted: boolean } | null
@@ -9,7 +9,7 @@ function short(ts: number): string {
   if (s < 3600) return t('latex.history.cells.minutes', { n: Math.max(1, Math.floor(s / 60)) })
   if (s < 86400) return t('latex.history.cells.hours', { n: Math.floor(s / 3600) })
   if (s < 7 * 86400) return t('latex.history.cells.days', { n: Math.floor(s / 86400) })
-  return new Date(ts * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return new Date(ts * 1000).toLocaleDateString(locale(), { month: 'short', day: 'numeric' })
 }
 
 export function cells(b: Blame): Cell[] {

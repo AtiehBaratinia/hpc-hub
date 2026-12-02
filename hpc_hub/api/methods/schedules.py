@@ -79,8 +79,10 @@ def options(cluster: str) -> dict:
     """What the edit dialog offers: agents, ready-made tasks, the default folder and the cluster's node settings."""
     cfg = hub().session(cluster).cfg
     return {"agents": [{"id": a.id, "name": a.name} for a in AGENTS],
-            "presets": [{"label": label, "role": role, "task": text} for label, (role, text) in PRESETS.items()],
-            "days": schedules.DAY_NAMES, "folder": cfg.claude.workdir or "~", "profile": _profile_json(cfg.profile),
+            "presets": [{"id": role, "label": t(f"backend.schedules.preset.{role}"), "role": role, "task": text}
+                        for role, text in PRESETS],
+            "days": [t(f"backend.schedules.day.{day}") for day in schedules.DAY_KEYS],
+            "folder": cfg.claude.workdir or "~", "profile": _profile_json(cfg.profile),
             "root": f"~/{schedules.ROOT}"}
 
 

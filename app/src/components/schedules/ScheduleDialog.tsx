@@ -124,7 +124,7 @@ export function ScheduleDialog({ cluster, clusterName, options: o, editing, onCl
         <div className="py-1.5">
           <span className="mb-1.5 block text-sm text-dim">{t('terminals.schedules.edit.days')}</span>
           <Chips label={t('terminals.schedules.edit.days')} value={every ? ['all'] : days} onChange={pickDays}
-            options={[['all', t('terminals.schedules.edit.everyDay')] as const, ...o.days.map((d, i) => [String(i + 1), d.slice(0, 3)] as const)]} />
+            options={[['all', t('terminals.schedules.edit.everyDay')] as const, ...o.days.map((d, i) => [String(i + 1), d] as const)]} />
         </div>
       </div>
       <section className="pt-5">

@@ -1,4 +1,4 @@
-import { t as tr } from '../../i18n'
+import { locale, t as tr } from '../../i18n'
 import type { Project } from '../../types/projects'
 import { shortName } from '../clusters/loginCopy'
 
@@ -27,6 +27,6 @@ export function openedText(ts: number) {
   const days = Math.round((day(now) - day(t)) / 86400000)
   if (days === 0) return tr('app.projects.opened.hAgo', { n: Math.floor(min / 60) })
   if (days === 1) return tr('app.projects.opened.yesterday')
-  const date = t.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  const date = t.toLocaleDateString(locale(), { month: 'short', day: 'numeric' })
   return t.getFullYear() === now.getFullYear() ? date : tr('app.projects.opened.dateYear', { date, year: t.getFullYear() })
 }

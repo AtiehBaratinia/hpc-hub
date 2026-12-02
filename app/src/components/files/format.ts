@@ -1,4 +1,4 @@
-import { tn } from '../../i18n'
+import { locale, tn } from '../../i18n'
 import type { Entry, Sort } from '../../types/files'
 
 const ARCHIVES = ['.zip', '.tar.gz', '.tgz', '.tar', '.tar.bz2', '.tar.xz']
@@ -59,7 +59,7 @@ export function when(mtime: number): string {
   const d = new Date(mtime * 1000), now = new Date()
   const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`
   if (d.toDateString() === now.toDateString()) return time
-  const day = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  const day = d.toLocaleDateString(locale(), { month: 'short', day: 'numeric' })
   return d.getFullYear() === now.getFullYear() ? `${day} ${time}` : `${day} ${d.getFullYear()}`
 }
 

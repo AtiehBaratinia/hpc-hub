@@ -125,13 +125,21 @@ def exit_text(code: str) -> str:
     return t("backend.jobs.exit.error", code=main)
 
 
+MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+
+def month_text(month: int) -> str:
+    """"Oct" for 10, in the app's language (backend.dates.month.*)."""
+    return t(f"backend.dates.month.{MONTHS[month - 1]}")
+
+
 def date_text(v: str) -> str:
     """"Oct 24, 09:31" for "2026-10-24T09:31:05"."""
     try:
-        t = datetime.strptime(v[:16], "%Y-%m-%dT%H:%M")
+        when = datetime.strptime(v[:16], "%Y-%m-%dT%H:%M")
     except ValueError:
         return v.replace("T", " ")[:16]
-    return f"{t:%b} {t.day}, {t:%H:%M}"
+    return t("backend.dates.dayTime", month=month_text(when.month), day=when.day, clock=f"{when:%H:%M}")
 
 
 def mem_text(v: str) -> str:

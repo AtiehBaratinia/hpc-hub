@@ -1,4 +1,4 @@
-import { t } from '../../i18n'
+import { locale, t } from '../../i18n'
 import type { Profile } from '../../types/clusters'
 
 /** Today 14:03, Yesterday 09:10, Mar 04 16:20, Mar 04 2024 */
@@ -9,7 +9,7 @@ export function when(ts: number): string {
   const clock = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
   if (days <= 0) return t('terminals.tools.when.today', { time: clock })
   if (days === 1) return t('terminals.tools.when.yesterday', { time: clock })
-  const date = at.toLocaleDateString('en-US', { month: 'short', day: '2-digit' })
+  const date = at.toLocaleDateString(locale(), { month: 'short', day: '2-digit' })
   return days < 300 ? `${date} ${clock}` : `${date} ${at.getFullYear()}`
 }
 

@@ -5,6 +5,7 @@ import shlex
 from dataclasses import dataclass
 
 from ..core.config import AgentSettings
+from ..core.text import t
 from .notes import NOTE
 
 
@@ -26,8 +27,19 @@ class Option:
         return [self.flag] if self.switch else [self.flag, shlex.quote(self.prefix + value)]
 
 
-DEFAULT = ("", "Default")
-EFFORT = (DEFAULT, ("low", "Low"), ("medium", "Medium"), ("high", "High"), ("xhigh", "Extra high"), ("max", "Max"))
+# An option's name and its choices' names are Texts (backend.agents.option.*, .choice.*): the app shows them in its
+# language. Model names stay as their makers write them.
+def _option(key: str) -> str:
+    return t(f"backend.agents.option.{key}")
+
+
+def _choice(value: str, key: str) -> tuple[str, str]:
+    return (value, t(f"backend.agents.choice.{key}"))
+
+
+DEFAULT = _choice("", "default")
+EFFORT = (DEFAULT, _choice("low", "low"), _choice("medium", "medium"), _choice("high", "high"),
+          _choice("xhigh", "extraHigh"), _choice("max", "max"))
 
 
 @dataclass(frozen=True)
@@ -41,32 +53,35 @@ class Agent:
     remote_setting: str = ""  # settings.json key kept in step with remote control (also given --remote-control)
 
 
-CLAUDE = Agent("claude", "Claude", "Remote control", "Use this session from claude.ai/code or the Claude app", (
-    Option("model", "Model", "--model", (DEFAULT, ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku"))),
+CLAUDE = Agent("claude", "Claude", t("backend.agents.remote.remoteControl"), t("backend.agents.remote.claudeHint"), (
+    Option("model", _option("model"), "--model", (DEFAULT, ("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku"))),
     # auto unless you pick another: Claude checks each step itself and asks only when one looks risky
-    Option("mode", "Permission mode", "--permission-mode",
-           (("", "Auto"), ("manual", "Ask before changes"), ("acceptEdits", "Accept edits"), ("plan", "Plan only"),
-            ("dontAsk", "Don't ask")), blank="auto"),
-    Option("effort", "Effort", "--effort", EFFORT)), remote_setting="remoteControlAtStartup")
-CODEX = Agent("codex", "ChatGPT", "ChatGPT remote", "Use this session from the ChatGPT app, one session at a time", (
-    Option("sandbox", "Sandbox", "-s",
-           (DEFAULT, ("read-only", "Read only"), ("workspace-write", "Write in the folder"))),
-    Option("approval", "Ask before running commands", "-a",
-           (DEFAULT, ("on-request", "When it thinks it should"), ("never", "Never"))),
-    Option("effort", "Reasoning effort", "-c", EFFORT[:5], prefix="model_reasoning_effort=")))
-AGY = Agent("agy", "Antigravity", "Remote control", "Use this session from Antigravity on another device", (
-    Option("mode", "Mode", "--mode",
-           (DEFAULT, ("accept-edits", "Accept edits"), ("auto", "Auto"), ("plan", "Plan only"))),
-    Option("effort", "Effort", "--effort", EFFORT),
-    Option("sandbox", "Sandbox the terminal", "--sandbox", (("", "Off"), ("on", "On")), switch=True)), task_flag="-i")
+    Option("mode", _option("permissionMode"), "--permission-mode",
+           (_choice("", "auto"), _choice("manual", "askBeforeChanges"), _choice("acceptEdits", "acceptEdits"),
+            _choice("plan", "planOnly"), _choice("dontAsk", "dontAsk")), blank="auto"),
+    Option("effort", _option("effort"), "--effort", EFFORT)), remote_setting="remoteControlAtStartup")
+CODEX = Agent("codex", "ChatGPT", t("backend.agents.remote.chatgptRemote"), t("backend.agents.remote.chatgptHint"), (
+    Option("sandbox", _option("sandbox"), "-s",
+           (DEFAULT, _choice("read-only", "readOnly"), _choice("workspace-write", "writeInFolder"))),
+    Option("approval", _option("askBeforeCommands"), "-a",
+           (DEFAULT, _choice("on-request", "whenItThinks"), _choice("never", "never"))),
+    Option("effort", _option("reasoningEffort"), "-c", EFFORT[:5], prefix="model_reasoning_effort=")))
+AGY = Agent("agy", "Antigravity", t("backend.agents.remote.remoteControl"),
+            t("backend.agents.remote.antigravityHint"), (
+    Option("mode", _option("mode"), "--mode",
+           (DEFAULT, _choice("accept-edits", "acceptEdits"), _choice("auto", "auto"), _choice("plan", "planOnly"))),
+    Option("effort", _option("effort"), "--effort", EFFORT),
+    Option("sandbox", _option("sandboxTerminal"), "--sandbox", (_choice("", "off"), _choice("on", "on")),
+           switch=True)), task_flag="-i")
 CURSOR = Agent("cursor", "Cursor", "", "", (
-    Option("model", "Model", "--model", (DEFAULT, ("auto", "Auto"), ("composer-2.5", "Composer 2.5"),
-                                         ("claude-opus-5-thinking-high", "Claude Opus 5"),
-                                         ("claude-sonnet-5-thinking-high", "Claude Sonnet 5"),
-                                         ("gpt-5.6-sol-high", "GPT-5.6 Sol"),
-                                         ("gemini-3.7-flash-high", "Gemini 3.7 Flash"))),
-    Option("mode", "Mode", "--mode", (DEFAULT, ("plan", "Plan only"), ("ask", "Ask (read only)"))),
-    Option("sandbox", "Sandbox", "--sandbox", (DEFAULT, ("enabled", "On"), ("disabled", "Off")))))
+    Option("model", _option("model"), "--model", (DEFAULT, _choice("auto", "auto"), ("composer-2.5", "Composer 2.5"),
+                                                ("claude-opus-5-thinking-high", "Claude Opus 5"),
+                                                ("claude-sonnet-5-thinking-high", "Claude Sonnet 5"),
+                                                ("gpt-5.6-sol-high", "GPT-5.6 Sol"),
+                                                ("gemini-3.7-flash-high", "Gemini 3.7 Flash"))),
+    Option("mode", _option("mode"), "--mode", (DEFAULT, _choice("plan", "planOnly"), _choice("ask", "askReadOnly"))),
+    Option("sandbox", _option("sandbox"), "--sandbox",
+           (DEFAULT, _choice("enabled", "on"), _choice("disabled", "off")))))
 AGENTS = [CLAUDE, CODEX, AGY, CURSOR]
 BY_ID = {a.id: a for a in AGENTS}
 

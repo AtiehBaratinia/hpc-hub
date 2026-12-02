@@ -2,6 +2,7 @@
 
 import re
 
+from ...compute.job_text import month_text
 from ...core.text import t
 
 # remote-lock's log line -> its words (backend.agents.lock.*), its numbers filled in as a, b
@@ -10,7 +11,6 @@ _EVENTS = ((r"ok \S+ \(open (\d+) min\)", "acceptedOpen"), (r"ok \S+", "accepted
            (r"locked: stopping Claude", "lockedStopped"),
            (r"locked by hand", "locked"), (r"set up", "turnedOn"), (r"set .*", "settingsChanged"),
            (r"reset", "unlocked"))
-_MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 
 
 def activity(line: str) -> str:
@@ -19,7 +19,7 @@ def activity(line: str) -> str:
     if not m:
         return line
     _, month, day, clock, what = m.groups()
-    return t("backend.agents.lock.line", month=_MONTHS[int(month) - 1], day=int(day), clock=clock,
+    return t("backend.agents.lock.line", month=month_text(int(month)), day=int(day), clock=clock,
              what=_event(what))
 
 

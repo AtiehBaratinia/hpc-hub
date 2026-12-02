@@ -1,4 +1,6 @@
-export type CommandGroup = { title: string; note: string; commands: string[] }
+/** id: what the app compares ("own" for the commands you added; missing from an older backend); title and note
+ * come in the app's language. */
+export type CommandGroup = { id?: string; title: string; note: string; commands: string[] }
 
 export type LockConfig = { minutes: number; tries: number; logout: boolean; scancel: boolean }
 

@@ -188,6 +188,11 @@ def test_mark_file_name_stays_inside_the_folder(ssh):
     assert (ssh.home / ".hpc-hub/marks/.._evil_name.json").exists()
 
 
+def test_a_mark_without_a_name_gets_the_words_for_mark(ssh):
+    m = marks.add(ssh, "hpchub-term-11", "  ", 1, 1, "hello row")
+    assert m["name"] == "Mark" and m["name"].key == "terminals.history.mark"  # the app shows it in its language
+
+
 def test_a_reconnected_read_is_safe_to_repeat(real, ssh):
     real("hpchub-term-10", "seq 1 40; sleep 30")
     name = "hpchub-term-10"

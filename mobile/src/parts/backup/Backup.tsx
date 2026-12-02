@@ -19,7 +19,7 @@ import { useBackup } from '@shared/components/backup/useBackup'
 import { useActiveCluster } from '@shared/components/clusters/active'
 import { NotConnected } from '@shared/components/clusters/NotConnected'
 import { Spinner } from '@shared/components/ui/Spinner'
-import { t, type TextKey } from '@shared/i18n'
+import { locale, t, type TextKey } from '@shared/i18n'
 import { useGo, usePageParams } from '@shared/nav'
 import type { Plan, Progress, Reminders } from '@shared/types/backup'
 import { Button, ConfirmDialog, Dialog, EmptyState, List, MainButton, PageBar, PickDialog, Row, ToggleRow } from '../../ui'
@@ -165,7 +165,7 @@ function RemindersDialog({ value, onSave, onClose }:
         </>}
       </List>
       {value?.next && r.enabled && <p className="px-5 pt-2 text-sm text-dim">{copy.next(new Date(value.next)
-        .toLocaleString('en-US', { weekday: 'long', hour: '2-digit', minute: '2-digit' }))}</p>}
+        .toLocaleString(locale(), { weekday: 'long', hour: '2-digit', minute: '2-digit' }))}</p>}
       {picking === 'day' && <PickDialog title={copy.day} value={String(day)} onClose={() => setPicking('')}
         onPick={(v) => setR({ ...r, days: [Number(v)] })}
         options={DAYS.map((d, i) => ({ value: String(i + 1), label: d }))} />}

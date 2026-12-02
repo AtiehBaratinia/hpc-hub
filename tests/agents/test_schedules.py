@@ -48,7 +48,7 @@ def test_parse_list():
 
 
 def test_presets_name_their_branch():
-    for label, (role, text) in schedules.PRESETS.items():
+    for role, text in schedules.PRESETS:
         assert "{" not in text
         if text:
             assert f"agent/{role}-" in text

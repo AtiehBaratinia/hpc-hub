@@ -1,4 +1,4 @@
-import { t } from '../../../i18n'
+import { locale, t } from '../../../i18n'
 import type { Maintenance } from '../../../types/clusters'
 
 const MARGIN = 10  // minutes: the job still has to start, and Slurm wants it finished before maintenance
@@ -12,7 +12,7 @@ export const runsInto = (m: Maintenance, asked: number) => m.active || asked > s
 /** '2026-11-10T07:50:00' and 'EST' -> 'Tue, Nov 10 at 7:50 AM EST'. Read as written: it is already the cluster's clock. */
 export function whenText(m: Maintenance): string {
   const d = new Date(m.start)
-  const day = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
-  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  const day = d.toLocaleDateString(locale(), { weekday: 'short', month: 'short', day: 'numeric' })
+  const time = d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' })
   return t('clusters.node.maintenance.when', { day, time, tz: m.tz }).trim()
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import { t, tn } from '../../i18n'
+import { locale, t, tn } from '../../i18n'
 import type { Reminders } from '../../types/backup'
 import { ChoiceRow } from '../e/ChoiceRow'
 import { EDialog } from '../e/EDialog'
@@ -36,7 +36,7 @@ export function RemindersDialog({ value, onSave, onClose }: {
         </>}
       </List>
       {value?.next && r.enabled && <p className="px-5 pt-2 text-sm text-dim">{copy.next(new Date(value.next)
-        .toLocaleString('en-US', { weekday: 'long', hour: '2-digit', minute: '2-digit' }))}</p>}
+        .toLocaleString(locale(), { weekday: 'long', hour: '2-digit', minute: '2-digit' }))}</p>}
     </EDialog>
   )
 }

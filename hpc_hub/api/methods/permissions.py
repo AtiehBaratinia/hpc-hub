@@ -7,7 +7,7 @@ from ...agents import permissions
 from ...agents.lock import remote as lock
 from ...agents.lock.activity import recent
 from ...agents.lock.qr import grouped, qr_png
-from ...agents.permissions import ASKS, COMMANDS, GROUPS
+from ...agents.permissions import ASKS, COMMANDS, GROUPS, ask_label, group_json
 from ...core.text import t
 from ..hub import hub
 from ..server import method
@@ -20,8 +20,8 @@ def _json(name: str, p: permissions.Permissions, lock_status: dict) -> dict:
     return {"name": name, "allowed": sorted(p.allowed - implied), "custom": [c for c in p.custom if c not in implied],
             "trash": p.trash, "ask": sorted(p.ask),
             "accept_edits": p.accept_edits,
-            "groups": [{"title": t, "note": n, "commands": c} for t, n, c in GROUPS],
-            "asks": [{"key": k, "label": label, "hint": COMMANDS[k]} for k, label in ASKS],
+            "groups": [group_json(gid, c) for gid, c in GROUPS],
+            "asks": [{"key": k, "label": ask_label(k), "hint": COMMANDS[k]} for k in ASKS],
             "lock": {"set_up": bool(lock_status.get("set_up")), "locked": bool(lock_status.get("locked")),
                      "config": lock_status.get("config") or {}, "open": lock_status.get("open", 0),
                      "log": recent(lock_status.get("log") or [])}}
@@ -41,7 +41,7 @@ def save(cluster: str, allowed: list[str], trash: bool = True, ask: list[str] | 
     p = permissions.read(s.ssh)  # fresh, so changes made meanwhile (a lock set up) are kept
     p.allowed = {c.strip() for c in allowed if c.strip() and c.strip() != "rm"}
     p.trash, p.accept_edits = trash, accept_edits
-    p.ask = set(ask or []) & {k for k, _ in ASKS}
+    p.ask = set(ask or []) & set(ASKS)
     permissions.save(s.ssh, p)
     if lock_config:
         c = lock_config

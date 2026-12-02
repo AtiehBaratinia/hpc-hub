@@ -6937,7 +6937,83 @@
         "failed": "remote-lock failed",
         "setupFailed": "remote-lock setup failed"
       },
-      "noAgent": "No agent {agent}"
+      "noAgent": "No agent {agent}",
+      "permissions": {
+        "group": {
+          "read": {
+            "title": "Read and search",
+            "note": "Only look at files and the system"
+          },
+          "files": {
+            "title": "Files",
+            "note": "Make, copy, move and pack files"
+          },
+          "code": {
+            "title": "Code and builds",
+            "note": "A script can do anything your account can"
+          },
+          "latex": {
+            "title": "LaTeX and PDF"
+          },
+          "jobs": {
+            "title": "Jobs",
+            "note": "Submitting uses your group's hours"
+          },
+          "git": {
+            "title": "Git",
+            "note": "Force push has its own switch"
+          },
+          "network": {
+            "title": "Network",
+            "note": "Download, copy to and sign in to other machines"
+          },
+          "processes": {
+            "title": "Processes and agents"
+          }
+        },
+        "ask": {
+          "scancel": "Cancel jobs",
+          "forcePush": "Force push",
+          "discard": "Throw away unsaved changes"
+        }
+      },
+      "option": {
+        "model": "Model",
+        "permissionMode": "Permission mode",
+        "effort": "Effort",
+        "sandbox": "Sandbox",
+        "askBeforeCommands": "Ask before running commands",
+        "reasoningEffort": "Reasoning effort",
+        "mode": "Mode",
+        "sandboxTerminal": "Sandbox the terminal"
+      },
+      "choice": {
+        "default": "Default",
+        "low": "Low",
+        "medium": "Medium",
+        "high": "High",
+        "extraHigh": "Extra high",
+        "max": "Max",
+        "auto": "Auto",
+        "askBeforeChanges": "Ask before changes",
+        "acceptEdits": "Accept edits",
+        "planOnly": "Plan only",
+        "dontAsk": "Don't ask",
+        "readOnly": "Read only",
+        "writeInFolder": "Write in the folder",
+        "whenItThinks": "When it thinks it should",
+        "never": "Never",
+        "off": "Off",
+        "on": "On",
+        "askReadOnly": "Ask (read only)"
+      },
+      "remote": {
+        "remoteControl": "Remote control",
+        "chatgptRemote": "ChatGPT remote",
+        "claudeHint": "Use this session from claude.ai/code or the Claude app",
+        "chatgptHint": "Use this session from the ChatGPT app, one session at a time",
+        "antigravityHint": "Use this session from Antigravity on another device"
+      }
     },
     "research": {
       "stays": {
@@ -6985,7 +7061,13 @@
       "computeShape": "Compute must be cores, memory, GPUs and a queue",
       "exists": "A schedule named {name} exists",
       "notStarted": "Could not start {name}",
-      "logUnread": "Could not read the log"
+      "logUnread": "Could not read the log",
+      "preset": {
+        "cleanup": "Clean the code",
+        "bugs": "Find bugs and write tests",
+        "jobs": "Make my jobs faster",
+        "task": "Custom task"
+      }
     },
     "skills": {
       "badAddress": "Use an https:// or git@ address of a git repository",
@@ -7042,6 +7124,23 @@
       "couldNotSave": "Could not keep your open tabs on the cluster: {error}",
       "notKept": "HPC Hub has no tab {title} kept on this cluster.",
       "cannotBringBack": "HPC Hub can't bring {title} back. Open it again yourself."
+    },
+    "dates": {
+      "month": {
+        "jan": "Jan",
+        "feb": "Feb",
+        "mar": "Mar",
+        "apr": "Apr",
+        "may": "May",
+        "jun": "Jun",
+        "jul": "Jul",
+        "aug": "Aug",
+        "sep": "Sep",
+        "oct": "Oct",
+        "nov": "Nov",
+        "dec": "Dec"
+      },
+      "dayTime": "{month} {day}, {clock}"
     }
   }
 }

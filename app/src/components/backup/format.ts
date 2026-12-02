@@ -1,4 +1,4 @@
-import { t } from '../../i18n'
+import { locale, t } from '../../i18n'
 import { shortName as short } from '../clusters/loginCopy'
 
 const GB = 1024 ** 3
@@ -18,7 +18,7 @@ export function gbOf(g: number): string {
 }
 
 export function count(n: number): string {
-  return n.toLocaleString('en-US')
+  return n.toLocaleString(locale())
 }
 
 /** "Wulver (NJIT)" -> "Wulver" */
@@ -28,7 +28,7 @@ export function shortName(name: string): string {
 
 function day(days: number): string {
   const d = new Date(Date.now() + days * 86_400_000)
-  return d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
+  return d.toLocaleDateString(locale(), { weekday: 'long', month: 'short', day: 'numeric' })
 }
 
 /** "in 5 days, on Friday, Nov 6", "tomorrow", "any day now" */

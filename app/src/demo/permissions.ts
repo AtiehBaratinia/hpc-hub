@@ -3,20 +3,20 @@ import type { ClaudePermissions, CommandGroup, LockSetup } from '../types/permis
 
 const w = (text: string) => text.split(' ')
 const groups: CommandGroup[] = [
-  { title: 'Read and search', note: 'Only look at files and the system', commands: w('grep rg head tail cat less ls ' +
+  { id: 'read', title: 'Read and search', note: 'Only look at files and the system', commands: w('grep rg head tail cat less ls ' +
     'cd pwd echo printf sed awk cut sort uniq wc nl tr diff cmp comm paste column tac find which type file stat du ' +
     'df realpath readlink basename dirname date seq sleep true test env printenv export source hostname nproc lscpu ' +
     'free ps pgrep ulimit md5sum sha256sum strings ldd od xxd jq tree zcat') },
-  { title: 'Files', note: 'Make, copy, move and pack files',
+  { id: 'files', title: 'Files', note: 'Make, copy, move and pack files',
     commands: w('mkdir cp mv ln touch tee chmod rmdir zip unzip tar gzip gunzip xargs timeout') },
-  { title: 'Code and builds', note: 'A script can do anything your account can',
+  { id: 'code', title: 'Code and builds', note: 'A script can do anything your account can',
     commands: w('python3 python bash sh make cmake gcc g++ nvcc gdb perf') },
-  { title: 'LaTeX and PDF', note: '', commands: w('pdflatex latexmk bibtex biber pdftotext pdfinfo pdftoppm') },
-  { title: 'Jobs', note: "Submitting uses your group's hours",
+  { id: 'latex', title: 'LaTeX and PDF', note: '', commands: w('pdflatex latexmk bibtex biber pdftotext pdfinfo pdftoppm') },
+  { id: 'jobs', title: 'Jobs', note: "Submitting uses your group's hours",
     commands: w('squeue sacct sinfo sacctmgr sreport sstat seff sshare sprio scontrol sbatch srun module ml quota') },
-  { title: 'Git', note: 'Force push has its own switch', commands: w('git gh') },
-  { title: 'Network', note: 'Download, copy to and sign in to other machines', commands: w('ssh scp rsync curl wget') },
-  { title: 'Processes and agents', note: '', commands: w('kill pkill codex claude') },
+  { id: 'git', title: 'Git', note: 'Force push has its own switch', commands: w('git gh') },
+  { id: 'network', title: 'Network', note: 'Download, copy to and sign in to other machines', commands: w('ssh scp rsync curl wget') },
+  { id: 'processes', title: 'Processes and agents', note: '', commands: w('kill pkill codex claude') },
 ]
 const asks = [{ key: 'scancel', label: 'Cancel jobs', hint: 'scancel' },
   { key: 'force_push', label: 'Force push', hint: 'git push --force' },

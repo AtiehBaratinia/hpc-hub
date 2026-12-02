@@ -63,7 +63,7 @@ def add(ssh: SshMaster, session: str, name: str, line: int, rows: int, text: str
     text = _clean(text)
     if not text.strip():
         raise ValueError(t("backend.terminals.nothingToMark"))
-    mark = {"id": secrets.token_hex(4), "name": name.strip() or "Mark", "line": max(0, int(line)),
+    mark = {"id": secrets.token_hex(4), "name": name.strip() or t("terminals.history.mark"), "line": max(0, int(line)),
             "rows": max(1, min(int(rows), MAX_ROWS)), "text": text, "created": int(time.time())}
     with _lock(session):
         marks = load(ssh, session)

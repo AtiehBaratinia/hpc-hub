@@ -59,6 +59,9 @@ def test_options_offer_agents_presets_and_the_node_settings(home):
     assert [a["id"] for a in got["agents"]] == ["claude", "codex", "agy", "cursor"]
     assert got["presets"][0]["label"] == "Clean the code" and got["presets"][-1]["task"] == ""
     assert got["profile"]["cpus"] == 4 and "extra_args" not in got["profile"] and got["days"][0] == "Mon"
+    assert [p["id"] for p in got["presets"]] == ["cleanup", "bugs", "jobs", "task"]
+    assert got["presets"][0]["label"].key == "backend.schedules.preset.cleanup"  # the app shows it in its language
+    assert [d.key for d in got["days"]][::6] == ["backend.schedules.day.mon", "backend.schedules.day.sun"]
 
 
 def test_save_writes_files_and_queues(home):

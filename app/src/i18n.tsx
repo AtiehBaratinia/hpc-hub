@@ -67,6 +67,14 @@ export function tn(key: CountKey, n: number, vars?: Vars): string {
   return fill(raw(`${key}.${form}`), { n: n.toLocaleString(language), ...vars })
 }
 
+/** The locale dates and numbers are written in (Intl, toLocaleString): the app's language; English as en-US. */
+export const locale = () => (language === 'en' ? 'en-US' : language)
+
+/** "Oct 21": a date's month and day, written for the language (Intl). */
+export function monthDay(d: Date): string {
+  return new Intl.DateTimeFormat(locale(), { month: 'short', day: 'numeric' }).format(d)
+}
+
 /** The text for key with slots that are React elements (a link, <b>, a path in mono) or plain values. */
 export function tx(key: TextKey, slots: Record<string, ReactNode>): ReactNode {
   const parts = raw(key).split(/(\{\w+\})/)

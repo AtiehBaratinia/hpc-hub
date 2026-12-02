@@ -1,4 +1,4 @@
-import { t, tn } from '../../../i18n'
+import { locale, t, tn } from '../../../i18n'
 
 export const lastLine = (s: string) => s.trim().split('\n').pop() ?? s
 // English only: the app's text counts with tn; kept for the phone's callers
@@ -16,7 +16,7 @@ export function initials(name: string): string {
 }
 
 const time = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-const day = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+const day = (d: Date) => d.toLocaleDateString(locale(), { month: 'short', day: 'numeric' })
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
 
 /** 2 min ago, 3 hours ago, Yesterday, 16:40, Oct 31, Oct 31 2024. */
@@ -35,7 +35,7 @@ export function when(ts: number, long = false): string {
 /** Tue Nov 3 at 11:12 */
 export function fullDate(ts: number): string {
   const d = new Date(ts * 1000)
-  return t('latex.history.format.fullDate', { date: d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }),
+  return t('latex.history.format.fullDate', { date: d.toLocaleDateString(locale(), { weekday: 'short', month: 'short', day: 'numeric' }),
     time: time(d) })
 }
 
@@ -48,6 +48,6 @@ export function group(ts: number): string {
   const y = new Date(now)
   y.setDate(y.getDate() - 1)
   if (sameDay(d, y)) return t('latex.history.format.yesterday')
-  const month = d.toLocaleDateString('en-US', { month: 'long' })
+  const month = d.toLocaleDateString(locale(), { month: 'long' })
   return d.getFullYear() === now.getFullYear() ? month : t('latex.history.format.monthYear', { month, year: d.getFullYear() })
 }
