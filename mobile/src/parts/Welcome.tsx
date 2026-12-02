@@ -10,6 +10,7 @@ import { setupSteps, type Step } from '@shared/components/app/onboarding/step'
 import { university, type SetupStatus } from '@shared/components/app/setup'
 import { copy, shortName } from '@shared/components/clusters/loginCopy'
 import { useLogin } from '@shared/components/clusters/useLogin'
+import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { Cluster } from '@shared/types/clusters'
 import { useBackLayer } from '../nav'
@@ -47,12 +48,11 @@ function LoginStep({ cluster: c, onNext, onScanned }:
     return (
       <div className="flex flex-1 flex-col gap-5">
         <Heading title={copy.signIn({ ...c, name: shortName(c) })}
-          text={"On your computer, open HPC Hub's menu, then Set up the phone app. Tap Scan from your computer "
-            + 'for the code to type there, then scan the QR code it shows.'} />
+          text={t('phone.welcome.intro')} />
         <div className="mt-auto flex flex-col items-center gap-3 px-5 pb-2">
-          <MainButton icon={ScanQrCode} onClick={scan}>Scan from your computer</MainButton>
+          <MainButton icon={ScanQrCode} onClick={scan}>{t('phone.clusters.login.scanFromComputer')}</MainButton>
           {scanWindow}
-          <Button className="h-11 w-full" onClick={() => setTyping(true)}>Type it instead</Button>
+          <Button className="h-11 w-full" onClick={() => setTyping(true)}>{t('phone.welcome.typeInstead')}</Button>
           <Button kind="quiet" className="text-dim" onClick={onNext}>{copy.skip}</Button>
         </div>
       </div>
@@ -107,8 +107,8 @@ export function Welcome({ status, onDone }: { status: SetupStatus; onDone: () =>
         {!step ? (
           <div className="flex min-h-full flex-col justify-center gap-7 px-4 pt-12 pb-6">
             <div className="text-center">
-              <h2 className="text-2xl font-bold">Welcome to HPC Hub</h2>
-              <p className="mt-2 text-dim">Which clusters do you use?</p>
+              <h2 className="text-2xl font-bold">{t('phone.welcome.title')}</h2>
+              <p className="mt-2 text-dim">{t('phone.welcome.which')}</p>
             </div>
             <div className="flex flex-col gap-3">
               {status.choices.map((c) => {
@@ -132,7 +132,7 @@ export function Welcome({ status, onDone }: { status: SetupStatus; onDone: () =>
               })}
             </div>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-sm text-dim">You can change this later in Settings.</p>
+              <p className="text-sm text-dim">{t('phone.welcome.changeLater')}</p>
               <Button kind="primary" className="h-11 px-6 text-md" disabled={!picked.length} onClick={choose}>
                 {copy.continue}</Button>
             </div>

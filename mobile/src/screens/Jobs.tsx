@@ -17,6 +17,7 @@ import { useJobList } from '@shared/components/jobs/useJobList'
 import { EmptyState } from '@shared/components/ui/EmptyState'
 import { SkeletonRows } from '@shared/components/ui/SkeletonRows'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t, tn, type TextKey } from '@shared/i18n'
 import { usePageParams } from '@shared/nav'
 import type { Job, Scope } from '@shared/types/jobs'
 import { Choice } from '../parts/Choice'
@@ -25,10 +26,11 @@ import { JobHead, JobRow } from '../parts/jobs/JobList'
 import { NoClusters } from '../parts/NoClusters'
 import { BackLayer, IconBtn, SearchField } from '../ui'
 
-const SCOPES = [['mine', 'My jobs'], ['group', 'My group'], ['history', 'My history (7 days)'],
-  ['all', 'All jobs']] as const
-const STATES = [['', 'Any state'], ...['RUNNING', 'PENDING', 'COMPLETED', 'FAILED', 'CANCELLED', 'TIMEOUT']
-  .map((s) => [s, stateName(s)] as const)] as const
+// the names are keys, looked up when shown
+const SCOPES = [['mine', 'phone.jobs.scopes.mine'], ['group', 'phone.jobs.scopes.group'],
+  ['history', 'phone.jobs.scopes.history'], ['all', 'phone.jobs.scopes.all']] as const satisfies
+  readonly (readonly [Scope, TextKey])[]
+const STATE_IDS = ['RUNNING', 'PENDING', 'COMPLETED', 'FAILED', 'CANCELLED', 'TIMEOUT']
 
 export function Jobs() {
   const { clusters, cluster, session, connected, setCluster, error: clustersError } = useActiveCluster()
@@ -67,14 +69,17 @@ export function Jobs() {
 
   let body
   if (clusters && !clusters.length) body = <NoClusters />
-  else if (clustersError) body = <EmptyState icon={CircleAlert} title="Could not load clusters" text={clustersError} report />
-  else if (!clusters || !cluster) body = <div className="grid h-full place-items-center"><Spinner size={24} /></div>
-  else if (!connected) body = <NotConnected cluster={cluster} session={session} what="jobs" />
-  else if (error) body = <EmptyState icon={CircleAlert} title="Could not load jobs" text={error} report />
+  else if (clustersError) {
+    body = <EmptyState icon={CircleAlert} title={t('phone.jobs.couldNotLoadClusters')} text={clustersError} report />
+  } else if (!clusters || !cluster) body = <div className="grid h-full place-items-center"><Spinner size={24} /></div>
+  else if (!connected) body = <NotConnected cluster={cluster} session={session} what={t('phone.jobs.what')} />
+  else if (error) body = <EmptyState icon={CircleAlert} title={t('phone.jobs.couldNotLoad')} text={error} report />
   else if (!list) body = <SkeletonRows rows={6} height={60} />
-  else if (!list.jobs.length) body = <EmptyState icon={ListChecks} title="No jobs" text="Nothing to show for this view." />
-  else if (!shown.length) body = <EmptyState icon={Search} title="No matching jobs" text="Try another state or filter." />
-  else {
+  else if (!list.jobs.length) {
+    body = <EmptyState icon={ListChecks} title={t('phone.jobs.none')} text={t('phone.jobs.noneText')} />
+  } else if (!shown.length) {
+    body = <EmptyState icon={Search} title={t('phone.jobs.noMatch')} text={t('phone.jobs.noMatchText')} />
+  } else {
     const anyCancel = shown.some((j) => j.cancellable)
     body = shown.map((j) => <JobRow key={j.job_id} job={j} showUser={scope === 'all' || scope === 'group'}
       anyCancel={anyCancel} picked={picked.has(j.job_id)} onPick={() => flip(j.job_id)} onOpen={() => setOpen(j)}
@@ -83,18 +88,21 @@ export function Jobs() {
 
   return (
     <div className="flex h-full flex-col">
-      <Header title="Jobs" chip={<ClusterPicker />} />
+      <Header title={t('phone.jobs.title')} chip={<ClusterPicker />} />
       {connected && (
         <div className="flex shrink-0 flex-col gap-2 p-3">
           <div className="flex items-center gap-2">
-            <Choice label="Which jobs" value={scope} onPick={setScope} options={SCOPES} className="min-w-0 flex-1" />
-            <Choice label="State" value={state} onPick={setState} options={STATES} className="min-w-0 flex-1" />
+            <Choice label={t('phone.jobs.whichJobs')} value={scope} onPick={setScope}
+              options={SCOPES.map(([id, key]) => [id, t(key)] as const)} className="min-w-0 flex-1" />
+            <Choice label={t('phone.jobs.state')} value={state} onPick={setState}
+              options={[['', t('phone.jobs.anyState')], ...STATE_IDS.map((s) => [s, stateName(s)] as const)]}
+              className="min-w-0 flex-1" />
             {loading ? <span className="grid size-10 shrink-0 place-items-center"><Spinner /></span>
-              : <IconBtn icon={RefreshCw} label="Refresh" onClick={() => refresh()} />}
+              : <IconBtn icon={RefreshCw} label={t('common.refresh')} onClick={() => refresh()} />}
           </div>
-          {scope === 'group' && groups.length > 1 && <Choice label="Group" value={group} onPick={setGroup}
-            options={[['', 'All my groups'], ...groups.map((g) => [g, g] as const)]} />}
-          <SearchField value={query} onChange={setQuery} placeholder="Search id, name, person, queue" />
+          {scope === 'group' && groups.length > 1 && <Choice label={t('phone.jobs.group')} value={group}
+            onPick={setGroup} options={[['', t('phone.jobs.allMyGroups')], ...groups.map((g) => [g, g] as const)]} />}
+          <SearchField value={query} onChange={setQuery} placeholder={t('phone.jobs.search')} />
         </div>
       )}
       {connected && chosen.length > 0 && <PickedBar chosen={chosen} onClear={() => setPicked(new Set())}
@@ -104,7 +112,9 @@ export function Jobs() {
       <div className="min-h-0 flex-1 overflow-y-auto">{body}</div>
       {connected && !error && (
         <footer className="flex shrink-0 flex-col border-t border-line bg-window px-3 pt-1.5 pb-2 text-sm">
-          <span className="text-dim">{list ? `${list.jobs.length} jobs · updated ${updated}` : 'Loading…'}</span>
+          <span className="text-dim">{list
+            ? `${tn('phone.jobs.count', list.jobs.length)} · ${t('phone.jobs.updated', { when: updated })}`
+            : t('common.loading')}</span>
           {usage && <span>{usage}</span>}
         </footer>
       )}

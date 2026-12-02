@@ -6,6 +6,7 @@ import { Check, ChevronDown, ChevronUp, MoreVertical } from 'lucide-react'
 import type { Sort } from '@shared/components/jobs/columns'
 import { reasonText, stateName, timeShare } from '@shared/components/jobs/format'
 import { Meter } from '@shared/components/ui/Meter'
+import { t, type TextKey } from '@shared/i18n'
 import type { Job } from '@shared/types/jobs'
 import { Menu, StatusDot, type Tone } from '../../ui'
 
@@ -31,10 +32,10 @@ function Tick({ label, checked, onChange }: { label: string; checked: boolean; o
 }
 
 function TimeUsed({ job: j }: { job: Job }) {
-  if (j.state === 'PENDING') return <span className="text-dim">not started</span>
+  if (j.state === 'PENDING') return <span className="text-dim">{t('phone.jobs.list.notStarted')}</span>
   return (
     <span className="flex items-center gap-1.5 whitespace-nowrap tabular-nums">
-      {j.limit_seconds > 0 && <Meter value={timeShare(j)} label="Time used" className="w-[22px] shrink-0" />}
+      {j.limit_seconds > 0 && <Meter value={timeShare(j)} label={t('phone.jobs.list.timeUsed')} className="w-[22px] shrink-0" />}
       {j.elapsed_text}
     </span>
   )
@@ -45,20 +46,21 @@ export function JobHead({ sort, onSort, jobs, picked, onPick }: {
 }) {
   const mine = jobs.filter((j) => j.cancellable).map((j) => j.job_id)
   const all = mine.length > 0 && mine.every((id) => picked.has(id))
-  const by = (key: Sort['key'], title: string) => (
+  const by = (key: Sort['key'], title: TextKey) => (
     <button type="button" aria-pressed={sort.key === key}
       onClick={() => onSort({ key, desc: sort.key === key ? !sort.desc : false })}
       className={`flex h-11 items-center gap-0.5 rounded-md px-2 ${sort.key === key ? 'text-text' : ''} active:bg-pressed`}>
-      {title}{sort.key === key && (sort.desc ? <ChevronDown size={14} /> : <ChevronUp size={14} />)}
+      {t(title)}{sort.key === key && (sort.desc ? <ChevronDown size={14} /> : <ChevronUp size={14} />)}
     </button>
   )
   return (
     <div className="flex h-11 shrink-0 items-center border-y border-line pr-2 text-sm text-dim">
-      {mine.length > 0 ? <Tick label="Pick all your jobs" checked={all} onChange={() => onPick(new Set(all ? [] : mine))} />
+      {mine.length > 0 ? <Tick label={t('phone.jobs.list.pickAll')} checked={all}
+        onChange={() => onPick(new Set(all ? [] : mine))} />
         : <span className="w-3 shrink-0" />}
-      <span className="flex-1">{mine.length > 0 ? 'All' : ''}</span>
-      <span className="pr-1">Sort</span>
-      {by('name', 'Name')}{by('state', 'State')}{by('time', 'Time')}
+      <span className="flex-1">{mine.length > 0 ? t('phone.jobs.list.all') : ''}</span>
+      <span className="pr-1">{t('phone.jobs.list.sort')}</span>
+      {by('name', 'phone.jobs.list.name')}{by('state', 'phone.jobs.list.state')}{by('time', 'phone.jobs.list.time')}
     </div>
   )
 }
@@ -67,18 +69,18 @@ export function JobRow({ job: j, showUser, anyCancel, picked, onPick, onOpen, on
   job: Job; showUser: boolean; anyCancel: boolean; picked: boolean; onPick: () => void; onOpen: () => void
   onCancel: () => void
 }) {
-  const t = tone(j.state)
+  const look = tone(j.state)
   return (
     <div onClick={onOpen} className={`flex min-h-16 items-center border-b border-line py-2 pr-1 ${anyCancel ? '' : 'pl-4'}
       active:bg-pressed ${picked ? 'bg-selected' : ''}`}>
       {anyCancel && <div className="w-11 shrink-0 self-start" onClick={stop}>
-        {j.cancellable && <Tick label={`Pick job ${j.job_id}`} checked={picked} onChange={onPick} />}</div>}
+        {j.cancellable && <Tick label={t('phone.jobs.list.pickJob', { id: j.job_id })} checked={picked} onChange={onPick} />}</div>}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5 py-1">
         <div className="flex items-baseline gap-3">
           <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{j.name}
             {j.from_app && <span className="ml-2 text-sm font-normal whitespace-nowrap text-dim">HPC Hub</span>}</span>
-          <span className={`flex shrink-0 items-center gap-1.5 text-sm font-semibold ${t === 'error' ? 'text-bad' : ''}`}>
-            <StatusDot tone={t} />{stateName(j.state)}</span>
+          <span className={`flex shrink-0 items-center gap-1.5 text-sm font-semibold ${look === 'error' ? 'text-bad' : ''}`}>
+            <StatusDot tone={look} />{stateName(j.state)}</span>
         </div>
         <div className="flex items-baseline gap-3 text-sm text-dim">
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
@@ -92,9 +94,10 @@ export function JobRow({ job: j, showUser, anyCancel, picked, onPick, onOpen, on
       </div>
       {anyCancel && (
         <div className="size-11 shrink-0" onClick={stop}>
-          {j.cancellable && <Menu label="Job actions" trigger={<MoreVertical size={18} />}
+          {j.cancellable && <Menu label={t('phone.jobs.list.actions')} trigger={<MoreVertical size={18} />}
             className="grid size-11 place-items-center rounded-md text-dim active:bg-pressed"
-            groups={[[{ label: 'Details', onClick: onOpen }, { label: 'Cancel job…', danger: true, onClick: onCancel }]]} />}
+            groups={[[{ label: t('phone.jobs.list.details'), onClick: onOpen },
+              { label: t('phone.jobs.list.cancel'), danger: true, onClick: onCancel }]]} />}
         </div>
       )}
     </div>

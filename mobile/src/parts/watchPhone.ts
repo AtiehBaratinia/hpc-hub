@@ -12,15 +12,18 @@ import type { Page } from '@shared/components/app/pages'
 import { useBackupAlertWatch } from '@shared/components/backup/alerts'
 import { agentName, isRunning, useAsks } from '@shared/components/code/ask'
 import { useClusters } from '@shared/components/clusters/store'
+import { t, type TextKey } from '@shared/i18n'
 import { placeOf, usePhoneNav, type Place } from '../nav'
 import { ConfirmSheet } from '../ui'
 import { watchAway } from './away'
 import { keepAlive } from './native'
 
 // -- your choices, kept on this phone ----------------------------------------------------------------------------
-export const KINDS: [NoticeKind, string][] = [['duo', 'Duo is waiting'], ['connected', 'A cluster connected'],
-  ['node', "Your node's time is almost up"], ['job', 'A job ended'], ['copy', 'A copy finished'],
-  ['ask', 'An agent answered'], ['backup', 'Scratch files are about to be deleted'], ['backup_done', 'A backup finished']]
+/** Each kind with its name's key (Settings looks it up when shown). */
+export const KINDS: [NoticeKind, TextKey][] = [['duo', 'phone.watch.kinds.duo'],
+  ['connected', 'phone.watch.kinds.connected'], ['node', 'phone.watch.kinds.node'], ['job', 'phone.watch.kinds.job'],
+  ['copy', 'phone.watch.kinds.copy'], ['ask', 'phone.watch.kinds.ask'], ['backup', 'phone.watch.kinds.backup'],
+  ['backup_done', 'phone.watch.kinds.backupDone']]
 
 // keepAsked: you chose keep yourself (Settings, or the old first-time question); until then it is on
 export type PhonePrefs = { notify: boolean; kinds: Record<NoticeKind, boolean>; keep: boolean; asked: boolean
@@ -57,9 +60,6 @@ export function setPhonePrefs(change: Partial<PhonePrefs>) {
 }
 
 // -- Android's permission ----------------------------------------------------------------------------------------
-export const EXPLAIN = "Know when Duo is waiting, your node's time is almost up, a job ends or an agent answers. " +
-  'Pick which ones in Settings.'
-
 const plugin = () => import('@tauri-apps/plugin-notification')
 const inApp = '__TAURI_INTERNALS__' in window
 
@@ -103,7 +103,7 @@ async function phoneNotify(title: string, body: string, about?: Notice) {
   recent.set(key, now)
   const n = await plugin()
   if (!(await n.isPermissionGranted())) return  // never asked from the background: the first-time sheet does that
-  channel ??= n.createChannel({ id: CHANNEL, name: 'HPC Hub', description: 'Duo, nodes, jobs, copies and agents',
+  channel ??= n.createChannel({ id: CHANNEL, name: 'HPC Hub', description: t('phone.watch.channel'),
     importance: n.Importance.High }).catch(() => {})
   await channel
   n.sendNotification({ title, body, channelId: CHANNEL, autoCancel: true,
@@ -120,7 +120,7 @@ function useAskNotifications() {
       if (was.current.get(a.status.id) && !running) {
         const file = a.status.path.split('/').pop() || a.status.path
         const ok = a.status.state === 'done'
-        phoneNotify(ok ? `${agentName(a.status.agent)} answered` : `${agentName(a.status.agent)} didn't finish`,
+        phoneNotify(t(ok ? 'phone.watch.answered' : 'phone.watch.didntFinish', { agent: agentName(a.status.agent) }),
           ok ? file : a.status.detail || file,
           { kind: 'ask', page: 'code', params: { cluster: a.cluster, path: a.status.path, ask: a.status.id } })
           .catch(() => {})
@@ -141,9 +141,10 @@ function useKeepAlive(keep: boolean) {
   const connected = up.filter((s) => s.connected).map((s) => names[s.id] ?? s.id)
   const back = up.every((s) => s.state === 'Error')  // only drops, waiting for the network
   const list = (connected.length ? connected : up.map((s) => names[s.id] ?? s.id))
-  const verb = connected.length ? 'Connected to' : back ? 'Reconnecting to' : 'Connecting to'
-  const text = !up.length ? '' : `${verb} ${
-    list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0]}`
+  const verb: TextKey = connected.length ? 'phone.watch.connectedTo'
+    : back ? 'phone.watch.reconnectingTo' : 'phone.watch.connectingTo'
+  const text = !up.length ? '' : t(verb, { list: list.length > 1
+    ? t('phone.watch.listAnd', { some: list.slice(0, -1).join(', '), last: list[list.length - 1] }) : list[0] })
   const on = keep && !!text
   useEffect(() => {
     if (!inApp) return
@@ -198,7 +199,8 @@ export function PhoneWatch() {
 
   if (!explain) return null
   return createElement(ConfirmSheet, {
-    title: 'Get notifications?', text: EXPLAIN, keep: 'Not now', confirm: 'Allow',
+    title: t('phone.watch.askTitle'), text: t('phone.watch.explain'), keep: t('phone.watch.notNow'),
+    confirm: t('phone.watch.allow'),
     onConfirm: () => { askForNotifications().catch(() => {}) },
     onClose: () => { setExplain(false); setPhonePrefs({ asked: true }) },
   })

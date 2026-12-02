@@ -12,6 +12,7 @@ import { S } from '@shared/components/clusters/loginStrings'
 import { pickKeyFile } from '@shared/components/clusters/pickKeyFile'
 import { useKeySignIn, type PanelProps } from '@shared/components/clusters/useKeySignIn'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { KeyTest, MyKey } from '@shared/types/clusters'
 import { Button, useToast } from '../../ui'
@@ -19,9 +20,10 @@ import { pickFiles } from '../native'
 
 const KEY = 0, ADD = 1, TEST = 2
 
-const here = (t: string) => t.replace('this computer', 'this phone')
-const said = (t: KeyTest, org: string) =>
-  here(fill((S.TEST as Record<string, string>)[t.reason ?? ''] ?? t.text, { who: org, last: t.last ?? '' }).trim())
+const here = (text: string) => text.replace('this computer', 'this phone')
+const said = (test: KeyTest, org: string) =>
+  here(fill((S.TEST as Record<string, string>)[test.reason ?? ''] ?? test.text, { who: org, last: test.last ?? '' })
+    .trim())
 
 /** Asked here so the backend draws it (hpc_hub/vendor/qrcodegen.py), dark on white for the camera. */
 function PublicKeyQr({ cluster, keyLine }: { cluster: string; keyLine: string }) {
@@ -32,10 +34,10 @@ function PublicKeyQr({ cluster, keyLine }: { cluster: string; keyLine: string })
   if (!svg) return null
   return (
     <div className="flex items-center gap-3">
-      <img src={`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`} alt="QR code of the public key"
+      <img src={`data:image/svg+xml;utf8,${encodeURIComponent(svg)}`} alt={t('phone.clusters.key.qrAlt')}
         className="size-[120px] shrink-0 rounded-lg bg-white p-2 shadow-[0_0_0_1px_var(--color-line)]
           [image-rendering:pixelated]" />
-      <p className="text-sm">Scan to get the public key on your computer</p>
+      <p className="text-sm">{t('phone.clusters.key.scanToGet')}</p>
     </div>
   )
 }
@@ -103,7 +105,7 @@ function Steps({ onPicked, ...props }: PanelProps & { onPicked: () => void }) {
       <KeyStep n={3} state={state(TEST)} title={S.STEP_TEST} done={fill(S.SIGNED_IN_AS, { user: user.trim() })}
         change={S.CHANGE} onOpen={() => setOpen(TEST)} last>
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="key-user" className="text-sm text-dim">{c.username_label || 'Username'}</label>
+          <label htmlFor="key-user" className="text-sm text-dim">{c.username_label || t('phone.clusters.login.username')}</label>
           <div className="flex gap-2">
             <input id="key-user" value={user} placeholder={copy.usernameHint} spellCheck={false} autoCapitalize="none"
               autoComplete="username" autoCorrect="off"

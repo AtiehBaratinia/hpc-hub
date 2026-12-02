@@ -4,11 +4,12 @@ import { Fragment, type ReactNode } from 'react'
 import { human } from '@shared/components/clusters/time'
 import { n } from '@shared/components/usage/format'
 import { capsText, costText, factorText } from '@shared/components/usage/limitsText'
+import { t, tn } from '@shared/i18n'
 import type { Guide, GuideQueue } from '@shared/types/usage'
 import { Section } from '../../ui'
 
-const size = (v: number | null) => (v === null ? 'Not listed' : n(v))
-const long = (m: number | null) => (m === null ? 'No limit' : human(m))
+const size = (v: number | null) => (v === null ? t('phone.usage.limits.notListed') : n(v))
+const long = (m: number | null) => (m === null ? t('phone.usage.limits.noLimit') : human(m))
 
 function Block({ title, sub, facts }: { title: ReactNode; sub?: string; facts: [string, ReactNode, string?][] }) {
   return (
@@ -30,45 +31,54 @@ function Block({ title, sub, facts }: { title: ReactNode; sub?: string; facts: [
 function queueFacts(q: GuideQueue, gpus: boolean): [string, ReactNode, string?][] {
   const cost = costText(q.billing, q.whole_nodes, q.gpus.length > 0)
   return [
-    ['Longest time', long(q.longest), q.default_time ? `${human(q.default_time)} unless you ask` : undefined],
-    ['Nodes', size(q.max_nodes)],
-    ['Cores', size(q.cores), q.max_nodes !== 1 && q.cores_per_node ? `${n(q.cores_per_node)} on each node` : undefined],
-    ['Memory per node', q.memory_gb === null ? 'Not listed' : `${n(q.memory_gb)} GB`,
-      q.mem_per_core_gb ? `At most ${q.mem_per_core_gb} GB per core`
-        : q.default_mem_per_core_gb ? `${q.default_mem_per_core_gb} GB per core unless you ask` : undefined],
-    ...(gpus ? [['GPUs per node', q.gpus.length ? q.gpus.map((g) => `${n(g.count)} × ${g.type || 'GPU'}`).join(', ')
-      : <span className="text-dim">none</span>] as [string, ReactNode]] : []),
-    ['Cost an hour', cost.value, cost.sub || undefined],
+    [t('phone.usage.limits.longestTime'), long(q.longest),
+      q.default_time ? t('phone.usage.limits.unlessYouAsk', { time: human(q.default_time) }) : undefined],
+    [t('phone.usage.limits.nodesLabel'), size(q.max_nodes)],
+    [t('phone.usage.limits.cores'), size(q.cores), q.max_nodes !== 1 && q.cores_per_node
+      ? t('phone.usage.limits.onEachNode', { n: n(q.cores_per_node) }) : undefined],
+    [t('phone.usage.limits.memoryPerNode'), q.memory_gb === null ? t('phone.usage.limits.notListed')
+      : t('phone.usage.limits.gb', { n: n(q.memory_gb) }),
+    q.mem_per_core_gb ? t('phone.usage.limits.atMostPerCore', { gb: q.mem_per_core_gb })
+      : q.default_mem_per_core_gb ? t('phone.usage.limits.perCoreUnlessAsk', { gb: q.default_mem_per_core_gb })
+        : undefined],
+    ...(gpus ? [[t('phone.usage.limits.gpusPerNode'), q.gpus.length ? q.gpus.map((g) => t('phone.usage.limits.gpuCount',
+      { count: n(g.count), type: g.type || t('phone.usage.limits.gpu') })).join(', ')
+      : <span className="text-dim">{t('phone.usage.limits.none')}</span>] as [string, ReactNode]] : []),
+    [t('phone.usage.limits.costAnHour'), cost.value, cost.sub || undefined],
   ]
 }
 
-const about = (q: GuideQueue) => [q.nodes !== null ? `${n(q.nodes)} node${q.nodes === 1 ? '' : 's'}` : '',
-  q.whole_nodes ? 'whole nodes only' : '', q.can_be_stopped ? 'other jobs can stop yours' : ''].filter(Boolean).join(' · ')
+const about = (q: GuideQueue) => [q.nodes !== null ? tn('phone.usage.limits.nodes', q.nodes) : '',
+  q.whole_nodes ? t('phone.usage.limits.wholeNodesOnly') : '',
+  q.can_be_stopped ? t('phone.usage.limits.othersCanStop') : ''].filter(Boolean).join(' · ')
 
 export function QueueGuide({ guide, error }: { guide: Guide | null; error: string }) {
-  const note = error ? `Could not read the limits: ${error}` : !guide ? 'Reading from Slurm…'
-    : !guide.known ? 'Slurm did not say what this cluster allows.'
-      : `The most one job can ask for on each queue you can use, read from Slurm just now.${guide.others
-        ? ` ${n(guide.others)} other ${guide.others === 1 ? 'queue needs' : 'queues need'} a group or priority you don't have.` : ''}`
+  const note = error ? t('phone.usage.limits.readError', { error }) : !guide ? t('phone.usage.limits.reading')
+    : !guide.known ? t('phone.usage.limits.unknown')
+      : guide.others ? `${t('phone.usage.limits.introNow')} ${tn('phone.usage.limits.others', guide.others)}`
+        : t('phone.usage.limits.introNow')
   const gpus = (guide?.queues ?? []).some((q) => q.gpus.length)
   return (
     <>
       <p className="px-5 pb-1 text-sm text-dim">{note}</p>
       {!!guide?.queues.length && <Section>
         {guide.queues.map((q) => (
-          <Block key={q.name} sub={about(q)} title={<span className={q.up ? '' : 'text-dim'}>{q.name}{!q.up && ' (down)'}
-            {q.default && <span className="text-sm font-normal text-dim"> default</span>}</span>}
+          <Block key={q.name} sub={about(q)} title={<span className={q.up ? '' : 'text-dim'}>{q.name}
+            {!q.up && ` ${t('phone.usage.limits.downNote')}`}
+            {q.default && <span className="text-sm font-normal text-dim"> {t('phone.usage.limits.default')}</span>}</span>}
             facts={queueFacts(q, gpus)} />
         ))}
       </Section>}
-      {!!guide?.qos.length && <Section title="Priorities"
-        note="Each job runs under one priority. It can set a shorter time or a lower cap than its queue.">
+      {!!guide?.qos.length && <Section title={t('phone.usage.limits.priorities')}
+        note={t('phone.usage.limits.prioritiesNote')}>
         {guide.qos.map((q) => (
           <Block key={q.name} title={q.name} sub={q.queues.join(', ')} facts={[
-            ['Longest time', long(q.longest)],
-            ['One job', capsText(q.per_job) || <span className="text-dim">No limit</span>],
-            ['All your jobs together', capsText(q.per_user) || <span className="text-dim">No limit</span>],
-            ['SUs', factorText(q.factor)],
+            [t('phone.usage.limits.longestTime'), long(q.longest)],
+            [t('phone.usage.limits.oneJob'), capsText(q.per_job)
+              || <span className="text-dim">{t('phone.usage.limits.noLimit')}</span>],
+            [t('phone.usage.limits.allJobsTogether'), capsText(q.per_user)
+              || <span className="text-dim">{t('phone.usage.limits.noLimit')}</span>],
+            [t('phone.usage.limits.susLabel'), factorText(q.factor)],
           ]} />
         ))}
       </Section>}

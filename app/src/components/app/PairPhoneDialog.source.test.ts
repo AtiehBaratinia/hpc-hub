@@ -46,7 +46,7 @@ describe('the phone shows its code before it scans', () => {
     expect(open).not.toContain('scanPairing')
     const shown = form.slice(form.indexOf('const shown'))
     before(shown, '{code}</p>', 'return [open, shown || null]')
-    expect(shown).toMatch(/<MainButton icon=\{ScanQrCode\} disabled=\{busy\} onClick=\{scan\}>Scan<\/MainButton>/)
+    expect(shown).toMatch(/<MainButton icon=\{ScanQrCode\} disabled=\{busy\} onClick=\{scan\}>\{t\('phone\.clusters\.login\.scan'\)\}<\/MainButton>/)
   })
   it('a wrong code keeps the window open with what was wrong', () => {
     expect(form).toContain("if (!names.length) { setNote(msg); return }")

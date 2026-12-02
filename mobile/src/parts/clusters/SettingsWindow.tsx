@@ -15,6 +15,7 @@ import { useLogin } from '@shared/components/clusters/useLogin'
 import { AuthenticatorHelp } from '@shared/components/clusters/AuthenticatorHelp'
 import { ChoiceRow as DesktopChoiceRow } from '@shared/components/e/ChoiceRow'
 import { DialogNote } from '@shared/components/e/DialogNote'
+import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { Cluster, SettingsInfo } from '@shared/types/clusters'
 import { BackLayer, ConfirmDialog, Dialog, MainButton, PickDialog, Row, Section, useToast } from '../../ui'
@@ -26,7 +27,7 @@ function ChoiceRow<T extends string>({ label, sub, value, options, onChange }: C
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Row label={label} sub={sub} value={options.find((o) => o.value === value)?.label ?? 'Default'} opens
+      <Row label={label} sub={sub} value={options.find((o) => o.value === value)?.label ?? t('phone.clusters.settings.default')} opens
         onPress={() => setOpen(true)} />
       {open && <PickDialog title={label} options={options} value={value} onPick={onChange}
         onClose={() => setOpen(false)} />}
@@ -63,7 +64,7 @@ export function SettingsWindow({ cluster, hint, onClose, start = '' }:
     || (!!saved && vpnUser !== saved.vpn.username)
   const close = () => (changed ? setOpen('leave') : onClose())
   const back = () => setPart('')
-  const label = d.username_label || 'Username'
+  const label = d.username_label || t('phone.clusters.login.username')
 
   async function save() {
     setBusy(true)
@@ -74,7 +75,7 @@ export function SettingsWindow({ cluster, hint, onClose, start = '' }:
       if (ownVpnLogin(d.vpn) && vpnUser.trim()) {
         await call('clusters.set_login', { cluster: d.id, kind: 'vpn', username: vpnUser, password: vpnPassword, remember })
       }
-      toast(`${shortName(d)} settings saved`)
+      toast(t('phone.clusters.settings.saved', { name: shortName(d) }))
       onClose()
     } catch (e) {
       setError((e as Error).message)
@@ -92,14 +93,15 @@ export function SettingsWindow({ cluster, hint, onClose, start = '' }:
         login.setUser(''); setVpnUser('')
       }
       login.setPassword(''); setVpnPassword('')
-      toast(keep ? 'Saved password removed' : `${label} forgotten`)
+      toast(keep ? t('phone.clusters.settings.passwordRemoved') : t('phone.clusters.settings.forgotten', { label }))
     } catch (e) {
       toast((e as Error).message)
     }
   }
 
   const forgetRow = (d.key_page ? !!saved?.ssh.username : !!saved?.ssh.password) && (
-    <Section><Row label={d.key_page ? `Forget ${label}` : copy.forget} danger onPress={() => setOpen('forget')} /></Section>)
+    <Section><Row label={d.key_page ? t('phone.clusters.settings.forget', { label }) : copy.forget} danger
+      onPress={() => setOpen('forget')} /></Section>)
   const vpnLogin = { user: vpnUser, setUser: setVpnUser, password: vpnPassword, setPassword: setVpnPassword,
     saved: !!saved?.vpn.password }
   const pages: Record<Part, ReactNode> = {
@@ -114,22 +116,24 @@ export function SettingsWindow({ cluster, hint, onClose, start = '' }:
   }
   return (
     <QueueWindow.Provider value={QueueDialog}>
-      <Dialog title={part ? TITLES[part] : `${cluster.name} settings`} onClose={close}
+      <Dialog title={part ? TITLES[part] : t('phone.clusters.settingsOf', { name: cluster.name })} onClose={close}
         onBack={part ? back : undefined}
-        actions={part && part !== entry ? <MainButton onClick={back}>Done</MainButton>
-          : <MainButton disabled={busy || !saved || !info} onClick={save}>Save</MainButton>}>
+        actions={part && part !== entry ? <MainButton onClick={back}>{t('common.done')}</MainButton>
+          : <MainButton disabled={busy || !saved || !info} onClick={save}>{t('common.save')}</MainButton>}>
         {hint && (part === '' || part === 'login') && <DialogNote>{hint}</DialogNote>}
         {(error || login.failed) && <DialogNote error>{error || login.failed}</DialogNote>}
         <div className="pb-3">{pages[part]}</div>
       </Dialog>
-      {open === 'leave' && <ConfirmDialog title="Throw away your changes?" danger keep="Keep editing"
-        confirm="Throw away" onClose={() => setOpen(null)} onConfirm={onClose} />}
+      {open === 'leave' && <ConfirmDialog title={t('phone.clusters.settings.throwAwayTitle')} danger
+        keep={t('phone.clusters.settings.keepEditing')} confirm={t('phone.clusters.settings.throwAway')}
+        onClose={() => setOpen(null)} onConfirm={onClose} />}
       {open === 'code' && <BackLayer onBack={() => setOpen(null)}><AuthenticatorHelp cluster={d}
         onClose={() => setOpen(null)} /></BackLayer>}
-      {open === 'forget' && <ConfirmDialog danger title={d.key_page ? `Forget your ${label}?` : copy.forgetTitle(d)}
-        keep={copy.keep} confirm={d.key_page ? `Forget ${label}` : copy.forget} onConfirm={forget}
-        onClose={() => setOpen(null)}
-        text={d.key_page ? "You'll type it next time you connect. Your key stays on this phone."
+      {open === 'forget' && <ConfirmDialog danger
+        title={d.key_page ? t('phone.clusters.settings.forgetTitle', { label }) : copy.forgetTitle(d)}
+        keep={copy.keep} confirm={d.key_page ? t('phone.clusters.settings.forget', { label }) : copy.forget}
+        onConfirm={forget} onClose={() => setOpen(null)}
+        text={d.key_page ? t('phone.clusters.settings.forgetKeyText')
           : copy.forgetBody(label)} />}
     </QueueWindow.Provider>
   )

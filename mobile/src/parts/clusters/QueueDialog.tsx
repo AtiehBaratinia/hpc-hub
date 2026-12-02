@@ -6,6 +6,7 @@ import { useEffect, useState, type ComponentProps } from 'react'
 import { QueueDialog as DesktopQueueDialog } from '@shared/components/clusters/node/QueueDialog'
 import { queueHint } from '@shared/components/clusters/node/queueLine'
 import { groupName, priorityName } from '@shared/components/clusters/priority'
+import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { Guide } from '@shared/types/usage'
 import { Button, Dialog, Field, List, MainButton, PickDialog, Row } from '../../ui'
@@ -40,35 +41,41 @@ export function QueueDialog({ cluster, limits, value: p, onChange, onClose, extr
   const shownQueue = p.partition || limits?.default_partition || ''
   const shownQos = qos || limits?.default_qos || ''
   return (
-    <Dialog title="Queue and priority" onClose={onClose} actions={<MainButton onClick={onClose}>Done</MainButton>}>
+    <Dialog title={t('phone.clusters.queue.title')} onClose={onClose}
+      actions={<MainButton onClick={onClose}>{t('common.done')}</MainButton>}>
       {(queues.length > 0 || levels.length > 0) && <List>
-        {queues.length > 0 && <Row label="Queue" value={shownQueue || 'Default'} opens onPress={() => setPick('queue')} />}
-        {levels.length > 0 && <Row label="Priority" value={priorityName(shownQos)} opens
+        {queues.length > 0 && <Row label={t('phone.clusters.queue.queue')}
+          value={shownQueue || t('phone.clusters.queue.default')} opens onPress={() => setPick('queue')} />}
+        {levels.length > 0 && <Row label={t('phone.clusters.queue.priority')} value={priorityName(shownQos)} opens
           onPress={() => setPick('priority')} />}
-        {groups.length > 0 && <Row label="Group to bill" value={groupName(account, def)} opens
+        {groups.length > 0 && <Row label={t('phone.clusters.queue.groupToBill')} value={groupName(account, def)} opens
           onPress={() => setPick('group')} />}
       </List>}
       <div className="px-5 pt-3">
-        {!groups.length && <Field label="Group to bill" value={account} placeholder="Your default group"
+        {!groups.length && <Field label={t('phone.clusters.queue.groupToBill')} value={account}
+          placeholder={t('phone.clusters.queue.yourDefaultGroup')}
           onChange={(e) => set({ account: e.target.value.trim() })} />}
-        {!queues.length && <Field label="Queue" value={p.partition} placeholder="Default"
+        {!queues.length && <Field label={t('phone.clusters.queue.queue')} value={p.partition}
+          placeholder={t('phone.clusters.queue.default')}
           onChange={(e) => set({ partition: e.target.value.trim() })} />}
-        {!levels.length && <Field label="Priority" value={qos} placeholder="Default"
+        {!levels.length && <Field label={t('phone.clusters.queue.priority')} value={qos}
+          placeholder={t('phone.clusters.queue.default')}
           onChange={(e) => set({ qos: e.target.value.trim() })} />}
-        {extra && <Field label="Extra options" value={p.extra_args ?? ''} placeholder="--constraint=intel"
-          onChange={(e) => set({ extra_args: e.target.value })} />}
+        {extra && <Field label={t('phone.clusters.queue.extraOptions')} value={p.extra_args ?? ''}
+          placeholder="--constraint=intel" onChange={(e) => set({ extra_args: e.target.value })} />}
       </div>
-      {pick === 'queue' && !learn && <PickDialog title="Queue" value={shownQueue}
-        top={<Button onClick={() => setLearn(true)}>Learn about queues</Button>}
+      {pick === 'queue' && !learn && <PickDialog title={t('phone.clusters.queue.queue')} value={shownQueue}
+        top={<Button onClick={() => setLearn(true)}>{t('phone.clusters.queue.learn')}</Button>}
         options={queues.map((q) => ({ value: q, label: q, hint: about(q) }))}
         onPick={(partition) => set({ partition })} onClose={() => setPick('')} />}
-      {learn && <Dialog title="Queues" onBack={() => setLearn(false)} onClose={() => { setLearn(false); setPick('') }}>
+      {learn && <Dialog title={t('phone.clusters.queue.queues')} onBack={() => setLearn(false)}
+        onClose={() => { setLearn(false); setPick('') }}>
         <QueueGuide guide={guide} error={guideError} />
       </Dialog>}
-      {pick === 'group' && <PickDialog title="Group to bill" value={account || def}
+      {pick === 'group' && <PickDialog title={t('phone.clusters.queue.groupToBill')} value={account || def}
         options={groups.map((a) => ({ value: a, label: groupName(a, def) }))}
         onPick={(a) => set({ account: a })} onClose={() => setPick('')} />}
-      {pick === 'priority' && <PickDialog title="Priority" value={shownQos}
+      {pick === 'priority' && <PickDialog title={t('phone.clusters.queue.priority')} value={shownQos}
         options={levels.map((q) => ({ value: q, label: priorityName(q) }))}
         onPick={(q) => set({ qos: q })} onClose={() => setPick('')} />}
     </Dialog>

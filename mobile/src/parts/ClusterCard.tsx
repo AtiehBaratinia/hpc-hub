@@ -13,6 +13,7 @@ import { LogView } from '@shared/components/clusters/LogView'
 import { ReportLink } from '@shared/components/report/ReportLink'
 import { IconTile } from '@shared/components/ui/IconTile'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t, tx } from '@shared/i18n'
 import { useGo } from '@shared/nav'
 import { call } from '@shared/rpc'
 import { BUSY, DUO, type Cluster, type Session } from '@shared/types/clusters'
@@ -29,10 +30,13 @@ const AGENTS: [string, string, LucideIcon][] = [['claude', 'Claude', agentIcon('
   ['cursor', 'Cursor', agentIcon('cursor')]]  // each opens as a chat; Ask all needs a terminal, so it is the computer's
 
 function status(s: Session, vpnOnly: boolean): [string, Tone] {
-  if (s.state === 'Connected') return [vpnOnly ? 'VPN only' : 'Connected', 'connected']
-  if (s.state === 'Error') return ["Didn't connect", 'error']
-  if (s.state === 'Disconnected') return ['Not connected', 'off']
-  return [s.state === DUO ? 'Approve Duo' : s.state === WAITING ? 'Getting a node' : s.state, 'busy']
+  if (s.state === 'Connected') {
+    return [t(vpnOnly ? 'phone.clusters.card.status.vpnOnly' : 'phone.clusters.card.status.connected'), 'connected']
+  }
+  if (s.state === 'Error') return [t('phone.clusters.card.status.didntConnect'), 'error']
+  if (s.state === 'Disconnected') return [t('phone.clusters.card.status.notConnected'), 'off']
+  return [s.state === DUO ? t('phone.clusters.card.status.approveDuo')
+    : s.state === WAITING ? t('phone.clusters.card.status.gettingNode') : s.state, 'busy']
 }
 
 /** primary: this card's Connect is the screen's main button (one per screen); the others are plain. */
@@ -70,17 +74,20 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
   const a = s.node ? s : null
   // Release node sits with Disconnect, both red (2026-12-01, the owner); the node's size is in the card's settings
   const more: MenuItem[][] = [
-    [{ label: 'Sign in', icon: ScanQrCode, onClick: () => { setHint(''); setOpen('login') } }],
-    [{ label: 'Connect phone', icon: Smartphone, onClick: () => setOpen('phone') }],
-    [...(idle && c.vpn.enabled ? [{ label: 'Connect VPN only', icon: Plug, onClick: () => connect(true) }] : []),
-      ...(connected && a ? [{ label: a.owned ? 'Release node' : 'Stop using this node', icon: Power, danger: true,
+    [{ label: t('phone.clusters.card.signIn'), icon: ScanQrCode, onClick: () => { setHint(''); setOpen('login') } }],
+    [{ label: t('phone.clusters.card.connectPhone'), icon: Smartphone, onClick: () => setOpen('phone') }],
+    [...(idle && c.vpn.enabled
+      ? [{ label: t('phone.clusters.card.connectVpnOnly'), icon: Plug, onClick: () => connect(true) }] : []),
+      ...(connected && a ? [{ label: t(a.owned ? 'phone.clusters.card.releaseNode' : 'phone.clusters.card.stopUsingNode'),
+        icon: Power, danger: true,
         onClick: () => (a.owned ? setOpen('release') : run('clusters.release_node')) }] : []),
-      ...(s.state === 'Connected' ? [{ label: 'Disconnect', icon: Power, danger: true,
+      ...(s.state === 'Connected' ? [{ label: t('phone.clusters.card.disconnect'), icon: Power, danger: true,
         onClick: () => (a?.owned ? setOpen('disconnect') : run('clusters.disconnect')) }] : [])],
   ]
   const agents: MenuItem[][] = [AGENTS.map(([start, label, icon]) => ({ label, icon,
     onClick: () => go('agents', { cluster: c.id, start }) }))]
-  const stop = s.state === 'Disconnecting' ? 'Disconnecting' : s.state === WAITING ? 'Stop waiting' : 'Stop signing in'
+  const stop = t(s.state === 'Disconnecting' ? 'phone.clusters.card.disconnecting'
+    : s.state === WAITING ? 'phone.clusters.card.stopWaiting' : 'phone.clusters.card.stopSigningIn')
 
   return (
     <section aria-label={c.name} className="relative bg-card">
@@ -91,8 +98,9 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
           <span className={`inline-flex items-center gap-1.5 text-sm font-semibold whitespace-nowrap
             ${tone === 'error' ? 'text-bad' : tone === 'off' ? 'text-dim' : ''}`}><StatusDot tone={tone} />{word}</span>
         </div>
-        <IconBtn icon={Settings} label={`${short} settings`} onClick={() => { setHint(''); setOpen('settings') }} />
-        <Menu groups={more} label={`More for ${short}`} trigger={<MoreVertical size={20} />}
+        <IconBtn icon={Settings} label={t('phone.clusters.settingsOf', { name: short })}
+          onClick={() => { setHint(''); setOpen('settings') }} />
+        <Menu groups={more} label={t('phone.clusters.card.moreFor', { name: short })} trigger={<MoreVertical size={20} />}
           className="grid size-10 shrink-0 place-items-center rounded-md text-dim active:bg-pressed" />
       </div>
 
@@ -106,23 +114,26 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
           </div>
         )}
         {s.state === WAITING && <p className="-mt-1 text-sm text-dim">
-          Waiting for a free node. Usually under a minute, longer when the cluster is busy.</p>}
+          {t('phone.clusters.card.waiting')}</p>}
 
         {connected && <>
           <div className="flex items-center gap-2.5">
             <Cpu size={16} className="shrink-0 text-dim" />
             {a
-              ? <span className="min-w-0 select-text">On node <b>{a.node}</b> <span className="text-dim">· job {a.job}
-                  {a.owned ? '' : ', started elsewhere'}{left !== null && ` · ${leftText(left)}`}</span></span>
-              : <><span className="text-dim">No compute node</span>
+              ? <span className="min-w-0 select-text">{tx('phone.clusters.card.onNode', { node: <b>{a.node}</b> })}{' '}
+                <span className="text-dim">· {t(a.owned ? 'phone.clusters.card.job' : 'phone.clusters.card.jobElsewhere',
+                  { job: a.job ?? '' })}{left !== null && ` · ${leftText(left)}`}</span></span>
+              : <><span className="text-dim">{t('phone.clusters.card.noNode')}</span>
                   <button type="button" onClick={() => setOpen('request')} disabled={busy}
-                    className="-my-3 min-h-11 px-1 font-semibold disabled:opacity-50">Get one</button></>}
+                    className="-my-3 min-h-11 px-1 font-semibold disabled:opacity-50">{t('phone.clusters.card.getOne')}</button></>}
           </div>
           <div className="mx-auto grid w-full max-w-[320px] grid-cols-2 gap-2 [&>button]:w-full [&>button]:justify-center">
-            <ClusterAction icon={MessagesSquare} label="New chat" onClick={() => go('terminals', { cluster: c.id, new: '1' })} />
+            <ClusterAction icon={MessagesSquare} label={t('phone.clusters.card.newChat')}
+              onClick={() => go('terminals', { cluster: c.id, new: '1' })} />
             <ClusterAction icon={Code} label="VS Code" onClick={() => go('agents', { cluster: c.id, start: 'vscode' })} />
-            <ClusterAction icon={Folder} label="Files" onClick={() => go('files', { cluster: c.id })} />
-            <Menu groups={agents} label={`Agents on ${short}`} trigger={<><Bot size={16} className="text-dim" />Agents
+            <ClusterAction icon={Folder} label={t('phone.clusters.card.files')} onClick={() => go('files', { cluster: c.id })} />
+            <Menu groups={agents} label={t('phone.clusters.card.agentsOn', { name: short })}
+              trigger={<><Bot size={16} className="text-dim" />{t('phone.clusters.card.agents')}
               <ChevronDown size={16} className="text-dim" /></>}
               className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-pill px-3.5 font-semibold active:bg-selected" />
           </div>
@@ -133,9 +144,9 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
             {busy
               ? <Button disabled={s.state === 'Disconnecting'} onClick={() => run('clusters.cancel')}>{stop}</Button>
               : vpnOnly
-                ? <Button onClick={() => run('clusters.disconnect')}>Disconnect</Button>
+                ? <Button onClick={() => run('clusters.disconnect')}>{t('phone.clusters.card.disconnect')}</Button>
                 : <Button kind={primary ? 'primary' : 'plain'} className="min-w-[120px]" onClick={() => connect()}>
-                    {s.state === 'Error' ? 'Try again' : 'Connect'}</Button>}
+                    {t(s.state === 'Error' ? 'common.retry' : 'phone.clusters.card.connect')}</Button>}
           </div>
         )}
       </div>
@@ -146,11 +157,13 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
         start={open === 'settings' ? '' : open} onClose={close} />}
       {open === 'request' && <NodeSheet cluster={c} onClose={close} />}
       {open === 'phone' && <BackLayer onBack={close}><PairPhoneDialog only={[c.id]} onClose={close} /></BackLayer>}
-      {open === 'release' && a && <ConfirmDialog title={`Release node ${a.node}?`} danger keep="Keep it"
-        confirm="Release node" onConfirm={() => run('clusters.release_node')} onClose={close}
-        text={<><p>Anything running on it stops.</p><p>You stay connected, and your files stay where they are.</p></>} />}
-      {open === 'disconnect' && a && <ConfirmDialog title={`Disconnect ${short}?`} keep="Stay connected"
-        confirm="Disconnect" text={`Node ${a.node} keeps running, with your agents. Connect again to use it. To end it, use Release node.`} onConfirm={() => run('clusters.disconnect')}
+      {open === 'release' && a && <ConfirmDialog title={t('phone.clusters.card.releaseTitle', { node: a.node ?? '' })} danger
+        keep={t('phone.clusters.card.keepIt')} confirm={t('phone.clusters.card.releaseNode')}
+        onConfirm={() => run('clusters.release_node')} onClose={close}
+        text={<><p>{t('phone.clusters.card.releaseStops')}</p><p>{t('phone.clusters.card.releaseStays')}</p></>} />}
+      {open === 'disconnect' && a && <ConfirmDialog title={t('phone.clusters.card.disconnectTitle', { name: short })}
+        keep={t('phone.clusters.card.stayConnected')} confirm={t('phone.clusters.card.disconnect')}
+        text={t('phone.clusters.card.disconnectText', { node: a.node ?? '' })} onConfirm={() => run('clusters.disconnect')}
         onClose={close} />}
     </section>
   )

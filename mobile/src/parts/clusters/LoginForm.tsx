@@ -10,6 +10,7 @@ import { copy } from '@shared/components/clusters/loginCopy'
 import { PasswordInstead } from '@shared/components/clusters/PasswordInstead'
 import type { Login } from '@shared/components/clusters/useLogin'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t } from '@shared/i18n'
 import { secondStep, type Cluster } from '@shared/types/clusters'
 import { BackLayer, Button, Dialog, Field, MainButton, Row, Section, ToggleRow, useToast } from '../../ui'
 import { pairingCode, scanPairing } from '../scanPairing'
@@ -37,12 +38,11 @@ export function useScan(onScanned: (names: string[]) => void): [() => Promise<vo
     toast(msg)
     onScanned(names)
   }
-  const shown = code && <Dialog title="Scan from your computer" onClose={() => setCode('')}
-    actions={<MainButton icon={ScanQrCode} disabled={busy} onClick={scan}>Scan</MainButton>}>
+  const shown = code && <Dialog title={t('phone.clusters.login.scanFromComputer')} onClose={() => setCode('')}
+    actions={<MainButton icon={ScanQrCode} disabled={busy} onClick={scan}>{t('phone.clusters.login.scan')}</MainButton>}>
     <div className="flex flex-col gap-3 px-5 pb-2">
-      <p className="text-dim">On the computer, open HPC Hub's menu, then Set up the phone app. Type this code there,
-        then tap Scan and point the phone at the QR code it shows.</p>
-      <p aria-label="Code to type on the computer" className="py-2 text-center font-mono text-3xl font-semibold
+      <p className="text-dim">{t('phone.clusters.login.scanSteps')}</p>
+      <p aria-label={t('phone.clusters.login.codeLabel')} className="py-2 text-center font-mono text-3xl font-semibold
         tracking-widest select-text">{code}</p>
       {note && <p className="text-sm text-bad">{note}</p>}
     </div>
@@ -61,11 +61,12 @@ export function LoginForm({ cluster: c, login, onScanned, signedIn, onTested, ch
     ? <div className="px-5 pt-4"><PasswordInstead on={login.usePassword} onChange={login.setUsePassword} /></div> : null
   return <>
     <div className="px-5">
-      <Button icon={ScanQrCode} className="w-full" onClick={scan}>Scan from your computer</Button>
-      <p className="pt-2 text-sm text-dim">On the computer, open HPC Hub's menu, then Set up the phone app.</p>
+      <Button icon={ScanQrCode} className="w-full" onClick={scan}>{t('phone.clusters.login.scanFromComputer')}</Button>
+      <p className="pt-2 text-sm text-dim">{t('phone.clusters.login.whereOnComputer')}</p>
       {scanWindow}
     </div>
-    <h3 className="px-5 pt-5 pb-1.5 text-xs font-semibold tracking-wide text-dim uppercase">Or type it</h3>
+    <h3 className="px-5 pt-5 pb-1.5 text-xs font-semibold tracking-wide text-dim uppercase">
+      {t('phone.clusters.login.orTypeIt')}</h3>
     {keys ? <>
       <p className="px-5 pb-1 text-dim">{copy.keyIntro(c)} <KeyHelpLink cluster={c} /></p>
       <div className="px-5">
@@ -74,14 +75,15 @@ export function LoginForm({ cluster: c, login, onScanned, signedIn, onTested, ch
       </div>
     </> : <>
       <div className="px-5">
-        <Field label={c.username_label || 'Username'} value={login.user} placeholder={copy.usernameHint}
+        <Field label={c.username_label || t('phone.clusters.login.username')} value={login.user} placeholder={copy.usernameHint}
           autoCapitalize="none" autoCorrect="off" autoComplete="username"
           onChange={(e) => login.setUser(e.target.value)} />
         <Field label={copy.password} type="password" value={login.password} autoComplete="current-password"
           onChange={(e) => login.setPassword(e.target.value)}
-          placeholder={!login.remember ? 'Asked when you connect' : login.saved?.ssh.password ? copy.saved : undefined} />
+          placeholder={!login.remember ? t('phone.clusters.login.askedWhenConnect')
+            : login.saved?.ssh.password ? copy.saved : undefined} />
       </div>
-      <Section note={login.remember ? 'Kept on this phone.' : undefined}>
+      <Section note={login.remember ? t('phone.clusters.login.keptOnPhone') : undefined}>
         <ToggleRow label={copy.remember} sub={login.remember ? undefined : copy.rememberOff} checked={login.remember}
           onChange={login.setRemember} />
       </Section>

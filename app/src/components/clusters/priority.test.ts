@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { t } from '../../i18n'
 import { groupName, priorityName, queueText } from './priority'
 
 describe('priorityName', () => {
@@ -38,12 +39,15 @@ describe("the cluster card's ⋮ menu", () => {
     const card = (await import('../ClusterCard.tsx?raw')).default
     expect(card).not.toContain("label: 'Compute node'")
     expect(card).toMatch(/t\('clusters\.card\.releaseNode'\) : t\('clusters\.card\.stopUsingNode'\), icon: Power, danger: true,[\s\S]{0,200}label: t\('clusters\.card\.disconnect'\)/)
-    const phone = (await import('../../../../mobile/src/parts/ClusterCard.tsx?raw')).default
-    expect(phone).not.toContain("label: 'Compute node'")
-    // the phone's words may still be in its code or already by key
-    const w = (text: string) => `(?:'${text}'|t\\('[\\w.]+'\\))`
-    expect(phone).toMatch(new RegExp(`${w('Release node')} : ${w('Stop using this node')}, icon: Power, danger: true,`
-      + `[\\s\\S]{0,200}label: ${w('Disconnect')}`))
+    expect([t('clusters.card.releaseNode'), t('clusters.card.stopUsingNode'), t('clusters.card.disconnect')])
+      .toEqual(['Release node', 'Stop using this node', 'Disconnect'])
+  })
+  it('the phone has them too, its words from the text file', async () => {
+    const src = (await import('../../../../mobile/src/parts/ClusterCard.tsx?raw')).default
+    expect(src).not.toMatch(/label: t\('phone\.clusters\.card\.computeNode'/)
+    expect(src).toMatch(/'phone\.clusters\.card\.releaseNode' : 'phone\.clusters\.card\.stopUsingNode'\),\s+icon: Power, danger: true,[\s\S]{0,200}label: t\('phone\.clusters\.card\.disconnect'\)/)
+    expect([t('phone.clusters.card.releaseNode'), t('phone.clusters.card.stopUsingNode'),
+      t('phone.clusters.card.disconnect')]).toEqual(['Release node', 'Stop using this node', 'Disconnect'])
   })
 })
 
@@ -51,7 +55,6 @@ describe("the sidebar's cluster rows", () => {
   it('right click offers Release node and Disconnect, red, with the card’s confirms', async () => {
     const src = (await import('../app/FooterLine.tsx?raw')).default
     expect(src).toContain('onContextMenu=')
-    const { t } = await import('../../i18n')  // its words are in the text file (app.footer)
     expect(src).toMatch(/s\.owned \? t\('app\.footer\.release'\) : t\('app\.footer\.stopUsing'\), danger: true/)
     expect(src).toMatch(/label: t\('app\.footer\.disconnect'\), danger: true/)
     expect(src).toContain("ConfirmDialog title={t('app.footer.releaseAsk', { node: s.node ?? '' })} danger")

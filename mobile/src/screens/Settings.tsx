@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react'
 import type { SetupStatus } from '@shared/components/app/setup'
 import { useClusters } from '@shared/components/clusters/store'
 import { setMonitorBar } from '@shared/components/terminals/monitorBarSetting'
+import { t, tn } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import { ThemePicker } from '@shared/components/app/ThemePicker'
 import { AboutDialog } from '@shared/components/app/About'
@@ -14,13 +15,8 @@ import { experimentsOf, type Preferences } from '@shared/components/app/types'
 import { openReport } from '@shared/components/report/open'
 import { setExperiments } from '../parts/experiments'
 import { askBatteryUnrestricted, batteryUnrestricted } from '../parts/native'
-import { askForNotifications, EXPLAIN, KINDS, notificationsAllowed, setPhonePrefs, usePhonePrefs } from '../parts/watchPhone'
+import { askForNotifications, KINDS, notificationsAllowed, setPhonePrefs, usePhonePrefs } from '../parts/watchPhone'
 import { BackLayer, ConfirmSheet, Dialog, Row, Section, ToggleRow, useToast } from '../ui'
-
-// the battery trade-off in plain words (docs/design/android.md, "Staying connected")
-const KEEP_SUB = 'Keeps your clusters connected while you use other apps or the screen is off, with a quiet '
-  + 'notification. It uses a little battery: HPC Hub checks the connection less often then, and pauses terminal '
-  + 'output. When off, the connection may drop in the background, and HPC Hub connects again when you open it.'
 
 export function Settings({ onClose }: { onClose: () => void }) {
   const toast = useToast()
@@ -59,7 +55,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
   function use(id: string, on: boolean) {
     if (!setup) return
     const ids = setup.choices.map((c) => c.id).filter((x) => (x === id ? on : setup.chosen.includes(x)))
-    if (!ids.length) { toast('Keep at least one cluster'); return }
+    if (!ids.length) { toast(t('phone.settings.keepOne')); return }
     call<SetupStatus>('setup.choose', { ids })
       .then((s) => { setSetup(s); if ('__TAURI_INTERNALS__' in window) location.reload() })
       .catch((e: Error) => toast(e.message))
@@ -70,7 +66,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
     const ok = await askForNotifications().catch(() => false)
     setAllowed(ok)
     if (ok) setPhonePrefs({ notify: true })
-    else toast("Android didn't allow it. Turn on notifications for HPC Hub in Android's settings.")
+    else toast(t('phone.settings.notAllowed'))
   }
 
   const live = Object.values(sessions).filter((s) => s.state !== 'Disconnected' && s.state !== 'Error')
@@ -80,66 +76,72 @@ export function Settings({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <Dialog title="Settings" onClose={onClose}>
+      <Dialog title={t('phone.settings.title')} onClose={onClose}>
         <section className="pb-1">
-          <h3 className="px-5 pb-1.5 text-xs font-semibold tracking-wide text-dim uppercase">Appearance</h3>
+          <h3 className="px-5 pb-1.5 text-xs font-semibold tracking-wide text-dim uppercase">
+            {t('phone.settings.appearance')}</h3>
           <div className="px-5">
             <ThemePicker value={prefs?.appearance ?? 'system'} onChange={(appearance) => save({ appearance })} />
           </div>
         </section>
 
         {setup && (
-          <Section title="Clusters" note="The ones you use. The others are hidden, their settings kept.">
+          <Section title={t('phone.settings.clusters')} note={t('phone.settings.clustersNote')}>
             {setup.choices.map((c) => (
               <ToggleRow key={c.id} label={c.name} checked={setup.chosen.includes(c.id)} onChange={(on) => use(c.id, on)} />
             ))}
           </Section>
         )}
 
-        <Section title="Notifications">
+        <Section title={t('phone.settings.notifications')}>
           {allowed === false
-            ? <Row label="Allow notifications" sub="Duo, your node's time, jobs, copies and agents"
+            ? <Row label={t('phone.settings.allowNotifications')} sub={t('phone.settings.allowSub')}
                 onPress={() => setExplain(true)} />
-            : <ToggleRow label="Notifications" checked={phone.notify} onChange={(notify) => setPhonePrefs({ notify })} />}
+            : <ToggleRow label={t('phone.settings.notifications')} checked={phone.notify}
+                onChange={(notify) => setPhonePrefs({ notify })} />}
           {allowed && phone.notify && KINDS.map(([kind, label]) => (
-            <ToggleRow key={kind} label={label} checked={phone.kinds[kind]}
+            <ToggleRow key={kind} label={t(label)} checked={phone.kinds[kind]}
               onChange={(on) => setPhonePrefs({ kinds: { ...phone.kinds, [kind]: on } })} />
           ))}
         </Section>
 
-        <Section title="On the phone">
-          <ToggleRow label="Stay connected in the background" sub={KEEP_SUB}
+        <Section title={t('phone.settings.onThePhone')}>
+          {/* the battery trade-off in plain words (docs/design/android.md, "Staying connected") */}
+          <ToggleRow label={t('phone.settings.stayConnected')} sub={t('phone.settings.stayConnectedSub')}
             checked={phone.keep} onChange={(keep) => setPhonePrefs({ keep, keepAsked: true })} />
-          {battery !== null && phone.keep && <Row label="Run without battery limits" value={battery ? 'On' : 'Turn on'}
-            sub="Only if your connection still drops in the background. Some phones close apps to save battery."
+          {battery !== null && phone.keep && <Row label={t('phone.settings.battery')}
+            value={t(battery ? 'phone.settings.batteryOn' : 'phone.settings.batteryTurnOn')}
+            sub={t('phone.settings.batterySub')}
             onPress={battery ? undefined : () => askBatteryUnrestricted().catch((e: Error) => toast(e.message))} />}
-          <ToggleRow label="Monitoring bar" sub="CPU, memory and network of the host, under each terminal."
+          <ToggleRow label={t('phone.settings.monitorBar')} sub={t('phone.settings.monitorBarSub')}
             checked={prefs?.monitor_bar ?? true} onChange={(on) => save({ monitor_bar: on })} />
         </Section>
 
-        <Section title="Experimental" note="They may change or break.">
-          <ToggleRow label="Papers" sub="Write LaTeX papers with their history, notes and the agent's help."
+        <Section title={t('phone.settings.experimental')} note={t('phone.settings.experimentalNote')}>
+          <ToggleRow label={t('phone.settings.papers')} sub={t('phone.settings.papersSub')}
             checked={prefs?.experimental_papers ?? false} onChange={(on) => save({ experimental_papers: on })} />
-          <ToggleRow label="Skills" sub="The Skills tab of Agents: what each agent knows on a cluster."
+          <ToggleRow label={t('phone.settings.skills')} sub={t('phone.settings.skillsSub')}
             checked={prefs?.experimental_skills ?? false} onChange={(on) => save({ experimental_skills: on })} />
-          <ToggleRow label="Scheduled agents" sub="The Scheduled tab of Agents: an agent runs a task on its own at set times."
+          <ToggleRow label={t('phone.settings.scheduled')} sub={t('phone.settings.scheduledSub')}
             checked={prefs?.experimental_schedules ?? false} onChange={(on) => save({ experimental_schedules: on })} />
         </Section>
 
         <Section title="HPC Hub">
-          <Row label="About HPC Hub" opens onPress={() => setAbout(true)} />
-          <Row label="Report a problem" opens onPress={() => { onClose(); openReport({ kind: 'user' }) }} />
-          {!!live.length && <Row icon={Power} danger label="Disconnect all"
-            sub={live.length === 1 ? '1 cluster connected' : `${live.length} clusters connected`}
+          <Row label={t('phone.settings.about')} opens onPress={() => setAbout(true)} />
+          <Row label={t('phone.settings.report')} opens onPress={() => { onClose(); openReport({ kind: 'user' }) }} />
+          {!!live.length && <Row icon={Power} danger label={t('phone.settings.disconnectAll')}
+            sub={tn('phone.settings.connectedCount', live.length)}
             onPress={() => setConfirm(true)} />}
         </Section>
         <div className="h-3" />
       </Dialog>
       {about && <BackLayer onBack={() => setAbout(false)}><AboutDialog onClose={() => setAbout(false)} /></BackLayer>}
-      {explain && <ConfirmSheet title="Get notifications?" text={EXPLAIN} keep="Not now" confirm="Allow" onConfirm={allow}
+      {explain && <ConfirmSheet title={t('phone.watch.askTitle')} text={t('phone.watch.explain')}
+        keep={t('phone.watch.notNow')} confirm={t('phone.watch.allow')} onConfirm={allow}
         onClose={() => setExplain(false)} />}
-      {confirm && <ConfirmSheet title="Disconnect all clusters?" danger keep="Stay connected" confirm="Disconnect all"
-        text="Nodes you got in HPC Hub are released. Your terminal sessions keep running."
+      {confirm && <ConfirmSheet title={t('phone.settings.disconnectAllTitle')} danger
+        keep={t('phone.settings.stayConnectedKeep')} confirm={t('phone.settings.disconnectAll')}
+        text={t('phone.settings.disconnectAllText')}
         onConfirm={disconnectAll} onClose={() => setConfirm(false)} />}
     </>
   )

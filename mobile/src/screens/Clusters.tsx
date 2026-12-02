@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import type { SetupStatus } from '@shared/components/app/setup'
 import { load, useClusters } from '@shared/components/clusters/store'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import { ClusterCard } from '../parts/ClusterCard'
 import { Header } from '../parts/Header'
@@ -28,9 +29,9 @@ export function Clusters() {
   const first = clusters?.find((c) => ['Disconnected', 'Error'].includes(session(c.id).state))?.id
   return (
     <div className="flex h-full flex-col">
-      <Header title="Clusters" />
+      <Header title={t('phone.clusters.title')} />
       <div className="min-h-0 flex-1 overflow-y-auto pb-6">
-        {error && <EmptyState icon={Server} title="Couldn't load the clusters" text={error} />}
+        {error && <EmptyState icon={Server} title={t('phone.clusters.couldNotLoad')} text={error} />}
         {!clusters && !error && <div className="grid h-40 place-items-center"><Spinner size={28} /></div>}
         <div className="flex flex-col gap-2.5 pt-3">
           {clusters?.map((c) => (

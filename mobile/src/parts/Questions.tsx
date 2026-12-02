@@ -8,6 +8,7 @@ import { DuoDialog } from '@shared/components/clusters/DuoDialog'
 import { copy } from '@shared/components/clusters/loginCopy'
 import { load, useClusters } from '@shared/components/clusters/store'
 import { useEvent } from '@shared/hooks'
+import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import { DUO, type Question, type Session } from '@shared/types/clusters'
 import { BackLayer, Button, Field, Sheet, useToast } from '../ui'
@@ -48,7 +49,7 @@ export function Questions() {
   const [signingIn, setSigningIn] = useState<string[]>([])
   async function webLogin(q: Question) {
     setSigningIn((all) => [...all, q.id])
-    const req = { title: q.title ?? `${nameOf(q.cluster, q.name)} VPN sign-in`, login_url: q.login_url,
+    const req = { title: q.title ?? t('phone.questions.vpnSignIn', { name: nameOf(q.cluster, q.name) }), login_url: q.login_url,
       final_url: q.final_url, token_cookie: q.token_cookie, error_cookie: q.error_cookie, fill: q.fill ?? null }
     const done = await invoke<{ token: string; error: string }>('vpn_sign_in', { req })
       .catch((e) => ({ token: '', error: String((e as Error).message ?? e) }))
@@ -78,7 +79,7 @@ export function Questions() {
       call('clusters.connect', { cluster: s.id, switch: true }).catch((e: Error) => toast(e.message))
       return
     }
-    if (s.state === 'Error' && s.detail) toast(`${nameOf(s.id)}: ${s.detail}`)
+    if (s.state === 'Error' && s.detail) toast(t('phone.questions.clusterError', { name: nameOf(s.id), detail: s.detail }))
   })
 
   // while the sign-in page is open, Duo is part of that page: no Duo screen, and Duo Mobile is not opened for it
@@ -100,9 +101,10 @@ export function Questions() {
     if (q.kind === 'confirm') {
       return (
         <Sheet title={q.title ?? name} onClose={stop} actions={<>
-          <Button className="flex-1" onClick={stop}>Stop signing in</Button>
-          <Button kind="primary" className="flex-1" onClick={() => answer(q, 'yes')}>Connect anyway</Button></>}>
-          <p>{q.prompt?.trim() || 'Go on signing in?'}</p>
+          <Button className="flex-1" onClick={stop}>{t('phone.questions.stopSigningIn')}</Button>
+          <Button kind="primary" className="flex-1" onClick={() => answer(q, 'yes')}>
+            {t('phone.questions.connectAnyway')}</Button></>}>
+          <p>{q.prompt?.trim() || t('phone.questions.goOn')}</p>
         </Sheet>
       )
     }
@@ -110,19 +112,21 @@ export function Questions() {
     // "Password:" from the cluster is the field's label; a longer prompt stays above a "Password" field
     const prompt = q.prompt?.trim() ?? ''
     const short = !!prompt && prompt.length <= 40 && !prompt.includes('\n')
-    const label = short ? prompt.replace(/:\s*$/, '') : 'Password'
+    const label = short ? prompt.replace(/:\s*$/, '') : t('phone.questions.password')
     const send = () => answer(q, code ? digits(text) : text)
     return (
-      <Sheet title={code ? `Code for ${name}` : copy.signIn({ name, org: '' })} onClose={stop} actions={<>
-        <Button className="flex-1" onClick={stop}>Stop signing in</Button>
-        <Button kind="primary" className="flex-1" disabled={code ? !digits(text) : !text} onClick={send}>Send</Button></>}>
+      <Sheet title={code ? t('phone.questions.codeFor', { name }) : copy.signIn({ name, org: '' })} onClose={stop}
+        actions={<>
+        <Button className="flex-1" onClick={stop}>{t('phone.questions.stopSigningIn')}</Button>
+        <Button kind="primary" className="flex-1" disabled={code ? !digits(text) : !text} onClick={send}>
+          {t('phone.questions.send')}</Button></>}>
         <form onSubmit={(e) => { e.preventDefault(); send() }}>
           {code
-            ? <p className="mb-4">{q.note || 'Type the 6-digit code from your authenticator app.'}</p>
+            ? <p className="mb-4">{q.note || t('phone.questions.typeCode')}</p>
             : prompt && !short && <p className="mb-2 whitespace-pre-wrap text-dim">{prompt}</p>}
           {code
             ? <input autoFocus inputMode="numeric" maxLength={12} placeholder={q.auto === false ? '1234567' : '123456'}
-                value={text} aria-label="Code"
+                value={text} aria-label={t('phone.questions.code')}
                 onChange={(e) => {
                   setText(e.target.value)
                   // an authenticator's 6 digits send themselves; Duo's codes (texted ones are 7 digits) wait for Send
