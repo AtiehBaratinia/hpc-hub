@@ -6065,7 +6065,7 @@
       "helperNotShipped": "The VPN helper is missing from this HPC Hub ({program})",
       "helperNotInstalled": "The VPN helper was not installed (permission was not given, or it failed)",
       "helperSilent": "The VPN helper was installed but doesn't answer",
-      "noAdmin": "If you don't have one: connect with your university's own VPN app (the one IT installs), or use the campus network. HPC Hub then signs in without its own VPN.",
+      "noAdmin": "If you don't have one: connect with your university's own VPN app (the one IT installs), or use the campus network. Then HPC Hub needs no VPN of its own.",
       "askAdmin": "This Windows account isn't an administrator, so Windows asks for an administrator's name and password, once. {ways}",
       "askOnce": "{system} asks for your permission once. After that, Connect starts the VPN by itself.",
       "confirmTitle": "Let HPC Hub start the VPN",
