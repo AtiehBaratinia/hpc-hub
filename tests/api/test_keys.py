@@ -89,7 +89,8 @@ def test_test_needs_a_key_and_a_name_then_asks_the_cluster(home, monkeypatch):
         return my_key.Result("ok", who)
     monkeypatch.setattr(my_key, "test", fake)
     got = keys.test("yale", " jdoe ")
-    assert (got["ok"], got["kind"], got["reason"], got["text"]) == (True, "ok", "ok", text.lookup("clusters.login.test.ok"))
+    assert (got["ok"], got["kind"], got["reason"]) == (True, "ok", "ok")
+    assert got["text"] == text.lookup("clusters.login.test.ok")
     assert asked == [("jdoe", "bouchet.ycrc.yale.edu", 22, "Yale", True)]
 
 
