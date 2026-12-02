@@ -1,5 +1,6 @@
-import { Clock, Download, Globe, Play, RefreshCw, Save, Search, Send, Sparkles } from 'lucide-react'
+import { Clock, Columns2, Download, Eye, Globe, Pencil, Play, RefreshCw, Save, Search, Send, Sparkles } from 'lucide-react'
 
+import type { MdMode } from '../../markdown/viewMode'
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
 import { isDirty, type OpenFile } from '../store'
@@ -7,18 +8,37 @@ import { isPage } from './here'
 import { MOD } from './mod'
 import { isLog, linesLabel } from './text'
 
-/** The bar over the open file: its path and what you can do with it. */
-export function FileBar({ file, selection, slurm, following, asking, badge, onExplain, onSubmit, onFollow, onReload,
-  onFind, onAsk, onSave, onBrowse, onDownload }: {
+const MODES = [['edit', 'Edit', Pencil, false], ['split', 'Split', Columns2, false], ['preview', 'Preview', Eye, true]] as const
+
+/** Edit, Split or Preview, for a Markdown file. */
+function MdSwitch({ mode, onMode }: { mode: MdMode; onMode: (m: MdMode) => void }) {
+  return (
+    <div role="radiogroup" aria-label="Show as" className="flex shrink-0 gap-0.5 rounded-lg border border-line-strong p-0.5">
+      {MODES.map(([m, label, I, key]) => (
+        <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => onMode(m)}
+          title={key ? `${label} (${MOD}Shift+V)` : label}
+          className={`flex h-[26px] items-center gap-1.5 rounded-md px-2 text-sm ${mode === m
+            ? 'bg-accent font-semibold text-on-accent' : 'font-medium text-dim hover:bg-hover hover:text-text'}`}>
+          <I size={14} /> {label}</button>
+      ))}
+    </div>
+  )
+}
+
+/** The bar over the open file: its path and what you can do with it. md: how a Markdown file shows. */
+export function FileBar({ file, selection, slurm, following, asking, badge, md, onMd, onExplain, onSubmit, onFollow,
+  onReload, onFind, onAsk, onSave, onBrowse, onDownload }: {
   file: OpenFile; selection: { from: number; to: number; count: number }; slurm: boolean; following: boolean
-  asking: boolean; badge: number; onExplain: () => void; onSubmit: () => void; onFollow: () => void
-  onReload: () => void; onFind: () => void; onAsk: () => void; onSave: () => void; onBrowse: () => void
-  onDownload: () => void
+  asking: boolean; badge: number; md: MdMode | null; onMd: (m: MdMode) => void; onExplain: () => void
+  onSubmit: () => void; onFollow: () => void; onReload: () => void; onFind: () => void; onAsk: () => void
+  onSave: () => void; onBrowse: () => void; onDownload: () => void
 }) {
   return (
     <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line px-2">
       <span className="min-w-0 flex-1 truncate px-1 font-mono text-xs text-dim" title={file.path}>{file.path}</span>
-      {selection.count > 0 && (
+      {md && <MdSwitch mode={md} onMode={onMd} />}
+      {md && <span className="mx-1 h-[18px] w-px shrink-0 bg-line" />}
+      {selection.count > 0 && md !== 'preview' && (
         <Button size="sm" kind="ghost" onClick={onExplain}>
           <Sparkles size={14} /> Explain lines {linesLabel(selection.from, selection.to)}
         </Button>

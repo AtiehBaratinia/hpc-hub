@@ -6,15 +6,16 @@ import { FolderPath } from './FolderPath'
 
 export type Look = { lang: string; indent: string; line: number; col: number; selected: number }
 
-/** The line under the editor: the terminal button and the folder on the left, the file's details on the right. */
-export function StatusLine({ file, look, left, folder }:
-  { file: OpenFile | null; look: Look; left?: ReactNode; folder?: string }) {
+/** The line under the editor: the terminal button and the folder on the left, the file's details on the right
+ *  (page: a Markdown file shown as a page, with no cursor to tell about). */
+export function StatusLine({ file, look, left, folder, page = false }:
+  { file: OpenFile | null; look: Look; left?: ReactNode; folder?: string; page?: boolean }) {
   return (
     <div className="@container shrink-0 border-t border-line bg-window">
       <div className="flex h-7 items-center gap-4 overflow-hidden px-3 text-xs text-dim">
         {left}
         {folder ? <FolderPath path={folder} /> : <span className="flex-1" />}
-        {file && !file.loading && !file.viewer && <FileLook file={file} look={look} />}
+        {file && !file.loading && !file.viewer && <FileLook file={file} look={look} page={page} />}
       </div>
     </div>
   )

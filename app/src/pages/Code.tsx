@@ -38,11 +38,14 @@ import { discardDraft } from '../components/code/drafts'
 import type { EditorHandle } from '../components/code/Editor'
 import { detect, detectIndent, type Lang } from '../components/code/languages'
 import { withFix } from '../components/code/sbatchEdit'
+import { isMac } from '../components/app/platform'
 import { ImageDialog } from '../components/files/ImageDialog'
 import { kindOf } from '../components/files/format'
 import { closeFile, getFile, isDirty, openFile, reloadFile, replaceText, selectFile, setCursor, useCode }
   from '../components/code/store'
 import { undoAgentChange } from '../components/code/watch'
+import { isMarkdown, isPreviewKey, lastMdMode, MD_MODES, rememberMdMode, toggledMode, type MdMode }
+  from '../components/markdown/viewMode'
 import { FolderPicker } from '../components/projects/FolderPicker'
 import { AlertDialog } from '../components/ui/AlertDialog'
 import { useToast } from '../components/useToast'
@@ -69,11 +72,14 @@ export function Code() {
   const [selection, setSelection] = useState<{ from: number; to: number; count: number }>({ from: 0, to: 0, count: 0 })
   const [look, setLook] = useState<Look>({ lang: '', indent: '', line: 1, col: 1, selected: 0 })
   const [lang, setLang] = useState<Lang | null>(null)
+  const [mdMode, setMdModeState] = useState<MdMode>(lastMdMode)  // how a Markdown file shows, as you last chose
+  const setMd = useCallback((m: MdMode) => { rememberMdMode(m); setMdModeState(m) }, [])
   const { banners, dropBanner } = useBanners(files)
   const [dialog, setDialog] = useState<ReactNode>(null)
   const close = useCallback(() => setDialog(null), [])
 
   const file = files.find((f) => f.key === current) ?? null
+  const md = file && !file.viewer && !file.loading && !file.error && isMarkdown(file.path) ? mdMode : null
   const { follow, add: addFollow, toggle: toggleFollow } = useFollow(file)
   const name = (id: string) => shortName(clusters?.find((c) => c.id === id) ?? { name: id })
   const connected = !!sessions[cluster]?.connected
@@ -102,6 +108,7 @@ export function Code() {
   useEffect(() => {
     if (params.cluster) setActiveCluster(params.cluster)
     if (params.cluster && params.folder) { rememberFolder(params.cluster, params.folder); setRootState(params.folder) }
+    if (MD_MODES.includes(params.md as MdMode)) setMd(params.md as MdMode)  // Files' Edit in Code: Split
     if (params.cluster && params.path) {
       const key = `${params.cluster}:${params.path}`
       if (params.readonly) readOnlyKeys.add(key)
@@ -189,9 +196,25 @@ export function Code() {
     else void openFile(c, path, line)
   }
   const openPath = (path: string) => show(cluster, path)
-  const openFind = () => { if (!file?.viewer) setFind(handle.current?.selection().text.split('\n')[0] ?? '') }
+  // Find looks in the text: from the page alone it shows the text beside it (Split)
+  const openFind = () => {
+    if (file?.viewer) return
+    if (md === 'preview') setMd('split')
+    setFind(handle.current?.selection().text.split('\n')[0] ?? '')
+  }
   usePageKeys({ goTo: () => cluster && setGoTo(true), save: file ? () => void save() : undefined,
     find: file ? openFind : undefined })
+  // Ctrl+Shift+V: a Markdown file's page, or back to its text (not in a terminal, where it pastes)
+  useEffect(() => {
+    if (!md) return
+    const key = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !isPreviewKey(e, isMac)) return
+      e.preventDefault()
+      setMd(toggledMode(md))
+    }
+    document.addEventListener('keydown', key)
+    return () => document.removeEventListener('keydown', key)
+  }, [md, setMd])
 
   const onSelection = () => {
     const h = handle.current
@@ -226,6 +249,7 @@ export function Code() {
           onClose={closeTab} />}
         {file && <FileBar file={file} selection={selection} slurm={lang?.id === 'slurm'}
           following={follow.has(file.key)} asking={!!ask} badge={runningCount() || unseenCount()}
+          md={md} onMd={setMd}
           onExplain={() => setAsk({ kind: 'explain', id: null })} onSubmit={submit}
           onFollow={() => toggleFollow(file.key)}
           onReload={() => (isDirty(file) ? void compare(file, 'merge') : void reloadFile(file.key))}
@@ -260,6 +284,7 @@ export function Code() {
           start={find} onClose={() => { setFind(null); handle.current?.focus() }} />}
 
         <EditorPane file={file} connected={connected} following={!!file && follow.has(file.key)} handle={handle}
+          md={md} cursor={look.line} onOpen={(p, line) => file && show(file.cluster, p, line)}
           start={!file && !root ? <Start home={places.home} projects={places.projects} recent={places.recent}
             onOpen={openProject} onBrowse={browse} /> : null}
           onGoTo={() => setGoTo(true)} onSave={() => void save()} onFind={openFind} onSelection={onSelection}
@@ -267,6 +292,7 @@ export function Code() {
         {root && panel && <TerminalPanel cluster={cluster} live={live} folder={root} name={project} home={places.home}
           sessions={terminals} height={height} onHide={() => setPanel(false)} onHeight={setHeight} />}
         {(root || (file && !file.loading)) && <StatusLine file={file} look={look} folder={root || undefined}
+          page={md === 'preview'}
           left={root ? <TerminalToggle shown={panel} count={terminals.here.length} onToggle={() => setPanel(!panel)} />
             : undefined} />}
       </section>

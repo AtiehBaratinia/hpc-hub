@@ -4,9 +4,17 @@ import type { Look } from './StatusLine'
 const ITEM = 'shrink-0 whitespace-nowrap'
 const DETAIL = `${ITEM} @max-[620px]:hidden`  // on a narrow editor the details hide first
 
-export function FileLook({ file, look }: { file: OpenFile; look: Look }) {
+export function FileLook({ file, look, page = false }: { file: OpenFile; look: Look; page?: boolean }) {
   const dirty = isDirty(file)
   const state = file.error ? '' : !file.writable ? (file.readonlyReason || 'Read-only') : dirty ? 'Not saved' : 'Saved'
+  if (page) {
+    return (
+      <>
+        {look.lang && <span className={ITEM}>{look.lang}</span>}
+        <span className={`${ITEM} ${dirty ? 'font-semibold text-text' : ''}`}>{state}</span>
+      </>
+    )
+  }
   return (
     <>
       {look.selected > 0 && <span className={DETAIL}>{look.selected} selected</span>}
