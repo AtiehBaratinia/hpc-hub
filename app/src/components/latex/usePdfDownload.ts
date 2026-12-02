@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react'
 
 import { useEvent } from '../../hooks'
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Transfer } from '../../types/files'
 import { openFolder } from '../files/local'
@@ -17,21 +18,25 @@ export function usePdfDownload(cluster: string, folder: string, main: string, pd
   const asking = useRef(0)
   const state = downloadState(pdf, running)
 
-  const report = useCallback((t: Transfer, path: string) => {
-    if (t.error) {
-      toast(t.error === 'Cancelled' ? 'PDF download cancelled' : `Could not download the PDF: ${t.error}`)
+  const report = useCallback((tr: Transfer, path: string) => {
+    if (tr.error) {
+      toast(tr.error === 'Cancelled' ? t('latex.pdfDownload.cancelled')
+        : t('latex.pdfDownload.failed', { error: tr.error }))
       return
     }
     toast(savedMessage(path), {
-      action: { label: 'Show in folder',
-        run: () => { call('files.show_here', { path }).catch((e: Error) => toast(`Could not show it: ${e.message}`)) } } })
+      action: { label: t('latex.pdfDownload.showInFolder'),
+        run: () => {
+          call('files.show_here', { path })
+            .catch((e: Error) => toast(t('latex.pdfDownload.couldNotShow', { error: e.message })))
+        } } })
   }, [toast])
 
-  useEvent<Transfer>('transfer', (t) => {
-    if (!t.finished) return
-    const path = ours.current.get(t.id)
-    if (path !== undefined) { ours.current.delete(t.id); report(t, path) }
-    else if (asking.current > 0) early.current.set(t.id, t)
+  useEvent<Transfer>('transfer', (tr) => {
+    if (!tr.finished) return
+    const path = ours.current.get(tr.id)
+    if (path !== undefined) { ours.current.delete(tr.id); report(tr, path) }
+    else if (asking.current > 0) early.current.set(tr.id, tr)
   })
 
   const download = useCallback(async () => {
@@ -40,11 +45,11 @@ export function usePdfDownload(cluster: string, folder: string, main: string, pd
     try {
       const got = await call<{ id: string; path: string }>('files.download',
         { cluster, remote_path: pdf.path, local_dir: await openFolder(cluster), name: pdfName(folder, main) })
-      const t = early.current.get(got.id)
-      if (t) report(t, got.path)
-      else { ours.current.set(got.id, got.path); toast(`Downloading ${fileOf(got.path)}…`) }
+      const tr = early.current.get(got.id)
+      if (tr) report(tr, got.path)
+      else { ours.current.set(got.id, got.path); toast(t('latex.pdfDownload.downloading', { name: fileOf(got.path) })) }
     } catch (e) {
-      toast(`Could not download the PDF: ${(e as Error).message}`)
+      toast(t('latex.pdfDownload.failed', { error: (e as Error).message }))
     } finally {
       if (--asking.current === 0) early.current.clear()
     }

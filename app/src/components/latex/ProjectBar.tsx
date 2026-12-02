@@ -1,6 +1,8 @@
 import { PanelLeft, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 
+import { t } from '../../i18n'
+
 type Props = {
   name: string
   where: string  // the cluster and the main file
@@ -16,7 +18,7 @@ type Props = {
 export function ProjectBar({ name, where, status, hidden, showTree, onTree, views, tools, onClose }: Props) {
   return (
     <div className={`flex h-12 shrink-0 items-center gap-2 border-b border-line bg-window px-2 ${hidden ? 'hidden' : ''}`}>
-      <button onClick={onTree} aria-label="Show or hide the files" title="Show or hide the files"
+      <button onClick={onTree} aria-label={t('latex.projectBar.toggleFiles')} title={t('latex.projectBar.toggleFiles')}
         className={`grid size-8 place-items-center rounded-md ${showTree ? 'bg-selected' : 'hover:bg-hover'}`}>
         <PanelLeft size={16} /></button>
       <div className="min-w-0 flex-1 leading-tight">
@@ -27,8 +29,8 @@ export function ProjectBar({ name, where, status, hidden, showTree, onTree, view
       {views}
       <div className="flex flex-1 items-center justify-end gap-1.5">
         {tools}
-        <button onClick={onClose} aria-label="Close project"
-          title="Close project" className="grid size-8 place-items-center rounded-md hover:bg-hover"><X size={16} /></button>
+        <button onClick={onClose} aria-label={t('latex.projectBar.close')}
+          title={t('latex.projectBar.close')} className="grid size-8 place-items-center rounded-md hover:bg-hover"><X size={16} /></button>
       </div>
     </div>
   )

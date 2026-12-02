@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { t } from '../../../i18n'
 import { call } from '../../../rpc'
 import type { LatexCluster } from '../../../types/latex'
 import { Button } from '../../ui/Button'
@@ -27,22 +28,22 @@ export function NewPaper({ clusters, start, onClose, onMade }: { clusters: Latex
   }
   const field = `${FIELD} w-full`
   return (
-    <Dialog title="New paper" onClose={onClose} width={440}
-      actions={<><Button onClick={onClose}>Cancel</Button>
-        <Button kind="primary" disabled={!name.trim() || busy} onClick={go}>{busy && <Spinner size={14} />} Create</Button></>}>
+    <Dialog title={t('latex.picker.newPaper.title')} onClose={onClose} width={440}
+      actions={<><Button onClick={onClose}>{t('common.cancel')}</Button>
+        <Button kind="primary" disabled={!name.trim() || busy} onClick={go}>{busy && <Spinner size={14} />} {t('latex.picker.newPaper.create')}</Button></>}>
       <div className="flex flex-col gap-3 text-base">
-        <label className="flex flex-col gap-1"><span className="text-sm text-dim">Name</span>
+        <label className="flex flex-col gap-1"><span className="text-sm text-dim">{t('latex.picker.newPaper.name')}</span>
           <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="my-paper"
             onKeyDown={(e) => e.key === 'Enter' && go()} className={field} /></label>
-        <label className="flex flex-col gap-1"><span className="text-sm text-dim">Cluster</span>
+        <label className="flex flex-col gap-1"><span className="text-sm text-dim">{t('latex.picker.newPaper.cluster')}</span>
           <ClusterSelect clusters={clusters} value={cluster} onChange={setCluster} /></label>
-        <label className="flex flex-col gap-1"><span className="text-sm text-dim">In the folder</span>
+        <label className="flex flex-col gap-1"><span className="text-sm text-dim">{t('latex.picker.newPaper.folder')}</span>
           <input value={parent} onChange={(e) => setParent(e.target.value)} className={`${field} font-mono text-sm`} />
         </label>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={git} onChange={(e) => setGit(e.target.checked)} className="accent-accent" />
-          Start a git repository</label>
-        <p className="text-sm text-dim">Makes main.tex and a .gitignore for LaTeX build files.</p>
+          {t('latex.picker.newPaper.git')}</label>
+        <p className="text-sm text-dim">{t('latex.picker.newPaper.note')}</p>
       </div>
     </Dialog>
   )

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 
 import { useEvent } from '../../hooks'
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { BuildDone } from '../../types/latex'
 import { useToast } from '../useToast'
@@ -35,7 +36,7 @@ export function useBuild({ cluster, main, save, guard, onDone }: { cluster: stri
       setLog(logs.current[r.id] ?? '')
     } catch (e) {
       setRunning(null)
-      toast(`Could not build: ${(e as Error).message}`)
+      toast(t('latex.build.couldNotBuild', { error: (e as Error).message }))
     }
   }
   const build = () => { if (!runningRef.current) guard(() => void run()) }

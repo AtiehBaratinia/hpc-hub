@@ -1,3 +1,5 @@
+import { t, tn } from '../../i18n'
+
 export const basename = (p: string) => p.replace(/\/+$/, '').split('/').pop() || p
 export const dirname = (p: string) => p.slice(0, Math.max(0, p.lastIndexOf('/'))) || '/'
 export const rel = (folder: string, p: string) => p.startsWith(folder + '/') ? p.slice(folder.length + 1) : p
@@ -11,11 +13,10 @@ export const short = (p: string) => p.replace(/^(?:\/mmfs1)?\/home\/[^/]+/, '~')
 export function ago(ts: number): string {
   if (!ts) return ''
   const s = Date.now() / 1000 - ts
-  const n = (v: number, u: string) => `${Math.floor(v)} ${u}${Math.floor(v) === 1 ? '' : 's'} ago`
-  if (s < 60) return 'just now'
-  if (s < 3600) return n(s / 60, 'minute')
-  if (s < 86400) return n(s / 3600, 'hour')
-  if (s < 30 * 86400) return n(s / 86400, 'day')
+  if (s < 60) return t('latex.ago.justNow')
+  if (s < 3600) return tn('latex.ago.minutes', Math.floor(s / 60))
+  if (s < 86400) return tn('latex.ago.hours', Math.floor(s / 3600))
+  if (s < 30 * 86400) return tn('latex.ago.days', Math.floor(s / 86400))
   return new Date(ts * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 

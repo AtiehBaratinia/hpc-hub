@@ -1,9 +1,11 @@
 import { ScrollText } from 'lucide-react'
 
+import { t } from '../../i18n'
+
 export function LogsButton({ open, errors, warnings, onClick }:
   { open: boolean; errors: number; warnings: number; onClick: () => void }) {
   return (
-    <button onClick={onClick} title="Logs and issues"
+    <button onClick={onClick} title={t('latex.logsButton.title')}
       className={`flex h-7 items-center gap-1.5 rounded-md px-2 text-sm ${open ? 'bg-selected' : 'hover:bg-hover'}`}>
       <ScrollText size={14} />
       {errors > 0 && <span className="rounded-full bg-bad px-1.5 text-xs font-semibold text-white">{errors}</span>}

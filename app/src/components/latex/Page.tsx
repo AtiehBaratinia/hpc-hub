@@ -2,6 +2,7 @@ import { FileX } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
 import { useCall, useEvent } from '../../hooks'
+import { t } from '../../i18n'
 import { usePageParams } from '../../nav'
 import { call } from '../../rpc'
 import type { Choices, Opened, Picker as PickerData } from '../../types/latex'
@@ -45,8 +46,8 @@ export default function LatexPage() {
       onClose={() => { setOpened(null); reload() }} />
   }
   if (picker.error && !picker.data) {
-    return <EmptyState icon={FileX} title="Could not load your papers" text={picker.error}
-      action={<Button onClick={reload}>Try again</Button>} report />
+    return <EmptyState icon={FileX} title={t('latex.page.couldNotLoad')} text={picker.error}
+      action={<Button onClick={reload}>{t('common.retry')}</Button>} report />
   }
   if (!picker.data) return <div className="grid h-full place-items-center"><Spinner size={24} /></div>
   return (
@@ -54,10 +55,10 @@ export default function LatexPage() {
       <Picker data={picker.data} onOpen={open} onReload={reload} />
       {opening && <div className="fixed inset-0 z-30 grid place-items-center bg-black/10"><Spinner size={24} /></div>}
       {choices && (
-        <Dialog title="Which file builds the PDF?" onClose={() => setChoices(null)} width={420}>
+        <Dialog title={t('latex.page.whichMain')} onClose={() => setChoices(null)} width={420}>
           <div className="flex flex-col gap-1 pb-2">
-            <p className="mb-2 text-center text-sm text-dim">More than one .tex file in {choices.folder} has
-              \documentclass.</p>
+            <p className="mb-2 text-center text-sm text-dim">
+              {t('latex.page.manyMains', { folder: choices.folder, command: '\\documentclass' })}</p>
             {choices.choices.map((c) => (
               <Button key={c} kind="flat" className="justify-start font-mono font-normal"
                 onClick={() => { setChoices(null); open(choices.cluster, choices.folder, c) }}>{c}</Button>

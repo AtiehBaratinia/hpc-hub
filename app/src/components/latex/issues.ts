@@ -1,3 +1,4 @@
+import { t, tn } from '../../i18n'
 import type { BuildDone, Issue } from '../../types/latex'
 import { basename, rel } from './bits'
 
@@ -6,14 +7,12 @@ export function counts(issues: Issue[]) {
     warnings: issues.filter((i) => i.level !== 'error').length }
 }
 
-const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`
-
 /** The toast after a build; null when it was stopped. */
 export function buildMessage(d: BuildDone): string | null {
   const { errors, warnings } = counts(d.issues)
-  if (d.ok) return warnings ? `Compiled with ${plural(warnings, 'warning')}` : 'Compiled'
+  if (d.ok) return warnings ? tn('latex.issues.compiledWarnings', warnings) : t('latex.issues.compiled')
   if (d.stopped) return null
-  return errors ? `Build failed with ${plural(errors, 'error')}` : 'Build failed, see the log'
+  return errors ? tn('latex.issues.failedErrors', errors) : t('latex.issues.failed')
 }
 
 /** The issues to show in the open file: those naming it, or those naming no file when it is the main file. */

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import { useLatest } from '../pdf/useLatest'
 import { useToast } from '../useToast'
@@ -18,9 +19,9 @@ export function useDoc(cluster: string, first: string) {
 
   const read = useCallback((path: string, line?: number) => {
     call<{ text: string }>('latex.read', { cluster, path })
-      .then(({ text: t }) => {
-        text.current = t
-        setDoc((d) => ({ path, text: t, version: (d?.version ?? 0) + 1, line }))
+      .then(({ text: got }) => {
+        text.current = got
+        setDoc((d) => ({ path, text: got, version: (d?.version ?? 0) + 1, line }))
         setDirty(false)
         setError('')
       })
@@ -37,14 +38,14 @@ export function useDoc(cluster: string, first: string) {
       setDirty(false)
       return true
     } catch (e) {
-      toast(`Could not save: ${(e as Error).message}`)
+      toast(t('latex.doc.couldNotSave', { error: (e as Error).message }))
       return false
     } finally { setSaving(false) }
   }, [cluster, dirty, toast, docRef])
 
   useEffect(() => { read(first) }, [read, first])
 
-  const edit = (t: string) => { text.current = t; if (!dirty) setDirty(true) }
+  const edit = (next: string) => { text.current = next; if (!dirty) setDirty(true) }
 
   return { doc, setDoc, docRef, error, dirty, saving, load, save, edit }
 }

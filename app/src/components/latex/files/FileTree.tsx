@@ -1,6 +1,7 @@
 import { ChevronRight, FilePlus, FolderPlus, RefreshCw } from 'lucide-react'
 import { useMemo, useState, type DragEvent } from 'react'
 
+import { t } from '../../../i18n'
 import type { TreeEntry } from '../../../types/latex'
 import { ContextMenu, type MenuItem } from '../../files/ContextMenu'
 import { ext } from '../bits'
@@ -70,7 +71,7 @@ export function FileTree({ id, entries, current, main, actions }:
           onClick={() => { setPicked(n.path); if (n.dir) toggle(n.path); else actions.open(n.path) }}
           onContextMenu={(e) => { e.preventDefault(); setPicked(n.path); setMenu({ x: e.clientX, y: e.clientY,
             node: n }) }}
-          title={n.path === main ? 'Main file: Build compiles this' : n.path}
+          title={n.path === main ? t('latex.files.fileTree.mainTitle') : n.path}
           style={{ paddingLeft: 8 + depth * 14 }}
           className={`flex h-[30px] items-center gap-1.5 rounded-md pr-2 text-sm ${
             active ? 'bg-accent/15 text-accent-text' : picked === n.path ? 'bg-selected' : 'hover:bg-hover'} ${
@@ -86,14 +87,14 @@ export function FileTree({ id, entries, current, main, actions }:
   }
 
   const items = (n: Node | null): MenuItem[][] => [
-    [...(n && !n.dir ? [{ label: 'Open', onClick: () => actions.open(n.path) }] : []),
+    [...(n && !n.dir ? [{ label: t('common.open'), onClick: () => actions.open(n.path) }] : []),
       ...(n && !n.dir && ext(n.name) === '.tex' && n.path !== main
-        ? [{ label: 'Set as main file', onClick: () => actions.setMain(n.path) }] : []),
-      { label: 'New file…', onClick: () => actions.newFile(here(n)) },
-      { label: 'New folder…', onClick: () => actions.newFolder(here(n)) }],
-    n ? [{ label: 'Copy path', onClick: () => actions.copyPath(n.path) },
-      { label: 'Rename…', onClick: () => actions.rename(n.path) },
-      { label: 'Delete…', onClick: () => actions.remove(n.path), danger: true }] : [],
+        ? [{ label: t('latex.files.fileTree.setMain'), onClick: () => actions.setMain(n.path) }] : []),
+      { label: t('latex.files.fileTree.newFileMenu'), onClick: () => actions.newFile(here(n)) },
+      { label: t('latex.files.fileTree.newFolderMenu'), onClick: () => actions.newFolder(here(n)) }],
+    n ? [{ label: t('latex.files.fileTree.copyPath'), onClick: () => actions.copyPath(n.path) },
+      { label: t('latex.files.fileTree.renameMenu'), onClick: () => actions.rename(n.path) },
+      { label: t('latex.files.fileTree.deleteMenu'), onClick: () => actions.remove(n.path), danger: true }] : [],
   ]
   const pickedEntry = picked ? entries.find((e) => e.path === picked) : undefined
   const pickedDir = pickedEntry ? targetFolder(pickedEntry.path, pickedEntry.kind === 'd') : ''
@@ -101,10 +102,10 @@ export function FileTree({ id, entries, current, main, actions }:
   return (
     <div className="flex h-full flex-col bg-sidebar">
       <div className="flex h-10 shrink-0 items-center gap-0.5 border-b border-line pl-3 pr-1">
-        <span className="flex-1 text-sm font-semibold text-dim">Files</span>
-        {([[FilePlus, 'New file', () => actions.newFile(pickedDir)],
-          [FolderPlus, 'New folder', () => actions.newFolder(pickedDir)],
-          [RefreshCw, 'Refresh', actions.refresh]] as const).map(([I, label, fn]) => (
+        <span className="flex-1 text-sm font-semibold text-dim">{t('latex.files.fileTree.title')}</span>
+        {([[FilePlus, t('latex.files.fileTree.newFile'), () => actions.newFile(pickedDir)],
+          [FolderPlus, t('latex.files.fileTree.newFolder'), () => actions.newFolder(pickedDir)],
+          [RefreshCw, t('common.refresh'), actions.refresh]] as const).map(([I, label, fn]) => (
           <button key={label} aria-label={label} title={label} onClick={fn}
             className="grid size-7 place-items-center rounded-md text-dim hover:bg-hover hover:text-text">
             <I size={16} /></button>
@@ -117,7 +118,7 @@ export function FileTree({ id, entries, current, main, actions }:
           setMenu({ x: e.clientX, y: e.clientY, node: null }) } }}>
         {nodes.map((n) => row(n, 0))}
       </div>
-      <p className="shrink-0 px-3 pb-3 pt-1 text-xs leading-4 text-dim">Drag files to move them. Right-click for more.</p>
+      <p className="shrink-0 px-3 pb-3 pt-1 text-xs leading-4 text-dim">{t('latex.files.fileTree.hint')}</p>
       {menu && <ContextMenu x={menu.x} y={menu.y} sections={items(menu.node)} onClose={() => setMenu(null)} />}
     </div>
   )

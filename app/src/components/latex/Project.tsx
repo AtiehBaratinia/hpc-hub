@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { BuildDone, Issue, Opened, Settings, SourceSpot, Spot } from '../../types/latex'
 import { useAskForNode } from '../clusters/AskForNode'
@@ -66,7 +67,7 @@ export function Project({ project, onClose }: { project: Opened; onClose: () => 
   }
   // "Build on my compute node" with none yet would build on the login node: ask first
   const builder = useBuild({ cluster, main, save, onDone: built,
-    guard: (run) => settings.on_node ? nodeFirst.guard(cluster, 'The PDF build', run) : run() })
+    guard: (run) => settings.on_node ? nodeFirst.guard(cluster, t('latex.project.pdfBuild'), run) : run() })
   const { build, last } = builder
   const download = usePdfDownload(cluster, folder, main, pdf, builder.running)
 
@@ -77,7 +78,7 @@ export function Project({ project, onClose }: { project: Opened; onClose: () => 
     if (!d) return
     call<Spot | null>('latex.sync_view', { cluster, main, path: d.path, line })
       .then((s) => {
-        if (!s) { toast('This line is not in the PDF'); return }
+        if (!s) { toast(t('latex.project.notInPdf')); return }
         if (view === 'editor' || view === 'reader') setView('split')
         setLogsOpen(false)
         setTarget({ ...s, n: Date.now() })
@@ -87,7 +88,7 @@ export function Project({ project, onClose }: { project: Opened; onClose: () => 
   const fromPdf = (page: number, x: number, y: number) => {
     call<SourceSpot | null>('latex.sync_edit', { cluster, main, page, x, y })
       .then((s) => {
-        if (!s) { toast('No source for that spot'); return }
+        if (!s) { toast(t('latex.project.noSource')); return }
         if (view === 'pdf') setView('split')
         switchTo(s.path, s.line)
       })
@@ -96,7 +97,7 @@ export function Project({ project, onClose }: { project: Opened; onClose: () => 
   const goIssue = (i: Issue) => {
     const files = tree.filter((e) => e.kind === 'f').map((e) => e.path)
     const hit = issueFile(i, files, folder, main, docRef.current?.path ?? null)
-    if (!hit) { toast(`${i.file} is not in the project`); return }
+    if (!hit) { toast(t('latex.project.notInProject', { file: i.file })); return }
     if (view === 'pdf') setView('split')
     switchTo(inFolder(folder, hit), i.line || 1)
   }
@@ -117,8 +118,8 @@ export function Project({ project, onClose }: { project: Opened; onClose: () => 
     docVersion: doc?.version ?? 0, dirty, active: inHistory, save, build, toPdf,
     show: (on) => setView(on ? 'history' : 'split'),
     guard: (what, run) => settings.on_node ? nodeFirst.guard(cluster, what, run) : run(),
-    agentGuard: (detail, run) => nodeFirst.guard(cluster, 'The agent', run, detail),
-    nodeWaiting: nodeFirst.waiting === 'The agent',
+    agentGuard: (detail, run) => nodeFirst.guard(cluster, t('latex.project.agent'), run, detail),
+    nodeWaiting: nodeFirst.waiting === t('latex.project.agent'),
     toPage: (page) => { setLogsOpen(false); setTarget({ page, x: 0, y: 0, n: Date.now() }) },
     selection: () => editor.current?.selection() ?? null,
     reload: () => { refresh(); loadPdf(); reloadDoc() },
@@ -134,7 +135,7 @@ export function Project({ project, onClose }: { project: Opened; onClose: () => 
   return (
     <div className="flex h-full flex-col bg-window">
       <ProjectBar name={project.name} where={`${project.cluster_name} · ${rel(folder, main)}`}
-        status={saving ? 'Saving…' : dirty ? 'Not saved' : 'Saved'} hidden={focused} showTree={showTree}
+        status={saving ? t('latex.project.saving') : dirty ? t('latex.project.notSaved') : t('latex.project.saved')} hidden={focused} showTree={showTree}
         onTree={() => { setShowTree(!showTree); remember('latex.tree', showTree ? '0' : '1') }}
         views={<ViewSwitch view={view} onView={setView} more={history.tab} />}
         tools={<>

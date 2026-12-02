@@ -1,6 +1,7 @@
 import { KeyRound } from 'lucide-react'
 import { useState } from 'react'
 
+import { t } from '../../../i18n'
 import { useGo } from '../../../nav'
 import { Button } from '../../ui/Button'
 import { Spinner } from '../../ui/Spinner'
@@ -17,7 +18,7 @@ export function GhGuide({ cluster, details }: { cluster: string; details: GhDeta
   const open = () => {
     setOpening(true)
     signInWithGh(cluster, go)
-      .catch((e: Error) => toast(`Could not open the sign-in: ${e.message}`, { kind: 'error' }))
+      .catch((e: Error) => toast(t('latex.git.ghGuide.couldNotOpen', { error: e.message }), { kind: 'error' }))
       .finally(() => setOpening(false))
   }
   return (

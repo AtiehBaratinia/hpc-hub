@@ -54,16 +54,17 @@ describe('where it went', () => {
 
 describe('the menu item and the toolbar button', () => {
   it('Download PDF is in the Recompile menu and the PDF toolbar', () => {
-    expect(build).toContain('<span className="block">Download PDF</span>')
+    expect(build).toContain(`<span className="block">{t('latex.buildButton.downloadPdf')}</span>`)
     expect(build).toContain('disabled={!pdf.ok} title={pdf.why}')
-    expect(pane).toContain("<Tool label={download.ok ? 'Download PDF' : download.why} disabled={!download.ok}")
+    expect(pane).toContain(
+      "<Tool label={download.ok ? t('latex.pdfPane.downloadPdf') : download.why} disabled={!download.ok}")
     expect(project).toContain('pdf={download}')
     expect(project).toContain('download={download}')
   })
   it('saves with files.download into Downloads/HPC Hub, never over a file, and offers Show in folder', () => {
     expect(hook).toContain("call<{ id: string; path: string }>('files.download'")
     expect(hook).toContain('local_dir: await openFolder(cluster), name: pdfName(folder, main)')
-    expect(hook).toContain("label: 'Show in folder'")
+    expect(hook).toContain("label: t('latex.pdfDownload.showInFolder')")
     expect(hook).toContain("call('files.show_here', { path })")
   })
 })

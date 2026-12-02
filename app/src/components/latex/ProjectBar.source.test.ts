@@ -11,7 +11,7 @@ describe("the paper's bar", () => {
     expect(project).not.toContain('OpenDialog')
   })
   it('keeps the files toggle and close', () => {
-    expect(bar).toContain('aria-label="Show or hide the files"')
-    expect(bar).toContain('aria-label="Close project"')
+    expect(bar).toContain("aria-label={t('latex.projectBar.toggleFiles')}")
+    expect(bar).toContain("aria-label={t('latex.projectBar.close')}")
   })
 })

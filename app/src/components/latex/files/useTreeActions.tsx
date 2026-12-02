@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 
+import { t } from '../../../i18n'
 import { call } from '../../../rpc'
 import type { TreeEntry } from '../../../types/latex'
 import { ConfirmDialog } from '../../files/ConfirmDialog'
@@ -30,40 +31,43 @@ export function useTreeActions(a: Args): TreeActions {
   const where = { cluster, folder }
   const abs = (r: string) => r ? `${folder}/${r}` : folder
   const close = () => a.dialog(null)
-  const failed = (e: Error) => toast(`Failed: ${e.message}`)
-  const top = (into: string) => into || 'the top folder'
+  const failed = (e: Error) => toast(t('latex.files.actions.failed', { error: e.message }))
+  const top = (into: string) => into || t('latex.files.actions.topFolder')
   return {
     open: (r) => {
       const x = ext(r), p = abs(r)
       if (IMAGE_EXT.includes(x)) a.dialog(<ImageDialog cluster={cluster} path={p} onClose={close} />)
       else if (x === '.pdf') a.dialog(<PdfDialog cluster={cluster} path={p} subtitle={r} onClose={close} />)
       else if (TEXT_EXT.includes(x)) a.edit(p)
-      else toast(`${basename(r)} can't be opened here`)
+      else toast(t('latex.files.actions.cantOpen', { name: basename(r) }))
     },
     move: (r, into) => call<string>('latex.move', { ...where, path: abs(r), into: abs(into) })
-      .then((to) => { a.moved(abs(r), to); a.refresh(); toast(`Moved ${basename(r)} to ${top(into)}`) })
+      .then((to) => { a.moved(abs(r), to); a.refresh(); toast(t('latex.files.actions.moved', { name: basename(r), folder: top(into) })) })
       .catch(failed),
-    newFile: (into) => a.dialog(<NameDialog title={`New file in ${top(into)}`} action="Create"
+    newFile: (into) => a.dialog(<NameDialog title={t('latex.files.actions.newFileIn', { folder: top(into) })}
+      action={t('latex.files.actions.create')}
       initial="" onClose={close} onDone={(name) => call<string>('latex.new_file', { ...where, into: abs(into), name })
         .then((p) => { a.refresh(); if (TEXT_EXT.includes(ext(p))) a.edit(p) }).catch(failed)} />),
-    newFolder: (into) => a.dialog(<NameDialog title={`New folder in ${top(into)}`} action="Create"
+    newFolder: (into) => a.dialog(<NameDialog title={t('latex.files.actions.newFolderIn', { folder: top(into) })}
+      action={t('latex.files.actions.create')}
       onClose={close} onDone={(name) => call('latex.mkdir', { ...where, into: abs(into), name })
-        .then(() => { a.refresh(); toast(`Created ${name}`) }).catch(failed)} />),
-    rename: (r) => a.dialog(<NameDialog title={`Rename ${basename(r)}`} action="Rename" initial={basename(r)}
+        .then(() => { a.refresh(); toast(t('latex.files.actions.created', { name })) }).catch(failed)} />),
+    rename: (r) => a.dialog(<NameDialog title={t('latex.files.actions.renameTitle', { name: basename(r) })} action={t('common.rename')}
+      initial={basename(r)}
       onClose={close} onDone={(name) => call<string>('latex.rename', { ...where, path: abs(r), name })
-        .then((to) => { a.moved(abs(r), to); a.refresh(); toast(`Renamed to ${name}`) }).catch(failed)} />),
-    remove: (r) => a.dialog(<ConfirmDialog title={`Delete ${basename(r)}?`} action="Delete" onClose={close}
-      text={`It is removed from ${a.clusterName}${a.tree.some((e) => e.path === r && e.kind === 'd')
-        ? ' with everything inside.' : '.'}`}
+        .then((to) => { a.moved(abs(r), to); a.refresh(); toast(t('latex.files.actions.renamed', { name })) }).catch(failed)} />),
+    remove: (r) => a.dialog(<ConfirmDialog title={t('latex.files.actions.deleteTitle', { name: basename(r) })} action={t('common.delete')}
+      onClose={close} text={t(a.tree.some((e) => e.path === r && e.kind === 'd') ? 'latex.files.actions.removedWithAll'
+        : 'latex.files.actions.removedFrom', { cluster: a.clusterName })}
       onYes={() => call('latex.delete', { ...where, path: abs(r) }).then(() => {
         a.refresh()
-        toast(`Deleted ${basename(r)}`)
+        toast(t('latex.files.actions.deleted', { name: basename(r) }))
         a.removed(abs(r))
       }).catch(failed)} />),
     setMain: (r) => call('latex.set_main', { ...where, main: abs(r) })
-      .then(() => { a.setMain(abs(r)); toast(`Main file: ${basename(r)}`) }).catch(failed),
-    copyPath: (r) => navigator.clipboard.writeText(abs(r)).then(() => toast(`Copied ${abs(r)}`))
-      .catch(() => toast('Could not copy')),
+      .then(() => { a.setMain(abs(r)); toast(t('latex.files.actions.mainFile', { name: basename(r) })) }).catch(failed),
+    copyPath: (r) => navigator.clipboard.writeText(abs(r)).then(() => toast(t('latex.files.actions.copied', { path: abs(r) })))
+      .catch(() => toast(t('common.couldNotCopy'))),
     refresh: a.refresh,
   }
 }

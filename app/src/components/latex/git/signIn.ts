@@ -1,5 +1,6 @@
 // gh's sign-in runs in a terminal on the cluster, to see gh's one-time code
 import type { Go } from '../../../nav'
+import { t } from '../../../i18n'
 import { call } from '../../../rpc'
 import type { Started } from '../../../types/tools'
 import { addBanner } from '../../terminals/banners'
@@ -9,6 +10,6 @@ import { openTmux } from '../../terminals/tabs'
 export async function signInWithGh(cluster: string, go: Go): Promise<void> {
   const c = await call<Started>('latex.gh_sign_in', { cluster })
   const key = openTmux(cluster, c)
-  addBanner(key, 'Signed in? Go back to the paper and press Try again.', 'Back to the paper', () => go('latex'))
+  addBanner(key, t('latex.git.signIn.banner'), t('latex.git.signIn.back'), () => go('latex'))
   go('terminals')
 }

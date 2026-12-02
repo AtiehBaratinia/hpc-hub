@@ -1,5 +1,6 @@
 import { Download } from 'lucide-react'
 
+import { t } from '../../i18n'
 import type { BuildDone, Issue } from '../../types/latex'
 import type { PdfTarget } from '../pdf'
 import { ReadablePdf } from '../pdf/ReadAloud'
@@ -40,12 +41,12 @@ export function PdfPane({ cluster, main, pdf, progress, build, logsOpen, onLogs,
   return <ReadablePdf data={pdf.data} source={pdf.path ? { cluster, path: pdf.path } : undefined}
     memory={`latex:${cluster}:${main}`} onSync={onSync} target={target}
     extra={<>
-      <Tool label={download.ok ? 'Download PDF' : download.why} disabled={!download.ok} onClick={download.download}>
+      <Tool label={download.ok ? t('latex.pdfPane.downloadPdf') : download.why} disabled={!download.ok} onClick={download.download}>
         <Download size={16} /></Tool>
       <LogsButton open={logsOpen} errors={errors} warnings={warnings} onClick={() => onLogs(!logsOpen)} />
     </>}
     focus={focused} onFocus={onFocus} reflow={reader} latex={latex}
     loading={!pdf.none && !pdf.error} progress={progress}
-    message={pdf.none ? <PdfMessage title="No PDF yet" text="Press Recompile to build it on the cluster." />
-      : pdf.error ? <PdfMessage title="Could not read the PDF" text={pdf.error} /> : undefined} />
+    message={pdf.none ? <PdfMessage title={t('latex.pdfPane.noPdf')} text={t('latex.pdfPane.noPdfText')} />
+      : pdf.error ? <PdfMessage title={t('latex.pdfPane.readError')} text={pdf.error} /> : undefined} />
 }

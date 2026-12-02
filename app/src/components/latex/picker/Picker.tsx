@@ -1,6 +1,7 @@
 import { FileText, FolderSearch, Plus, Search, X } from 'lucide-react'
 import { useState } from 'react'
 
+import { t, tn } from '../../../i18n'
 import { call } from '../../../rpc'
 import type { Paper, Picker as PickerData } from '../../../types/latex'
 import { shortName } from '../../clusters/loginCopy'
@@ -14,6 +15,8 @@ import { ClusterSelect } from './ClusterSelect'
 import { NewPaper } from './NewPaper'
 import { OpenButton } from './OpenButton'
 import { matchPapers, matchProjects, mergeFound, openPath } from './papers'
+
+const DOCUMENTCLASS = '\\documentclass'
 
 type Folder = { name: string; cluster: string; clusterName: string; folder: string }
 
@@ -34,23 +37,23 @@ export function Picker({ data, onOpen, onReload }:
   const found = matchPapers(papers, filter)
   const connected = (id: string) => data.clusters.find((c) => c.id === id)?.connected
   const open = (c: string, p: string) => {
-    if (!connected(c)) { toast(`Connect to ${data.clusters.find((x) => x.id === c)?.name ?? c} first`); return }
+    if (!connected(c)) { toast(t('latex.picker.picker.connectFirst', { cluster: data.clusters.find((x) => x.id === c)?.name ?? c })); return }
     onOpen(c, p)
   }
 
   const search = async () => {
-    if (!live.length) { toast('Connect a cluster first'); return }
+    if (!live.length) { toast(t('latex.picker.picker.connectCluster')); return }
     setSearching(true)
     const results = await Promise.all(live.map((c) => call<Paper[]>('latex.scan', { cluster: c.id })
       .then((list) => [c.id, list] as const)
-      .catch((e: Error) => { toast(`${c.name}: search failed: ${e.message}`); return null })))
+      .catch((e: Error) => { toast(t('latex.picker.picker.searchFailed', { cluster: c.name, error: e.message })); return null })))
     const fresh = results.filter((r) => r !== null)
     setPapers(mergeFound(papers, fresh))
     setAt({ ...at, ...Object.fromEntries(fresh.map(([id]) => [id, Date.now() / 1000])) })
     setSearching(false)
   }
   const forget = (c: string, p: string) => call('latex.forget', { cluster: c, path: p })
-    .then(() => { toast('Removed from the list. The folder stays on the cluster'); onReload() })
+    .then(() => { toast(t('latex.picker.picker.removed')); onReload() })
     .catch((e: Error) => toast(e.message))
 
   const oldest = Math.min(...Object.values(at))
@@ -61,10 +64,10 @@ export function Picker({ data, onOpen, onReload }:
           <span className="flex-1" />
           <div className="relative">
             <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-dim" />
-            <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Find a paper"
+            <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t('latex.picker.picker.find')}
               className="h-9 w-56 rounded-lg bg-soft pr-3 pl-9 outline-none focus:ring-1 focus:ring-accent" />
           </div>
-          <Button kind="primary" onClick={() => setCreating(true)}><Plus size={16} /> New paper</Button>
+          <Button kind="primary" onClick={() => setCreating(true)}><Plus size={16} /> {t('latex.picker.picker.newPaper')}</Button>
         </div>
 
         <div className="divide-y divide-line border-y border-line">
@@ -77,9 +80,9 @@ export function Picker({ data, onOpen, onReload }:
                 <div className="truncate text-sm text-dim">
                   {shortName({ name: p.cluster_name })} · {short(p.path)}{p.main_tex ? ` · ${p.main_tex}` : ''}</div>
               </div>
-              {!connected(p.cluster) && <span className="text-xs text-dim">not connected</span>}
+              {!connected(p.cluster) && <span className="text-xs text-dim">{t('latex.picker.picker.notConnected')}</span>}
               <span className="w-28 text-right text-sm text-dim">{ago(p.opened)}</span>
-              <button aria-label="Remove from the list" title="Remove from the list (the folder stays)"
+              <button aria-label={t('latex.picker.picker.remove')} title={t('latex.picker.picker.removeTitle')}
                 onClick={(e) => { e.stopPropagation(); forget(p.cluster, p.path) }}
                 className="grid size-7 place-items-center rounded-md text-dim opacity-0 hover:bg-hover group-hover:opacity-100">
                 <X size={14} /></button>
@@ -88,20 +91,20 @@ export function Picker({ data, onOpen, onReload }:
             </div>
           ))}
           {!projects.length && <p className="px-4 py-6 text-center text-base text-dim">
-            {filter.trim() ? 'No project matches.' : 'No papers yet. Pick one found below, or make a new project.'}</p>}
+            {filter.trim() ? t('latex.picker.picker.noMatch') : t('latex.picker.picker.noPapers')}</p>}
         </div>
 
         <div className="mt-4 flex items-end gap-3">
           <div className="flex-1">
-            <h2 className="text-xs font-semibold tracking-wide text-dim uppercase">Papers found on the clusters</h2>
+            <h2 className="text-xs font-semibold tracking-wide text-dim uppercase">{t('latex.picker.picker.found')}</h2>
             <p className="mt-1 text-sm text-dim">
-              {searching ? 'Searching home, project and scratch for .tex files with \\documentclass…'
-                : papers.length ? `${papers.length} ${papers.length === 1 ? 'paper' : 'papers'}, newest first.${
-                  Number.isFinite(oldest) ? ` Searched ${ago(oldest)}.` : ''} Open one to add it to your projects.`
-                : 'Search home, project and scratch for .tex files with \\documentclass.'}</p>
+              {searching ? t('latex.picker.picker.searching', { command: DOCUMENTCLASS })
+                : papers.length ? Number.isFinite(oldest)
+                  ? tn('latex.picker.picker.countSearched', papers.length, { when: ago(oldest) }) : tn('latex.picker.picker.count', papers.length)
+                : t('latex.picker.picker.searchHint', { command: DOCUMENTCLASS })}</p>
           </div>
           <Button onClick={search} disabled={searching}>
-            {searching ? <Spinner size={16} /> : <FolderSearch size={16} />} Search</Button>
+            {searching ? <Spinner size={16} /> : <FolderSearch size={16} />} {t('latex.picker.picker.search')}</Button>
         </div>
         {found.length > 0 && (
           <div className="divide-y divide-line border-y border-line">
@@ -112,7 +115,7 @@ export function Picker({ data, onOpen, onReload }:
                 <div className="min-w-0 flex-1">
                   <div className="truncate">{p.title}</div>
                   <div className="truncate text-sm text-dim">{shortName({ name: p.cluster_name })} · {p.short} · {p.main}
-                    {p.others ? ` (+${p.others} more)` : ''}</div>
+                    {p.others ? ` ${t('latex.picker.picker.more', { n: p.others })}` : ''}</div>
                 </div>
                 <span className="w-28 text-right text-sm text-dim">{ago(p.mtime)}</span>
                 <OpenButton onClick={() => setOpenIn({ name: basename(p.folder), cluster: p.cluster,
@@ -122,13 +125,13 @@ export function Picker({ data, onOpen, onReload }:
           </div>
         )}
 
-        <h2 className="mt-4 text-xs font-semibold tracking-wide text-dim uppercase">Open a .tex file by path</h2>
+        <h2 className="mt-4 text-xs font-semibold tracking-wide text-dim uppercase">{t('latex.picker.picker.byPath')}</h2>
         <div className="flex gap-2">
           <ClusterSelect clusters={data.clusters} value={cluster} onChange={setCluster} />
           <input value={path} onChange={(e) => setPath(e.target.value)} placeholder="~/paper/main.tex"
             onKeyDown={(e) => e.key === 'Enter' && path.trim() && open(cluster, path.trim())}
             className={`${FIELD} flex-1 font-mono text-sm`} />
-          <Button disabled={!path.trim()} onClick={() => open(cluster, path.trim())}>Open</Button>
+          <Button disabled={!path.trim()} onClick={() => open(cluster, path.trim())}>{t('common.open')}</Button>
         </div>
       </div>
       {openIn && <OpenDialog {...openIn} onClose={() => setOpenIn(null)} />}

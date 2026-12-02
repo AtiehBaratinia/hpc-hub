@@ -1,6 +1,8 @@
 // GitHub turned down git's sign-in (kind "github-auth"): a short guide to sign in with gh, GitHub's own tool, which
 // the Papers' git then uses for github.com. The sign-in runs in a terminal on the cluster (signIn.ts).
 
+import { t } from '../../../i18n'
+
 export const GITHUB_AUTH = 'github-auth'
 
 /** How gh is on the cluster: not installed, not signed in, or signed in as an account with no access. */
@@ -19,28 +21,20 @@ export function ghDetails(kind?: string, details?: unknown): GhDetails | null {
     repo: typeof d.repo === 'string' ? d.repo : '' }
 }
 
-const CODE = 'gh shows a one-time code: open github.com/login/device in your browser, type the code and approve.'
-const BACK = 'Come back here and press Try again.'
-
 export function ghGuide(d: GhDetails): GhGuide {
-  const repo = d.repo || 'this repository'
-  const setupGit = 'Optional: run gh auth setup-git in a terminal on the cluster, and the git you run yourself uses '
-    + 'gh for github.com too (it adds gh to ~/.gitconfig). HPC Hub uses gh without it.'
+  const code = t('latex.git.github.code', { url: 'github.com/login/device' })
+  const back = t('latex.git.github.back')
+  const repo = d.repo || t('latex.git.github.thisRepo')
+  const setupGit = t('latex.git.github.setupGit', { command: 'gh auth setup-git', file: '~/.gitconfig' })
   if (d.gh === 'missing') {
-    return { title: 'Sign in to GitHub with gh', button: 'Install gh and sign in', setupGit, steps: [
-      `GitHub turned down the sign-in git has on the cluster for ${repo}.`,
-      "HPC Hub can install gh, GitHub's own tool, in your home folder (no root needed), then start its sign-in "
-        + 'in a terminal.',
-      CODE, BACK] }
+    return { title: t('latex.git.github.title'), button: t('latex.git.github.install'), setupGit, steps: [
+      t('latex.git.github.turnedDown', { repo }), t('latex.git.github.canInstall'), code, back] }
   }
   if (d.gh === 'signed-out') {
-    return { title: 'Sign in to GitHub with gh', button: 'Sign in with GitHub (gh)', setupGit, steps: [
-      `GitHub turned down the sign-in git has on the cluster for ${repo}. gh is installed, but not signed in.`,
-      'Sign in with gh in a terminal: HPC Hub then uses it for github.com.', CODE, BACK] }
+    return { title: t('latex.git.github.title'), button: t('latex.git.github.signIn'), setupGit, steps: [
+      t('latex.git.github.notSignedIn', { repo }), t('latex.git.github.signInThere'), code, back] }
   }
-  const who = d.account || 'your account'
-  return { title: `${who} has no access to ${repo}`, button: 'Sign in with GitHub (gh)', setupGit, steps: [
-    `gh is signed in to GitHub as ${who}, and GitHub says ${who} can't reach ${repo}.`,
-    `Ask the owner of ${repo} to add ${who} (with write access, to push), then press Try again.`,
-    'Or sign in with gh as the account that has access.'] }
+  const who = d.account || t('latex.git.github.yourAccount')
+  return { title: t('latex.git.github.noAccessTitle', { who, repo }), button: t('latex.git.github.signIn'), setupGit, steps: [
+    t('latex.git.github.noAccess', { who, repo }), t('latex.git.github.askOwner', { repo, who }), t('latex.git.github.otherAccount')] }
 }

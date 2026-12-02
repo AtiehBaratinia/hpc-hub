@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, ChevronRight, Copy } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
+import { t } from '../../../i18n'
 import { useGo } from '../../../nav'
 import { call, type CallError } from '../../../rpc'
 import type { GitInfo } from '../../../types/latex'
@@ -15,7 +16,7 @@ import { signInWithGh } from './signIn'
 import { Prop } from './Prop'
 import { lastLine, type Where } from './where'
 
-const DONE = { commit: 'Committed', pull: 'Pulled', push: 'Pushed' }
+const DONE = { commit: 'latex.git.gitDialog.committed', pull: 'latex.git.gitDialog.pulled', push: 'latex.git.gitDialog.pushed' } as const
 
 export function GitDialog({ where, before, onClose, onPulled }:
   { where: Where; before: () => Promise<boolean>; onClose: () => void; onPulled: () => void }) {
@@ -37,7 +38,7 @@ export function GitDialog({ where, before, onClose, onPulled }:
     setBusy(what)
     try {
       await call(`latex.git_${what}`, what === 'commit' ? { ...where, message } : where)
-      toast(DONE[what])
+      toast(t(DONE[what]))
       if (what === 'commit') setMessage('')
       if (what === 'pull') onPulled()
       load()
@@ -45,64 +46,64 @@ export function GitDialog({ where, before, onClose, onPulled }:
       const err = e as CallError
       const gh = ghDetails(err.kind, err.details)
       // GitHub turned down the sign-in: sign in with gh in a terminal, then Pull or Push again
-      toast(`Git: ${lastLine(err.message)}`, gh ? { stay: true, report: false, action: { label: ghGuide(gh).button,
+      toast(t('latex.git.gitDialog.gitError', { error: lastLine(err.message) }), gh ? { stay: true, report: false, action: { label: ghGuide(gh).button,
         run: () => void signInWithGh(where.cluster, go).catch((x: Error) => toast(x.message, { kind: 'error' })) } }
         : undefined)
     } finally { setBusy('') }
   }
-  const copy = (url: string) => navigator.clipboard.writeText(url).then(() => toast('Copied'))
-    .catch(() => toast('Could not copy'))
+  const copy = (url: string) => navigator.clipboard.writeText(url).then(() => toast(t('common.copied')))
+    .catch(() => toast(t('common.couldNotCopy')))
 
   return (
     <>
-      <Dialog title="Git" onClose={onClose} width={720}>
+      <Dialog title={t('latex.git.gitDialog.title')} onClose={onClose} width={720}>
         {error ? <p className="py-8 text-center text-bad">{error} <ReportLink className="ml-1" error={error} /></p>
           : !info ? <div className="grid h-60 place-items-center"><Spinner size={24} /></div>
-          : !info.root ? <p className="py-8 text-center text-dim">{where.folder} is not a git repository.</p>
+          : !info.root ? <p className="py-8 text-center text-dim">{t('latex.git.gitDialog.notRepo', { folder: where.folder })}</p>
           : <div className="flex flex-col gap-5 pb-2 text-base">
             <section>
-              <h3 className="mb-2 font-semibold">Repository</h3>
+              <h3 className="mb-2 font-semibold">{t('latex.git.gitDialog.repository')}</h3>
               <div className="divide-y divide-line rounded-xl bg-card shadow-[var(--shadow-card)]">
-                <Prop label="Folder" value={info.root} />
-                <Prop label="Branch" value={info.branch || '(detached)'} />
+                <Prop label={t('latex.git.gitDialog.folder')} value={info.root} />
+                <Prop label={t('latex.git.gitDialog.branch')} value={info.branch || t('latex.git.gitDialog.detached')} />
                 {info.remotes.length ? info.remotes.map((r) => (
-                  <Prop key={r.name} label={`Remote ${r.name}`} value={r.url}
-                    action={<button aria-label="Copy address" title="Copy address" onClick={() => copy(r.url)}
+                  <Prop key={r.name} label={t('latex.git.gitDialog.remoteNamed', { name: r.name })} value={r.url}
+                    action={<button aria-label={t('latex.git.gitDialog.copyAddress')} title={t('latex.git.gitDialog.copyAddress')} onClick={() => copy(r.url)}
                       className="grid size-7 place-items-center rounded-md hover:bg-hover"><Copy size={14} /></button>} />
-                )) : <Prop label="Remote" value="none" />}
+                )) : <Prop label={t('latex.git.gitDialog.remote')} value={t('latex.git.gitDialog.none')} />}
               </div>
             </section>
             <section>
               <div className="mb-2 flex items-center gap-2">
-                <h3 className="font-semibold">Changes</h3>
+                <h3 className="font-semibold">{t('latex.git.gitDialog.changes')}</h3>
                 <span className="flex-1 text-sm text-dim">
-                  {info.changes.length ? `${info.changes.length} changed files` : 'Nothing to commit'}</span>
+                  {info.changes.length ? t('latex.git.gitDialog.changedFiles', { n: info.changes.length }) : t('latex.git.gitDialog.nothingToCommit')}</span>
                 <Button className="!h-8" disabled={!!busy} onClick={() => run('pull')}>
-                  {busy === 'pull' ? <Spinner size={14} /> : <ArrowDown size={14} />} Pull</Button>
+                  {busy === 'pull' ? <Spinner size={14} /> : <ArrowDown size={14} />} {t('latex.git.gitDialog.pull')}</Button>
                 <Button className="!h-8" disabled={!!busy} onClick={() => run('push')}>
-                  {busy === 'push' ? <Spinner size={14} /> : <ArrowUp size={14} />} Push</Button>
+                  {busy === 'push' ? <Spinner size={14} /> : <ArrowUp size={14} />} {t('latex.git.gitDialog.push')}</Button>
               </div>
               <div className="divide-y divide-line overflow-hidden rounded-xl bg-card shadow-[var(--shadow-card)]">
                 {info.changes.slice(0, 30).map((c) => (
                   <div key={c.path} className="flex items-center gap-3 px-4 py-2 text-sm">
                     <span className={`w-6 font-mono font-semibold ${c.status === '??' ? 'text-ok' : c.status.includes('D')
-                      ? 'text-bad' : 'text-warn'}`}>{c.status === '??' ? 'new' : c.status}</span>
+                      ? 'text-bad' : 'text-warn'}`}>{c.status === '??' ? t('latex.git.gitDialog.new') : c.status}</span>
                     <span className="truncate font-mono">{c.path}</span>
                   </div>
                 ))}
                 <div className="flex gap-2 p-2">
-                  <input value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Commit message"
+                  <input value={message} onChange={(e) => setMessage(e.target.value)} placeholder={t('latex.git.gitDialog.messagePlaceholder')}
                     onKeyDown={(e) => e.key === 'Enter' && message.trim() && run('commit')}
                     className="h-9 flex-1 rounded-md bg-pill px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus" />
                   <Button kind="suggested" disabled={!message.trim() || !info.changes.length || !!busy}
-                    onClick={() => run('commit')}>{busy === 'commit' && <Spinner size={14} />} Commit</Button>
+                    onClick={() => run('commit')}>{busy === 'commit' && <Spinner size={14} />} {t('latex.git.gitDialog.commit')}</Button>
                 </div>
               </div>
-              <p className="mt-1.5 text-xs text-dim">Commit takes every change except LaTeX build files.</p>
+              <p className="mt-1.5 text-xs text-dim">{t('latex.git.gitDialog.commitNote')}</p>
             </section>
             <section>
-              <h3 className="mb-2 font-semibold">History <span className="font-normal text-dim">
-                · last {info.history.length} commits</span></h3>
+              <h3 className="mb-2 font-semibold">{t('latex.git.gitDialog.history')} <span className="font-normal text-dim">
+                {t('latex.git.gitDialog.lastCommits', { n: info.history.length })}</span></h3>
               <div className="divide-y divide-line overflow-hidden rounded-xl bg-card shadow-[var(--shadow-card)]">
                 {info.history.map((c) => (
                   <button key={c.hash} onClick={() => setShown(c)}
@@ -115,7 +116,7 @@ export function GitDialog({ where, before, onClose, onPulled }:
                     <ChevronRight size={16} className="text-dim" />
                   </button>
                 ))}
-                {!info.history.length && <p className="px-4 py-3 text-sm text-dim">No commits yet.</p>}
+                {!info.history.length && <p className="px-4 py-3 text-sm text-dim">{t('latex.git.gitDialog.noCommits')}</p>}
               </div>
             </section>
           </div>}

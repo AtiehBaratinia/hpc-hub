@@ -2,6 +2,7 @@ import type { Extension } from '@codemirror/state'
 import { ArrowRight, FileText } from 'lucide-react'
 import { lazy, Suspense, type ReactNode, type RefObject } from 'react'
 
+import { t } from '../../i18n'
 import type { Issue } from '../../types/latex'
 import { ReportLink } from '../report/ReportLink'
 import { Spinner } from '../ui/Spinner'
@@ -34,12 +35,12 @@ export function EditorPane({ doc, error, name, dirty, issues, words, editor, ext
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line bg-header pl-3 pr-1.5 text-sm">
         <FileText size={14} className="shrink-0 text-dim" />
         <span className="truncate font-semibold" title={doc?.path}>{name}</span>
-        {dirty && <span className="size-2 shrink-0 rounded-full bg-accent" title="Not saved yet" />}
+        {dirty && <span className="size-2 shrink-0 rounded-full bg-accent" title={t('latex.editorPane.notSaved')} />}
         <span className="flex-1" />
         {blameButton}
-        <button onClick={() => editor.current && onToPdf(editor.current.line())} title="Show this line in the PDF (Ctrl+J)"
+        <button onClick={() => editor.current && onToPdf(editor.current.line())} title={t('latex.editorPane.toPdfTitle')}
           className="flex h-7 items-center gap-1 rounded-md px-2 text-dim hover:bg-hover hover:text-text">
-          To PDF <ArrowRight size={14} /></button>
+          {t('latex.editorPane.toPdf')} <ArrowRight size={14} /></button>
       </div>
       <div className="min-h-0 flex-1">
         {error ? <p className="p-6 text-center text-sm text-bad">{error} <ReportLink className="ml-1" error={error} /></p>

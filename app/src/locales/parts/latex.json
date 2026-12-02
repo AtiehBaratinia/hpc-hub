@@ -1,4 +1,279 @@
 {
+  "ago": {
+    "justNow": "just now",
+    "minutes": {
+      "one": "{n} minute ago",
+      "other": "{n} minutes ago"
+    },
+    "hours": {
+      "one": "{n} hour ago",
+      "other": "{n} hours ago"
+    },
+    "days": {
+      "one": "{n} day ago",
+      "other": "{n} days ago"
+    }
+  },
+  "issues": {
+    "compiled": "Compiled",
+    "compiledWarnings": {
+      "one": "Compiled with {n} warning",
+      "other": "Compiled with {n} warnings"
+    },
+    "failedErrors": {
+      "one": "Build failed with {n} error",
+      "other": "Build failed with {n} errors"
+    },
+    "failed": "Build failed, see the log"
+  },
+  "project": {
+    "notInPdf": "This line is not in the PDF",
+    "noSource": "No source for that spot",
+    "notInProject": "{file} is not in the project",
+    "pdfBuild": "The PDF build",
+    "agent": "The agent",
+    "saving": "Saving…",
+    "notSaved": "Not saved",
+    "saved": "Saved"
+  },
+  "projectBar": {
+    "toggleFiles": "Show or hide the files",
+    "close": "Close project"
+  },
+  "viewSwitch": {
+    "label": "Show",
+    "editor": "Editor",
+    "split": "Both",
+    "pdf": "PDF",
+    "reader": "Reader"
+  },
+  "buildButton": {
+    "recompileTitle": "Save and build (Ctrl+Enter)",
+    "compiling": "Compiling",
+    "recompile": "Recompile",
+    "menuLabel": "Download PDF and build settings",
+    "menuTitle": "Download PDF, build settings",
+    "downloadPdf": "Download PDF"
+  },
+  "buildSettings": {
+    "saved": "Build settings saved",
+    "couldNotSave": "Could not save: {error}",
+    "buildOnSave": "Build each time you save",
+    "buildOn": "Build on {cluster}",
+    "engine": "Engine",
+    "before": "Before the build",
+    "onNode": "Build on my compute node",
+    "save": "Save settings"
+  },
+  "build": {
+    "couldNotBuild": "Could not build: {error}"
+  },
+  "doc": {
+    "couldNotSave": "Could not save: {error}"
+  },
+  "editorPane": {
+    "notSaved": "Not saved yet",
+    "toPdfTitle": "Show this line in the PDF (Ctrl+J)",
+    "toPdf": "To PDF"
+  },
+  "logsButton": {
+    "title": "Logs and issues"
+  },
+  "logs": {
+    "title": "Logs and issues",
+    "building": "Building…",
+    "stopped": "Stopped",
+    "builtIn": "Built in {seconds} s",
+    "failed": "Build failed",
+    "stop": "Stop",
+    "back": "Back to the PDF",
+    "errors": {
+      "one": "{n} error",
+      "other": "{n} errors"
+    },
+    "warnings": {
+      "one": "{n} warning",
+      "other": "{n} warnings"
+    },
+    "nothingYet": "Nothing built yet. Press Recompile.",
+    "level": {
+      "error": "Error",
+      "warning": "Warning",
+      "box": "Bad box"
+    },
+    "where": {
+      "file": "{level} · {file}",
+      "line": "{level}, line {line}",
+      "fileLine": "{level} · {file}, line {line}"
+    },
+    "rawLog": "Raw log"
+  },
+  "pdfPane": {
+    "downloadPdf": "Download PDF",
+    "noPdf": "No PDF yet",
+    "noPdfText": "Press Recompile to build it on the cluster.",
+    "readError": "Could not read the PDF"
+  },
+  "pdfDownload": {
+    "compiling": "Compiling: download the PDF when the build ends",
+    "ready": "Download the PDF to this computer",
+    "none": "No PDF yet: press Recompile to build it first",
+    "readError": "Could not read the PDF: {error}",
+    "looking": "Looking for the PDF…",
+    "savedTo": "Saved {name} to {folder}",
+    "saved": "Saved {name}",
+    "cancelled": "PDF download cancelled",
+    "failed": "Could not download the PDF: {error}",
+    "showInFolder": "Show in folder",
+    "couldNotShow": "Could not show it: {error}",
+    "downloading": "Downloading {name}…"
+  },
+  "page": {
+    "couldNotLoad": "Could not load your papers",
+    "whichMain": "Which file builds the PDF?",
+    "manyMains": "More than one .tex file in {folder} has {command}."
+  },
+  "files": {
+    "fileTree": {
+      "mainTitle": "Main file: Build compiles this",
+      "setMain": "Set as main file",
+      "newFileMenu": "New file…",
+      "newFolderMenu": "New folder…",
+      "copyPath": "Copy path",
+      "renameMenu": "Rename…",
+      "deleteMenu": "Delete…",
+      "title": "Files",
+      "newFile": "New file",
+      "newFolder": "New folder",
+      "hint": "Drag files to move them. Right-click for more."
+    },
+    "actions": {
+      "failed": "Failed: {error}",
+      "topFolder": "the top folder",
+      "cantOpen": "{name} can't be opened here",
+      "moved": "Moved {name} to {folder}",
+      "newFileIn": "New file in {folder}",
+      "newFolderIn": "New folder in {folder}",
+      "create": "Create",
+      "created": "Created {name}",
+      "renameTitle": "Rename {name}",
+      "renamed": "Renamed to {name}",
+      "deleteTitle": "Delete {name}?",
+      "removedFrom": "It is removed from {cluster}.",
+      "removedWithAll": "It is removed from {cluster} with everything inside.",
+      "deleted": "Deleted {name}",
+      "mainFile": "Main file: {name}",
+      "copied": "Copied {path}"
+    }
+  },
+  "git": {
+    "gitMenu": {
+      "title": "Pull, push, commit and history",
+      "button": "Git",
+      "latest": "Get the latest",
+      "latestHint": "from the remote",
+      "push": "Push",
+      "pushHint": "pulls first",
+      "timeline": "Timeline",
+      "timelineHint": "compare any two",
+      "more": "Commit, history and remote…"
+    },
+    "gitDialog": {
+      "title": "Git",
+      "committed": "Committed",
+      "pulled": "Pulled",
+      "pushed": "Pushed",
+      "gitError": "Git: {error}",
+      "notRepo": "{folder} is not a git repository.",
+      "repository": "Repository",
+      "folder": "Folder",
+      "branch": "Branch",
+      "detached": "(detached)",
+      "remoteNamed": "Remote {name}",
+      "copyAddress": "Copy address",
+      "remote": "Remote",
+      "none": "none",
+      "changes": "Changes",
+      "changedFiles": "{n} changed files",
+      "nothingToCommit": "Nothing to commit",
+      "pull": "Pull",
+      "push": "Push",
+      "new": "new",
+      "messagePlaceholder": "Commit message",
+      "commit": "Commit",
+      "commitNote": "Commit takes every change except LaTeX build files.",
+      "history": "History",
+      "lastCommits": "· last {n} commits",
+      "noCommits": "No commits yet."
+    },
+    "ghGuide": {
+      "couldNotOpen": "Could not open the sign-in: {error}"
+    },
+    "github": {
+      "title": "Sign in to GitHub with gh",
+      "install": "Install gh and sign in",
+      "signIn": "Sign in with GitHub (gh)",
+      "setupGit": "Optional: run {command} in a terminal on the cluster, and the git you run yourself uses gh for github.com too (it adds gh to {file}). HPC Hub uses gh without it.",
+      "code": "gh shows a one-time code: open {url} in your browser, type the code and approve.",
+      "back": "Come back here and press Try again.",
+      "thisRepo": "this repository",
+      "yourAccount": "your account",
+      "turnedDown": "GitHub turned down the sign-in git has on the cluster for {repo}.",
+      "canInstall": "HPC Hub can install gh, GitHub's own tool, in your home folder (no root needed), then start its sign-in in a terminal.",
+      "notSignedIn": "GitHub turned down the sign-in git has on the cluster for {repo}. gh is installed, but not signed in.",
+      "signInThere": "Sign in with gh in a terminal: HPC Hub then uses it for github.com.",
+      "noAccessTitle": "{who} has no access to {repo}",
+      "noAccess": "gh is signed in to GitHub as {who}, and GitHub says {who} can't reach {repo}.",
+      "askOwner": "Ask the owner of {repo} to add {who} (with write access, to push), then press Try again.",
+      "otherAccount": "Or sign in with gh as the account that has access."
+    },
+    "signIn": {
+      "banner": "Signed in? Go back to the paper and press Try again.",
+      "back": "Back to the paper"
+    }
+  },
+  "picker": {
+    "picker": {
+      "connectFirst": "Connect to {cluster} first",
+      "connectCluster": "Connect a cluster first",
+      "searchFailed": "{cluster}: search failed: {error}",
+      "removed": "Removed from the list. The folder stays on the cluster",
+      "find": "Find a paper",
+      "newPaper": "New paper",
+      "notConnected": "not connected",
+      "remove": "Remove from the list",
+      "removeTitle": "Remove from the list (the folder stays)",
+      "noMatch": "No project matches.",
+      "noPapers": "No papers yet. Pick one found below, or make a new project.",
+      "found": "Papers found on the clusters",
+      "searching": "Searching home, project and scratch for .tex files with {command}…",
+      "count": {
+        "one": "{n} paper, newest first. Open one to add it to your projects.",
+        "other": "{n} papers, newest first. Open one to add it to your projects."
+      },
+      "countSearched": {
+        "one": "{n} paper, newest first. Searched {when}. Open one to add it to your projects.",
+        "other": "{n} papers, newest first. Searched {when}. Open one to add it to your projects."
+      },
+      "searchHint": "Search home, project and scratch for .tex files with {command}.",
+      "search": "Search",
+      "more": "(+{n} more)",
+      "byPath": "Open a .tex file by path"
+    },
+    "newPaper": {
+      "title": "New paper",
+      "create": "Create",
+      "name": "Name",
+      "cluster": "Cluster",
+      "folder": "In the folder",
+      "git": "Start a git repository",
+      "note": "Makes main.tex and a .gitignore for LaTeX build files."
+    },
+    "clusterSelect": {
+      "label": "Cluster",
+      "notConnected": "{name} (not connected)"
+    }
+  },
   "reader": {
     "readingSettings": "Reading settings",
     "reader": {
