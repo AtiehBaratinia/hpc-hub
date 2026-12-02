@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import { t } from '../../i18n'
 import { useGo } from '../../nav'
 import { call } from '../../rpc'
 import type { ToolSetup } from '../../types/tools'
@@ -45,8 +46,8 @@ export function AskAllDialog({ setup, folder: start = '', onClose, onBack }:
   const chosen = setup.agents.filter((a) => picked[a.id] && usable(a.id)).map((a) => a.id)
 
   const ask = () => {
-    if (!prompt.trim()) { setNote('Write a prompt first'); return }
-    if (!chosen.length) { setNote('Pick at least one agent'); return }
+    if (!prompt.trim()) { setNote(t('terminals.tools.askAll.promptFirst')); return }
+    if (!chosen.length) { setNote(t('terminals.tools.askAll.pickAgent')); return }
     const where = folder.trim() || '~'
     onClose()
     startAsk(setup.id, { folder: where, out: out.trim() || answersFolder(where), prompt, agents: chosen, discuss,
@@ -54,36 +55,36 @@ export function AskAllDialog({ setup, folder: start = '', onClose, onBack }:
   }
 
   return (
-    <EDialog title={`Ask all on ${shortName(setup)}`} width={560} onClose={onClose} onBack={onBack}
-      actions={<MainButton disabled={!setup.node && !fits} onClick={ask}>Ask all</MainButton>}>
+    <EDialog title={t('terminals.tools.askAll.title', { cluster: shortName(setup) })} width={560} onClose={onClose} onBack={onBack}
+      actions={<MainButton disabled={!setup.node && !fits} onClick={ask}>{t('terminals.tools.askAll.ask')}</MainButton>}>
       <div className="px-5">
         {note && <p className="pb-1 font-semibold text-bad">{note}</p>}
-        <TextArea label="Prompt" value={prompt} rows={5} autoFocus
+        <TextArea label={t('terminals.tools.askAll.prompt')} value={prompt} rows={5} autoFocus
           onChange={(e) => { setPrompt(e.target.value); setNote('') }}
-          placeholder="Which of these two plotting scripts is easier to maintain, and why?" />
+          placeholder={t('terminals.tools.askAll.promptExample')} />
         <FolderField cluster={setup} value={folder} onChange={setFolder} />
-        <Field label="Answers go to" value={out} placeholder="A new folder inside the one above"
+        <Field label={t('terminals.tools.askAll.answersTo')} value={out} placeholder={t('terminals.tools.askAll.answersToPlaceholder')}
           onChange={(e) => setOut(e.target.value)} />
       </div>
-      <Section title="Who answers" note={checkError ? 'Could not check which agents are installed.'
-        : !found ? 'Checking which ones are installed' : undefined}>
+      <Section title={t('terminals.tools.askAll.who')} note={checkError ? t('terminals.tools.askAll.couldNotCheck')
+        : !found ? t('terminals.tools.askAll.checking') : undefined}>
         {setup.agents.map((a) => (
           <IconToggleRow key={a.id} icon={agentIcon(a.id)} label={a.name} disabled={!usable(a.id)}
-            checked={Boolean(picked[a.id]) && usable(a.id)} sub={usable(a.id) ? undefined : 'Not installed'}
+            checked={Boolean(picked[a.id]) && usable(a.id)} sub={usable(a.id) ? undefined : t('terminals.tools.askAll.notInstalled')}
             onChange={(on) => { if (usable(a.id)) { setPicked({ ...picked, [a.id]: on }); setNote('') } }} />
         ))}
-        <ToggleRow label="Let them read each other's answers" checked={discuss} onChange={setDiscuss}
-          sub="Each one answers again after reading the others" />
+        <ToggleRow label={t('terminals.tools.askAll.discuss')} checked={discuss} onChange={setDiscuss}
+          sub={t('terminals.tools.askAll.discussNote')} />
       </Section>
       {setup.node
-        ? <div className="pt-5"><List><Row label="Compute node" value={setup.node} /></List></div>
+        ? <div className="pt-5"><List><Row label={t('terminals.tools.node.compute')} value={setup.node} /></List></div>
         : <>
             <section className="pt-5">
-              <h3 className="px-5 pb-1 text-xs font-semibold tracking-wide text-dim uppercase">Compute node</h3>
-              <p className="px-5 pb-2.5 text-sm text-dim">You have no node yet, so it asks for one.</p>
+              <h3 className="px-5 pb-1 text-xs font-semibold tracking-wide text-dim uppercase">{t('terminals.tools.node.compute')}</h3>
+              <p className="px-5 pb-2.5 text-sm text-dim">{t('terminals.tools.node.noNode')}</p>
               <NodeFields cluster={setup.id} value={profile} onChange={setProfile} onValid={setFits} now />
             </section>
-            <Section><ToggleRow label="Use this size next time" checked={remember} onChange={setRemember} /></Section>
+            <Section><ToggleRow label={t('terminals.tools.askAll.rememberSize')} checked={remember} onChange={setRemember} /></Section>
           </>}
     </EDialog>
   )

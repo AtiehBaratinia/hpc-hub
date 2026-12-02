@@ -1,15 +1,16 @@
+import { t } from '../../i18n'
 import type { Profile } from '../../types/clusters'
 
 /** Today 14:03, Yesterday 09:10, Mar 04 16:20, Mar 04 2024 */
 export function when(ts: number): string {
-  const t = new Date(ts * 1000)
+  const at = new Date(ts * 1000)
   const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-  const days = Math.round((day(new Date()) - day(t)) / 86400000)
-  const clock = t.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-  if (days <= 0) return `Today ${clock}`
-  if (days === 1) return `Yesterday ${clock}`
-  const date = t.toLocaleDateString('en-US', { month: 'short', day: '2-digit' })
-  return days < 300 ? `${date} ${clock}` : `${date} ${t.getFullYear()}`
+  const days = Math.round((day(new Date()) - day(at)) / 86400000)
+  const clock = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  if (days <= 0) return t('terminals.tools.when.today', { time: clock })
+  if (days === 1) return t('terminals.tools.when.yesterday', { time: clock })
+  const date = at.toLocaleDateString('en-US', { month: 'short', day: '2-digit' })
+  return days < 300 ? `${date} ${clock}` : `${date} ${at.getFullYear()}`
 }
 
 export const short = (path: string, home: string) =>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import { t } from '../../i18n'
 import { useGo } from '../../nav'
 import { call } from '../../rpc'
 import type { AgentInfo, Chats, ToolSetup } from '../../types/tools'
@@ -60,23 +61,24 @@ export function AgentDialog({ setup, agent: a, project = '', onClose, onBack }:
     const hay = `${c.name} ${c.first} ${c.last} ${c.cwd}`.toLowerCase()
     return words.every((w) => hay.includes(w))
   })
-  const where = project ? `in ${basename(project)}` : `on ${shortName(setup)}`
-  const status = error ? `Could not read chats: ${error}` : !chats ? 'Loading your chats'
-    : list.length ? (chats.cached ? 'Checking for newer ones' : '')
-      : project ? 'No chats here yet.' : 'No chats yet.'
+  const title = project ? t('terminals.tools.agent.titleIn', { agent: a.name, folder: basename(project) })
+    : t('terminals.tools.agent.titleOn', { agent: a.name, cluster: shortName(setup) })
+  const status = error ? t('terminals.tools.agent.couldNotRead', { error }) : !chats ? t('terminals.tools.agent.loading')
+    : list.length ? (chats.cached ? t('terminals.tools.agent.checking') : '')
+      : project ? t('terminals.tools.agent.noneHere') : t('terminals.tools.agent.none')
 
   return (
-    <EDialog title={`${a.name} ${where}`} icon={agentIcon(a.id)} width={560} onClose={onClose} onBack={onBack}
-      actions={<MainButton disabled={asks && !fits} onClick={() => run(folder.trim() || '~', '')}>Start</MainButton>}>
+    <EDialog title={title} icon={agentIcon(a.id)} width={560} onClose={onClose} onBack={onBack}
+      actions={<MainButton disabled={asks && !fits} onClick={() => run(folder.trim() || '~', '')}>{t('terminals.tools.agent.start')}</MainButton>}>
       <div className="px-5">
-        <TextArea label="Task (optional)" value={task} rows={3} onChange={(e) => setTask(e.target.value)}
-          placeholder="Fix the failing test in train.py" />
+        <TextArea label={t('terminals.tools.agent.task')} value={task} rows={3} onChange={(e) => setTask(e.target.value)}
+          placeholder={t('terminals.tools.agent.taskExample')} />
         <FolderField cluster={setup} value={folder} onChange={setFolder} />
       </div>
       <Section>
-        <ToggleRow label="Use a new compute node" checked={newNode} onChange={setNewNode}
-          sub={newNode ? 'A node just for this agent' : setup.node ? `Shares ${setup.node} with your terminals`
-            : 'Gets a node when it starts'} />
+        <ToggleRow label={t('terminals.tools.agent.newNode')} checked={newNode} onChange={setNewNode}
+          sub={newNode ? t('terminals.tools.agent.newNodeOwn') : setup.node ? t('terminals.tools.agent.newNodeShares', { node: setup.node })
+            : t('terminals.tools.agent.newNodeLater')} />
         {a.remote_label && <ToggleRow label={a.remote_label} sub={a.remote_hint} checked={remote}
           onChange={setRemote} />}
         {a.options.map((o) => (
@@ -88,14 +90,14 @@ export function AgentDialog({ setup, agent: a, project = '', onClose, onBack }:
       </Section>
       {asks && <section className="pt-5">
         <h3 className="px-5 pb-1 text-xs font-semibold tracking-wide text-dim uppercase">
-          {newNode ? 'New compute node' : 'Compute node'}</h3>
-        <p className="px-5 pb-2.5 text-sm text-dim">{newNode ? 'Asked for when the agent starts.'
-          : 'You have no node yet, so it asks for one.'}</p>
+          {newNode ? t('terminals.tools.node.newCompute') : t('terminals.tools.node.compute')}</h3>
+        <p className="px-5 pb-2.5 text-sm text-dim">{newNode ? t('terminals.tools.agent.askedWhenStarts')
+          : t('terminals.tools.node.noNode')}</p>
         <NodeFields cluster={setup.id} value={profile} onChange={setProfile} onValid={setFits} now />
       </section>}
-      <Section title={project ? 'Or continue a chat here' : 'Or continue a chat'} note={status || undefined}>
+      <Section title={project ? t('terminals.tools.agent.continueHere') : t('terminals.tools.agent.continue')} note={status || undefined}>
         {list.length > 6 && <div className="border-b border-line px-5 py-2">
-          <SearchField value={query} onChange={setQuery} placeholder="Search chats" /></div>}
+          <SearchField value={query} onChange={setQuery} placeholder={t('terminals.tools.agent.search')} /></div>}
         {!chats && !error && <div className="grid place-items-center border-b border-line py-5"><Spinner /></div>}
         {shown.map((c) => (
           <Row key={c.id} label={c.name} onPress={() => run(c.cwd || '~', c.id, c.name.slice(0, 40))}

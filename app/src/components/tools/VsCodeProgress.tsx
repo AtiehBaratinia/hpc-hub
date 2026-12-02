@@ -3,6 +3,7 @@
 import { Check, Copy, ExternalLink, Square, TerminalSquare, TriangleAlert } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 
+import { t, tx, type TextKey } from '../../i18n'
 import { useGo } from '../../nav'
 import type { Target, VsStatus } from '../../types/tools'
 import { openLink } from '../app/openLink'
@@ -56,14 +57,15 @@ function Step({ state, title, sub, children }:
 const ORDER = ['queued', 'starting', 'login', 'ready'] as const
 
 function when(start: string) {
-  const t = new Date(start)
-  if (Number.isNaN(t.getTime())) return ''
-  const mins = Math.round((t.getTime() - Date.now()) / 60000)
-  const clock = t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  return mins <= 1 ? 'any moment now' : mins < 90 ? `in about ${mins} min (${clock})` : `around ${clock}`
+  const at = new Date(start)
+  if (Number.isNaN(at.getTime())) return ''
+  const mins = Math.round((at.getTime() - Date.now()) / 60000)
+  const clock = at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return mins <= 1 ? t('terminals.tools.vscode.anyMoment') : mins < 90 ? t('terminals.tools.vscode.inAbout', { minutes: mins, clock }) : t('terminals.tools.vscode.around', { clock })
 }
 
-const WAIT: Record<string, string> = { Priority: 'other jobs are ahead', Resources: 'waiting for a free node' }
+// Slurm's reason for the wait, in words
+const WAIT: Record<string, TextKey> = { Priority: 'terminals.tools.vscode.waitPriority', Resources: 'terminals.tools.vscode.waitResources' }
 
 /** The job's steps, live, with the GitHub code to type when it asks, and Open, Show log and Stop. */
 export function Progress({ w, onNew, onClose }: { w: VsWatch; onNew: () => void; onClose: () => void }) {
@@ -76,17 +78,17 @@ export function Progress({ w, onNew, onClose }: { w: VsWatch; onNew: () => void;
   const past = (p: typeof ORDER[number]): StepState =>
     at > ORDER.indexOf(p) ? 'done' : at === ORDER.indexOf(p) ? 'now' : 'todo'
   const ended = phase === 'ended'
-  const where = w.target === 'desktop' ? 'the VS Code app' : 'the browser'
+  const where = w.target === 'desktop' ? t('terminals.tools.vscode.theApp') : t('terminals.tools.vscode.theBrowser')
   const other: Target = w.target === 'desktop' ? 'browser' : 'desktop'
 
   async function stop() {
     setStopping('busy')
     try {
       await stopVscode(w.cluster, w.job)
-      toast(`Stopped VS Code job ${w.job}`)
+      toast(t('terminals.tools.vscode.stopped', { job: w.job }))
       onClose()
     } catch (e) {
-      toast(`Could not stop VS Code job ${w.job}: ${(e as Error).message}`, { kind: 'error' })
+      toast(t('terminals.tools.vscode.couldNotStop', { job: w.job, error: (e as Error).message }), { kind: 'error' })
       setStopping('')
     }
   }
@@ -98,72 +100,69 @@ export function Progress({ w, onNew, onClose }: { w: VsWatch; onNew: () => void;
       await stopVscode(w.cluster, w.job)  // forgets the watch, so the window shows the form again
       onNew()
     } catch (e) {
-      toast(`Could not stop VS Code job ${w.job}: ${(e as Error).message}`, { kind: 'error' })
+      toast(t('terminals.tools.vscode.couldNotStop', { job: w.job, error: (e as Error).message }), { kind: 'error' })
       setStopping('')
     }
   }
 
-  const queued = st?.reason ? `In the queue (${WAIT[st.reason] ?? st.reason})` : 'In the queue'
+  const queued = st?.reason
+    ? t('terminals.tools.vscode.inQueueWhy', { why: Object.hasOwn(WAIT, st.reason) ? t(WAIT[st.reason]) : st.reason }) : t('terminals.tools.vscode.inQueue')
   const ready = phase === 'ready' && st
   return <>
     {w.error && <Problem text={w.error} />}
     {ended && st && <Problem text={st.problem} tail={st.tail}
       action={<EButton small icon={TerminalSquare} onClick={() => showLog(w.cluster, st.follow, go)}>
-        Show the whole log</EButton>} />}
-    {!ended && st?.stuck && <Problem text={`${st.problem} It would wait forever.`}
+        {t('terminals.tools.vscode.showWholeLog')}</EButton>} />}
+    {!ended && st?.stuck && <Problem text={t('terminals.tools.vscode.waitForever', { problem: st.problem })}
       action={<EButton small kind="primary" disabled={stopping === 'busy'} onClick={stopAndChange}>
-        {stopping === 'busy' ? 'Stopping…' : 'Stop and change'}</EButton>} />}
-    {!ended && st?.problem && !st.stuck && <Problem text={`The job may be stuck: ${st.problem}`} tail={st.tail} />}
+        {stopping === 'busy' ? t('terminals.tools.vscode.stopping') : t('terminals.tools.vscode.stopAndChange')}</EButton>} />}
+    {!ended && st?.problem && !st.stuck && <Problem text={t('terminals.tools.vscode.mayBeStuck', { problem: st.problem })} tail={st.tail} />}
     <div className="pt-3">
       <List>
-        <Step state="done" title={`Job ${w.job} submitted`} sub={`Opens ${w.folder || '~'} in ${where}`} />
+        <Step state="done" title={t('terminals.tools.vscode.submitted', { job: w.job })} sub={t('terminals.tools.vscode.opensIn', { folder: w.folder || '~', where })} />
         {!ended && <>
-          <Step state={!st ? 'now' : st.stuck ? 'bad' : past('queued')} title="Waiting for a compute node"
-            sub={!st ? 'Checking…' : phase === 'queued'
-              ? `${queued}.${st.start ? ` Slurm expects it to start ${when(st.start)}.` : ''}`
-              : st.node ? `Running on ${st.node}` : undefined} />
-          <Step state={past('starting')} title="Starting the VS Code tunnel"
-            sub={phase === 'starting' ? 'Getting VS Code ready on the node. This takes a few seconds.' : undefined} />
+          <Step state={!st ? 'now' : st.stuck ? 'bad' : past('queued')} title={t('terminals.tools.vscode.waitingNode')}
+            sub={!st ? t('terminals.tools.vscode.checking') : phase === 'queued'
+              ? (st.start ? t('terminals.tools.vscode.queuedStart', { queued, when: when(st.start) }) : t('terminals.tools.vscode.queued', { queued }))
+              : st.node ? t('terminals.tools.vscode.runningOn', { node: st.node }) : undefined} />
+          <Step state={past('starting')} title={t('terminals.tools.vscode.startingTunnel')}
+            sub={phase === 'starting' ? t('terminals.tools.vscode.gettingReady') : undefined} />
           {(w.signedIn || phase === 'login') && (
-            <Step state={past('login')} title="Sign in to GitHub"
-              sub={phase === 'login' ? 'Only the first time: GitHub lets the tunnel run as you.' : 'Signed in'}>
+            <Step state={past('login')} title={t('terminals.tools.vscode.signIn')}
+              sub={phase === 'login' ? t('terminals.tools.vscode.signInWhy') : t('terminals.tools.vscode.signedIn')}>
               {phase === 'login' && st?.device && <DeviceCode device={st.device} />}
             </Step>
           )}
           <Step state={phase !== 'ready' ? 'todo' : st?.installing ? 'now' : 'done'}
-            title={phase !== 'ready' ? `Open in ${where}` : st?.installing ? 'Installing VS Code on the node'
-              : st?.server ? 'VS Code is running' : `Opened in ${where}`}
-            sub={!ready ? undefined : st.installing
-              ? 'The first time, VS Code downloads its server to the cluster. This takes a minute or two, '
-                + 'nothing is wrong.'
-              : st.server ? `Tunnel ${st.tunnel}. You can close this: VS Code keeps running in its job.`
-              : w.target === 'desktop'
-                ? `Tunnel ${st.tunnel}. The first time, the VS Code app installs Remote - Tunnels and asks you `
-                  + 'to sign in with GitHub.'
-                : `Tunnel ${st.tunnel}. The first time, vscode.dev asks you to sign in with GitHub.`} />
+            title={phase !== 'ready' ? t('terminals.tools.vscode.openIn', { where }) : st?.installing ? t('terminals.tools.vscode.installing')
+              : st?.server ? t('terminals.tools.vscode.running') : t('terminals.tools.vscode.openedIn', { where })}
+            sub={!ready ? undefined : st.installing ? t('terminals.tools.vscode.installingNote')
+              : st.server ? t('terminals.tools.vscode.tunnelRunning', { tunnel: st.tunnel })
+              : w.target === 'desktop' ? t('terminals.tools.vscode.tunnelApp', { tunnel: st.tunnel })
+                : t('terminals.tools.vscode.tunnelBrowser', { tunnel: st.tunnel })} />
         </>}
       </List>
     </div>
-    {w.web && <p className="px-5 pt-3 text-sm text-dim">VS Code web is at <button type="button"
-      className="text-accent underline" onClick={() => openLink(w.web)}>{w.web}</button></p>}
+    {w.web && <p className="px-5 pt-3 text-sm text-dim">{tx('terminals.tools.vscode.webAt', { link: <button type="button"
+      className="text-accent underline" onClick={() => openLink(w.web)}>{w.web}</button> })}</p>}
     <div className="flex flex-wrap items-center gap-2 px-5 pt-3">
       {st && <EButton kind="quiet" small icon={TerminalSquare} onClick={() => showLog(w.cluster, st.follow, go)}>
-        Show log</EButton>}
+        {t('terminals.tools.vscode.showLog')}</EButton>}
       {!ended && (stopping === 'ask'
-        ? <><span className="text-sm font-semibold">Stop job {w.job}?</span>
-          <EButton small onClick={() => setStopping('')}>Keep it</EButton>
-          <EButton small kind="danger" onClick={stop}>Stop</EButton></>
+        ? <><span className="text-sm font-semibold">{t('terminals.tools.vscode.stopAsk', { job: w.job })}</span>
+          <EButton small onClick={() => setStopping('')}>{t('terminals.tools.vscode.keepIt')}</EButton>
+          <EButton small kind="danger" onClick={stop}>{t('terminals.tools.vscode.stop')}</EButton></>
         : <EButton kind="quiet" small icon={Square} disabled={stopping === 'busy'} onClick={() => setStopping('ask')}>
-          {stopping === 'busy' ? 'Stopping…' : 'Stop job'}</EButton>)}
+          {stopping === 'busy' ? t('terminals.tools.vscode.stopping') : t('terminals.tools.vscode.stopJob')}</EButton>)}
     </div>
     <div className="flex flex-wrap items-center justify-end gap-2 px-5 pt-2 pb-3">
-      {ended ? <EButton kind="primary" onClick={onNew}>Start a new one</EButton>
+      {ended ? <EButton kind="primary" onClick={onNew}>{t('terminals.tools.vscode.startNew')}</EButton>
         : ready ? <>
           <EButton onClick={() => openTunnel(st.tunnel, w.folder || st.home, other)}>
-            {other === 'browser' ? 'Open in the browser' : 'Open in the app'}</EButton>
+            {other === 'browser' ? t('terminals.tools.vscode.openInBrowser') : t('terminals.tools.vscode.openInApp')}</EButton>
           <EButton kind="primary" icon={ExternalLink} onClick={() => openTunnel(st.tunnel, w.folder || st.home, w.target)}>
-            Open again</EButton></>
-        : !st?.stuck && <EButton kind="primary" onClick={onClose}>Keep going in the background</EButton>}
+            {t('terminals.tools.vscode.openAgain')}</EButton></>
+        : !st?.stuck && <EButton kind="primary" onClick={onClose}>{t('terminals.tools.vscode.background')}</EButton>}
     </div>
   </>
 }
@@ -175,15 +174,15 @@ function DeviceCode({ device }: { device: { url: string; code: string } }) {
   return (
     <div className="mt-2 flex flex-col gap-3 rounded-lg bg-pill p-4">
       <ol className="list-decimal pl-5 text-sm">
-        <li>Copy this code.</li>
-        <li>Open GitHub, sign in, and paste it.</li>
-        <li>Click Authorize. This window goes on by itself.</li>
+        <li>{t('terminals.tools.vscode.codeStep1')}</li>
+        <li>{t('terminals.tools.vscode.codeStep2')}</li>
+        <li>{t('terminals.tools.vscode.codeStep3')}</li>
       </ol>
       <div className="flex flex-wrap items-center gap-2">
         <code className="rounded-lg bg-window px-4 py-2 font-mono text-2xl font-semibold tracking-[0.2em] select-all">
           {device.code || '…'}</code>
-        <EButton icon={copied ? Check : Copy} disabled={!device.code} onClick={copy}>{copied ? 'Copied' : 'Copy'}</EButton>
-        <EButton kind="primary" icon={ExternalLink} onClick={() => { copy(); openLink(device.url) }}>Open GitHub</EButton>
+        <EButton icon={copied ? Check : Copy} disabled={!device.code} onClick={copy}>{copied ? t('common.copied') : t('common.copy')}</EButton>
+        <EButton kind="primary" icon={ExternalLink} onClick={() => { copy(); openLink(device.url) }}>{t('terminals.tools.vscode.openGitHub')}</EButton>
       </div>
     </div>
   )

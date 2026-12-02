@@ -1,6 +1,7 @@
 import { Code, FileCode2, FolderOpen, SquareTerminal, Users, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
+import { t } from '../../i18n'
 import { useGo } from '../../nav'
 import { agentIcon } from '../agents/AgentIcon'
 import { EDialog } from '../e/EDialog'
@@ -12,11 +13,13 @@ import { useToast } from '../useToast'
 import { whenConnected } from './run'
 import { useTools } from './useTools'
 
-const PLACES: [string, string, LucideIcon][] = [['code', 'Code', FileCode2], ['files', 'Files', FolderOpen],
-  ['terminal', 'Terminal', SquareTerminal], ['vscode', 'VS Code', Code]]
-const AGENTS: [string, string, LucideIcon][] = [['agent:claude', 'Claude', agentIcon('claude')],
+// functions, so the words are read when the window shows, not once when this file loads
+const places = (): [string, string, LucideIcon][] => [['code', t('terminals.tools.open.code'), FileCode2],
+  ['files', t('terminals.tools.open.files'), FolderOpen], ['terminal', t('terminals.tools.open.terminal'), SquareTerminal],
+  ['vscode', 'VS Code', Code]]
+const agents = (): [string, string, LucideIcon][] => [['agent:claude', 'Claude', agentIcon('claude')],
   ['agent:codex', 'ChatGPT', agentIcon('codex')], ['agent:agy', 'Antigravity', agentIcon('agy')],
-  ['agent:cursor', 'Cursor', agentIcon('cursor')], ['ask', 'Ask all agents', Users]]
+  ['agent:cursor', 'Cursor', agentIcon('cursor')], ['ask', t('terminals.tools.open.askAll'), Users]]
 
 export type Extra = { label: string; icon: LucideIcon; onPick: () => void }
 
@@ -66,9 +69,9 @@ export function OpenDialog({ name, cluster, clusterName, folder, prepare, extra 
   )
   return (
     <>
-      {!away && <EDialog title={`Open ${name}`} width={440} onClose={onClose}>
-        <List>{PLACES.map(row)}</List>
-        <Section title="Agents">{AGENTS.map(row)}</Section>
+      {!away && <EDialog title={t('terminals.tools.open.title', { name })} width={440} onClose={onClose}>
+        <List>{places().map(row)}</List>
+        <Section title={t('terminals.tools.open.agents')}>{agents().map(row)}</Section>
         {extra.length > 0 && <div className="pt-5"><List>
           {extra.map((x) => <Row key={x.label} icon={x.icon} label={x.label} opens
             onPress={() => { onClose(); x.onPick() }} />)}

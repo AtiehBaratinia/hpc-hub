@@ -1,4 +1,5 @@
 import { human, minutes } from '../clusters/time'
+import { tn } from '../../i18n'
 import { memText } from '../jobs/format'
 
 export const ASK_VS = 'Ask every time'
@@ -9,5 +10,5 @@ export function inWords(resources: string): string {
   const m = /^(\d+) cores · (\S+) · (\S+) of (\S+)$/.exec(resources)
   if (!m) return resources
   const time = (t: string) => { const n = minutes(t); return n === null ? t : human(n) }
-  return `${m[1]} ${m[1] === '1' ? 'core' : 'cores'} · ${memText(m[2])} · ${time(m[3])} of ${time(m[4])}`
+  return tn('terminals.tools.vscode.resources', Number(m[1]), { mem: memText(m[2]), used: time(m[3]), limit: time(m[4]) })
 }
