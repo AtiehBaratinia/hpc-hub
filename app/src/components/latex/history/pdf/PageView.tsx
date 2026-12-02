@@ -1,6 +1,8 @@
 import { Code2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { t } from '../../../../i18n'
+
 import { HoverLine } from './HoverLine'
 import type { Box, Click, Doc, Drawn, PdfMark, PinAt } from './types'
 
@@ -103,13 +105,14 @@ export function PageView({ doc, n, w, h, scale, targets, root, onSource, pins = 
           style={{ left: Math.min(w - 350, Math.max(8, ((hover.boxes[0]?.x ?? 0) + 40) * scale)),
             top: Math.max(8, (hover.bar?.y ?? 0) * scale - 150) }}
           onMouseEnter={() => setHover(hover)} onMouseLeave={() => setHover(null)}>
-          <div className="mb-2 flex text-xs font-semibold text-dim"><span className="flex-1">Changed</span>
-            <span className="font-normal">{hover.target.path.split('/').pop()}, line {hover.target.line}</span></div>
-          {hover.target.before && <HoverLine label="Before" row={hover.target.before} />}
-          <HoverLine label="After" row={hover.target.after} />
+          <div className="mb-2 flex text-xs font-semibold text-dim"><span className="flex-1">{t('latex.history.pageView.changed')}</span>
+            <span className="font-normal">
+              {t('latex.history.pageView.fileLine', { file: hover.target.path.split('/').pop() ?? '', line: hover.target.line })}</span></div>
+          {hover.target.before && <HoverLine label={t('latex.history.pageView.before')} row={hover.target.before} />}
+          <HoverLine label={t('latex.history.pageView.after')} row={hover.target.after} />
           {onSource && <button onClick={() => onSource(hover.target.path, hover.target.line)}
             className="mt-2 flex h-8 items-center gap-1.5 rounded-md px-1 text-sm font-semibold hover:bg-hover">
-            <Code2 size={14} /> Show in the source</button>}
+            <Code2 size={14} /> {t('latex.history.pageView.showSource')}</button>}
         </div>
       )}
     </div>

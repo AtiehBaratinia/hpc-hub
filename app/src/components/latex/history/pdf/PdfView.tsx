@@ -1,6 +1,7 @@
 import { Minus, Plus } from 'lucide-react'
 import { useState } from 'react'
 
+import { t } from '../../../../i18n'
 import type { Changes, Note } from '../../../../types/history'
 import type { Where } from '../git'
 import type { CardSpot } from '../notes/SpotCard'
@@ -33,13 +34,13 @@ export function PdfView({ where, main, root, clusterName, current, from, to, cha
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-4">
-        <Segments value={mode} onChange={setMode} options={[['marks', 'Marks'], ['side', 'Side by side'],
-          ['redblue', 'Red and blue']]} />
+        <Segments value={mode} onChange={setMode} options={[['marks', t('latex.history.pdfView.marks')], ['side', t('latex.history.pdfView.sideBySide')],
+          ['redblue', t('latex.history.pdfView.redBlue')]]} />
         <span className="flex-1" />
-        <button onClick={() => setZoom(Math.max(0.5, zoom - 0.25))} aria-label="Zoom out"
+        <button onClick={() => setZoom(Math.max(0.5, zoom - 0.25))} aria-label={t('latex.history.pdfView.zoomOut')}
           className="grid size-8 place-items-center rounded-md text-dim hover:bg-hover"><Minus size={15} /></button>
         <span className="w-12 text-center text-sm tabular-nums">{Math.round(zoom * 100)}%</span>
-        <button onClick={() => setZoom(Math.min(3, zoom + 0.25))} aria-label="Zoom in"
+        <button onClick={() => setZoom(Math.min(3, zoom + 0.25))} aria-label={t('latex.history.pdfView.zoomIn')}
           className="grid size-8 place-items-center rounded-md text-dim hover:bg-hover"><Plus size={15} /></button>
       </div>
       {mode === 'marks' ? <Marks where={where} main={main} root={root} current={current} changes={changes} zoom={zoom}
@@ -47,7 +48,7 @@ export function PdfView({ where, main, root, clusterName, current, from, to, cha
         : mode === 'side' ? <Side where={where} main={main} clusterName={clusterName} current={current} from={from}
           to={to} zoom={zoom} guard={guard} />
         : <Built key={`${from}-${to}`} where={where} main={main} clusterName={clusterName} version={to} against={from}
-          guard={guard} zoom={zoom} what="The red and blue version" />}
+          guard={guard} zoom={zoom} what={t('latex.history.pdfView.redBlueVersion')} />}
     </div>
   )
 }

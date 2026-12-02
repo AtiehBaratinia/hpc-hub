@@ -1,6 +1,7 @@
 import { MapPin, MessageCircleQuestion, X } from 'lucide-react'
 import { useState } from 'react'
 
+import { t } from '../../../../i18n'
 import type { About, NotePlace } from '../../../../types/history'
 import { Button } from '../../../ui/Button'
 import { AskBox } from '../ask/AskBox'
@@ -23,21 +24,23 @@ export function SpotCard({ spot, assist, go, onClose }: { spot: CardSpot; assist
       border-line bg-raised shadow-[var(--shadow-dialog)]">
       <div className="flex shrink-0 items-center gap-2 px-4 pt-3.5">
         {spot.mode === 'note' ? <MapPin size={14} className="text-dim" /> : <MessageCircleQuestion size={14} className="text-dim" />}
-        <b className="min-w-0 flex-1 truncate">{spot.mode === 'note' ? 'Note on' : 'Ask about'} {spot.title}</b>
-        <button onClick={onClose} aria-label="Close" className="grid size-7 place-items-center rounded-md text-dim hover:bg-hover">
+        <b className="min-w-0 flex-1 truncate">
+          {spot.mode === 'note' ? t('latex.history.spotCard.noteOn', { title: spot.title }) : t('latex.history.spotCard.askAbout', { title: spot.title })}</b>
+        <button onClick={onClose} aria-label={t('common.close')} className="grid size-7 place-items-center rounded-md text-dim hover:bg-hover">
           <X size={14} /></button></div>
       {spot.mode === 'note' ? <div className="px-4 pb-4">
-        <textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={3} aria-label="Note"
-          placeholder="A to-do or a comment" onKeyDown={(e) => {
+        <textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={3} aria-label={t('latex.history.spotCard.note')}
+          placeholder={t('latex.history.spotCard.placeholder')} onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void save()
             if (e.key === 'Escape') onClose()
           }}
           className="mt-2.5 block w-full resize-none rounded-lg bg-pill px-3 py-2 outline-none placeholder:text-faint
             focus:ring-2 focus:ring-focus" />
         <div className="mt-2.5 flex items-center justify-end gap-2">
-          <span className="flex-1 text-xs text-dim">Kept next to the paper in .git, never committed or pushed.</span>
-          <Button size="sm" kind="ghost" onClick={onClose}>Cancel</Button>
-          <Button size="sm" kind="primary" disabled={!text.trim()} onClick={() => void save()}>Add note</Button>
+          <span className="flex-1 text-xs text-dim">{t('latex.history.spotCard.kept')}</span>
+          <Button size="sm" kind="ghost" onClick={onClose}>{t('common.cancel')}</Button>
+          <Button size="sm" kind="primary" disabled={!text.trim()} onClick={() => void save()}>
+            {t('latex.history.spotCard.addNote')}</Button>
         </div>
       </div> : <div className="min-h-0 overflow-y-auto px-1 pb-2">
         {jobs.map((j) => <Thread key={j.id} job={j} go={go} here={spot.here} className="mx-3 my-2"

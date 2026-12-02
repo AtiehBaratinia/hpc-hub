@@ -1,8 +1,10 @@
+import { t } from '../../../../i18n'
+
 export function CommitItem({ selected, dim, bar, badge, icon, title, meta, counts, onClick }:
   { selected: boolean; dim: boolean; bar: boolean; badge: string | null; icon: React.ReactNode; title: React.ReactNode
     meta: React.ReactNode; counts: React.ReactNode; onClick: (e: React.MouseEvent) => void }) {
   return (
-    <button onClick={onClick} title="Shift-click another to compare the two"
+    <button onClick={onClick} title={t('latex.history.commitItem.compareHint')}
       className={`relative flex w-full items-start gap-3 py-2 pr-3 pl-4 text-left ${selected ? 'bg-selected' : 'hover:bg-hover'}
         ${dim ? 'opacity-45' : ''}`}>
       {(selected || bar) && <span className={`absolute inset-y-0 left-0 ${bar ? 'w-[3px] bg-text/70' : 'w-[3px] bg-text'}`} />}

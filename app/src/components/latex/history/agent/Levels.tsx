@@ -1,3 +1,4 @@
+import { t } from '../../../../i18n'
 import type { AgentDesc, AgentLevel } from '../../../../types/history'
 import { SelectField } from '../../../e/SelectField'
 
@@ -12,8 +13,10 @@ export function Levels({ agent, value, onChange }:
   )
   return (
     <>
-      {level('Model', agent?.models, value.model, (model) => onChange({ model }), 'Its default model')}
-      {level('Effort', agent?.efforts, value.effort, (effort) => onChange({ effort }), 'Its default effort')}
+      {level(t('latex.history.levels.model'), agent?.models, value.model, (model) => onChange({ model }),
+        t('latex.history.levels.defaultModel'))}
+      {level(t('latex.history.levels.effort'), agent?.efforts, value.effort, (effort) => onChange({ effort }),
+        t('latex.history.levels.defaultEffort'))}
     </>
   )
 }

@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { useEvent } from '../../../hooks'
+import { t, type TextKey, tn } from '../../../i18n'
 import { call } from '../../../rpc'
 import type { About, AgentEvent, AgentKind, AgentLevel, AgentStarted, Answer, Checked, Note, NoteList, NotePlace,
   Written } from '../../../types/history'
 import { useToast } from '../../useToast'
 import { chooseAgent, useAgentChoice } from './agent/agentChoice'
 import { shortLabel } from './agent/labels'
-import { lastLine, plural } from './format'
+import { lastLine } from './format'
 import type { Where } from './git'
 
 /** Where an ask's thread shows: scope is the History selection (c:<hash>, r:<from>..<to>, now, card) and anchor a
@@ -37,7 +38,9 @@ type Args = {
   showHistory: () => void
 }
 
-const FEATURE: Record<AgentKind, string> = { write: 'Write message', ask: 'Ask', check: 'Check my list' }
+const FEATURE: Record<AgentKind, TextKey> = { write: 'latex.history.assist.write', ask: 'latex.history.assist.ask',
+  check: 'latex.history.assist.check' }
+const feature = (kind: AgentKind) => t(FEATURE[kind])
 
 export function useAssist(a: Args) {
   const toast = useToast()
@@ -72,7 +75,7 @@ export function useAssist(a: Args) {
     try {
       const n = await call<Note>('latex.note_add', { ...where, text, place })
       setNotes((l) => l && { ...l, notes: [...l.notes, n] })
-      toast('Note added')
+      toast(t('latex.history.assist.noteAdded'))
       return n
     } catch (e) { toast(lastLine((e as Error).message), { kind: 'error' }); return null }
   }
@@ -97,21 +100,27 @@ export function useAssist(a: Args) {
     error: e.error ?? '', result: e.result ?? j.result })
 
   const ended = (j: Job) => {
-    const t = latest.current
+    const now = latest.current
     if (j.stage === 'failed') {
-      toast(`${FEATURE[j.kind]} did not work: ${lastLine(j.error)}`, { kind: 'error' })
+      toast(t('latex.history.assist.didNotWork', { feature: feature(j.kind), error: lastLine(j.error) }), { kind: 'error' })
       return
     }
     if (j.stage !== 'done') return
     const seconds = Math.max(1, Math.round((Date.now() - j.started) / 1000))
     if (j.kind === 'write') {
       setDraft((d) => ({ job: { ...j, seconds }, result: j.result as Written, n: (d?.n ?? 0) + 1 }))
-      if (!t.inHistory) toast('Your commit message is ready to check', { action: { label: 'Open History', run: t.showHistory } })
+      if (!now.inHistory) {
+        toast(t('latex.history.assist.messageReady'), { action: { label: t('latex.history.assist.openHistory'), run: now.showHistory } })
+      }
     } else if (j.kind === 'check') {
       setChecked({ job: { ...j, seconds }, result: j.result as Checked })
-      if (!t.inHistory) toast(`Checked ${plural((j.result as Checked).checked, 'note')}`, { action: { label: 'Open History', run: t.showHistory } })
-    } else if (!t.inHistory && j.ask?.scope !== 'card') {
-      toast(`${shortLabel(j.label)} answered: ${(j.result as Answer).question}`, { action: { label: 'Open History', run: t.showHistory } })
+      if (!now.inHistory) {
+        toast(tn('latex.history.assist.checked', (j.result as Checked).checked),
+          { action: { label: t('latex.history.assist.openHistory'), run: now.showHistory } })
+      }
+    } else if (!now.inHistory && j.ask?.scope !== 'card') {
+      toast(t('latex.history.assist.answered', { agent: shortLabel(j.label), question: (j.result as Answer).question }),
+        { action: { label: t('latex.history.assist.openHistory'), run: now.showHistory } })
     }
   }
 
@@ -126,9 +135,8 @@ export function useAssist(a: Args) {
   })
 
   const start = (kind: AgentKind, params: Record<string, unknown>, extra: Partial<Job> = {}, pick?: AgentLevel) => {
-    const agent = choice?.agents.find((x) => x.id === choice.agent)?.name ?? 'The agent'
-    const detail = `${FEATURE[kind]} runs ${agent} on a compute node on ${a.clusterName}. Once the node is ready, it `
-      + 'starts by itself.'
+    const agent = choice?.agents.find((x) => x.id === choice.agent)?.name ?? t('latex.history.assist.theAgent')
+    const detail = t('latex.history.assist.runsOn', { feature: feature(kind), agent, cluster: a.clusterName })
     setQueued(kind)
     latest.current.guard(detail, () => {
       setQueued('')
@@ -141,7 +149,8 @@ export function useAssist(a: Args) {
           setJobs((js) => [...js.filter((j) => kind === 'ask' || j.kind !== kind), job])
           if (e?.done) ended(job)
         })
-        .catch((err: Error) => toast(`${FEATURE[kind]} did not start: ${lastLine(err.message)}`, { kind: 'error' }))
+        .catch((err: Error) => toast(t('latex.history.assist.didNotStart', { feature: feature(kind), error: lastLine(err.message) }),
+          { kind: 'error' }))
     })
   }
 

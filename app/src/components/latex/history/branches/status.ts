@@ -1,10 +1,11 @@
+import { t } from '../../../../i18n'
 import type { GitState } from '../../../../types/history'
 
 /** The bar's few words on the branch against origin. */
 export function branchStatus(s: GitState): string {
-  if (!s.upstream) return s.remotes.length ? 'Not on origin yet' : 'No remote'
-  if (s.ahead && s.behind) return `${s.ahead} to push, ${s.behind} new`
-  if (s.ahead) return `${s.ahead} to push`
-  if (s.behind) return `${s.behind} new`
-  return 'Up to date'
+  if (!s.upstream) return s.remotes.length ? t('latex.history.status.notOnOrigin') : t('latex.history.status.noRemote')
+  if (s.ahead && s.behind) return t('latex.history.status.aheadBehind', { ahead: s.ahead, behind: s.behind })
+  if (s.ahead) return t('latex.history.status.ahead', { ahead: s.ahead })
+  if (s.behind) return t('latex.history.status.behind', { behind: s.behind })
+  return t('latex.history.status.upToDate')
 }

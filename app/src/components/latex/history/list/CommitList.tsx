@@ -2,7 +2,8 @@ import { Archive, ArrowDown, ArrowUp, ChevronRight, Cloud, Pencil, Tag } from 'l
 import { Fragment, useState } from 'react'
 
 import type { GitState, HCommit, SavedVersion } from '../../../../types/history'
-import { clock, fileName, group, plural, when } from '../format'
+import { t, tn } from '../../../../i18n'
+import { clock, fileName, group, when } from '../format'
 import { Avatar } from '../ui/Avatar'
 import { Counts } from '../ui/Counts'
 import { CommitChip } from './CommitChip'
@@ -32,7 +33,7 @@ export function CommitList({ state, commits, saved, sel, query, pulled, aside, o
     .some((x) => x.toLowerCase().includes(q))) : commits
   const range = sel.kind === 'compare' ? [rank(commits, sel.to), rank(commits, sel.from)] : null
   const inRange = (i: number) => !range || (i >= Math.min(...range) && i <= Math.max(...range))
-  const badge = (h: string) => sel.kind !== 'compare' ? null : h === sel.from ? 'From' : h === sel.to ? 'To' : null
+  const badge = (h: string) => sel.kind !== 'compare' ? null : h === sel.from ? t('latex.history.commitList.from') : h === sel.to ? t('latex.history.commitList.to') : null
   const pick = (h: string, e: React.MouseEvent) => {
     if (e.shiftKey) {
       const other = sel.kind === 'commit' ? sel.hash : sel.kind === 'now' ? '' : sel.kind === 'compare' ? sel.from : null
@@ -60,14 +61,14 @@ export function CommitList({ state, commits, saved, sel, query, pulled, aside, o
           <span className="w-11 shrink-0 tabular-nums text-text">{clock(v.time)}</span>
           <span className="min-w-0 flex-1 truncate">{v.kind}</span>
           <span className="truncate font-mono text-xs">{v.files.length ? fileName(v.files[0]) : ''}</span>
-          {state.saved === 'backup' && <Cloud size={13} className="shrink-0 text-faint" aria-label="Also on origin" />}
+          {state.saved === 'backup' && <Cloud size={13} className="shrink-0 text-faint" aria-label={t('latex.history.commitList.alsoOnOrigin')} />}
         </button>
       ))}
       {list.length > rows.length && (
         <button onClick={() => setOpen(new Set(open).add(key))}
           className="flex h-7 w-full items-center gap-2 pr-3 pl-[22px] text-left text-sm text-dim hover:bg-hover">
           <span className="tracking-[2px] text-faint">•••</span>
-          {plural(list.length - rows.length, 'saved version')} · {label} <ChevronRight size={13} /></button>
+          {tn('latex.history.commitList.moreSaved', list.length - rows.length, { label })} <ChevronRight size={13} /></button>
       )}
     </>
   }
@@ -81,13 +82,15 @@ export function CommitList({ state, commits, saved, sel, query, pulled, aside, o
           <CommitItem selected={now} dim={!inRange(-1)} badge={badge('')} onClick={(e) => pick('', e)} bar={range ? inRange(-1) : false}
             icon={<span className="grid size-[22px] place-items-center rounded-full border border-dashed border-line-strong
               text-dim"><Pencil size={11} /></span>}
-            title={<span className={now ? '' : 'italic text-dim'}>Not committed yet</span>}
-            meta={aside ? <><Archive size={12} className="inline" /> Put aside for the push · {plural(aside, 'file')}</>
-              : state.changes.length ? `You · ${state.saved_at ? `saved ${when(state.saved_at)}` : 'not saved as a version'}`
-              + ` · ${plural(state.changes.length, 'file')}` : 'Nothing changed since your last commit'}
+            title={<span className={now ? '' : 'italic text-dim'}>{t('latex.history.commitList.notCommitted')}</span>}
+            meta={aside ? <><Archive size={12} className="inline" /> {tn('latex.history.commitList.putAside', aside)}</>
+              : state.changes.length ? (state.saved_at
+                ? tn('latex.history.commitList.youSaved', state.changes.length, { when: when(state.saved_at) })
+                : tn('latex.history.commitList.youNotSaved', state.changes.length))
+              : t('latex.history.commitList.nothingChanged')}
             counts={state.changes.length ? <Counts added={changed[0]} removed={changed[1]} /> : null} />
-          {fold('now', saved.filter((v) => v.base === state.head), `since ${clock(saved.filter((v) =>
-            v.base === state.head).slice(-1)[0]?.time ?? 0)}`, 3)}
+          {fold('now', saved.filter((v) => v.base === state.head), t('latex.history.commitList.since', { time: clock(saved.filter((v) =>
+            v.base === state.head).slice(-1)[0]?.time ?? 0) }), 3)}
         </>
       )}
       {shown.map((c) => {
@@ -100,18 +103,18 @@ export function CommitList({ state, commits, saved, sel, query, pulled, aside, o
             <CommitItem selected={sel.kind === 'commit' && sel.hash === c.hash} dim={!inRange(i)} badge={badge(c.hash)}
               bar={range ? inRange(i) : false} onClick={(e) => pick(c.hash, e)}
               icon={<Avatar name={c.author} faint={!inRange(i)} />}
-              title={<>{c.subject}{c.tags.map((t) => <span key={t} className="ml-1.5 inline-flex h-5 items-center gap-1 rounded
-                border border-line-strong px-1.5 align-[1px] text-xs font-normal text-dim"><Tag size={10} /> {t}</span>)}</>}
-              meta={<>{c.author} · {when(c.time)} · {plural(c.files.length, 'file')}
-                {toPush && <CommitChip><ArrowUp size={10} /> to push</CommitChip>}
-                {pulled.has(c.hash) && <CommitChip><ArrowDown size={10} /> just pulled</CommitChip>}</>}
+              title={<>{c.subject}{c.tags.map((g) => <span key={g} className="ml-1.5 inline-flex h-5 items-center gap-1 rounded
+                border border-line-strong px-1.5 align-[1px] text-xs font-normal text-dim"><Tag size={10} /> {g}</span>)}</>}
+              meta={<>{tn('latex.history.commitList.commitMeta', c.files.length, { author: c.author, when: when(c.time) })}
+                {toPush && <CommitChip><ArrowUp size={10} /> {t('latex.history.commitList.toPush')}</CommitChip>}
+                {pulled.has(c.hash) && <CommitChip><ArrowDown size={10} /> {t('latex.history.commitList.justPulled')}</CommitChip>}</>}
               counts={<Counts added={c.added} removed={c.removed} />} />
-            {fold(c.hash, saved.filter((v) => c.parents[0] && v.base === c.parents[0]), 'before this commit')}
+            {fold(c.hash, saved.filter((v) => c.parents[0] && v.base === c.parents[0]), t('latex.history.commitList.beforeCommit'))}
           </Fragment>
         )
       })}
       {!shown.length && <p className="px-4 py-6 text-center text-sm text-dim">
-        {q ? 'No commit matches.' : 'No commits yet.'}</p>}
+        {q ? t('latex.history.commitList.noMatch') : t('latex.history.commitList.noCommits')}</p>}
     </div>
   )
 }

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 
+import { t } from '../../../../i18n'
 import type { Pick, Spot } from '../../../../types/history'
 import { Avatar } from '../ui/Avatar'
 import { Segments } from '../ui/Segments'
 import { CodeLine } from './CodeLine'
+import { pickLabel } from './picks'
 
 export function SpotView({ spot, theirs, pick, onPick }:
   { spot: Spot; theirs: string; pick: Pick | undefined; onPick: (p: Pick) => void }) {
@@ -20,7 +22,8 @@ export function SpotView({ spot, theirs, pick, onPick }:
           : 'border-line-strong hover:bg-hover'}`}>
         <div className="flex h-10 items-center gap-2 border-b border-line px-3 text-sm">
           <Avatar name={who === 'mine' ? (c?.author ?? 'you') : theirs} size={20} />
-          <span className="font-semibold">{who === 'mine' ? 'Yours' : `${theirs}'s`}</span>
+          <span className="font-semibold">
+            {who === 'mine' ? t('latex.history.spotView.yours') : t('latex.history.spotView.theirs', { theirs })}</span>
           <span className="min-w-0 flex-1 truncate text-dim">{c?.subject ?? ''}</span>
           <span className={`grid size-[18px] place-items-center rounded-full border-2 ${on ? 'border-text' : 'border-line-strong'}`}>
             {on && <span className="size-2 rounded-full bg-text" />}</span>
@@ -38,26 +41,27 @@ export function SpotView({ spot, theirs, pick, onPick }:
       <div className="mt-3 flex gap-3">{side('mine')}{side('theirs')}</div>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <Segments value={pick?.take ?? ('' as Pick['take'])} onChange={(take) => onPick(take === 'edit'
-          ? { take, text } : { take })} options={[['mine', 'Keep mine'], ['theirs', `Keep ${theirs}'s`], ['both', 'Keep both'],
-          ['edit', 'Edit']]} />
+          ? { take, text } : { take })} options={(['mine', 'theirs', 'both', 'edit'] as const)
+          .map((k): [Pick['take'], string] => [k, pickLabel(k, theirs)])} />
         <span className="flex-1" />
-        <span className="text-sm text-dim">Tip: Edit lets you take {theirs}'s wording and keep your own changes.</span>
+        <span className="text-sm text-dim">{t('latex.history.spotView.tip', { theirs })}</span>
       </div>
       {pick?.take === 'edit' ? (
         <textarea value={text} onChange={(e) => { setText(e.target.value); onPick({ take: 'edit', text: e.target.value }) }}
-          rows={Math.max(3, text.split('\n').length + 1)} aria-label="The lines as they should read"
+          rows={Math.max(3, text.split('\n').length + 1)} aria-label={t('latex.history.spotView.linesLabel')}
           className="mt-4 w-full max-w-[880px] rounded-lg border border-line-strong bg-view p-2 font-mono text-[13px]
             outline-none focus:border-accent" />
       ) : result && (
         <div className="mt-4 max-w-[880px]">
           <div className="mb-1 text-xs font-semibold tracking-wide text-dim uppercase">
-            {result.length === 1 ? `Line ${spot.line} will read` : `Lines ${spot.line} to ${spot.line + result.length - 1} will read`}</div>
+            {result.length === 1 ? t('latex.history.spotView.lineWillRead', { line: spot.line })
+              : t('latex.history.spotView.linesWillRead', { from: spot.line, to: spot.line + result.length - 1 })}</div>
           <div className="rounded-lg border border-line-strong py-1 font-mono text-[13px] leading-[19px]">
             {result.map((t, i) => <CodeLine key={i} n={spot.line + i} t={t} />)}</div>
         </div>
       )}
-      {spot.theirs_commit && <p className="mt-2 text-xs text-dim">{theirs}'s change came in with
-        "{spot.theirs_commit.subject}".</p>}
+      {spot.theirs_commit && <p className="mt-2 text-xs text-dim">
+        {t('latex.history.spotView.cameWith', { theirs, subject: spot.theirs_commit.subject })}</p>}
     </>
   )
 }

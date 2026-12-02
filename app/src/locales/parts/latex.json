@@ -274,6 +274,734 @@
       "notConnected": "{name} (not connected)"
     }
   },
+  "history": {
+    "format": {
+      "justNow": "just now",
+      "minAgo": {
+        "one": "{n} min ago",
+        "other": "{n} min ago"
+      },
+      "hoursAgo": {
+        "one": "{n} hour ago",
+        "other": "{n} hours ago"
+      },
+      "todayAt": "today {time}",
+      "yesterday": "Yesterday",
+      "yesterdayAt": "Yesterday, {time}",
+      "dayYear": "{day} {year}",
+      "fullDate": "{date} at {time}",
+      "today": "Today",
+      "monthYear": "{month} {year}"
+    },
+    "jobText": {
+      "safeCopy": {
+        "one": "Made a safe copy of your {n} change",
+        "other": "Made a safe copy of your {n} changes"
+      },
+      "gotLatest": "Got the latest from origin",
+      "updating": {
+        "one": "Updating {n} file",
+        "other": "Updating {n} files"
+      },
+      "rebuild": "Rebuild the PDF",
+      "nowOn": "Now on {branch}.",
+      "cameAlong": {
+        "one": "Your {n} change came along.",
+        "other": "Your {n} changes came along."
+      },
+      "waitOn": "Your changes wait on {branch}.",
+      "back": "Your changes kept here are back.",
+      "clash": "Your changes kept here clash now, so they wait in Saved versions.",
+      "pushed": {
+        "one": "Pushed {n} commit",
+        "other": "Pushed {n} commits"
+      },
+      "nothingToPush": "Nothing new to push",
+      "got": {
+        "one": "Got {n} new commit",
+        "other": "Got {n} new commits"
+      },
+      "upToDate": "Already up to date",
+      "changesBack": {
+        "one": "{done}, your {n} change is back",
+        "other": "{done}, your {n} changes are back"
+      },
+      "switchingTo": "Switching to {branch}",
+      "pushing": "Pushing",
+      "gettingLatest": "Getting the latest",
+      "pushPaused": {
+        "one": "Push paused: {n} spot to settle",
+        "other": "Push paused: {n} spots to settle"
+      },
+      "updatePaused": {
+        "one": "Update paused: {n} spot to settle",
+        "other": "Update paused: {n} spots to settle"
+      }
+    },
+    "assist": {
+      "write": "Write message",
+      "ask": "Ask",
+      "check": "Check my list",
+      "noteAdded": "Note added",
+      "didNotWork": "{feature} did not work: {error}",
+      "messageReady": "Your commit message is ready to check",
+      "openHistory": "Open History",
+      "checked": {
+        "one": "Checked {n} note",
+        "other": "Checked {n} notes"
+      },
+      "answered": "{agent} answered: {question}",
+      "theAgent": "The agent",
+      "runsOn": "{feature} runs {agent} on a compute node on {cluster}. Once the node is ready, it starts by itself.",
+      "didNotStart": "{feature} did not start: {error}"
+    },
+    "switch": {
+      "couldNotSwitch": "Could not switch: {error}",
+      "switchBack": "Switch back to {branch}"
+    },
+    "sync": {
+      "didNotWork": "It did not work",
+      "stoppedKept": "Stopped. Your changes are in Saved versions.",
+      "stopped": "Stopped. Everything is back as it was."
+    },
+    "historyTab": {
+      "selectedText": "the selected text in {file}",
+      "fileLine": "{file}, line {line}",
+      "fileLines": "{file}, lines {from} to {to}",
+      "history": "History",
+      "askTitle": "Ask the agent about the selected text, or this line",
+      "ask": "Ask",
+      "noteTitle": "Add a note on this line",
+      "note": "Note",
+      "whoTitle": "Who last changed each line, and why",
+      "who": "Who changed it"
+    },
+    "history": {
+      "committed": "Committed",
+      "couldNotCommit": "Could not commit: {error}",
+      "madeCommits": {
+        "one": "Made {n} commit",
+        "other": "Made {n} commits"
+      },
+      "nowOn": "Now on {branch}",
+      "backupOn": "Saved versions go to origin too, as {ref}"
+    },
+    "agentChip": {
+      "title": "The model and effort for Write message, Ask and Check my list"
+    },
+    "agentPanel": {
+      "agent": "Agent",
+      "about": "Writes commit messages, answers questions about changes and checks your notes. Kept for every paper.",
+      "notFound": "Not found on {cluster}",
+      "changeInSettings": "Change in Settings",
+      "split": "Suggest several commits",
+      "runsOn": "Runs on your compute node on {cluster}."
+    },
+    "levels": {
+      "model": "Model",
+      "effort": "Effort",
+      "defaultModel": "Its default model",
+      "defaultEffort": "Its default effort"
+    },
+    "pickMenu": {
+      "title": "The model and effort for this question",
+      "forThis": "For this question",
+      "usualIs": "{agent}. Your usual is {usual}.",
+      "backToUsual": "Back to your usual",
+      "usual": "Your usual"
+    },
+    "cite": {
+      "page": "page {page}",
+      "line": "line {line}",
+      "lines": "lines {from} to {to}",
+      "fileLine": "{file} line {line}",
+      "fileLines": "{file} lines {from} to {to}"
+    },
+    "askBox": {
+      "askAbout": "Ask about",
+      "placeholder": "Ask about this change",
+      "question": "Your question",
+      "ask": "Ask",
+      "answersHere": "Answers appear here while you keep reading.",
+      "thisUses": "This question uses {pick}; your usual stays {usual}."
+    },
+    "thread": {
+      "you": "You",
+      "askedAbout": "asked about {title} · {when}",
+      "answering": "is answering, {seconds}",
+      "answeringOn": "is answering on {node}, {seconds}",
+      "answeredIn": "answered in {n} s",
+      "stopped": "stopped",
+      "couldNotAnswer": "could not answer",
+      "addNote": "Add as a note",
+      "askMore": "Ask more",
+      "copied": "Answer copied"
+    },
+    "cells": {
+      "notCommitted": "Not committed",
+      "now": "now",
+      "minutes": "{n}m",
+      "hours": "{n}h",
+      "days": "{n}d"
+    },
+    "cardClose": {
+      "label": "CardClose"
+    },
+    "lineCard": {
+      "notCommitted": "Not committed yet",
+      "changedSince": "You changed this line since your last commit. It goes in with your next commit.",
+      "showInPdf": "Show in PDF",
+      "openInHistory": "Open in History",
+      "idCopied": "Commit id copied",
+      "moreLines": {
+        "one": "and {n} more line in this commit",
+        "other": "and {n} more lines in this commit"
+      },
+      "newer": "Newer",
+      "older": "Older change",
+      "cameFrom": "Before this, the line came from {subject} by {author}, {when}.",
+      "first": "This is the commit that wrote the line first."
+    },
+    "status": {
+      "notOnOrigin": "Not on origin yet",
+      "noRemote": "No remote",
+      "aheadBehind": "{ahead} to push, {behind} new",
+      "ahead": "{ahead} to push",
+      "behind": "{behind} new",
+      "upToDate": "Up to date"
+    },
+    "branchBar": {
+      "switchBranch": "Switch branch",
+      "noBranch": "no branch",
+      "pushTitle": "Pull first, then push",
+      "push": "Push"
+    },
+    "branchMenu": {
+      "newFrom": "New branch from {hash}",
+      "namePlaceholder": "reviewer-2-response",
+      "name": "Branch name",
+      "switchRightAway": "You switch to it right away. Your changes not committed yet come along.",
+      "create": "Create and switch",
+      "find": "Find a branch",
+      "compareWhich": "Compare with which branch?",
+      "branches": "Branches",
+      "current": "Current",
+      "newCount": "{n} new",
+      "originOnly": "On origin only",
+      "noMatch": "No branch matches.",
+      "newHere": "New branch from here",
+      "compare": "Compare with a branch",
+      "latest": "Get the latest from origin",
+      "last": "last {time}"
+    },
+    "steps": {
+      "seconds": "{n} s"
+    },
+    "switchDialog": {
+      "title": "Switch to {branch}",
+      "gitRuns": "Git runs over your connection to {cluster}. No compute node needed.",
+      "commitFirst": "Commit first",
+      "switch": "Switch",
+      "thisBranch": "this branch",
+      "notCommitted": "You have changes not committed yet on {branch}. What should happen to them?",
+      "new": "new",
+      "andMore": "and {n} more",
+      "bring": "Bring them along",
+      "keepWorking": "Keep working on them on {branch}.",
+      "noClash": "Checked: they do not touch anything that differs on that branch.",
+      "clash": "They clash with {branch} in {path}.",
+      "clashLine": "They clash with {branch} in {path}, line {line}.",
+      "keep": "Keep them on {branch}",
+      "keepText": "Put aside with {branch}. They come back by themselves when you switch back to {branch}.",
+      "commit": "Commit them on {branch} first",
+      "commitText": "Opens the commit box. The switch happens after you commit."
+    },
+    "switchingCard": {
+      "title": "Switching to {branch}",
+      "seconds": "{n} s",
+      "comeAlong": {
+        "one": "Your {n} change come along.",
+        "other": "Your {n} changes come along."
+      },
+      "paused": "Editing is paused until the files are in place, so nothing is lost. You can keep reading the PDF."
+    },
+    "commitHead": {
+      "ask": "Ask about this commit",
+      "committed": "{author} committed {when}",
+      "whenAndDate": "{when}, {date}",
+      "idCopied": "Commit id copied",
+      "copyId": "Copy the commit id",
+      "changed": "{files}, {lines} changed",
+      "files": {
+        "one": "{n} file",
+        "other": "{n} files"
+      },
+      "lines": {
+        "one": "{n} line",
+        "other": "{n} lines"
+      }
+    },
+    "compareHead": {
+      "names": "{list} and {last}",
+      "compare": "Compare",
+      "swap": "Swap",
+      "ask": "Ask about these changes",
+      "commitsBy": {
+        "one": "{n} commit by {names}",
+        "other": "{n} commits by {names}"
+      },
+      "commitsByPlus": {
+        "one": "{n} commit by {names}, plus your changes",
+        "other": "{n} commits by {names}, plus your changes"
+      },
+      "notCommitted": "Your changes not committed yet",
+      "files": {
+        "one": "{n} file",
+        "other": "{n} files"
+      }
+    },
+    "detail": {
+      "linesPutBack": "Lines put back",
+      "linePutBack": "Line put back",
+      "removed": "Removed",
+      "selectedText": "the selected text \"{text}\"",
+      "line": "line {line}",
+      "lines": "lines {from} to {to}",
+      "fileLine": "{file}, line {line}",
+      "pdfBuild": "The PDF build",
+      "buildFilesLeftOut": "Build files are left out",
+      "before": "Before",
+      "after": "After",
+      "savedVersion": "Saved version {when}",
+      "now": "Now",
+      "latex": "LaTeX",
+      "pdf": "PDF",
+      "commit": "commit {hash}",
+      "notInLast": "That commit is not in the last 300.",
+      "changesFromTo": "the changes from {from} to {to}",
+      "changesSince": "the changes since {from}"
+    },
+    "nowHead": {
+      "notCommitted": "Not committed yet",
+      "nothingChanged": "Nothing changed since your last commit.",
+      "since": "Your changes since {hash}. Co-authors see them after you commit and push.",
+      "sinceSaved": "Your changes since {hash}, saved {when}. Co-authors see them after you commit and push.",
+      "placeholder": "Say what changed and why",
+      "message": "Commit message",
+      "commit": "Commit",
+      "pushTitle": "Commit, then pull first and push",
+      "noRemote": "This paper has no remote",
+      "commitAndPush": "Commit and push",
+      "hint": "The first line is the summary; a blank line, then the why. Ctrl+Enter commits."
+    },
+    "savedHead": {
+      "copied": "Copied {file} as it was at {when}",
+      "restored": "Restored. What you had is a saved version now.",
+      "title": "Saved version, {when}",
+      "copyText": "Copy text",
+      "restoreThis": "Restore this version",
+      "savedAuto": "Saved automatically.",
+      "kind": "{kind}.",
+      "notCommit": "Not a commit, never pushed with your work. Kept 30 days.",
+      "comparingWith": "Comparing with {now}",
+      "now": "Now",
+      "differ": {
+        "one": "{files}, {n} line differ",
+        "other": "{files}, {n} lines differ"
+      },
+      "same": "the same as now",
+      "restoreAsk": "Restore the paper as it was at {when}?",
+      "restoreText": "Your files go back to this version. What you have now is saved as a version first, so you can come back to it. Nothing is committed.",
+      "restore": "Restore"
+    },
+    "diffView": {
+      "noChanges": "No changes in the files.",
+      "everyFile": "Every file in the change, one after another",
+      "binary": "binary",
+      "openAll": "Open all",
+      "collapseAll": "Collapse all",
+      "findMoved": "Find moved text",
+      "sideBySide": "Side by side",
+      "inline": "Inline",
+      "filesChanged": {
+        "one": "{n} file changed",
+        "other": "{n} files changed"
+      },
+      "collapse": "Collapse",
+      "newFile": "new file",
+      "deleted": "deleted",
+      "renamedFrom": "renamed from {path}",
+      "openFile": "Open file",
+      "binaryNoLines": "A binary file: no lines to show.",
+      "truncated": "This change is very large: only the start is shown.",
+      "askSelected": "Ask about the selected text",
+      "note": "Note"
+    },
+    "fileRows": {
+      "askTitle": "Ask the agent about this change",
+      "ask": "Ask",
+      "noteTitle": "Add a note on this line",
+      "note": "Note",
+      "unchanged": {
+        "one": "{n} unchanged line",
+        "other": "{n} unchanged lines"
+      },
+      "linesMoved": {
+        "one": "{n} line moved",
+        "other": "{n} lines moved"
+      },
+      "movedTo": "to {file}, line {line}",
+      "goToThem": "Go to them",
+      "movedHere": "Moved here",
+      "movedFromChanged": "from {file}, lines {from} to {end} · {changes} inside",
+      "movedFromSame": "from {file}, lines {from} to {end}, unchanged",
+      "changes": {
+        "one": "{n} change",
+        "other": "{n} changes"
+      },
+      "goBack": "Go to where it was",
+      "putBackMany": "Put these lines back",
+      "putBackOne": "Put this line back"
+    },
+    "pieces": {
+      "movedIn": "{n} moved in",
+      "movedOut": "{n} moved out"
+    },
+    "commitList": {
+      "from": "From",
+      "to": "To",
+      "alsoOnOrigin": "Also on origin",
+      "moreSaved": {
+        "one": "{n} saved version · {label}",
+        "other": "{n} saved versions · {label}"
+      },
+      "since": "since {time}",
+      "beforeCommit": "before this commit",
+      "notCommitted": "Not committed yet",
+      "putAside": {
+        "one": "Put aside for the push · {n} file",
+        "other": "Put aside for the push · {n} files"
+      },
+      "youSaved": {
+        "one": "You · saved {when} · {n} file",
+        "other": "You · saved {when} · {n} files"
+      },
+      "youNotSaved": {
+        "one": "You · not saved as a version · {n} file",
+        "other": "You · not saved as a version · {n} files"
+      },
+      "nothingChanged": "Nothing changed since your last commit",
+      "commitMeta": {
+        "one": "{author} · {when} · {n} file",
+        "other": "{author} · {when} · {n} files"
+      },
+      "toPush": "to push",
+      "justPulled": "just pulled",
+      "noMatch": "No commit matches.",
+      "noCommits": "No commits yet."
+    },
+    "commitItem": {
+      "compareHint": "Shift-click another to compare the two"
+    },
+    "listToolbar": {
+      "search": "Search commits",
+      "compare": "Compare",
+      "notes": "Notes: comments and to-dos",
+      "savedVersions": "Saved versions"
+    },
+    "pickHint": {
+      "from": "Pick the From version in the list.",
+      "to": "Pick the To version in the list."
+    },
+    "notesPanel": {
+      "looksDone": "Looks done",
+      "notYet": "Not yet",
+      "unsure": "Unsure",
+      "openAgain": "Open again",
+      "checkOff": "Check off",
+      "you": "You",
+      "byWhen": "{who} · {when}",
+      "keepOpen": "Keep open",
+      "removeNote": "Remove the note",
+      "notes": "Notes",
+      "openCount": "{n} open",
+      "checkTitle": "The agent compares your open notes with your changes. You decide each one.",
+      "waiting": "Waiting for a node",
+      "checkList": "Check my list",
+      "newNote": "New note",
+      "closeNotes": "Close notes",
+      "all": "All",
+      "showDone": "Show done",
+      "placeholder": "A to-do or a comment",
+      "lineHint": "For a note on a line, use Note in the editor or on a change.",
+      "add": "Add",
+      "checking": "{agent} is checking {notes}, {seconds}",
+      "openNotes": {
+        "one": "{n} open note",
+        "other": "{n} open notes"
+      },
+      "checked": "Checked {notes}",
+      "against": "against your changes · {s} s",
+      "verdicts": {
+        "one": "{n} looks done, {notYet} not yet, {unsure} unsure. You decide each one.",
+        "other": "{n} look done, {notYet} not yet, {unsure} unsure. You decide each one."
+      },
+      "putAway": "Put the results away",
+      "noneDone": "Nothing checked off yet.",
+      "noNotes": "No notes yet. Add a to-do with +, or a note on a line from the editor, a change or the PDF.",
+      "doneCount": "Done · {n}",
+      "stayHere": "Notes stay in this copy of the paper, in .git. They are never committed or pushed."
+    },
+    "placeChip": {
+      "todo": "To-do",
+      "page": "p. {page}",
+      "goThere": "Go there"
+    },
+    "spotCard": {
+      "noteOn": "Note on {title}",
+      "askAbout": "Ask about {title}",
+      "note": "Note",
+      "placeholder": "A to-do or a comment",
+      "kept": "Kept next to the paper in .git, never committed or pushed.",
+      "addNote": "Add note"
+    },
+    "building": {
+      "building": "{what} is building on {cluster}, {s} s",
+      "waiting": "Waiting for a compute node",
+      "kept": "It is kept, so next time it opens at once."
+    },
+    "built": {
+      "redBluePdf": "Red and blue PDF"
+    },
+    "kept": {
+      "fromBefore": "{what} kept from before",
+      "builtOn": "{what} built on {cluster} in {s} s, kept for next time"
+    },
+    "side": {
+      "now": "Now",
+      "builtOn": "built on {cluster} in {s} s, kept",
+      "fromBefore": "kept from before",
+      "thatVersion": "That version",
+      "before": "Before",
+      "after": "After"
+    },
+    "pdfView": {
+      "marks": "Marks",
+      "sideBySide": "Side by side",
+      "redBlue": "Red and blue",
+      "zoomOut": "Zoom out",
+      "zoomIn": "Zoom in",
+      "redBlueVersion": "The red and blue version"
+    },
+    "pages": {
+      "couldNotOpen": "Could not open the PDF: {error}"
+    },
+    "pageView": {
+      "changed": "Changed",
+      "fileLine": "{file}, line {line}",
+      "before": "Before",
+      "after": "After",
+      "showSource": "Show in the source"
+    },
+    "marks": {
+      "page": "page {page}",
+      "editedAgain": {
+        "one": "{n} changed line has been edited again since, so it is not marked.",
+        "other": "{n} changed lines have been edited again since, so they are not marked."
+      },
+      "noPdf": "No PDF yet. Recompile to build it, then the changes show on it.",
+      "finding": "Finding the changes on the PDF",
+      "notOnPdf": "These changes are not on the PDF (or the PDF is older than them).",
+      "changeOf": "Change {at} of {total} on page {page}",
+      "previous": "Previous change",
+      "next": "Next change",
+      "askSpot": "Ask about this spot",
+      "noteHere": "Add a note here",
+      "newText": "New or changed text",
+      "paragraph": "Paragraph changed",
+      "rightClick": "Right-click a spot to ask about it or note it"
+    },
+    "pushView": {
+      "pushYour": {
+        "one": "Push your {n} commit",
+        "other": "Push your {n} commits"
+      },
+      "bringBack": "Bring your changes back",
+      "pulled": {
+        "one": "Pulled {n} commit from origin",
+        "other": "Pulled {n} commits from origin"
+      },
+      "pulledBy": {
+        "one": "Pulled {n} commit from origin: {by}",
+        "other": "Pulled {n} commits from origin: {by}"
+      },
+      "bothChanged": {
+        "one": "Your commit and {theirs}'s both changed {n} spot",
+        "other": "Your commit and {theirs}'s both changed {n} spots"
+      },
+      "pushTitle": "Push to origin",
+      "pullTitle": "Get the latest from origin",
+      "stop": "Stop and put everything back",
+      "continuePush": "Continue push",
+      "pushIntro": "Before every push, HPC Hub pulls first so you never overwrite a co-author.",
+      "pullIntro": "Your commits go on top of what came in, and your changes come back after.",
+      "spotsNeed": {
+        "one": "One spot needs you.",
+        "other": "{n} spots need you."
+      },
+      "notPushed": "Nothing has been pushed yet.",
+      "pushedBack": "Your commit is pushed; this is about your changes not committed yet.",
+      "startingPush": "Starting the push…",
+      "startingUpdate": "Starting the update…",
+      "spotAt": "line {line} · spot {at} of {total}",
+      "spotPicked": "line {line} · spot {at} of {total} · you picked {pick}",
+      "previous": "Previous spot",
+      "next": "Next spot",
+      "openEditor": "Open in Editor",
+      "safe": {
+        "one": "Your {n} change not committed yet is safe while this is open.",
+        "other": "Your {n} changes not committed yet are safe while this is open."
+      },
+      "stopBack": "Stop puts the files back as they were pushed; your changes stay in Saved versions.",
+      "stopPull": "Stop undoes the pull and gives you back your commits and your changes exactly as they were."
+    },
+    "picks": {
+      "keepMine": "Keep mine",
+      "keepTheirs": "Keep {theirs}'s",
+      "keepBoth": "Keep both"
+    },
+    "spotView": {
+      "yours": "Yours",
+      "theirs": "{theirs}'s",
+      "tip": "Tip: Edit lets you take {theirs}'s wording and keep your own changes.",
+      "linesLabel": "The lines as they should read",
+      "lineWillRead": "Line {line} will read",
+      "linesWillRead": "Lines {from} to {to} will read",
+      "cameWith": "{theirs}'s change came in with \"{subject}\"."
+    },
+    "timeline": {
+      "now": "Now",
+      "before": "Before",
+      "after": "After",
+      "history": "History",
+      "commits": {
+        "one": "{n} commit",
+        "other": "{n} commits"
+      },
+      "savedVersions": {
+        "one": "{n} saved version",
+        "other": "{n} saved versions"
+      },
+      "pointTitle": "{subject} · {author}",
+      "savedVersion": "Saved version",
+      "nowTitle": "Now, with changes not committed yet",
+      "older": "Older",
+      "newer": "Newer",
+      "close": "Close the timeline",
+      "dragBranch": "Drag a handle onto any dot, on any branch",
+      "dragAny": "Drag a handle to compare any two"
+    },
+    "seconds": {
+      "seconds": "{n} s"
+    },
+    "notInGit": {
+      "title": "This paper is not in git yet",
+      "text": "Its history shows here once the folder is a git repository, for example after cloning it from GitHub or GitLab."
+    },
+    "savedSettings": {
+      "title": "Saved versions",
+      "about": "HPC Hub keeps a version on every save and compile, at most every 5 minutes. They stay out of your commits and are never part of a normal push.",
+      "off": "Off",
+      "cluster": "Keep on the cluster {default}",
+      "default": "default",
+      "clusterText": "In this repository on the cluster, next to your branches but not one of them.",
+      "backup": "Also push to a backup branch",
+      "backupText": "Sent to origin as {ref}. Co-authors can see that branch.",
+      "clearOlder": "Clear versions older than",
+      "days": "30 days"
+    },
+    "versionLabel": {
+      "now": "Now",
+      "notCommitted": "with changes not committed yet"
+    },
+    "versionPicker": {
+      "quick": "Quick picks",
+      "now": "Now",
+      "notCommitted": "with changes not committed yet",
+      "lastPull": "Last pull",
+      "noneYet": "none yet",
+      "myLast": "My last commit",
+      "sameAsYours": "same as yours",
+      "pickInList": "Pick a commit in the list",
+      "date": "Date",
+      "pickDate": "Pick a date",
+      "lastThatDay": "the last commit that day",
+      "tip": "Tip: in the list, Shift-click a second commit to compare the two."
+    },
+    "draftCard": {
+      "wrote": "{agent} wrote this in {s} s. Check it and edit it, then commit.",
+      "oneCommit": "One commit",
+      "twoCommits": "Two commits",
+      "threeCommits": "Three commits",
+      "manyCommits": "{n} commits",
+      "writeAgain": "Write again",
+      "putAway": "Put it away",
+      "summary": "Summary",
+      "why": "Why",
+      "whyOptional": "Why (optional)",
+      "andMore": "and {n} more",
+      "commit": "Commit",
+      "commitBoth": "Commit both",
+      "commitAll": "Commit all {n}",
+      "pushTitle": "Commit, then pull first and push",
+      "noRemote": "This paper has no remote",
+      "commitPush": "Commit and push",
+      "commitBothPush": "Commit both and push",
+      "commitAllPush": "Commit all {n} and push",
+      "notYet": "Nothing is committed until you press Commit.",
+      "coversRange": {
+        "one": "Covers {n} saved version, {from} to {to}.",
+        "other": "Covers {n} saved versions, {from} to {to}."
+      },
+      "coversAt": {
+        "one": "Covers {n} saved version, {time}.",
+        "other": "Covers {n} saved versions, {time}."
+      },
+      "filesTwo": "{a} and {b}",
+      "filesMore": "{a} and {b} and {n} more",
+      "editedOne": "You edited {files} after it started. That edit is in the commit but not in its message.",
+      "editedSplit": "You edited {files} after it started. That edit goes into commit {k} but not in its message."
+    },
+    "runningCard": {
+      "write": "Writing your commit message",
+      "writeHint": "Keep working. It lands in History for you to check.",
+      "check": "Checking your list",
+      "checkHint": "Keep working. The results land in Notes, for you to decide.",
+      "ask": "Answering your question",
+      "askHint": "Keep working. The answer shows under the lines it is about.",
+      "covers": "{files}, {lines}",
+      "files": {
+        "one": "{n} file",
+        "other": "{n} files"
+      },
+      "lines": {
+        "one": "{n} line",
+        "other": "{n} lines"
+      },
+      "openNotes": {
+        "one": "{n} open note",
+        "other": "{n} open notes"
+      },
+      "node": "node {node}",
+      "reading": "Reading your changes."
+    },
+    "writeButton": {
+      "title": "The agent reads your changes and writes a message for you to check. It never commits.",
+      "writing": "Writing, {seconds}",
+      "waiting": "Waiting for a node",
+      "write": "Write message"
+    }
+  },
   "reader": {
     "readingSettings": "Reading settings",
     "reader": {

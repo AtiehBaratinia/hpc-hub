@@ -3,7 +3,8 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import type { Changes } from '../../../../types/history'
 import { Switch } from '../../../ui/Switch'
-import { fileName, plural } from '../format'
+import { t, tn } from '../../../../i18n'
+import { fileName } from '../format'
 import { Counts } from '../ui/Counts'
 import { Segments } from '../ui/Segments'
 import { FileRows } from './FileRows'
@@ -63,17 +64,17 @@ export function DiffView({ changes, layout, onLayout, sides, note, onOpen, onPut
     x: r.left + r.width / 2, y: r.bottom + 6 })
   }
 
-  if (!files.length) return <p className="px-6 py-10 text-center text-dim">No changes in the files.</p>
+  if (!files.length) return <p className="px-6 py-10 text-center text-dim">{t('latex.history.diffView.noChanges')}</p>
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex min-h-11 shrink-0 flex-wrap items-center gap-1.5 border-b border-line px-4 py-1.5">
-        {many ? <span className="text-sm text-dim">Every file in the change, one after another</span>
+        {many ? <span className="text-sm text-dim">{t('latex.history.diffView.everyFile')}</span>
           : files.map((f, i) => (
             <button key={f.path} onClick={() => toFile(f.path)} title={f.path}
               className={`flex h-7 items-center gap-1.5 rounded-md px-2 font-mono text-[13px] ${i === 0 && files.length > 1
                 ? 'bg-pill font-semibold' : files.length === 1 ? 'bg-pill font-semibold' : 'text-dim hover:bg-hover'}`}>
               {files.length === 1 && <FileText size={13} />} {files.length === 1 ? f.path : fileName(f.path)}
-              {f.binary ? <span className="text-xs">binary</span> : <Counts added={f.added} removed={f.removed} />}
+              {f.binary ? <span className="text-xs">{t('latex.history.diffView.binary')}</span> : <Counts added={f.added} removed={f.removed} />}
               {movesOf(changes.moves, f.path) && <span className="font-sans text-xs text-dim">
                 {movesOf(changes.moves, f.path)}</span>}
             </button>
@@ -82,15 +83,16 @@ export function DiffView({ changes, layout, onLayout, sides, note, onOpen, onPut
         {note && <span className="text-xs text-dim">{note}</span>}
         {many && <button onClick={() => setClosed(closed.size ? new Set() : new Set(files.map((f) => f.path)))}
           className="flex h-7 items-center gap-1 rounded-md px-2 text-sm text-dim hover:bg-hover">
-          <ChevronsUpDown size={14} /> {closed.size ? 'Open all' : 'Collapse all'}</button>}
+          <ChevronsUpDown size={14} /> {closed.size ? t('latex.history.diffView.openAll') : t('latex.history.diffView.collapseAll')}</button>}
         {hasMoves && <label className="flex items-center gap-2 text-sm text-dim">
-          <Switch on={moved} onChange={setMoved} label="Find moved text" /> Find moved text</label>}
-        <Segments value={layout} onChange={onLayout} options={[['split', 'Side by side'], ['inline', 'Inline']]} />
+          <Switch on={moved} onChange={setMoved} label={t('latex.history.diffView.findMoved')} />
+          {' '}{t('latex.history.diffView.findMoved')}</label>}
+        <Segments value={layout} onChange={onLayout} options={[['split', t('latex.history.diffView.sideBySide')], ['inline', t('latex.history.diffView.inline')]]} />
       </div>
       <div className="flex min-h-0 flex-1">
         {many && (
           <div className="w-[220px] shrink-0 overflow-y-auto border-r border-line p-2">
-            <div className="px-2 pt-1 pb-2 text-xs font-semibold text-dim">{plural(files.length, 'file')} changed</div>
+            <div className="px-2 pt-1 pb-2 text-xs font-semibold text-dim">{tn('latex.history.diffView.filesChanged', files.length)}</div>
             {files.map((f) => (
               <button key={f.path} onClick={() => toFile(f.path)} title={f.path}
                 className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left font-mono text-[13px] hover:bg-hover">
@@ -113,28 +115,29 @@ export function DiffView({ changes, layout, onLayout, sides, note, onOpen, onPut
               {(files.length > 1 || many) && (
                 <div className={`sticky z-[2] flex h-9 items-center gap-2 border-y border-line bg-window px-3 text-sm
                   ${sides && layout === 'split' ? 'top-8' : 'top-0'}`}>
-                  <button onClick={() => toggle(f.path)} aria-label={closed.has(f.path) ? 'Open' : 'Collapse'}
+                  <button onClick={() => toggle(f.path)} aria-label={closed.has(f.path) ? t('common.open') : t('latex.history.diffView.collapse')}
                     className="grid size-6 place-items-center rounded text-dim hover:bg-hover">
                     {closed.has(f.path) ? <ChevronRight size={14} /> : <ChevronDown size={14} />}</button>
                   <span className="font-mono font-semibold">{f.path}</span>
-                  {f.status === 'A' && <span className="text-xs text-dim">new file</span>}
-                  {f.status === 'D' && <span className="text-xs text-dim">deleted</span>}
-                  {f.status === 'R' && <span className="text-xs text-dim">renamed from {f.old_path}</span>}
+                  {f.status === 'A' && <span className="text-xs text-dim">{t('latex.history.diffView.newFile')}</span>}
+                  {f.status === 'D' && <span className="text-xs text-dim">{t('latex.history.diffView.deleted')}</span>}
+                  {f.status === 'R' && <span className="text-xs text-dim">
+                    {t('latex.history.diffView.renamedFrom', { path: f.old_path })}</span>}
                   <Counts added={f.added} removed={f.removed} />
                   <span className="flex-1" />
                   {onOpen && f.status !== 'D' && <button onClick={() => onOpen(f.path, f.hunks[0]?.new ?? 1)}
                     className="flex h-7 items-center gap-1.5 rounded-md px-2 text-dim hover:bg-hover hover:text-text">
-                    <FileText size={13} /> Open file</button>}
+                    <FileText size={13} /> {t('latex.history.diffView.openFile')}</button>}
                 </div>
               )}
               {!closed.has(f.path) && (f.binary
-                ? <p className="px-4 py-3 text-sm text-dim">A binary file: no lines to show.</p>
+                ? <p className="px-4 py-3 text-sm text-dim">{t('latex.history.diffView.binaryNoLines')}</p>
                 : <FileRows file={f} layout={layout} moved={moved} moves={changes.moves} onMore={onMore}
                     onGo={toLine} onPutBack={onPutBack} asking={asking} />)}
             </section>
           ))}
-          {changes.truncated && <p className="px-4 py-3 text-sm text-dim">This change is very large: only the start
-            is shown.</p>}
+          {changes.truncated && <p className="px-4 py-3 text-sm text-dim">
+            {t('latex.history.diffView.truncated')}</p>}
           <div className="h-16" />
         </div>
       </div>
@@ -143,10 +146,10 @@ export function DiffView({ changes, layout, onLayout, sides, note, onOpen, onPut
           className="menu-in fixed z-30 flex -translate-x-1/2 gap-0.5 rounded-lg border border-line bg-raised p-1 shadow-md">
           <button onClick={() => { asking.onAsk(picked.t); setPicked(null) }}
             className="flex h-8 items-center gap-1.5 rounded-md px-2 text-sm font-semibold hover:bg-hover">
-            <MessageCircleQuestion size={14} /> Ask about the selected text</button>
+            <MessageCircleQuestion size={14} /> {t('latex.history.diffView.askSelected')}</button>
           <button onClick={() => { asking.onNote(picked.t); setPicked(null) }}
             className="flex h-8 items-center gap-1.5 rounded-md px-2 text-sm font-semibold hover:bg-hover">
-            <StickyNote size={14} /> Note</button>
+            <StickyNote size={14} /> {t('latex.history.diffView.note')}</button>
         </div>
       )}
     </div>

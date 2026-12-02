@@ -1,16 +1,24 @@
 import { ArrowUp, Check, CircleAlert, RotateCcw, X } from 'lucide-react'
 import { useState } from 'react'
 
+import { t, tn, tx } from '../../../../i18n'
 import type { GitState, SavedVersion, Suggested, Written } from '../../../../types/history'
 import { Button } from '../../../ui/Button'
 import { Spinner } from '../../../ui/Spinner'
 import { AgentIcon } from '../agent/AgentIcon'
 import { agentOf, shortLabel } from '../agent/labels'
-import { clock, fileName, plural } from '../format'
+import { clock, fileName } from '../format'
 import { Counts } from '../ui/Counts'
 import { Segments } from '../ui/Segments'
 import type { Assist, Job } from '../useAssist'
 import { commitMessage, editedSince } from './draft'
+
+/** "a.tex", "a.tex and b.tex", "a.tex and b.tex and 2 more": the files edited after the agent started. */
+function editedFiles(edited: string[]) {
+  const [a, b] = edited.map(fileName)
+  return edited.length === 1 ? a : edited.length === 2 ? t('latex.history.draftCard.filesTwo', { a, b })
+    : t('latex.history.draftCard.filesMore', { a, b, n: edited.length - 2 })
+}
 
 type DraftProps = {
   assist: Assist
@@ -50,15 +58,15 @@ export function DraftCard({ assist, draft, state, saved, headTime, onCommit, onC
       <div className="rounded-xl px-3.5 pt-2.5 pb-3 ring-1 ring-line-strong">
         <div className="flex items-center gap-2">
           <AgentIcon agent={agentOf(draft.job.label)} />
-          <span className="min-w-0 flex-1 truncate"><b>{shortLabel(draft.job.label)}</b> <span className="text-dim">wrote this
-            in {Math.max(1, draft.job.seconds)} s. Check it and edit it, then commit.</span></span>
+          <span className="min-w-0 flex-1 truncate text-dim">{tx('latex.history.draftCard.wrote', {
+            agent: <b className="text-text">{shortLabel(draft.job.label)}</b>, s: Math.max(1, draft.job.seconds) })}</span>
           {split && <Segments small value={mode} onChange={setMode}
-            options={[['one', 'One commit'], ['split', `${parts.length === 2 ? 'Two' : parts.length === 3 ? 'Three'
-              : parts.length} commits`]]} />}
+            options={[['one', t('latex.history.draftCard.oneCommit')], ['split', parts.length === 2 ? t('latex.history.draftCard.twoCommits')
+              : parts.length === 3 ? t('latex.history.draftCard.threeCommits') : t('latex.history.draftCard.manyCommits', { n: parts.length })]]} />}
           <button onClick={assist.write} disabled={!!writing}
             className="flex h-7 items-center gap-1.5 rounded-md px-1.5 text-sm font-semibold hover:bg-hover disabled:opacity-50">
-            <RotateCcw size={14} /> Write again</button>
-          <button onClick={assist.clearDraft} aria-label="Put it away" title="Put it away"
+            <RotateCcw size={14} /> {t('latex.history.draftCard.writeAgain')}</button>
+          <button onClick={assist.clearDraft} aria-label={t('latex.history.draftCard.putAway')} title={t('latex.history.draftCard.putAway')}
             className="grid size-7 place-items-center rounded-md text-dim hover:bg-hover"><X size={14} /></button>
         </div>
         <div className="mt-2.5">
@@ -67,10 +75,10 @@ export function DraftCard({ assist, draft, state, saved, headTime, onCommit, onC
               {n > 1 && <span className="mt-2 grid size-[18px] shrink-0 place-items-center rounded-full bg-pill text-[11px]
                 font-semibold">{i + 1}</span>}
               <div className="min-w-0 flex-1 rounded-lg bg-pill px-3 py-1.5 focus-within:ring-2 focus-within:ring-focus">
-                <input value={c.subject} onChange={(e) => set(i, { subject: e.target.value })} aria-label="Summary"
+                <input value={c.subject} onChange={(e) => set(i, { subject: e.target.value })} aria-label={t('latex.history.draftCard.summary')}
                   className="w-full bg-transparent font-semibold outline-none" />
-                <textarea value={c.body} onChange={(e) => set(i, { body: e.target.value })} aria-label="Why"
-                  placeholder="Why (optional)" rows={Math.max(1, Math.min(4, c.body.split('\n').length))}
+                <textarea value={c.body} onChange={(e) => set(i, { body: e.target.value })} aria-label={t('latex.history.draftCard.why')}
+                  placeholder={t('latex.history.draftCard.whyOptional')} rows={Math.max(1, Math.min(4, c.body.split('\n').length))}
                   className="mt-0.5 block w-full resize-none bg-transparent text-[13px] leading-[18px] text-dim outline-none
                     placeholder:text-faint" />
               </div>
@@ -79,32 +87,35 @@ export function DraftCard({ assist, draft, state, saved, headTime, onCommit, onC
                   <span key={p} title={p} className="flex h-6 items-center gap-1.5 rounded-md bg-pill px-1.5 font-mono text-xs">
                     {fileName(p)} {stat(p) && <Counts added={stat(p)!.added} removed={stat(p)!.removed} />}</span>
                 ))}
-                {c.files.length > 4 && <span className="text-xs text-dim">and {c.files.length - 4} more</span>}
+                {c.files.length > 4 && <span className="text-xs text-dim">
+                  {t('latex.history.draftCard.andMore', { n: c.files.length - 4 })}</span>}
               </div>
             </div>
           ))}
         </div>
         <div className="flex items-center gap-2 border-t border-line pt-2.5">
           <Button kind="primary" disabled={!!busy || rows.some((c) => !c.subject.trim())} onClick={() => void go(false)}>
-            {busy === 'commit' ? <Spinner size={14} /> : <Check size={15} />} {n === 1 ? 'Commit' : n === 2 ? 'Commit both'
-              : `Commit all ${n}`}</Button>
+            {busy === 'commit' ? <Spinner size={14} /> : <Check size={15} />} {n === 1 ? t('latex.history.draftCard.commit') : n === 2 ? t('latex.history.draftCard.commitBoth')
+              : t('latex.history.draftCard.commitAll', { n })}</Button>
           <Button disabled={!!busy || !state.remotes.length || rows.some((c) => !c.subject.trim())}
-            onClick={() => void go(true)} title={state.remotes.length ? 'Commit, then pull first and push' : 'This paper has no remote'}>
-            {busy === 'push' ? <Spinner size={14} /> : <ArrowUp size={15} />} {n === 1 ? 'Commit and push'
-              : n === 2 ? 'Commit both and push' : `Commit all ${n} and push`}</Button>
+            onClick={() => void go(true)} title={state.remotes.length ? t('latex.history.draftCard.pushTitle')
+              : t('latex.history.draftCard.noRemote')}>
+            {busy === 'push' ? <Spinner size={14} /> : <ArrowUp size={15} />} {n === 1 ? t('latex.history.draftCard.commitPush')
+              : n === 2 ? t('latex.history.draftCard.commitBothPush') : t('latex.history.draftCard.commitAllPush', { n })}</Button>
           <span className="flex-1" />
-          <span className="text-right text-xs leading-4 text-dim">Nothing is committed until you press Commit.
-            {covers.length > 0 && <><br />Covers {plural(covers.length, 'saved version')}{covers.length > 1
-              ? `, ${clock(covers[0].time)} to ${clock(covers[covers.length - 1].time)}` : `, ${clock(covers[0].time)}`}.</>}</span>
+          <span className="text-right text-xs leading-4 text-dim">{t('latex.history.draftCard.notYet')}
+            {covers.length > 0 && <><br />{covers.length > 1
+              ? tn('latex.history.draftCard.coversRange', covers.length, { from: clock(covers[0].time), to: clock(covers[covers.length - 1].time) })
+              : tn('latex.history.draftCard.coversAt', covers.length, { time: clock(covers[0].time) })}</>}</span>
         </div>
       </div>
       {edited.length > 0 && (
         <p className="mt-2.5 flex items-center gap-2 text-[12.5px] text-warn">
           <CircleAlert size={14} className="shrink-0" />
-          <span>You edited {edited.slice(0, 2).map(fileName).join(' and ')}{edited.length > 2 ? ` and ${edited.length - 2} more`
-            : ''} after it started. {mode === 'one' ? 'That edit is in the commit' : `That edit goes into commit ${within(edited[0]) + 1}`} but
-            not in its message.</span>
-          <button onClick={assist.write} disabled={!!writing} className="text-text underline underline-offset-2">Write again</button>
+          <span>{mode === 'one' ? t('latex.history.draftCard.editedOne', { files: editedFiles(edited) })
+            : t('latex.history.draftCard.editedSplit', { files: editedFiles(edited), k: within(edited[0]) + 1 })}</span>
+          <button onClick={assist.write} disabled={!!writing} className="text-text underline underline-offset-2">
+            {t('latex.history.draftCard.writeAgain')}</button>
         </p>
       )}
     </div>

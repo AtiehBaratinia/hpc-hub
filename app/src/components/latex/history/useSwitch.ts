@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { t } from '../../../i18n'
 import type { GitJob, GitState, SwitchCheck, SwitchDone } from '../../../types/history'
 import { useToast } from '../../useToast'
 import { lastLine } from './format'
@@ -56,19 +57,19 @@ export function useSwitch({ where, state, onSave, onPause, onFiles, onBuild, ref
     onPause(false)
     onFiles()
     void refresh().then(() => setSel({ kind: 'now' }))
-    if (!j.ok) { toast(`Could not switch: ${lastLine(j.error ?? '')}`, { kind: 'error' }); return }
+    if (!j.ok) { toast(t('latex.history.switch.couldNotSwitch', { error: lastLine(j.error ?? '') }), { kind: 'error' }); return }
     const r = j.result as SwitchDone
     onBuild()
-    toast(switchedText(target, r), { action: { label: `Switch back to ${r.from}`, run: () => void ask(r.from) } })
+    toast(switchedText(target, r), { action: { label: t('latex.history.switch.switchBack', { branch: r.from }), run: () => void ask(r.from) } })
   })
   const seconds = useSeconds(!!switching)
 
   const commitFirst = (target: string) => { setAfterCommit(target); setCheck(null) }
   const committed = () => {
     if (!afterCommit) return false
-    const t = afterCommit
+    const target = afterCommit
     setAfterCommit(null)
-    void go(t, 'bring')
+    void go(target, 'bring')
     return true
   }
 

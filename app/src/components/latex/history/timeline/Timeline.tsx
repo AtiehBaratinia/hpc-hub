@@ -1,8 +1,9 @@
 import { ChevronLeft, ChevronRight, Cloud, GitBranch, Tag, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 
+import { t, tn } from '../../../../i18n'
 import type { HCommit, Lanes, SavedVersion } from '../../../../types/history'
-import { plural, when } from '../format'
+import { when } from '../format'
 
 type Point = { v: string; x: number; lane: 0 | 1; kind: 'commit' | 'saved' | 'now'; c?: HCommit; tag?: string
   label?: string }
@@ -34,7 +35,7 @@ export function Timeline({ commits, saved, branch, lanes, before, after, backup,
       }
     }
     for (const s of saved.filter((x) => x.base === head).slice(0, 3).reverse()) items.push({ v: s.hash, lane: 0, kind: 'saved' })
-    if (!lanes) items.push({ v: '', lane: 0, kind: 'now', label: 'Now' })
+    if (!lanes) items.push({ v: '', lane: 0, kind: 'now', label: t('latex.history.timeline.now') })
     const n = Math.max(1, items.length - 1)
     const pts: Point[] = items.map((p, i) => ({ ...p, x: i / n }))
     if (lanes && other.length) {
@@ -80,12 +81,12 @@ export function Timeline({ commits, saved, branch, lanes, before, after, backup,
   }
   const handle = (which: 'before' | 'after', p: Point | undefined) => p && (
     <div onPointerDown={(e) => { e.preventDefault(); (e.target as HTMLElement).setPointerCapture(e.pointerId); setDrag(which) }}
-      style={{ left: `${p.x * 100}%`, top: lanesY[p.lane] }} role="slider" aria-label={which === 'before' ? 'Before' : 'After'}
-      aria-valuetext={p.c?.subject ?? 'Now'} tabIndex={0}
+      style={{ left: `${p.x * 100}%`, top: lanesY[p.lane] }} role="slider" aria-label={which === 'before' ? t('latex.history.timeline.before') : t('latex.history.timeline.after')}
+      aria-valuetext={p.c?.subject ?? t('latex.history.timeline.now')} tabIndex={0}
       className="absolute z-[2] -translate-x-1/2 -translate-y-1/2 cursor-grab touch-none active:cursor-grabbing">
       <span className={`absolute -top-[30px] left-1/2 -translate-x-1/2 rounded px-1.5 py-0.5 text-[11px] font-semibold
         whitespace-nowrap ${which === 'after' ? 'bg-text text-window' : 'border border-line-strong bg-window'}`}>
-        {which === 'before' ? 'Before' : 'After'}</span>
+        {which === 'before' ? t('latex.history.timeline.before') : t('latex.history.timeline.after')}</span>
       <span className="grid h-7 w-3.5 place-items-center rounded-md border-2 border-text bg-window">
         <span className="h-3 w-[2px] bg-text" /></span>
     </div>
@@ -103,9 +104,10 @@ export function Timeline({ commits, saved, branch, lanes, before, after, backup,
         </div>
       ) : (
         <div className="w-[120px] shrink-0 leading-tight">
-          <div className="font-semibold">History</div>
-          <div className="text-xs text-dim">{plural(commits.length, 'commit')}</div>
-          {saved.length > 0 && <div className="text-xs text-dim">{plural(saved.length, 'saved version')}</div>}
+          <div className="font-semibold">{t('latex.history.timeline.history')}</div>
+          <div className="text-xs text-dim">{tn('latex.history.timeline.commits', commits.length)}</div>
+          {saved.length > 0 && <div className="text-xs text-dim">
+            {tn('latex.history.timeline.savedVersions', saved.length)}</div>}
           {backup && <div className="mt-1 flex items-center gap-1 font-mono text-[11px] text-dim"><Cloud size={11} />
             saved/{branch}</div>}
         </div>
@@ -123,8 +125,8 @@ export function Timeline({ commits, saved, branch, lanes, before, after, backup,
         {b && a && b.lane === a.lane && <div className="absolute h-[3px] -translate-y-1/2 bg-text"
           style={{ left: `${lo * 100}%`, width: `${(hi - lo) * 100}%`, top: lanesY[a.lane] }} />}
         {points.map((p) => (
-          <button key={`${p.lane}${p.v}`} onClick={() => onChange(before, p.v)} title={p.c ? `${p.c.subject} · ${p.c.author}`
-            : p.kind === 'saved' ? 'Saved version' : 'Now, with changes not committed yet'}
+          <button key={`${p.lane}${p.v}`} onClick={() => onChange(before, p.v)} title={p.c ? t('latex.history.timeline.pointTitle', { subject: p.c.subject, author: p.c.author })
+            : p.kind === 'saved' ? t('latex.history.timeline.savedVersion') : t('latex.history.timeline.nowTitle')}
             style={{ left: `${p.x * 100}%`, top: lanesY[p.lane] }}
             className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-window ${p.kind === 'saved'
               ? 'size-[7px] border-0 bg-faint' : p.kind === 'now' ? 'size-3 border-dashed border-dim' : 'size-3 border-dim'}`} />
@@ -142,14 +144,14 @@ export function Timeline({ commits, saved, branch, lanes, before, after, backup,
       <div className="flex w-[200px] shrink-0 flex-col items-end gap-1.5">
         <div className="flex gap-1.5">
           <button onClick={() => step(-1)} className="flex h-8 items-center gap-1 rounded-md bg-pill px-2.5 text-sm
-            font-semibold hover:bg-pressed"><ChevronLeft size={14} /> Older</button>
+            font-semibold hover:bg-pressed"><ChevronLeft size={14} /> {t('latex.history.timeline.older')}</button>
           <button onClick={() => step(1)} className="flex h-8 items-center gap-1 rounded-md bg-pill px-2.5 text-sm
-            font-semibold hover:bg-pressed">Newer <ChevronRight size={14} /></button>
-          <button onClick={onClose} aria-label="Close the timeline" className="grid size-8 place-items-center rounded-md
+            font-semibold hover:bg-pressed">{t('latex.history.timeline.newer')} <ChevronRight size={14} /></button>
+          <button onClick={onClose} aria-label={t('latex.history.timeline.close')} className="grid size-8 place-items-center rounded-md
             text-dim hover:bg-hover"><X size={15} /></button>
         </div>
-        <span className="text-right text-xs text-dim">{lanes ? 'Drag a handle onto any dot, on any branch'
-          : 'Drag a handle to compare any two'}</span>
+        <span className="text-right text-xs text-dim">{lanes ? t('latex.history.timeline.dragBranch')
+          : t('latex.history.timeline.dragAny')}</span>
       </div>
     </div>
   )

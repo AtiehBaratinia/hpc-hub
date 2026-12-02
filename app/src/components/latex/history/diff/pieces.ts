@@ -1,10 +1,12 @@
+import { t } from '../../../../i18n'
 import type { FileDiff, Move, Row } from '../../../../types/history'
 import type { Layout, PutBack, Target } from './types'
 
 export function movesOf(moves: Move[], path: string): string {
   const into = moves.filter((m) => m.to.path === path).reduce((n, m) => n + m.lines, 0)
   const out = moves.filter((m) => m.from.path === path).reduce((n, m) => n + m.lines, 0)
-  return [into && `${into} moved in`, out && `${out} moved out`].filter(Boolean).join(' · ')
+  return [into && t('latex.history.pieces.movedIn', { n: into }), out && t('latex.history.pieces.movedOut', { n: out })]
+    .filter(Boolean).join(' · ')
 }
 export type Piece = { kind: 'gap'; lines: number } | { kind: 'row'; left?: Row; right?: Row; both?: Row; blk?: Target }
   | { kind: 'moved-out'; move: Move; rows: Row[] } | { kind: 'moved-in'; move: Move }

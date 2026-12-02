@@ -1,6 +1,7 @@
 import { Check, ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 
+import { t } from '../../../../i18n'
 import type { AgentChoice, AgentLevel } from '../../../../types/history'
 import { useOutside } from '../../useOutside'
 import { AgentIcon } from './AgentIcon'
@@ -20,7 +21,7 @@ export function PickMenu({ choice, value, onPick }:
   }
   return (
     <div ref={box} className="relative shrink-0">
-      <button onClick={() => setOpen(!open)} title="The model and effort for this question"
+      <button onClick={() => setOpen(!open)} title={t('latex.history.pickMenu.title')}
         className="flex h-9 items-center gap-1.5 rounded-lg bg-pill px-2.5 text-sm font-semibold hover:bg-pressed">
         <AgentIcon agent={choice.agent} /> {chipLabel(now, choice.agents)} <ChevronDown size={14} className="text-dim" /></button>
       {open && (
@@ -28,14 +29,14 @@ export function PickMenu({ choice, value, onPick }:
           px-4 pt-3 pb-1.5 font-sans shadow-[var(--shadow-dialog)]">
           <div className="flex items-center gap-2 pb-2.5">
             <span className="min-w-0 flex-1">
-              <b className="block text-sm">For this question</b>
-              <span className="block text-xs text-dim">{agent?.name ?? choice.agent}. Your usual is
-                {` ${chipLabel(choice, choice.agents)}`}.</span>
+              <b className="block text-sm">{t('latex.history.pickMenu.forThis')}</b>
+              <span className="block text-xs text-dim">{t('latex.history.pickMenu.usualIs',
+                { agent: agent?.name ?? choice.agent, usual: chipLabel(choice, choice.agents) })}</span>
             </span>
             {value
               ? <button onClick={() => { onPick(null); setOpen(false) }}
-                  className="h-8 rounded-md bg-pill px-2.5 text-sm font-semibold hover:bg-pressed">Back to your usual</button>
-              : <span className="flex items-center gap-1.5 text-sm text-dim"><Check size={14} /> Your usual</span>}
+                  className="h-8 rounded-md bg-pill px-2.5 text-sm font-semibold hover:bg-pressed">{t('latex.history.pickMenu.backToUsual')}</button>
+              : <span className="flex items-center gap-1.5 text-sm text-dim"><Check size={14} /> {t('latex.history.pickMenu.usual')}</span>}
           </div>
           <Levels agent={agent} value={now} onChange={pick} />
         </div>

@@ -1,3 +1,4 @@
+import { t } from '../../../../i18n'
 import type { Where } from '../git'
 import { Building } from './Building'
 import { Failed } from './Failed'
@@ -14,7 +15,8 @@ export function Built({ where, main, clusterName, version, against, guard, zoom,
       {b.data ? <Pages data={b.data} zoom={zoom} />
         : <div className="grid flex-1 place-items-center bg-inset p-6">{b.error ? <Failed error={b.error} retry={b.retry} />
           : <Building what={what} clusterName={clusterName} started={b.started} />}</div>}
-      {b.data && <Kept clusterName={clusterName} seconds={b.seconds} cached={b.cached} what="Red and blue PDF" />}
+      {b.data && <Kept clusterName={clusterName} seconds={b.seconds} cached={b.cached}
+        what={t('latex.history.built.redBluePdf')} />}
     </div>
   )
 }

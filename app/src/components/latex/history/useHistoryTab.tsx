@@ -5,6 +5,7 @@ import { EditorView } from '@codemirror/view'
 import { History as HistoryIcon, MessageCircleQuestion, StickyNote, UsersRound } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { t } from '../../../i18n'
 import type { Blame } from '../../../types/history'
 import { blameColumn } from './blame/blameColumn'
 import { cells } from './blame/cells'
@@ -104,8 +105,11 @@ export function useHistoryTab(a: Args) {
   const fromEditor = (mode: CardSpot['mode']) => {
     const s = a.selection()
     if (!s || !rel) return
-    const lines = s.from === s.to ? `line ${s.from}` : `lines ${s.from} to ${s.to}`
-    setSpot({ id: `ed-${Date.now()}`, mode, title: s.text ? `the selected text in ${fileName(rel)}` : `${fileName(rel)}, ${lines}`,
+    const file = fileName(rel)
+    const title = s.text ? t('latex.history.historyTab.selectedText', { file }) : s.from === s.to
+      ? t('latex.history.historyTab.fileLine', { file, line: s.from })
+      : t('latex.history.historyTab.fileLines', { file, from: s.from, to: s.to })
+    setSpot({ id: `ed-${Date.now()}`, mode, title,
       about: { kind: 'lines', path: rel, line: s.from, end: s.to, text: s.text || undefined },
       place: { path: rel, line: s.from }, here: rel })
   }
@@ -115,22 +119,22 @@ export function useHistoryTab(a: Args) {
   }
 
   const tab = (
-    <button role="radio" aria-checked={a.active} onClick={() => a.show(true)} title="History"
+    <button role="radio" aria-checked={a.active} onClick={() => a.show(true)} title={t('latex.history.historyTab.history')}
       className={`flex h-7 items-center gap-1.5 rounded-md px-2.5 text-sm ${a.active
         ? 'bg-accent font-semibold text-on-accent' : 'text-dim hover:bg-hover hover:text-text'}`}>
-      <HistoryIcon size={14} /> History</button>
+      <HistoryIcon size={14} /> {t('latex.history.historyTab.history')}</button>
   )
   const small = 'flex h-7 items-center gap-1.5 rounded-md px-2 text-sm text-dim hover:bg-hover hover:text-text'
   const blameButton = (
     <>
-      <button onClick={() => fromEditor('ask')} disabled={!rel} title="Ask the agent about the selected text, or this line"
-        className={`${small} disabled:opacity-40`}><MessageCircleQuestion size={14} /> Ask</button>
-      <button onClick={() => fromEditor('note')} disabled={!rel} title="Add a note on this line" className={`${small}
-        disabled:opacity-40`}><StickyNote size={14} /> Note</button>
-      <button onClick={toggleBlame} aria-pressed={blameOn} title="Who last changed each line, and why"
+      <button onClick={() => fromEditor('ask')} disabled={!rel} title={t('latex.history.historyTab.askTitle')}
+        className={`${small} disabled:opacity-40`}><MessageCircleQuestion size={14} /> {t('latex.history.historyTab.ask')}</button>
+      <button onClick={() => fromEditor('note')} disabled={!rel} title={t('latex.history.historyTab.noteTitle')} className={`${small}
+        disabled:opacity-40`}><StickyNote size={14} /> {t('latex.history.historyTab.note')}</button>
+      <button onClick={toggleBlame} aria-pressed={blameOn} title={t('latex.history.historyTab.whoTitle')}
         className={`flex h-7 items-center gap-1.5 rounded-md px-2 text-sm ${blameOn ? 'bg-selected font-semibold text-text'
           : 'text-dim hover:bg-hover hover:text-text'}`}>
-        <UsersRound size={14} /> Who changed it</button>
+        <UsersRound size={14} /> {t('latex.history.historyTab.who')}</button>
     </>
   )
   const pane = opened && (

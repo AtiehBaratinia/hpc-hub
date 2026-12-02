@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { t } from '../../../i18n'
 import type { CallError } from '../../../rpc'
 import type { GitJob, GitState, HCommit, Pick, SyncDone, SyncState } from '../../../types/history'
 import { useToast } from '../../useToast'
@@ -74,7 +75,7 @@ export function useSync({ where, commits, onSave, onPause, onFiles, refresh, set
   const job = useJob(run?.id || null, (j: GitJob) => {
     const r = j.result as (SyncDone | SyncState | undefined)
     if (!j.ok) {
-      setRun((x) => x && { ...x, error: lastLine(j.error ?? 'It did not work'), gh: ghDetails(j.error_kind, j.details) })
+      setRun((x) => x && { ...x, error: lastLine(j.error ?? t('latex.history.sync.didNotWork')), gh: ghDetails(j.error_kind, j.details) })
       onPause(false)
       onFiles()
       void refresh()
@@ -111,7 +112,7 @@ export function useSync({ where, commits, onSave, onPause, onFiles, refresh, set
     setSettling(true)
     try {
       const r = await git<{ stopped: boolean; kept: boolean }>('sync_stop', where)
-      toast(r.kept ? 'Stopped. Your changes are in Saved versions.' : 'Stopped. Everything is back as it was.')
+      toast(r.kept ? t('latex.history.sync.stoppedKept') : t('latex.history.sync.stopped'))
     } catch (e) {
       toast(lastLine((e as Error).message), { kind: 'error' })
     } finally {

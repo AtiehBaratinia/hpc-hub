@@ -1,6 +1,7 @@
 import { Circle, History as HistoryIcon, Pencil } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 
+import { t } from '../../../../i18n'
 import type { About, Changes, GitState, HCommit, Refs, SavedVersion } from '../../../../types/history'
 import { Spinner } from '../../../ui/Spinner'
 import { useToast } from '../../../useToast'
@@ -75,7 +76,8 @@ export function Detail(p: DetailProps) {
   const putBack = async (b: PutBack) => {
     try {
       await git('put_back', where, { path: b.path, line: b.line, expect: b.expect, lines: b.lines })
-      toast(b.lines.length > 1 ? 'Lines put back' : b.lines.length ? 'Line put back' : 'Removed')
+      toast(b.lines.length > 1 ? t('latex.history.detail.linesPutBack') : b.lines.length ? t('latex.history.detail.linePutBack')
+        : t('latex.history.detail.removed'))
       p.onFiles()
       load()
     } catch (e) { toast(lastLine((e as Error).message), { kind: 'error' }) }
@@ -94,7 +96,7 @@ export function Detail(p: DetailProps) {
     const wide = anchor === 'top' ? 'mx-6 my-2' : undefined
     return <>
       {jobs.map((j) => <Thread key={j.id} job={j} go={p.go} here={here} className={wide}
-        onNote={(t) => void assist.addNote(t, j.ask?.about.kind === 'lines' ? { path: j.ask.about.path, line: j.ask.about.line }
+        onNote={(text) => void assist.addNote(text, j.ask?.about.kind === 'lines' ? { path: j.ask.about.path, line: j.ask.about.line }
           : j.ask?.about.kind === 'commit' ? { hash: j.ask.about.hash } : null)}
         onMore={() => j.ask && setAsking({ anchor, about: j.ask.about, title: j.ask.title })}
         onCancel={() => assist.cancel(j.id)} onClose={() => assist.forget(j.id)} />)}
@@ -108,13 +110,15 @@ export function Detail(p: DetailProps) {
   const top = under('top')
   const pinsOf = (path: string, n: number) => (assist.notes?.notes ?? [])
     .filter((x) => isLine(x.place) && x.place.path === path && x.place.line === n).map((x) => ({ n: x.n, done: x.done }))
-  const quote = (t: string) => t.length > 40 ? `${t.slice(0, 18)} ... ${t.slice(-14)}` : t
+  const quote = (s: string) => s.length > 40 ? `${s.slice(0, 18)} ... ${s.slice(-14)}` : s
   const asks: Asking = {
-    onAsk: (t) => setAsking({ anchor: t.anchor, about: { kind: 'lines', path: t.path, line: t.line, end: t.end, at,
-      text: t.text, diff: t.diff || undefined }, title: t.text ? `the selected text "${quote(t.text)}"`
-      : t.line === t.end ? `line ${t.line}` : `lines ${t.line} to ${t.end}` }),
-    onNote: (t) => p.onSpot({ id: `note-${Date.now()}`, mode: 'note', title: `${fileName(t.path)}, line ${t.line}`,
-      about: { kind: 'lines', path: t.path, line: t.line, end: t.end }, place: { path: t.path, line: t.line } }),
+    onAsk: (a) => setAsking({ anchor: a.anchor, about: { kind: 'lines', path: a.path, line: a.line, end: a.end, at,
+      text: a.text, diff: a.diff || undefined }, title: a.text ? t('latex.history.detail.selectedText', { text: quote(a.text) })
+      : a.line === a.end ? t('latex.history.detail.line', { line: a.line })
+      : t('latex.history.detail.lines', { from: a.line, to: a.end }) }),
+    onNote: (a) => p.onSpot({ id: `note-${Date.now()}`, mode: 'note',
+      title: t('latex.history.detail.fileLine', { file: fileName(a.path), line: a.line }),
+      about: { kind: 'lines', path: a.path, line: a.line, end: a.end }, place: { path: a.path, line: a.line } }),
     under, pins: pinsOf,
   }
   const askHead = (about: About, title: string) => () => setAsking({ anchor: 'top', about, title })
@@ -122,29 +126,31 @@ export function Detail(p: DetailProps) {
   const body = sel.kind === 'commit' && !commit ? null : failed ? <p className="px-6 py-10 text-center text-bad">{failed}</p>
     : !changes ? <div className="grid flex-1 place-items-center"><Spinner size={22} /></div>
     : pane === 'pdf' ? <PdfView where={where} main={p.main} root={state.root} clusterName={p.clusterName} current={p.pdf}
-        from={pdfFrom} to={to} changes={changes} guard={(run) => p.guard('The PDF build', run)}
+        from={pdfFrom} to={to} changes={changes} guard={(run) => p.guard(t('latex.history.detail.pdfBuild'), run)}
         onSource={(path, line) => p.onOpen(path, line)} notes={assist.notes?.notes ?? []} onPin={p.onPin}
         onSpot={p.onSpot} />
     : <DiffView changes={changes} layout={layout} onLayout={setLayout} onMore={more ? undefined : () => setMore(true)}
         asking={sel.kind === 'saved' ? undefined : asks}
-        onOpen={(path, line) => p.onOpen(abs(path), line)} note={sel.kind === 'now' ? 'Build files are left out' : undefined}
+        onOpen={(path, line) => p.onOpen(abs(path), line)} note={sel.kind === 'now' ? t('latex.history.detail.buildFilesLeftOut') : undefined}
         onPutBack={sel.kind === 'saved' ? putBack : undefined}
-        sides={sel.kind === 'commit' && commit ? [<><HistoryIcon size={13} /> Before
+        sides={sel.kind === 'commit' && commit ? [<><HistoryIcon size={13} /> {t('latex.history.detail.before')}
           <code className="rounded bg-pill px-1.5 text-xs">{shortHash(from || commit.hash)}</code>
           {commits.find((c) => c.hash === from) && when(commits.find((c) => c.hash === from)!.time)}</>,
-          <><Circle size={13} /> After <code className="rounded bg-pill px-1.5 text-xs">{commit.short}</code>
-          {when(commit.time)}</>] : sel.kind === 'saved' && version ? [<><Circle size={13} className="text-faint" /> Saved
-          version {when(version.time, true)}</>, <><Pencil size={13} /> Now</>] : undefined} />
-  const switcher = <Segments value={pane} onChange={setPane} options={[['latex', 'LaTeX'], ['pdf', 'PDF']]} />
+          <><Circle size={13} /> {t('latex.history.detail.after')} <code className="rounded bg-pill px-1.5 text-xs">{commit.short}</code>
+          {when(commit.time)}</>] : sel.kind === 'saved' && version ? [<><Circle size={13} className="text-faint" />
+          {' '}{t('latex.history.detail.savedVersion', { when: when(version.time, true) })}</>,
+          <><Pencil size={13} /> {t('latex.history.detail.now')}</>] : undefined} />
+  const switcher = <Segments value={pane} onChange={setPane} options={[['latex', t('latex.history.detail.latex')], ['pdf', t('latex.history.detail.pdf')]]} />
   return (
     <>
       {sel.kind === 'commit' && commit && <CommitHead commit={commit} switcher={switcher}
-        onAsk={askHead({ kind: 'commit', hash: commit.hash }, `commit ${commit.short}`)} />}
-      {sel.kind === 'commit' && !commit && <div className="p-6 text-dim">That commit is not in the last 300.</div>}
+        onAsk={askHead({ kind: 'commit', hash: commit.hash }, t('latex.history.detail.commit', { hash: commit.short }))} />}
+      {sel.kind === 'commit' && !commit && <div className="p-6 text-dim">{t('latex.history.detail.notInLast')}</div>}
       {sel.kind === 'now' && <NowHead {...p} switcher={switcher} />}
       {sel.kind === 'compare' && <CompareHead {...p} from={sel.from} to={sel.to} changes={changes} switcher={switcher}
-        onAsk={askHead({ kind: 'range', frm: sel.from, to: sel.to }, sel.to ? `the changes from ${shortHash(sel.from)} to ${
-          shortHash(sel.to)}` : `the changes since ${shortHash(sel.from)}`)} />}
+        onAsk={askHead({ kind: 'range', frm: sel.from, to: sel.to }, sel.to
+          ? t('latex.history.detail.changesFromTo', { from: shortHash(sel.from), to: shortHash(sel.to) })
+          : t('latex.history.detail.changesSince', { from: shortHash(sel.from) }))} />}
       {sel.kind === 'saved' && version && <SavedHead {...p} version={version} changes={changes} switcher={switcher}
         onRestored={() => { p.onFiles(); void p.onRefresh().then(() => p.onSel({ kind: 'now' })) }} />}
       {sel.kind !== 'saved' && top && <div className="shrink-0 border-b border-line py-1">{top}</div>}

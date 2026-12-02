@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
+import { t } from '../../../../i18n'
 import { engine, open } from '../../../pdf/engine'
 import { PageView } from './PageView'
 import type { Click, Doc, Group, PdfMark, PinAt } from './types'
@@ -48,7 +49,8 @@ export function Pages({ data, zoom, groups = [], focus = null, box, onScroll, on
   }, [groups])
   return (
     <div ref={el} onScroll={onScroll} className="min-h-0 flex-1 overflow-auto bg-[#e9e9ec] dark:bg-[#18181b]">
-      {error && <p className="p-6 text-center text-bad">Could not open the PDF: {error}</p>}
+      {error && <p className="p-6 text-center text-bad">
+        {t('latex.history.pages.couldNotOpen', { error })}</p>}
       <div className="flex flex-col items-center gap-4 py-4">
         {doc && sizes.map((s, i) => <PageView key={i} doc={doc} n={i + 1} w={s.w * scale} h={s.h * scale} scale={scale}
           targets={byPage.get(i + 1) ?? []} root={el} onSource={onSource} pins={pins.filter((p) => p.page === i + 1)}

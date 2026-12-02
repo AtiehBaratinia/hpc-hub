@@ -1,5 +1,6 @@
 import { Copy, CornerDownRight, Loader2, StickyNote, X } from 'lucide-react'
 
+import { t, tx } from '../../../../i18n'
 import type { Answer } from '../../../../types/history'
 import { useToast } from '../../../useToast'
 import { AgentIcon } from '../agent/AgentIcon'
@@ -33,8 +34,9 @@ export function Thread({ job, go, here, onNote, onMore, onCancel, onClose, class
       select-text`}>
       <div className="flex items-center gap-2 text-sm">
         <span className="size-[18px] rounded-full border border-dashed border-line-strong" />
-        <b>You</b> <span className="min-w-0 flex-1 truncate text-dim">asked about {job.ask?.title} · {when(job.started / 1000)}</span>
-        {!runningNow && <button onClick={onClose} aria-label="Close" title="Close"
+        <b>{t('latex.history.thread.you')}</b> <span className="min-w-0 flex-1 truncate text-dim">{t('latex.history.thread.askedAbout',
+          { title: job.ask?.title ?? '', when: when(job.started / 1000) })}</span>
+        {!runningNow && <button onClick={onClose} aria-label={t('common.close')} title={t('common.close')}
           className="grid size-7 place-items-center rounded-md text-dim hover:bg-hover"><X size={14} /></button>}
       </div>
       <p className="mt-1 ml-[26px]">{job.ask?.question}</p>
@@ -42,11 +44,12 @@ export function Thread({ job, go, here, onNote, onMore, onCancel, onClose, class
         <AgentIcon agent={agentOf(job.label)} />
         <b>{agent}</b>
         <span className="text-dim">{runningNow ? <><Loader2 size={12} className="mr-1 inline animate-spin" />
-          is answering{job.node ? ` on ${job.node}` : ''}, <Seconds from={job.started} /></>
-          : job.stage === 'done' ? `answered in ${Math.max(1, Math.round(job.seconds))} s`
-          : job.stage === 'cancelled' ? 'stopped' : 'could not answer'}</span>
+          {job.node ? tx('latex.history.thread.answeringOn', { node: job.node, seconds: <Seconds from={job.started} /> })
+            : tx('latex.history.thread.answering', { seconds: <Seconds from={job.started} /> })}</>
+          : job.stage === 'done' ? t('latex.history.thread.answeredIn', { n: Math.max(1, Math.round(job.seconds)) })
+          : job.stage === 'cancelled' ? t('latex.history.thread.stopped') : t('latex.history.thread.couldNotAnswer')}</span>
         {runningNow && <button onClick={onCancel} className="ml-auto rounded-md px-2 py-1 text-sm font-semibold hover:bg-hover">
-          Cancel</button>}
+          {t('common.cancel')}</button>}
       </div>
       {job.stage === 'failed' && <p className="mt-1 ml-[52px] text-bad">{lastLine(job.error)}</p>}
       {a && job.stage === 'done' && <>
@@ -54,13 +57,13 @@ export function Thread({ job, go, here, onNote, onMore, onCancel, onClose, class
         <div className="mt-2 ml-[46px] flex gap-1">
           <button onClick={() => onNote(plainCites(a.text))}
             className="flex h-8 items-center gap-1.5 rounded-md px-2 text-sm font-semibold hover:bg-hover">
-            <StickyNote size={14} /> Add as a note</button>
+            <StickyNote size={14} /> {t('latex.history.thread.addNote')}</button>
           <button onClick={onMore} className="flex h-8 items-center gap-1.5 rounded-md px-2 text-sm font-semibold hover:bg-hover">
-            <CornerDownRight size={14} /> Ask more</button>
-          <button onClick={() => navigator.clipboard.writeText(a.text).then(() => toast('Answer copied'))
-            .catch(() => toast('Could not copy'))}
+            <CornerDownRight size={14} /> {t('latex.history.thread.askMore')}</button>
+          <button onClick={() => navigator.clipboard.writeText(a.text).then(() => toast(t('latex.history.thread.copied')))
+            .catch(() => toast(t('common.couldNotCopy')))}
             className="flex h-8 items-center gap-1.5 rounded-md px-2 text-sm font-semibold hover:bg-hover">
-            <Copy size={14} /> Copy</button>
+            <Copy size={14} /> {t('common.copy')}</button>
         </div>
       </>}
     </div>

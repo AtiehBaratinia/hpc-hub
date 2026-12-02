@@ -1,3 +1,5 @@
+import { t } from '../../../../i18n'
+
 // The backend asks for the same syntax: [[path:line]], [[path:first-last]], [[page N]]
 const CITE = /\[\[\s*(?:(?:page|p\.)\s*(\d+)|([^[\]\n:]+?):(\d+)(?:\s*[-–]\s*(\d+))?)\s*\]\]/gi
 
@@ -21,11 +23,16 @@ export function parseCites(text: string): Part[] {
 
 /** "page 3", "line 30", "lines 30 to 34", "results.tex line 30": here is the file the question was about. */
 export function citeLabel(c: Cite, here?: string): string {
-  if ('page' in c) return `page ${c.page}`
-  const name = c.path === here ? 'line' : `${c.path.split('/').pop()} line`
-  return c.end !== c.line ? `${name}s ${c.line} to ${c.end}` : `${name} ${c.line}`
+  if ('page' in c) return t('latex.history.cite.page', { page: c.page })
+  const file = c.path.split('/').pop() ?? c.path
+  if (c.path === here) {
+    return c.end !== c.line ? t('latex.history.cite.lines', { from: c.line, to: c.end }) : t('latex.history.cite.line', { line: c.line })
+  }
+  return c.end !== c.line ? t('latex.history.cite.fileLines', { file, from: c.line, to: c.end })
+    : t('latex.history.cite.fileLine', { file, line: c.line })
 }
 
 /** The answer as a note: citations as plain words. */
 export const plainCites = (text: string) =>
-  text.replace(CITE, (_, page, path, line) => page ? `page ${page}` : `${path.split('/').pop()} line ${line}`)
+  text.replace(CITE, (_, page, path: string, line) => page ? t('latex.history.cite.page', { page })
+    : t('latex.history.cite.fileLine', { file: path.split('/').pop() ?? path, line }))

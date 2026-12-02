@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { t, tn } from '../../../i18n'
 import { call } from '../../../rpc'
 import type { GitState, HCommit, SavedSetting } from '../../../types/history'
 import { ReportLink } from '../../report/ReportLink'
@@ -13,7 +14,7 @@ import { BranchBar } from './branches/BranchBar'
 import { SwitchDialog } from './branches/SwitchDialog'
 import { SwitchingCard } from './branches/SwitchingCard'
 import { Detail } from './detail/Detail'
-import { lastLine, plural } from './format'
+import { lastLine } from './format'
 import { git, type Where } from './git'
 import type { Go } from './go'
 import { busyLabel } from './jobText'
@@ -80,12 +81,12 @@ export function History({ where, clusterName, main, pdf, active, ask, guard, onB
     if (!(await onSave())) return false
     try {
       await call('latex.git_commit', { ...where, message })
-      toast('Committed')
+      toast(t('latex.history.history.committed'))
       await refresh()
       if (!switcher.committed() && push) void sync.start(true)
       return true
     } catch (e) {
-      toast(`Could not commit: ${lastLine((e as Error).message)}`, { kind: 'error' })
+      toast(t('latex.history.history.couldNotCommit', { error: lastLine((e as Error).message) }), { kind: 'error' })
       return false
     }
   }
@@ -94,12 +95,12 @@ export function History({ where, clusterName, main, pdf, active, ask, guard, onB
     if (!(await onSave())) return false
     try {
       const r = await git<{ commits: number }>('commit_split', where, { commits: parts })
-      toast(`Made ${plural(r.commits, 'commit')}`)
+      toast(tn('latex.history.history.madeCommits', r.commits))
       await refresh()
       if (push) void sync.start(true)
       return true
     } catch (e) {
-      toast(`Could not commit: ${lastLine((e as Error).message)}`, { kind: 'error' })
+      toast(t('latex.history.history.couldNotCommit', { error: lastLine((e as Error).message) }), { kind: 'error' })
       await refresh()
       return false
     }
@@ -109,7 +110,7 @@ export function History({ where, clusterName, main, pdf, active, ask, guard, onB
     if (!(await onSave())) return
     try {
       await git('new_branch', where, { name, start: start === state?.head ? '' : start })
-      toast(`Now on ${name}`)
+      toast(t('latex.history.history.nowOn', { branch: name }))
       await refresh()
     } catch (e) { toast(lastLine((e as Error).message), { kind: 'error' }) }
   }
@@ -124,7 +125,7 @@ export function History({ where, clusterName, main, pdf, active, ask, guard, onB
     try {
       await git('saved_setting', where, { mode })
       setState((s) => s && { ...s, saved: mode })
-      if (mode === 'backup') toast(`Saved versions go to origin too, as saved/${state?.login}/${state?.branch}`)
+      if (mode === 'backup') toast(t('latex.history.history.backupOn', { ref: `saved/${state?.login}/${state?.branch}` }))
       void refresh()
     } catch (e) { toast(lastLine((e as Error).message), { kind: 'error' }) }
   }
@@ -145,7 +146,7 @@ export function History({ where, clusterName, main, pdf, active, ask, guard, onB
     else if (ask.kind === 'notes') h.showNote(ask.hash ?? '')
   }, [ask, root])
 
-  if (error) return <Center><p className="text-bad">{error}</p><ReportLink error={error} /><Button size="sm" onClick={refresh}>Try again</Button></Center>
+  if (error) return <Center><p className="text-bad">{error}</p><ReportLink error={error} /><Button size="sm" onClick={refresh}>{t('common.retry')}</Button></Center>
   if (!state) return <Center><Spinner size={24} /></Center>
   if (!state.root) return <NotInGit />
   const selCommit = sel.kind === 'commit' ? commits.find((c) => c.hash === sel.hash) ?? null : null
