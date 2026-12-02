@@ -1,0 +1,5 @@
+  To get started, describe a task or try one of these commands:
+  /model - choose what model and reasoning effort to use
+› Ask Codex to do anything
+  GPT-6-Astra medium · ~/survey
+  ← for agents · ? for shortcuts

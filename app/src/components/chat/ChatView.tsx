@@ -434,6 +434,17 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
         {toggle}
         {title}
         <span className="flex-1" />
+        {agent.id === 'codex' && (  // ChatGPT: its own picker (a model, then a reasoning level) opens as cards here
+          <button type="button" disabled={wait || !!screen?.ask || !!screen?.busy} onClick={() => { send('/model').catch(fail) }}
+            title="Opens ChatGPT's model picker here: pick a model, then a reasoning level"
+            className="flex h-8 items-center gap-1.5 rounded-lg border border-line-strong px-2.5 text-sm hover:bg-hover
+              disabled:opacity-50">
+            <span className="text-dim">Model</span><b className="font-semibold">{screen?.using?.model || 'Pick'}</b>
+            {screen?.using?.effort && <><span className="text-dim">· Effort</span>
+              <b className="font-semibold">{screen.using.effort}</b></>}
+            <ChevronDown size={12} />
+          </button>
+        )}
         {agent.controls && <>
         <Menu label="Model" value={model || modelFamily(used.model)} choices={MODELS} note="Sends /model to Claude."
           onPick={(v) => { setModel(v); send(`/model ${v}`).catch(fail) }} />

@@ -457,7 +457,12 @@ def events(lines: list[dict]) -> list[dict]:
 TERMINAL_CODES = chat_view.TERMINAL_CODES
 CHOICE = re.compile(r"^\s*(›\s*)?(\d{1,2})\.\s+(\S.*?)\s*$")
 COMPOSER = re.compile(r"^› ?")
-MENU_HINTS = ("enter to confirm", "esc to cancel", "press enter", "enter to continue", "to select", "enter to submit")
+# Codex 0.172's own menus say "enter select · esc back" (/model) and "enter continue · esc skip" (its update offer)
+MENU_HINTS = ("enter to confirm", "esc to cancel", "press enter", "enter to continue", "to select", "enter to submit",
+              "enter select", "esc back", "enter default", "enter continue", "esc skip")
+MORE = {"↓", "↑"}  # a list longer than the pane: Codex marks that it scrolls
+# the footer under the box: "GPT-6-Astra medium · ~/survey", the model and reasoning level in use
+USING = re.compile(r"^\s*(\S.*?) (minimal|low|medium|high|extra high|xhigh|max|ultra) · ", re.I)
 BOTTOM = 40  # rows from the bottom a question or the input box is looked for in
 
 
@@ -489,13 +494,17 @@ def _choices(lines: list[str]) -> tuple[list[dict], int | None]:
                 found.append(m.group(3))
             elif rows[j].startswith("    ") and found and rows[j].strip():  # a choice's text going on
                 found[-1] += " " + rows[j].strip()
+            elif rows[j].strip() in MORE:  # more choices below or above: the hint is under this
+                pass
             elif rows[j].strip():
                 break
             j += 1
         under = " ".join(rows[j:j + 3]).lower()
         if len(found) < 2 or picked is None or not any(h in under for h in MENU_HINTS):
             continue
-        options = [{"key": f"move:{n - picked:+d}", "label": label} for n, label in enumerate(found)]
+        # "GPT-6.2-Sol            Fast, go-to model ..." (a name and its note in columns): "GPT-6.2-Sol · Fast, ..."
+        options = [{"key": f"move:{n - picked:+d}", "label": re.sub(r"\s{2,}", " · ", label)}
+                   for n, label in enumerate(found)]
         return options, start + i
     return [], None
 
@@ -550,7 +559,16 @@ def parse_screen(text: str, working: bool = False) -> dict:
         ask = {"question": "ChatGPT is waiting for you in the terminal", "detail": "", "options": [],
                "permission": False}
     return {"busy": busy and not ask, "background": False, "mode": "ask", "ask": ask, "ready": up or bool(ask),
-            "box": up and not ask, "draft": draft if up and not ask else ""}
+            "box": up and not ask, "draft": draft if up and not ask else "", "using": _using(lines)}
+
+
+def _using(lines: list[str]) -> dict:
+    """The model and reasoning level Codex shows under its box, for the Chat view's top ({} when it shows none)."""
+    for ln in reversed(lines[-8:]):
+        m = USING.match(ln)
+        if m:
+            return {"model": m.group(1).strip(), "effort": m.group(2).lower()}
+    return {}
 
 
 def screen(ssh: SshMaster, session: str, node: str = "") -> dict:

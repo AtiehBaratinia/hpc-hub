@@ -288,7 +288,7 @@ TRUST = "\n".join([
 def test_codexs_idle_box_is_ready_and_empty():
     got = chat_codex.parse_screen(IDLE)
     assert got == {"busy": False, "background": False, "mode": "ask", "ask": None, "ready": True, "box": True,
-                   "draft": ""}
+                   "draft": "", "using": {"model": "gpt-x", "effort": "high"}}  # the footer's model and level
 
 
 def test_while_codex_works_it_is_busy_and_the_box_still_takes_messages():
@@ -416,3 +416,34 @@ def test_a_question_is_not_hidden_by_working():
     got = chat_codex.parse_screen(APPROVAL, working=True)
     assert got["ask"] and not got["busy"]
     assert chat_codex.parse_screen(IDLE, working=True)["busy"]
+
+
+# 2026-12-01: "I can't see the models" on ChatGPT's tab. Codex's /model is a two-step picker (a model, then a
+# reasoning level) whose hints say "enter select · esc back", with a ↓ when the list scrolls; and the footer under
+# its box names the model and level in use.
+
+def _screen(name):
+    return (HERE / "screens" / name).read_text(encoding="utf-8")
+
+
+def test_codex_model_picker_is_a_question_with_its_models():
+    r = chat_codex.parse_screen(_screen("codex-model-menu.txt"))
+    ask = r["ask"]
+    assert ask["question"] == "Select Model and Effort" and not r["box"]
+    assert [o["key"] for o in ask["options"]][:5] == ["move:-4", "move:-3", "move:-2", "move:-1", "move:+0"]
+    label = ask["options"][1]["label"]
+    assert label == "GPT-6.2-Astra · Our most capable model for complex coding and professional work."
+    assert len(ask["options"]) == 8
+
+
+def test_codex_reasoning_level_is_the_next_question():
+    ask = chat_codex.parse_screen(_screen("codex-effort-menu.txt"))["ask"]
+    assert ask["question"] == "Select Reasoning Level for GPT-6.2-Astra"
+    assert [o["label"].split(" · ")[0] for o in ask["options"]] == [
+        "Low (default)", "Medium", "High", "Extra high", "More reasoning…"]
+
+
+def test_codex_footer_says_the_model_and_level_in_use():
+    r = chat_codex.parse_screen(_screen("codex-idle-model.txt"))
+    assert r["box"] and r["ask"] is None
+    assert r["using"] == {"model": "GPT-6-Astra", "effort": "medium"}
