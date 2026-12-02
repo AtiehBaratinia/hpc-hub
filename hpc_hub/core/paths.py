@@ -3,6 +3,8 @@ import stat
 import sys
 from pathlib import Path
 
+from .text import t
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -48,7 +50,7 @@ def runtime_dir() -> Path:
         d.mkdir(mode=0o700, exist_ok=True)
         st = os.lstat(d)
         if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid():
-            raise RuntimeError(f"{d} is not your own folder. Remove it and start HPC Hub again")
+            raise RuntimeError(t("backend.core.notYourFolder", path=str(d)))
         os.chmod(d, 0o700)
     return path
 

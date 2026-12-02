@@ -17,6 +17,7 @@ from . import credentials
 from .config import CONFIG_DIR
 from .paths import WINDOW_ID as IDENTIFIER
 from .paths import WINDOWS, log_dir, resources_dir, web_dir
+from .text import t
 
 OURS = {"hpc-hub", "HPC Hub", IDENTIFIER}  # the only folder names this removes
 MAC = sys.platform == "darwin"
@@ -82,8 +83,7 @@ def _linux_app() -> list[Path]:
     """The AppImage install.sh put in place, its menu entry, icon and version note."""
     image = os.environ.get("APPIMAGE", "")
     if not image.endswith(".AppImage") or not Path(image).is_file():
-        raise ResetError("This HPC Hub wasn't installed as an AppImage, so remove it the way you installed it "
-                         "(for example with your package manager).")
+        raise ResetError(t("backend.core.notAppImage"))
     app = Path(image)
     share = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
     return [app, app.parent / ".hpc-hub-version", share / "applications" / "hpc-hub.desktop",
@@ -95,7 +95,7 @@ def _windows_uninstaller() -> Path:
     for folder in (resources_dir(), Path(os.environ.get("LOCALAPPDATA") or "") / "HPC Hub"):
         if folder and (folder / "uninstall.exe").is_file():
             return folder / "uninstall.exe"
-    raise ResetError("The Windows uninstaller wasn't found. Remove HPC Hub in Settings > Apps.")
+    raise ResetError(t("backend.core.noUninstaller"))
 
 
 def _mac_bundle() -> Path:
@@ -103,7 +103,7 @@ def _mac_bundle() -> Path:
     for p in [here, *here.parents]:
         if p.suffix == ".app":
             return p
-    raise ResetError("HPC Hub isn't running from its app, so there's nothing to move to the Trash.")
+    raise ResetError(t("backend.core.notFromApp"))
 
 
 def uninstall_step() -> tuple[list[Path], list[str]]:
@@ -250,7 +250,7 @@ def after_quit(paths: list[Path], then: list[str], app_pid: int | None = None) -
     for p in paths:
         if not (_ours(p) or p.suffix == ".AppImage" or p.name in ("hpc-hub.desktop", "hpc-hub.png",
                                                                     ".hpc-hub-version")):
-            raise ResetError(f"Refusing to remove {p}: it isn't HPC Hub's")
+            raise ResetError(t("backend.core.notOursToRemove", path=str(p)))
     wait = [app_pid] if app_pid is not None else app_processes()
     if WINDOWS:
         _start_windows(windows_script(paths, then, wait))

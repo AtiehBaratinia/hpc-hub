@@ -12,6 +12,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from . import login_copy as C
+from .text import t
 
 NAMES = ("id_ed25519", "id_ecdsa", "id_rsa")  # the ones ssh tries by itself, best first
 
@@ -42,8 +43,8 @@ NOT_KEYS = {"known_hosts", "known_hosts.old", "authorized_keys", "config", "envi
 
 def _kind(public: str) -> str:
     """"ed25519" for "ssh-ed25519 AAAA...", "ecdsa" for "ecdsa-sha2-nistp256 ...", "rsa" for "ssh-rsa ..."."""
-    t = public.split(" ", 1)[0]
-    return "ed25519" if "ed25519" in t else "ecdsa" if t.startswith("ecdsa") else "rsa" if "rsa" in t else t
+    kind = public.split(" ", 1)[0]
+    return "ed25519" if "ed25519" in kind else "ecdsa" if kind.startswith("ecdsa") else "rsa" if "rsa" in kind else kind
 
 
 def load(path: str | Path) -> MyKey:
@@ -53,7 +54,7 @@ def load(path: str | Path) -> MyKey:
     if key.suffix == ".pub":  # picked the public half: the private one sits next to it
         key = key.with_suffix("")
     if not key.is_file():
-        raise ValueError(f"Can't find the private key {key.name}")
+        raise ValueError(t("backend.keys.noPrivateKey", file=key.name))
     pub = key.with_name(key.name + ".pub")
     line = pub.read_text(errors="replace").strip() if pub.is_file() else ""
     if not line:
@@ -61,9 +62,9 @@ def load(path: str | Path) -> MyKey:
         try:
             private = s.load_ssh_private_key(key.read_bytes(), password=None)
         except TypeError as e:
-            raise ValueError(f"{key.name} has a passphrase. Put {key.name}.pub next to it and pick it again.") from e
+            raise ValueError(t("backend.keys.hasPassphrase", file=key.name)) from e
         except ValueError as e:
-            raise ValueError(f"{key.name} isn't an SSH private key") from e
+            raise ValueError(t("backend.keys.notPrivateKey", file=key.name)) from e
         line = private.public_key().public_bytes(s.Encoding.OpenSSH, s.PublicFormat.OpenSSH).decode()
     return MyKey(str(key), _kind(line), line, key.stat().st_mtime)
 
@@ -115,7 +116,7 @@ def create() -> MyKey:
     folder.mkdir(mode=0o700, exist_ok=True)
     key, pub = folder / "id_ed25519", folder / "id_ed25519.pub"
     if pub.exists():
-        raise FileExistsError(f"{pub} is there already")
+        raise FileExistsError(t("backend.keys.thereAlready", file=str(pub)))
     made = Ed25519PrivateKey.generate()
     fd = os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)  # fails if a private key is there
     with os.fdopen(fd, "wb") as f:

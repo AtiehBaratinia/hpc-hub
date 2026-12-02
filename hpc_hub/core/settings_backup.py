@@ -18,6 +18,7 @@ from pathlib import Path
 
 from . import credentials
 from .config import CONFIG_DIR
+from .text import t, tn
 
 FORMAT = "hpc-hub-backup"
 SUFFIX = ".hpchub"
@@ -47,7 +48,7 @@ def seal(contents: dict, password: str) -> bytes:
     """The file's bytes: contents locked with password."""
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     if len(password) < MIN_PASSWORD:
-        raise BackupError(f"Use a password of at least {MIN_PASSWORD} characters")
+        raise BackupError(tn("backend.core.backupShortPassword", MIN_PASSWORD))
     salt, nonce = os.urandom(16), os.urandom(12)
     header = {"format": FORMAT, "v": 1, "kdf": {"name": "scrypt", **SCRYPT},
               "salt": base64.b64encode(salt).decode(), "nonce": base64.b64encode(nonce).decode()}
@@ -72,15 +73,15 @@ def unseal(blob: bytes, password: str) -> dict:
         salt, nonce = base64.b64decode(header["salt"]), base64.b64decode(header["nonce"])
         data = base64.b64decode(whole["data"])
     except (ValueError, KeyError, TypeError, AttributeError):
-        raise BackupError("This isn't an HPC Hub backup file") from None
+        raise BackupError(t("backend.core.backupNotOurs")) from None
     aad = json.dumps(header, sort_keys=True).encode()
     try:
         plain = AESGCM(_key(password, salt, kdf)).decrypt(nonce, data, aad)
     except InvalidTag:
-        raise WrongPassword("That password doesn't open this backup") from None
+        raise WrongPassword(t("backend.core.backupWrongPassword")) from None
     contents = json.loads(plain)
     if not isinstance(contents, dict):
-        raise BackupError("This backup is damaged")
+        raise BackupError(t("backend.core.backupDamaged"))
     return contents
 
 
@@ -137,7 +138,7 @@ def write(folder: str, contents: dict, password: str) -> Path:
     """Seal and save in folder as hpc-hub-backup-<date>.hpchub (only you may read it). Returns its path."""
     where = Path(folder).expanduser()
     if not where.is_dir():
-        raise BackupError(f"{where} isn't a folder")
+        raise BackupError(t("backend.core.notFolder", path=str(where)))
     path = where / f"hpc-hub-backup-{time.strftime('%Y-%m-%d')}{SUFFIX}"
     n = 2
     while path.exists():
@@ -154,10 +155,10 @@ def read(path: str, password: str) -> dict:
     p = Path(path).expanduser()
     try:
         if p.stat().st_size > MAX_FILE:
-            raise BackupError("This file is too big to be an HPC Hub backup")
+            raise BackupError(t("backend.core.backupTooBig"))
         blob = p.read_bytes()
     except OSError as e:
-        raise BackupError(f"Can't read {p}: {e.strerror or e}") from None
+        raise BackupError(t("backend.core.cantRead", path=str(p), error=str(e.strerror or e))) from None
     return unseal(blob, password)
 
 

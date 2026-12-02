@@ -2,6 +2,8 @@
 
 import re
 
+from ..core.text import t
+
 USERNAME = "username"
 PASSWORD = "password"
 DUO = "duo"
@@ -56,8 +58,8 @@ def duo_reply(prompt: str, answer: str) -> str:
 
 DUO_METHODS = ("push", "phone", "sms", "passcode")
 SEND, ASK, STOP = "send", "ask", "stop"
-ASK_PASSCODE = "Type a Duo passcode: from Duo Mobile (tap the key icon), a text from Duo, or your hardware token."
-ASK_SMS = "Duo texted you passcodes. Type one of them."
+ASK_PASSCODE = t("backend.duo.askPasscode")
+ASK_SMS = t("backend.duo.askSms")
 TEXTED = "texted"  # a VPN without a menu fails on "sms" and texts the codes: the second sign-in asks for one
 
 

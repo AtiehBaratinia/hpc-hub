@@ -2,30 +2,33 @@
 person can act on."""
 
 from ..core.config import ClusterConfig
+from ..core.text import t
 
-CANCELLED = "You cancelled the sign-in."
+CANCELLED = t("backend.connect.cancelled")
 
 
 def wrong_password(cfg: ClusterConfig, username: str) -> str:
     """The cluster asked for the password a second time: the one we sent was refused."""
-    label = cfg.username_label or "username"
-    return f"{cfg.name} didn't accept the password for {username}. Type it again, or check your {label}."
+    label = cfg.username_label or t("backend.connect.usernameWord")
+    return t("backend.connect.wrongPassword", name=cfg.name, username=username, label=label)
 
 
 def plain(err: str, cfg: ClusterConfig) -> str:
-    """A sentence for the card. Unknown errors pass through as they are."""
+    """A sentence for the card. Unknown errors pass through as they are (a Text keeps its key)."""
     low = err.lower()
     if "ssh login timed out" in low:
         if cfg.second_factor == "duo":
-            return "Duo wasn't approved in time. Click Try again and approve the push on your phone."
-        return "The sign-in took too long. Click Try again."
+            return t("backend.connect.duoTooSlow")
+        return t("backend.connect.signInTooSlow")
     if "vpn login timed out" in low:
-        return "The VPN sign-in took too long. Click Try again."
+        return t("backend.connect.vpnTooSlow")
     if "permission denied" in low and not cfg.key_page:
         if cfg.second_factor == "code":
-            return f"{cfg.name} didn't accept the sign-in. Check your username, password and code, then try again."
-        label = cfg.username_label or "username"
-        return f"{cfg.name} didn't accept your {label} or password. Check them in Settings, then try again."
+            return t("backend.connect.codeRefused", name=cfg.name)
+        label = cfg.username_label or t("backend.connect.usernameWord")
+        return t("backend.connect.loginRefused", name=cfg.name, label=label)
     if "connection timed out" in low or "no route to host" in low or "could not resolve" in low:
-        return f"Can't reach {cfg.name} from this network." + (" Is the VPN on?" if cfg.vpn.enabled else "")
+        if cfg.vpn.enabled:
+            return t("backend.connect.cantReachVpn", name=cfg.name)
+        return t("backend.connect.cantReach", name=cfg.name)
     return err

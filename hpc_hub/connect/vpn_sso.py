@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from html import unescape
 from xml.sax.saxutils import escape
 
+from ..core.text import t
+
 VERSION = "4.10.07061"
 
 
@@ -42,7 +44,7 @@ def _post(url: str, body: str, useragent: str) -> tuple[str, str]:
         with urllib.request.urlopen(req, timeout=30) as r:
             return r.geturl(), r.read().decode(errors="replace")
     except OSError as e:
-        raise SsoError(f"Cannot reach VPN server: {e}") from e
+        raise SsoError(t("backend.vpn.cannotReachServer", error=str(e))) from e
 
 
 def _tag(xml: str, name: str) -> str:
@@ -80,7 +82,7 @@ def parse_session(xml: str) -> str:
     token = _tag(xml, "session-token")
     if token:
         return token
-    msg = _tag(xml, "message") or _tag(xml, "error") or "VPN server did not accept the sign-in"
+    msg = _tag(xml, "message") or _tag(xml, "error") or t("backend.vpn.signInRefused")
     raise SsoError(msg)
 
 
@@ -100,7 +102,7 @@ def server_pin(host: str, port: int = 443) -> str:
               ctx.wrap_socket(raw, server_hostname=host) as tls):
             der = tls.getpeercert(binary_form=True)
     except OSError as e:
-        raise SsoError(f"Cannot check VPN server certificate: {e}") from e
+        raise SsoError(t("backend.vpn.cannotCheckCertificate", error=str(e))) from e
     public = x509.load_der_x509_certificate(der).public_key()
     spki = public.public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)
     return "pin-sha256:" + base64.b64encode(hashlib.sha256(spki).digest()).decode()

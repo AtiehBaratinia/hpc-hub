@@ -23,6 +23,7 @@ from pathlib import Path
 
 from ..core import browser, paths
 from ..core.config import CHROME_WINDOW
+from ..core.text import message, t
 from ..core.websocket import Closed as SocketClosed
 from ..core.websocket import WebSocket
 from .vpn_sso import SsoStart
@@ -163,13 +164,13 @@ class _Port:
                 raise Closed("Chrome closed")
             if time.monotonic() >= end:
                 self.kill(True)
-                raise ChromeError("Chrome did not open its DevTools port")
+                raise ChromeError(t("backend.browser.noDevTools"))
             time.sleep(0.05)
         try:
             self.ws = WebSocket("127.0.0.1", *found)
         except OSError as e:
             self.kill(True)
-            raise ChromeError(f"Could not reach Chrome: {e}") from e
+            raise ChromeError(t("backend.browser.cantReachChrome", error=str(e))) from e
 
     def send(self, msg: dict) -> None:
         try:
@@ -230,7 +231,7 @@ class Window:
                     return msg.get("result") or {}
             self.inbox = [m for m in self.inbox if "id" in m]  # events: nobody waits for them
             if time.monotonic() >= end:
-                raise ChromeError(f"Chrome did not answer {method}")
+                raise ChromeError(t("backend.browser.noAnswer", method=method))
             self.pump(end - time.monotonic())
 
     def pump(self, seconds: float) -> None:
@@ -279,15 +280,15 @@ def sign_in(start: SsoStart, cancelled: Callable[[], bool], timeout: float = 600
     start.reuse (a portal session that may still be good)."""
     binary = binary or shutil.which(browser.chrome() or "") or ""
     if not binary:
-        return "", "Google Chrome is not installed"
+        return "", t("backend.browser.noChrome")
     host = (urllib.parse.urlsplit(start.final_url or start.login_url).hostname or "").lower()
-    open_already = "The Chrome window is open already. Close it and try again."
+    open_already = t("backend.browser.chromeOpenAlready")
     try:
         win = Window(binary, folder or profile_dir(), args)
     except Closed:  # Chrome handed the page to a window of ours that is still open, and quit
         return "", open_already
     except (OSError, ChromeError) as e:
-        return "", f"Could not start Chrome: {e}"
+        return "", t("backend.browser.chromeDidNotStart", error=message(e))
     try:
         try:
             old = win.cookies(host)
@@ -305,10 +306,10 @@ def sign_in(start: SsoStart, cancelled: Callable[[], bool], timeout: float = 600
             pause = time.monotonic() + POLL
             while time.monotonic() < pause:
                 win.pump(pause - time.monotonic())
-        return "", "Sign-in cancelled"
+        return "", t("backend.vpn.signInCancelled")
     except Closed:
-        return "", "The Chrome window was closed"
+        return "", t("backend.browser.chromeClosed")
     except (ChromeError, OSError) as e:
-        return "", f"Chrome: {e}"
+        return "", t("backend.browser.chromeSaid", error=message(e))
     finally:
         win.close()

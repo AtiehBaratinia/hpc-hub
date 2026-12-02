@@ -27,6 +27,7 @@ from pathlib import Path
 from ..core import config
 from ..core.config import ClusterConfig
 from ..core.paths import WINDOWS, runtime_dir
+from ..core.text import t
 from . import vpn_android, vpn_helper
 from .vpn import VpnError
 
@@ -35,10 +36,8 @@ LINUX = sys.platform.startswith("linux")
 
 TUNNEL = "hpc-hub-vpn-tunnel.exe" if WINDOWS else "hpc-hub-vpn-tunnel"
 OPENCONNECT = "openconnect.exe" if WINDOWS else "openconnect"
-NO_LOCAL = "This HPC Hub has no VPN without administrator yet. Update it, or set up the VPN helper."
-ONLY_HPC_HUB = ("HPC Hub's own VPN only carries HPC Hub's connections, so VPN only has nothing to do. For your "
-                "other programs, turn off VPN without administrator in Settings: HPC Hub then sets up its VPN "
-                "helper, which asks for permission once.")
+NO_LOCAL = t("backend.vpn.noLocal")
+ONLY_HPC_HUB = t("backend.vpn.onlyHpcHub")
 RECONNECT = vpn_android.RECONNECT  # seconds openconnect keeps trying to get back in after the network dropped
 TAIL = 0.2  # seconds between looks at the VPN's messages while it comes up
 TAIL_LATER = 2.0  # the same once it is up: it says little then, and the laptop's battery counts
@@ -172,7 +171,7 @@ class LocalVpn(vpn_android.AndroidVpn):
 
     def ensure_profile(self) -> None:
         if not self.cfg.vpn.gateway:
-            raise VpnError("The VPN address is empty. Set it in this cluster's Settings, under Advanced.")
+            raise VpnError(t("backend.vpn.addressEmpty"))
         if programs() is None:
             raise VpnError(NO_LOCAL)
 

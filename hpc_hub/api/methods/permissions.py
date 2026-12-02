@@ -8,6 +8,7 @@ from ...agents.lock import remote as lock
 from ...agents.lock.activity import recent
 from ...agents.lock.qr import grouped, qr_png
 from ...agents.permissions import ASKS, COMMANDS, GROUPS
+from ...core.text import t
 from ..hub import hub
 from ..server import method
 
@@ -63,10 +64,10 @@ def lock_start(cluster: str) -> dict:
 @method("permissions.lock_finish")
 def lock_finish(id: str, code: str) -> None:
     if id not in _setups:
-        raise ValueError("This setup expired. Start again")
+        raise ValueError(t("backend.settings.lockSetupExpired"))
     cluster, secret = _setups[id]
     if not lock.code_ok(secret, code):
-        raise ValueError("That code doesn't match. Check the phone's clock and try again")
+        raise ValueError(t("backend.settings.lockCodeWrong"))
     lock.install(hub().connected(cluster).ssh, secret)
     _setups.pop(id, None)
 

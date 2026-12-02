@@ -5,6 +5,7 @@ import threading
 import time
 
 from ...core import pairing, ssh_keys
+from ...core.text import message, t
 from ..hub import hub
 from ..server import method
 from .logins import set_login
@@ -50,21 +51,20 @@ def make(code: str = "", clusters: list[str] | None = None, passwords: bool = Tr
         if not cfg.key_login:
             continue
         s = hub().session(e.cluster)
-        why = "" if s.connected else "Connect it first, to add a key for the phone"
+        why = "" if s.connected else t("backend.pairing.connectFirst")
         if not why:
             try:
                 res = s.ssh.run(line, timeout=30)
-                why = (res.stderr.strip() or "Could not add the key") if res.returncode else ""
+                why = (res.stderr.strip() or t("backend.pairing.couldNotAddKey")) if res.returncode else ""
             except Exception as err:  # noqa: BLE001 - said next to the code
-                why = str(err)
+                why = message(err)
         if why:
             entries.remove(e)
             skipped.append({"cluster": cfg.id, "name": cfg.name, "reason": why})
         else:
             e.key = True
     if not entries:
-        raise pairing.PairingError(skipped[0]["reason"] if skipped else "No saved logins yet. Sign in to a "
-                                   "cluster here first.")
+        raise pairing.PairingError(skipped[0]["reason"] if skipped else t("backend.pairing.noLogins"))
     text = pairing.code(pairing.Code(entries, seed if any(e.key for e in entries) else b""), code)
     squares = pairing.matrix(text)
     return {"text": text, "matrix": ["".join("1" if on else "0" for on in row) for row in squares],
@@ -79,13 +79,12 @@ def apply(code: str) -> list[str]:
     with _lock:
         held = _held.get("code", "")
     if not held:
-        raise pairing.PairingError("This phone has no code waiting for the desktop. Tap Scan from your computer "
-                                   "again, and type the code it shows on the desktop.")
+        raise pairing.PairingError(t("backend.pairing.noCodeWaiting"))
     got = pairing.parse(code, held)
     known = {c.id: c for c in hub().clusters}
     entries = [e for e in got.entries if e.cluster in known]
     if not entries:
-        raise pairing.PairingError("The code has no login for a cluster in this app.")
+        raise pairing.PairingError(t("backend.pairing.noKnownCluster"))
     if got.key:
         ssh_keys.save(got.key)
     for e in entries:

@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 
 from ...connect import network
 from ...core import my_key, pairing
+from ...core.text import t
 from ..hub import hub
 from ..server import method
 from .pairing import svg
@@ -69,7 +70,7 @@ def test(cluster: str, username: str) -> dict:
     cfg = hub().session(cluster).cfg
     key = my_key.find(cfg.ssh_key)
     if not key or not username.strip():
-        raise ValueError("Make a key and type your username first")
+        raise ValueError(t("backend.keys.keyAndUsernameFirst"))
     result = my_key.test(key, username.strip(), cfg.host, cfg.port, cfg.who, cfg.vpn.enabled)
     if result.reason == "no_ssh":
         result = my_key.test_asyncssh(key, username.strip(), cfg)

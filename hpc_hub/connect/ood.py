@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import replace
 
 from ..core.hostenv import CA_BUNDLES
+from ..core.text import t
 from .vpn_sso import SsoStart
 
 SESSION = "mod_auth_openidc_session"  # set once you are signed in; the sign-in window waits for it
@@ -70,7 +71,7 @@ def system_roots() -> list:
                 continue
     if roots:
         return roots
-    raise PortalError("Can't find this computer's trusted certificate authorities")
+    raise PortalError(t("backend.keys.noAuthorities"))
 
 
 def check_chain(leaf, issuer, host: str, roots: list) -> None:
@@ -79,11 +80,11 @@ def check_chain(leaf, issuer, host: str, roots: list) -> None:
     try:
         from cryptography.x509.verification import DNSName, PolicyBuilder, Store, VerificationError
     except ImportError as e:  # cryptography before 43 (Ubuntu 24.04): can't check, so don't trust it
-        raise PortalError(f"{host} needs python3-cryptography 43 or newer to check its certificate") from e
+        raise PortalError(t("backend.keys.oldCryptography", host=host)) from e
     try:
         PolicyBuilder().store(Store(roots)).build_server_verifier(DNSName(host)).verify(leaf, [issuer])
     except (VerificationError, ValueError) as e:
-        raise PortalError(f"{host} sent a certificate that does not lead to a trusted authority") from e
+        raise PortalError(t("backend.keys.untrustedChain", host=host)) from e
 
 
 def tls_context(host: str) -> ssl.SSLContext:
@@ -97,7 +98,7 @@ def tls_context(host: str) -> ssl.SSLContext:
         return ctx  # TLS was fine
     except urllib.error.URLError as e:
         if not isinstance(e.reason, ssl.SSLCertVerificationError):
-            raise PortalError(f"Can't reach {host}: {e.reason}") from e
+            raise PortalError(t("backend.keys.cantReach", host=host, error=str(e.reason))) from e
     from cryptography import x509
     from cryptography.hazmat.primitives.serialization import Encoding
     from cryptography.x509.oid import AuthorityInformationAccessOID, ExtensionOID
@@ -106,7 +107,7 @@ def tls_context(host: str) -> ssl.SSLContext:
         aia = leaf.extensions.get_extension_for_oid(ExtensionOID.AUTHORITY_INFORMATION_ACCESS).value
         url = next(d.access_location.value for d in aia if d.access_method == AuthorityInformationAccessOID.CA_ISSUERS)
     except (x509.ExtensionNotFound, StopIteration) as e:
-        raise PortalError(f"{host} sent a certificate this computer does not trust") from e
+        raise PortalError(t("backend.keys.untrusted", host=host)) from e
     with urllib.request.urlopen(url, timeout=15) as r:
         issuer = x509.load_der_x509_certificate(r.read())
     check_chain(leaf, issuer, host, system_roots())
@@ -157,7 +158,7 @@ class Portal:
     def _exists(self, folder: str, name: str) -> bool:
         status, body = self._request(FILES + folder, headers={"Accept": "application/json"})
         if status != 200:
-            raise PortalError(f"Can't list {folder} (HTTP {status})")
+            raise PortalError(t("backend.keys.cantList", folder=folder, status=status))
         return any(f.get("name") == name for f in json.loads(body).get("files", []))
 
     def add_key(self, home: str, csrf: str, key: str) -> bool:
@@ -169,7 +170,7 @@ class Portal:
         if self._exists(ssh, "authorized_keys"):
             status, current = self._request(FILES + path + "?download=1")
             if status != 200:
-                raise PortalError(f"Can't read authorized_keys (HTTP {status}); nothing changed")
+                raise PortalError(t("backend.keys.cantReadKeys", status=status))
         new = with_key(current, key)
         if new is None:
             return False
@@ -180,7 +181,7 @@ class Portal:
         status, body = self._request(FILES + path, "PUT", data, {"X-CSRF-Token": csrf,
                                                                  "Content-Type": "text/plain"})
         if status not in (200, 204):
-            raise PortalError(f"The portal refused to save {path.split('?')[0]} (HTTP {status})")
+            raise PortalError(t("backend.keys.refusedSave", path=path.split("?")[0], status=status))
 
 
 def sign_in_start(url: str) -> SsoStart:
@@ -200,14 +201,14 @@ def add_key_signed_in(url: str, sign_in: Callable[[SsoStart], tuple[str, str]], 
     for _ in range(2):
         token, err = sign_in(start)
         if not token:
-            raise PortalError(err or "Sign-in cancelled")
+            raise PortalError(err or t("backend.vpn.signInCancelled"))
         portal = Portal(url, {SESSION: token})
         user, home, csrf = portal.signed_in()
         if user:
             signed_in(user)
             return user, portal.add_key(home, csrf, key)
         start = replace(start, reuse=False)  # a session the portal no longer takes: sign in again
-    raise PortalError("The portal did not let you in. Try again.")
+    raise PortalError(t("backend.keys.notLetIn"))
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):

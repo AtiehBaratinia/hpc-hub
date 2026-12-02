@@ -1,6 +1,7 @@
 """Which clusters you use: asked on the first start, changed later in Settings."""
 
 from ...core import config
+from ...core.text import t
 from ..hub import hub
 from ..server import method
 
@@ -19,7 +20,7 @@ def choose(ids: list[str]) -> dict:
     known = [c.id for c in config.default_clusters()]
     ids = [i for i in dict.fromkeys(ids) if i in known]
     if not ids:
-        raise ValueError("Pick at least one cluster")
+        raise ValueError(t("backend.connect.pickCluster"))
     hub().use_clusters(ids)
     app = config.load_app(config.APP_FILE)
     app.clusters = ",".join(ids)

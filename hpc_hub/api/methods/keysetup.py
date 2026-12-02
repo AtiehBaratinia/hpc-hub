@@ -7,10 +7,11 @@ from dataclasses import dataclass, field
 from ...connect import chrome_window
 from ...connect.ood import PortalError, add_key_signed_in
 from ...core import credentials, my_key
+from ...core.text import message, t
 from ..hub import hub
 from ..server import method
 
-NOTE = "Sign in there as you would on the website. HPC Hub keeps only the sign-in, never your password."
+NOTE = t("backend.keys.portalNote")
 
 
 def public_key() -> str:
@@ -21,8 +22,8 @@ def public_key() -> str:
 @dataclass
 class Job:
     state: str = "waiting"  # waiting (for you to sign in), working, done, failed, stopped
-    title: str = "Sign in to the portal"
-    text: str = "Sign in in the window that opened. The app does the rest by itself."
+    title: str = t("backend.keys.portalTitle")
+    text: str = t("backend.keys.portalText")
     user: str = ""
     stop: threading.Event = field(default_factory=threading.Event)
 
@@ -41,38 +42,39 @@ _lock = threading.Lock()
 def _portal(cluster: str) -> str:
     cfg = hub().session(cluster).cfg
     if not cfg.portal.startswith("https://"):
-        raise ValueError(f"{cfg.name} has no web portal to add your key through")
+        raise ValueError(t("backend.keys.noPortal", name=cfg.name))
     return cfg.portal
 
 
 def _work(job: Job, cluster: str, url: str) -> None:
     key = public_key()
     if not key:
-        job.say("failed", "No SSH key on this computer", "Make one in a terminal with: ssh-keygen -t ed25519")
+        job.say("failed", t("backend.keys.noKey"), t("backend.keys.makeOne"))
         return
     s = hub().session(cluster)
     where = chrome_window.CHOICE if chrome_window.available() else ""
 
     def sign_in(start) -> tuple[str, str]:
         if job.stop.is_set():
-            return "", "Stopped"
-        return hub().web_login(s, start, credentials.Login("", ""), where, f"{s.cfg.name} portal sign-in", NOTE)
+            return "", t("backend.keys.stopped")
+        title = t("backend.keys.portalSignIn", name=s.cfg.name)
+        return hub().web_login(s, start, credentials.Login("", ""), where, title, NOTE)
 
     def signed_in(user: str) -> None:
-        job.say("working", f"Signed in as {user}", "Adding this computer's key to your account…")
+        job.say("working", t("backend.keys.signedInAs", user=user), t("backend.keys.adding"))
 
     try:
         user, added = add_key_signed_in(url, sign_in, key, signed_in)
     except (PortalError, OSError, ValueError) as e:
-        job.say("failed", "Could not finish", str(e))
+        job.say("failed", t("backend.keys.couldNotFinish"), message(e))
         return
     if job.stop.is_set():
         return
     saved = credentials.load(cluster, credentials.SSH)
     password = saved.password if saved and saved.username == user else ""  # a key login needs none
     credentials.save(cluster, credentials.SSH, credentials.Login(user, password))
-    job.say("done", f"Signed in as {user}", "Key added. Connecting…" if added else
-            "Your key was on the cluster already. Connecting…", user)
+    job.say("done", t("backend.keys.signedInAs", user=user),
+            t("backend.keys.added") if added else t("backend.keys.wasThere"), user)
 
 
 @method("keysetup.start")
@@ -100,4 +102,4 @@ def stop(cluster: str) -> None:
     if job:
         job.stop.set()
         if job.state in ("waiting", "working"):
-            job.say("stopped", "Stopped")
+            job.say("stopped", t("backend.keys.stopped"))

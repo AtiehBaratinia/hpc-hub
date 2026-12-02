@@ -9,6 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from .text import t
+
 APP_FOLDER = "HPC Hub"
 XDG_LINE = re.compile(r'^\s*XDG_DOWNLOAD_DIR\s*=\s*"(.*)"\s*$', re.M)
 
@@ -50,7 +52,7 @@ def open_here(path: str) -> None:
     under Downloads/HPC Hub: this is not a way to start any program."""
     p = Path(path)
     if not inside_app_folder(p) or not p.exists():
-        raise ValueError(f"Not a file HPC Hub saved: {path}")
+        raise ValueError(t("backend.core.notSaved", path=path))
     if sys.platform == "win32":
         os.startfile(str(p))  # noqa: S606 - the file's own app, as a double click would
         return
@@ -64,7 +66,7 @@ def show_here(path: str) -> None:
     its folder opened on Linux. Only files under Downloads/HPC Hub, as for open_here."""
     p = Path(path)
     if not inside_app_folder(p) or not p.exists():
-        raise ValueError(f"Not a file HPC Hub saved: {path}")
+        raise ValueError(t("backend.core.notSaved", path=path))
     if sys.platform == "win32":
         argv = ["explorer", "/select,", str(p)]  # the path apart from /select,: so a space in it still works
     elif sys.platform == "darwin":

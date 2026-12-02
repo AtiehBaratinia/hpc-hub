@@ -3,6 +3,7 @@
 from ...connect import login_check
 from ...core import credentials
 from ...core.credentials import Login
+from ...core.text import t
 from ..hub import hub
 from ..server import method
 
@@ -20,11 +21,13 @@ def _unsaved(cfg, kind: str, login: Login) -> Login:
         return login
     key = (cfg.id, kind)
     if key not in _memory():
-        what = "VPN password" if kind == credentials.VPN else "Password"
-        typed = hub().question("ask", {"cluster": cfg.id, "name": cfg.name,
-                                       "prompt": f"{what} for {login.username} on {cfg.name}"})
+        if kind == credentials.VPN:
+            prompt = t("backend.logins.vpnPasswordFor", username=login.username, name=cfg.name)
+        else:
+            prompt = t("backend.logins.passwordFor", username=login.username, name=cfg.name)
+        typed = hub().question("ask", {"cluster": cfg.id, "name": cfg.name, "prompt": prompt})
         if not typed:
-            raise ValueError("No password, so not connecting")
+            raise ValueError(t("backend.logins.noPassword"))
         _memory()[key] = typed
     return Login(login.username, _memory()[key])
 
@@ -39,7 +42,7 @@ def for_connect(cfg, vpn_only: bool = False) -> tuple[Login, Login | None]:
     own_vpn = cfg.vpn.enabled and not cfg.vpn.same_login_as_ssh
     if not ssh or not ssh.username:
         if not (vpn_only and own_vpn):
-            raise ValueError(f"Add your {cfg.name} username in the cluster's settings first")
+            raise ValueError(t("backend.logins.addUsername", name=cfg.name))
         ssh = Login("", "")
     else:
         ssh = _unsaved(cfg, credentials.SSH, Login(credentials.cluster_username(cfg.host, ssh.username), ssh.password))
@@ -69,7 +72,7 @@ def login(cluster: str) -> dict:
 def _username(username: str) -> str:
     username = username.strip()
     if not username:
-        raise ValueError("Username is empty")
+        raise ValueError(t("backend.logins.usernameEmpty"))
     return username
 
 
@@ -86,7 +89,7 @@ def _save_username_only(cluster: str, kind: str, username: str, password: str | 
 def _save_with_password(cluster: str, kind: str, username: str, password: str | None) -> None:
     """An empty password keeps the saved one."""
     if kind not in KINDS:
-        raise ValueError(f"No login kind {kind}")
+        raise ValueError(t("backend.logins.noKind", kind=str(kind)))
     username = _username(username)
     saved = credentials.load(cluster, kind)
     password = password or (saved.password if saved else "")
@@ -99,7 +102,7 @@ def set_login(cluster: str, kind: str, username: str, password: str | None = Non
     """Save a login. remember False: the password is asked once per run and kept in memory."""
     cfg = hub().session(cluster).cfg
     if kind not in KINDS:
-        raise ValueError(f"No login kind {kind}")
+        raise ValueError(t("backend.logins.noKind", kind=str(kind)))
     if kind == credentials.SSH:  # a campus email typed for the cluster's own domain is the username
         username = credentials.cluster_username(cfg.host, username)
     if cfg.remember_password != remember:
@@ -116,7 +119,7 @@ def check_login(cluster: str, username: str, password: str = "") -> dict:
     cfg = hub().session(cluster).cfg
     username = credentials.cluster_username(cfg.host, username)
     if not username:
-        raise ValueError("Username is empty")
+        raise ValueError(t("backend.logins.usernameEmpty"))
     saved = credentials.load(cfg.id, credentials.SSH)
     return login_check.check(cfg, hub().askpass, username, password or (saved.password if saved else ""))
 

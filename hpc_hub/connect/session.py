@@ -15,6 +15,7 @@ from ..core.config import ClusterConfig
 from ..core.credentials import Login
 from ..core.paths import log_dir
 from ..core.ssh import SshError, SshMaster, new_master
+from ..core.text import message, t
 from . import chrome_window, prompts, vpn_helper, vpn_local, vpn_sso
 from .askpass_server import AskpassServer
 from .messages import CANCELLED, plain, wrong_password
@@ -41,7 +42,7 @@ class Listener(Protocol):
     def confirm(self, session: "ClusterSession", title: str, text: str) -> bool: ...  # yes or no
 
 
-LOST = "Connection lost"
+LOST = t("backend.connect.lost")
 RIDE_OUT = 240.0  # longest wait for the login from before a drop to answer again (ssh gives up on it sooner)
 RIDE_POLL = 5.0
 SSO_USER = "hpc-hub:sso-username"
@@ -153,7 +154,7 @@ class ClusterSession(NodesMixin):
         except Exception as e:  # noqa: BLE001
             for line in traceback.format_exc().splitlines():
                 self._log(line)
-            self._fail(f"Unexpected error: {e}")
+            self._fail(t("backend.connect.unexpected", error=message(e)))
 
     def adopt(self, username: str) -> None:
         """App restarted: pick up a VPN / SSH session that is still running. Blocking."""
@@ -168,7 +169,7 @@ class ClusterSession(NodesMixin):
             self._reuse_running_job(quiet=True)
             self._read_limits()  # a newer app may read more of them
         self._log("Picked up running " + ("SSH session" if alive else "VPN"))
-        self._set(State.CONNECTED, "" if alive else "VPN only")
+        self._set(State.CONNECTED, "" if alive else t("backend.connect.vpnOnly"))
         if alive and not self.allocation:  # a node request still in the queue shows on the card again
             self._thread = threading.Thread(target=self._guarded, args=(self._wait_for_earlier_request,),
                                             daemon=True)
@@ -242,12 +243,12 @@ class ClusterSession(NodesMixin):
             if prompt == SSO_USER:
                 return vpn_login.username if vpn_login else None
             if prompt == SSO_PASS:
-                self._set(State.DUO, "Sign in to the VPN, then approve Duo on your phone")
+                self._set(State.DUO, t("backend.connect.signInVpnThenDuo"))
                 return vpn_login.password if vpn_login else None
             kind = prompts.classify(prompt)
             code_login = self.cfg.second_factor == "code"  # then any other question is the code
             if kind == prompts.CODE or (code_login and kind in (prompts.DUO, prompts.UNKNOWN)):
-                self._set(State.SIGNING_IN, "Type the code from your authenticator app")
+                self._set(State.SIGNING_IN, t("backend.connect.typeAuthenticatorCode"))
                 return asking(self.listener.code(self, prompt))
             if kind == prompts.DUO:
                 handler_state[kind] += 1
@@ -300,11 +301,11 @@ class ClusterSession(NodesMixin):
                     self._bring_up_vpn(vpn_login or ssh_login, token)
                     self.vpn_used = True
             if self.vpn_only:
-                self._set(State.CONNECTED, "VPN only")
+                self._set(State.CONNECTED, t("backend.connect.vpnOnly"))
                 return
             self._set(State.SIGNING_IN, f"{ssh_login.username}@{self.cfg.host}")
             if not self.cfg.host:
-                raise SshError("The login address is empty. Set it in this cluster's Settings, under Advanced.")
+                raise SshError(t("backend.connect.loginAddressEmpty"))
             self.ssh = new_master(self.cfg, ssh_login.username, self.askpass.env(token), self._log, ask=on_prompt)
             self.ssh.start(cancelled=self._cancel.is_set)
             self._log("SSH session ready")
@@ -312,7 +313,7 @@ class ClusterSession(NodesMixin):
             if self.wrong_password and not self._cancel.is_set():
                 self._fail(wrong_password(self.cfg, ssh_login.username))
             else:
-                self._fail(plain(self._no_code_hint(str(e), asked), self.cfg))
+                self._fail(plain(self._no_code_hint(message(e), asked), self.cfg))
             return
         finally:
             self.askpass.unregister(token)
@@ -327,7 +328,7 @@ class ClusterSession(NodesMixin):
             return True
         if not self.auto or not live.alive() or self._vpn_gone():
             return False
-        self._set(State.SIGNING_IN, "Picking up your login again")
+        self._set(State.SIGNING_IN, t("backend.connect.pickingUpLogin"))
         self._log("Waiting for the login from before the drop to answer again (no Duo if it does)")
         deadline = time.monotonic() + RIDE_OUT
         while time.monotonic() < deadline and not self._cancel.is_set():
@@ -365,9 +366,9 @@ class ClusterSession(NodesMixin):
         """A code cluster that refuses before asking anything: the account has no authenticator set up there."""
         if self.cfg.second_factor != "code" or asked or "Permission denied" not in err:
             return err
-        where = f" at {self.cfg.code_setup} (Manage 2FA)" if self.cfg.code_setup else ""
-        return (f"{self.cfg.name} accepted your key but never asked for a code, so no authenticator app is set up "
-                f"for your account. Set one up{where}, wait up to 15 minutes, then connect again.")
+        if self.cfg.code_setup:
+            return t("backend.connect.noAuthenticatorAt", name=self.cfg.name, page=self.cfg.code_setup)
+        return t("backend.connect.noAuthenticator", name=self.cfg.name)
 
     def _after_login(self) -> None:
         """Logged in: use a node that is already running before asking Slurm for a new one."""
@@ -404,13 +405,13 @@ class ClusterSession(NodesMixin):
             self._log(f"{text}; stopping to avoid locking the account")
             return None
         if action == prompts.ASK:
-            self._set(State.SIGNING_IN, "Type your Duo passcode")
+            self._set(State.SIGNING_IN, t("backend.duo.typePasscode"))
             return asking(self.listener.code(self, prompt, note=text, auto=False))
         method = prompts.duo_method(duo or self.cfg.duo_answer)
         if method == "sms":
-            self._set(State.SIGNING_IN, "Duo is texting you passcodes")
+            self._set(State.SIGNING_IN, t("backend.duo.texting"))
         else:
-            wait = "Answer the call from Duo" if method == "phone" else "Approve the Duo push on your phone"
+            wait = t("backend.duo.answerCall") if method == "phone" else t("backend.duo.approvePush")
             self._set(State.DUO, wait)
         return text
 
@@ -422,7 +423,7 @@ class ClusterSession(NodesMixin):
         self._set(State.VPN, self.cfg.vpn.gateway)
         gw = urlsplit(self.cfg.vpn.gateway if "//" in self.cfg.vpn.gateway else "//" + self.cfg.vpn.gateway)
         if gw.hostname and not reachable(gw.hostname, gw.port or 443, timeout=8):
-            raise VpnError(f"Can't reach VPN server {gw.hostname} or {self.cfg.host}. Check your network.")
+            raise VpnError(t("backend.vpn.cantReachServer", server=gw.hostname, host=self.cfg.host))
         try:
             vpn.ensure_profile()
         except vpn_helper.UseOwnVpn:
@@ -458,7 +459,7 @@ class ClusterSession(NodesMixin):
                 auth = sign_in(prompts.TEXTED)
         except NeedsWebLogin:
             auth = self._web_vpn_login(login)
-        self._set(State.VPN, "Starting tunnel")
+        self._set(State.VPN, t("backend.vpn.startingTunnel"))
         vpn.up(auth)
         self._log("VPN connected")
         if not self.vpn_only:
@@ -483,7 +484,7 @@ class ClusterSession(NodesMixin):
         dead tunnel after the network dropped, 2026-11-27): start it again, with the sign-in it had if it can.
         False: it is down now, and the sign-in (once) comes next."""
         self._log(f"The VPN is up, but {self.cfg.host} doesn't answer through it. Starting the VPN again.")
-        self._set(State.VPN, "Starting the VPN again")
+        self._set(State.VPN, t("backend.vpn.startingAgain"))
         vpn = self.vpn
         if vpn.resume():
             self._log("VPN connected again, with the same sign-in")
@@ -515,25 +516,25 @@ class ClusterSession(NodesMixin):
         try:
             start = vpn_sso.start(self.cfg.vpn.gateway, ua)
             if not start:
-                raise VpnError("VPN server did not offer web sign-in")
+                raise VpnError(t("backend.vpn.noWebSignIn"))
             if self.auto:  # nobody asked for a browser window: Reconnect opens it when you are there
                 self._log("The VPN wants you to sign in on a web page; press Reconnect to do that")
                 raise VpnError(LOST)
             self._log("vpn: web sign-in")
             profile = self.listener.pick_browser(self)
             if profile == chrome_window.CHOICE:
-                self._set(State.DUO, "Sign in in the Chrome window, then approve Duo on your phone")
+                self._set(State.DUO, t("backend.vpn.signInChrome"))
             else:
-                self._set(State.DUO, "Sign in on the page, then approve Duo on your phone")
+                self._set(State.DUO, t("backend.vpn.signInPage"))
             began = time.monotonic()
             token, err = self.listener.web_login(self, start, login, profile)
             if not token:
-                raise VpnError(err or "Sign-in cancelled")
+                raise VpnError(err or t("backend.vpn.signInCancelled"))
             self._log(f"vpn: signed in ({round(time.monotonic() - began)} s)")
             cookie, host = vpn_sso.finish(start, token, ua)
             pin = vpn_sso.server_pin(host)
         except vpn_sso.SsoError as e:
-            raise VpnError(str(e)) from e
+            raise VpnError(message(e)) from e
         return {"COOKIE": cookie, "HOST": host, "FINGERPRINT": pin}
 
     def _fail(self, message: str) -> None:

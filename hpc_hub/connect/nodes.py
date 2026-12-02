@@ -9,6 +9,7 @@ from ..compute.slurm import Allocation, SlurmError
 from ..core import config
 from ..core.config import ComputeProfile
 from ..core.ssh import SshError
+from ..core.text import message, t
 from .state import State
 
 
@@ -40,11 +41,10 @@ class NodesMixin:
                 profile, refused = replace(profile, qos=choices[0]), ""
         # SlurmError, so every caller reports it like a refusal from Slurm (the card, an agent waiting for a node)
         if refused:  # Slurm would take the job and keep it waiting forever
-            raise SlurmError(f"{refused} Change it under Queue and priority.")
+            raise SlurmError(t("backend.node.changePriority", refused=refused))
         if self.limits and self.limits.needs_gpu(profile.partition) and not profile.gpus:  # Slurm would refuse it
             part = profile.partition or self.limits.default_partition
-            raise SlurmError(f"The {part} queue is for GPU jobs, and this asks for no GPU. Pick the GPU size, or "
-                             "another queue.")
+            raise SlurmError(t("backend.node.gpuQueue", queue=part))
         if self.limits and not profile.qos:  # no default for your group: name one, never leave Slurm to guess
             named = self.limits.qos_to_name(profile.partition, profile.account)
             if named:
@@ -60,8 +60,8 @@ class NodesMixin:
         account = (profile.account if profile else "") or self.default_account or ""
         qos = self.limits.account_qos.get(account) if self.limits else None
         if isinstance(e, SlurmError) and account and groups.is_course(account, qos):
-            return f"{e} {groups.refused_text(account)}"
-        return str(e)
+            return t("backend.node.courseRefused", error=message(e), why=groups.refused_text(account))
+        return message(e)
 
     def _billed(self) -> str:
         """The group to bill when the request names none: never a course group or a hidden one on HPC Hub's own
@@ -74,11 +74,9 @@ class NodesMixin:
             why = "can't run jobs" if default in groups.NO_JOBS else "is a course group or hidden"
             self._log(f"Your default group {default} {why}: billing {pick}")
         if not pick and default in groups.NO_JOBS:
-            raise SlurmError(f"Your default group {default} can't run jobs, and you have no other group on "
-                             f"{self.cfg.name}. Ask for an allocation, or pick a group under Queue and priority.")
+            raise SlurmError(t("backend.node.noJobsGroup", group=default, name=self.cfg.name))
         if not pick and default and groups.course_only(default, account_qos.get(default)):
-            raise SlurmError(f"Your default group {default} is a course group, and HPC Hub never picks one for you. "
-                             "Pick a group to bill under Queue and priority.")
+            raise SlurmError(t("backend.node.courseGroup", group=default))
         return pick or default
 
     def _account(self) -> str:
@@ -216,7 +214,7 @@ class NodesMixin:
         try:
             self.allocation = salloc.allocate(
                 self.ssh, self.fit(profile), self._log,
-                on_pending=lambda job: self._set(State.ALLOCATING, f"Job {job} waiting in queue"),
+                on_pending=lambda job: self._set(State.ALLOCATING, t("backend.node.waiting", job=job)),
                 cancelled=self._cancel.is_set,
             )
         except (SlurmError, OSError, subprocess.SubprocessError) as e:
@@ -226,7 +224,7 @@ class NodesMixin:
                 return
             why = self._why(e, profile)
             self._log(f"Node request failed: {why}")
-            self._set(State.CONNECTED, f"No compute node: {why}")
+            self._set(State.CONNECTED, t("backend.node.noNode", why=why))
             return
         self._set(State.CONNECTED)
 
@@ -250,7 +248,7 @@ class NodesMixin:
         (you stopped waiting: the job is cancelled, like a request of this session), "lost" (the connection went)
         or "gone" (the job ended without a node, so asking again is right)."""
         self._log(f"Job {job_id} asked for a node earlier and is still in the queue. Waiting for it")
-        self._set(State.ALLOCATING, f"Job {job_id} waiting in queue")
+        self._set(State.ALLOCATING, t("backend.node.waiting", job=job_id))
         while True:
             if self._cancel.is_set():
                 self._release(job_id)

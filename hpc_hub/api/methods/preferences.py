@@ -4,6 +4,7 @@ import threading
 
 from ...connect import vpn_local
 from ...core import config
+from ...core.text import t
 from ..server import method
 
 _lock = threading.Lock()  # one load, change, save at a time
@@ -57,7 +58,7 @@ def set_(browser_profile: str | None = None, experimental_papers: bool | None = 
             app.vpn_mode = "own" if own_vpn else "helper"
         if appearance is not None:
             if appearance not in config.APPEARANCES:
-                raise ValueError(f"Appearance is one of {', '.join(config.APPEARANCES)}")
+                raise ValueError(t("backend.settings.appearanceIs", choices=", ".join(config.APPEARANCES)))
             app.appearance = appearance
         config.save_app(app, config.APP_FILE)
         return _json(app)

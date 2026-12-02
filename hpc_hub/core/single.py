@@ -3,6 +3,7 @@
 import time
 
 from .paths import runtime_dir
+from .text import t
 
 try:
     import fcntl
@@ -10,7 +11,7 @@ except ImportError:  # Windows
     import msvcrt
     fcntl = None
 
-MESSAGE = "Another HPC Hub is open. Close it, and this one carries on by itself."
+MESSAGE = t("backend.core.anotherOpen")
 _held = None  # the open lock file; the lock lasts as long as this process
 
 

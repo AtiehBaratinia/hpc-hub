@@ -17,7 +17,8 @@ from urllib.parse import urlsplit
 from ..clusters import vpn_gateways
 from ..core.config import ClusterConfig
 from ..core.paths import WINDOWS, resources_dir
-from .vpn import Vpn, VpnError, nm_secrets, split_errors
+from ..core.text import message, t
+from .vpn import Vpn, VpnError, joined, nm_secrets, split_errors
 
 VERSION = "2"  # the protocol this app speaks (2: a named tunnel per cluster); an older helper is installed again
 PIPE = r"\\.\pipe\hpc-hub-vpn"
@@ -49,15 +50,15 @@ def request(message: dict, timeout: float = 15, address: str | None = None) -> d
                 s.sendall(line)
                 data = s.makefile("rb").readline()
     except (FileNotFoundError, ConnectionRefusedError) as e:
-        raise HelperMissing("The VPN helper is not installed") from e
+        raise HelperMissing(t("backend.vpn.helperMissing")) from e
     except OSError as e:
-        raise VpnError(f"Could not reach the VPN helper: {e}") from e
+        raise VpnError(t("backend.vpn.helperUnreachable", error=str(e))) from e
     try:
         answer = json.loads(data)
     except ValueError as e:
-        raise VpnError("The VPN helper gave an answer HPC Hub can't read") from e
+        raise VpnError(t("backend.vpn.helperUnreadable")) from e
     if not isinstance(answer, dict):
-        raise VpnError("The VPN helper gave an answer HPC Hub can't read")
+        raise VpnError(t("backend.vpn.helperUnreadable"))
     return answer
 
 
@@ -77,7 +78,9 @@ def _pipe(line: bytes, timeout: float) -> bytes:
 
 def _checked(answer: dict) -> dict:
     if not answer.get("ok"):
-        raise VpnError(f"VPN helper: {answer.get('error') or 'refused'}")
+        if answer.get("error"):
+            raise VpnError(t("backend.vpn.helperSaid", error=str(answer["error"])))
+        raise VpnError(t("backend.vpn.helperRefused"))
     return answer
 
 
@@ -103,7 +106,7 @@ def bundle() -> Path:
     """<resources>/vpn: the helper and openconnect that ship with the app."""
     root = resources_dir()
     if not root:
-        raise VpnError("HPC Hub can't find its VPN files (no resources folder)")
+        raise VpnError(t("backend.vpn.noResources"))
     return root / "vpn"
 
 
@@ -119,7 +122,7 @@ def _user_id() -> str:
                          creationflags=0x0800_0000).stdout  # CREATE_NO_WINDOW
     sid = out.strip().rsplit(",", 1)[-1].strip().strip('"')
     if not sid.startswith("S-1-"):
-        raise VpnError("Could not find your Windows account id")
+        raise VpnError(t("backend.vpn.noWindowsId"))
     return sid
 
 
@@ -134,7 +137,7 @@ def install(gateways: list[str]) -> None:
     """Install (or upgrade) the helper as admin: Windows shows its UAC prompt, macOS asks your password. Blocking."""
     program = helper_program()
     if not program.exists():
-        raise VpnError(f"The VPN helper is missing from this HPC Hub ({program})")
+        raise VpnError(t("backend.vpn.helperNotShipped", program=str(program)))
     args = install_args(gateways, _user_id(), bundle())
     if WINDOWS:
         code = _run_as_admin_windows(program, args)
@@ -143,12 +146,12 @@ def install(gateways: list[str]) -> None:
         script = f'do shell script "{_applescript(line)}" with administrator privileges'
         code = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=300).returncode
     if code != 0:
-        raise VpnError("The VPN helper was not installed (permission was not given, or it failed)")
+        raise VpnError(t("backend.vpn.helperNotInstalled"))
     for _ in range(20):  # the service needs a moment to start
         if installed_version() == VERSION:
             return
         time.sleep(0.5)
-    raise VpnError("The VPN helper was installed but doesn't answer")
+    raise VpnError(t("backend.vpn.helperSilent"))
 
 
 def standard_user() -> bool:
@@ -174,8 +177,7 @@ def standard_user() -> bool:
 
 
 # Other ways in that need no administrator, said when this computer's account can't set up the helper
-NO_ADMIN = ("If you don't have one: connect with your university's own VPN app (the one IT installs), or use the "
-            "campus network. HPC Hub then signs in without its own VPN.")
+NO_ADMIN = t("backend.vpn.noAdmin")
 
 
 def _applescript(text: str) -> str:
@@ -250,10 +252,10 @@ class HelperVpn(Vpn):
 
     def ensure_profile(self) -> None:
         if not self.cfg.vpn.gateway:
-            raise VpnError("The VPN address is empty. Set it in this cluster's Settings, under Advanced.")
+            raise VpnError(t("backend.vpn.addressEmpty"))
         errors = split_errors(self.cfg)
         if errors:
-            raise VpnError("; ".join(errors))
+            raise VpnError(joined(errors))
         if installed_version(self.address) == VERSION:
             return
         host = urlsplit(self.cfg.vpn.gateway if "//" in self.cfg.vpn.gateway else "//" + self.cfg.vpn.gateway)
@@ -261,33 +263,31 @@ class HelperVpn(Vpn):
         standard = standard_user()
         own = self.own_vpn_available()
         if own:
-            text = (f"{system} asks for your permission once, then the VPN works for every program on this "
-                    "computer. Not now: HPC Hub uses its own VPN, which needs no permission. Only HPC Hub's "
-                    "connections go through it. You can change this in Settings.")
+            text = t("backend.vpn.askOrOwn", system=system)
         elif standard:
-            text = ("This Windows account isn't an administrator, so Windows asks for an administrator's name and "
-                    f"password, once. {NO_ADMIN}")
+            text = t("backend.vpn.askAdmin", ways=NO_ADMIN)
         else:
-            text = f"{system} asks for your permission once. After that, Connect starts the VPN by itself."
-        if not self.confirm("Let HPC Hub start the VPN", text):
+            text = t("backend.vpn.askOnce", system=system)
+        if not self.confirm(t("backend.vpn.confirmTitle"), text):
             if own:
                 raise UseOwnVpn("HPC Hub's own VPN from now on")
-            raise VpnError("The VPN needs the helper. Connect again to set it up."
-                           + (f" {NO_ADMIN}" if standard else ""))
+            if standard:
+                raise VpnError(t("backend.vpn.needsHelperNoAdmin", ways=NO_ADMIN))
+            raise VpnError(t("backend.vpn.needsHelper"))
         self.log("Installing the VPN helper")
         try:
             install([host.hostname or self.cfg.vpn.gateway])
         except VpnError as e:
-            raise VpnError(f"{e}. {NO_ADMIN}") if standard else e
+            raise VpnError(t("backend.vpn.installFailedNoAdmin", error=message(e), ways=NO_ADMIN)) if standard else e
         self.log("VPN helper installed")
 
     def _trust_again(self, host: str) -> None:
         """The helper was set up before HPC Hub knew the server the gateway handed you to (Yale's vpn3-6): set it up
         again with the servers known now, which asks your permission once more."""
-        text = (f"{self.cfg.short or self.cfg.name}'s VPN sent you on to {host}, which the VPN helper wasn't set up "
-                f"for. {'Windows' if WINDOWS else 'macOS'} asks for your permission once more to add it.")
-        if not self.confirm("Let HPC Hub start the VPN", text):
-            raise VpnError(f"The VPN helper can't connect to {host} until it is set up again. Connect again to do it.")
+        text = t("backend.vpn.askAgain", name=self.cfg.short or self.cfg.name, host=host,
+                 system="Windows" if WINDOWS else "macOS")
+        if not self.confirm(t("backend.vpn.confirmTitle"), text):
+            raise VpnError(t("backend.vpn.helperNeedsHost", host=host))
         self.log(f"Setting the VPN helper up again for {host}")
         host_of = urlsplit(self.cfg.vpn.gateway if "//" in self.cfg.vpn.gateway else "//" + self.cfg.vpn.gateway)
         install([host_of.hostname or self.cfg.vpn.gateway, host])
@@ -324,10 +324,11 @@ class HelperVpn(Vpn):
             if status.get("state") == "down":
                 for line in status.get("log") or []:
                     self.log(f"vpn: {line}")
-                raise VpnError(f"VPN tunnel did not come up: {status.get('error') or 'openconnect stopped'}")
+                why = str(status.get("error") or "") or t("backend.vpn.openconnectStopped")
+                raise VpnError(t("backend.vpn.tunnelDownWhy", why=why))
             time.sleep(0.5)
         self.down()
-        raise VpnError("VPN tunnel did not come up in time")
+        raise VpnError(t("backend.vpn.tunnelLate"))
 
     def down(self) -> None:
         try:

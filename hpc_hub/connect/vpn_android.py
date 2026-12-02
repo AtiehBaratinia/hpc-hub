@@ -17,6 +17,7 @@ from pathlib import Path
 from ..core import tunnels
 from ..core.config import ClusterConfig
 from ..core.paths import runtime_dir
+from ..core.text import message, t
 from .vpn import Vpn, VpnError, nm_secrets
 
 OPENCONNECT = "libhpchub_openconnect.so"
@@ -28,7 +29,7 @@ KEEPALIVE = 30  # ocproxy's TCP keepalive, seconds
 # the app is out of sight), which go down the same connection: a 30 s one would wake the radio every 30 s anyway.
 PHONE_KEEPALIVE = 300
 RECONNECT = 3600  # seconds openconnect keeps trying to get back in after the network dropped (its default is 300)
-NO_VPN = "This copy of HPC Hub has no VPN. Use campus Wi-Fi, then connect again."
+NO_VPN = t("backend.vpn.noVpnHere")
 
 _started: dict[str, subprocess.Popen] = {}  # cluster id -> openconnect, started by this backend
 _stoppers: dict[str, Callable[[int, subprocess.Popen | None], None]] = {}  # cluster id -> how it stops
@@ -118,7 +119,7 @@ class AndroidVpn(Vpn):
 
     def ensure_profile(self) -> None:
         if not self.cfg.vpn.gateway:
-            raise VpnError("The VPN address is empty. Set it in this cluster's Settings, under Advanced.")
+            raise VpnError(t("backend.vpn.addressEmpty"))
         if not (os.access(self.openconnect, os.X_OK) and os.access(self.ocproxy, os.X_OK)):
             raise VpnError(NO_VPN)
 
@@ -167,7 +168,7 @@ class AndroidVpn(Vpn):
         try:
             proc = self._spawn(argv)
         except OSError as e:
-            raise VpnError(f"Could not start the VPN: {e}") from e
+            raise VpnError(t("backend.vpn.couldNotStart", error=message(e))) from e
         last: list[str] = []
         threading.Thread(target=self._pump, args=(proc, last), daemon=True).start()
         try:
@@ -184,8 +185,8 @@ class AndroidVpn(Vpn):
             if proc.poll() is not None:
                 self.down()
                 time.sleep(0.5)  # its last words (a file on a computer, read every 0.2 s)
-                why = last[-1] if last else f"openconnect stopped ({proc.returncode})"
-                raise VpnError(f"VPN tunnel did not come up: {why}")
+                why = last[-1] if last else t("backend.vpn.openconnectStoppedCode", code=proc.returncode)
+                raise VpnError(t("backend.vpn.tunnelDownWhy", why=why))
             if ssh_answers(port, timeout=min(5, max(1, deadline - time.monotonic()))):
                 tunnels.use(self.cfg.host, self.cfg.port, port)
                 with _lock:
@@ -193,7 +194,7 @@ class AndroidVpn(Vpn):
                 return
             time.sleep(0.5)
         self.down()
-        raise VpnError(f"The VPN is on, but {self.cfg.host} doesn't answer. Try again in a minute.")
+        raise VpnError(t("backend.vpn.hostSilent", host=self.cfg.host))
 
     def _pump(self, proc: subprocess.Popen, last: list[str]) -> None:
         """openconnect's and ocproxy's messages go to the log (never the cookie: that only goes in on stdin)."""

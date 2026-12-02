@@ -27,6 +27,8 @@ from pathlib import Path
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+from .text import t
+
 FEED = "https://github.com/bavanDA/hpc-hub/releases/download/beta/quick-fix.json"
 RELEASE_FEED = "https://github.com/bavanDA/hpc-hub/releases/download/beta/quick-fix-release.json"
 # the update key's public half, the same as plugins.updater.pubkey in app/src-tauri/tauri.conf.json
@@ -115,7 +117,7 @@ def _lines(b64: str) -> list[str]:
     try:
         return base64.b64decode(b64).decode().splitlines()
     except (ValueError, UnicodeDecodeError):
-        raise BadFix("The signature can't be read") from None
+        raise BadFix(t("backend.core.fixSignatureUnreadable")) from None
 
 
 def verify(data: bytes, signature: str, pubkey: str = "") -> None:
@@ -123,23 +125,23 @@ def verify(data: bytes, signature: str, pubkey: str = "") -> None:
     key = base64.b64decode(_lines(pubkey or PUBKEY)[1])
     lines = _lines(signature)
     if len(lines) < 4 or not lines[2].startswith("trusted comment: "):
-        raise BadFix("The signature can't be read")
+        raise BadFix(t("backend.core.fixSignatureUnreadable"))
     try:
         sig, glob = base64.b64decode(lines[1]), base64.b64decode(lines[3])
     except ValueError:
-        raise BadFix("The signature can't be read") from None
+        raise BadFix(t("backend.core.fixSignatureUnreadable")) from None
     if len(key) != 42 or len(sig) != 74 or sig[2:10] != key[2:10]:
-        raise BadFix("Signed with another key")
+        raise BadFix(t("backend.core.fixOtherKey"))
     alg = sig[:2]
     if alg not in (b"ED", b"Ed"):
-        raise BadFix("The signature can't be read")
+        raise BadFix(t("backend.core.fixSignatureUnreadable"))
     signed = hashlib.blake2b(data, digest_size=64).digest() if alg == b"ED" else data
     pk = Ed25519PublicKey.from_public_bytes(key[10:])
     try:
         pk.verify(sig[10:], signed)
         pk.verify(glob, sig[10:] + lines[2][len("trusted comment: "):].encode())
     except InvalidSignature:
-        raise BadFix("The signature doesn't match") from None
+        raise BadFix(t("backend.core.fixSignatureWrong")) from None
 
 
 def _get(url: str, limit: int) -> bytes:
@@ -147,7 +149,7 @@ def _get(url: str, limit: int) -> bytes:
     with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
         data = r.read(limit + 1)
     if len(data) > limit:
-        raise BadFix("The quick fix is too big")
+        raise BadFix(t("backend.core.fixTooBig"))
     return data
 
 
@@ -195,18 +197,18 @@ def unpack(data: bytes, into: Path) -> None:
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
-        raise BadFix("The quick fix isn't a zip") from None
+        raise BadFix(t("backend.core.fixNotZip")) from None
     names = z.namelist()
     if len(names) > MAX_FILES:
-        raise BadFix("The quick fix has too many files")
+        raise BadFix(t("backend.core.fixTooManyFiles"))
     for name in names:
         parts = Path(name).parts
         if name == META:
             continue
         if name.startswith(("/", "\\")) or ".." in parts or ":" in name or not parts or parts[0] not in ("ui", "py"):
-            raise BadFix(f"The quick fix has a file it shouldn't: {name}")
+            raise BadFix(t("backend.core.fixBadFile", name=name))
     if "ui/index.html" not in names and "py/hpc_hub/__init__.py" not in names:
-        raise BadFix("The quick fix is empty")
+        raise BadFix(t("backend.core.fixEmpty"))
     tmp = into.with_name(into.name + ".part")
     shutil.rmtree(tmp, ignore_errors=True)
     z.extractall(tmp)
@@ -219,7 +221,7 @@ def signed_for(data: bytes) -> tuple[str, int]:
         meta = json.loads(zipfile.ZipFile(io.BytesIO(data)).read(META))
         return str(meta["base"]), int(meta["number"])
     except (KeyError, ValueError, TypeError, zipfile.BadZipFile):
-        raise BadFix("The quick fix doesn't say which version it is for") from None
+        raise BadFix(t("backend.core.fixNoVersion")) from None
 
 
 def install(fix: dict, fetch=_get, version: str = "") -> dict:
@@ -227,14 +229,14 @@ def install(fix: dict, fetch=_get, version: str = "") -> dict:
     version: the fix for that version instead, an update about to be installed (stage)."""
     root = folder()
     if root is None:
-        raise BadFix("This build of HPC Hub can't take quick fixes")
+        raise BadFix(t("backend.core.fixNotTaken"))
     if not from_releases(fix.get("url")):
-        raise BadFix("The quick fix isn't from HPC Hub's releases")
+        raise BadFix(t("backend.core.fixNotOurs"))
     data = fetch(fix["url"], MAX_ZIP)
     verify(data, fix["signature"])
     base, number = signed_for(data)
     if base != (version or app_version()) or number != int(fix["number"]) or base != fix.get("base"):
-        raise BadFix(f"The quick fix is for {base} fix {number}, not this version")
+        raise BadFix(t("backend.core.fixOtherVersion", version=base, number=number))
     root.mkdir(parents=True, exist_ok=True)
     into = root / str(number)
     shutil.rmtree(into, ignore_errors=True)

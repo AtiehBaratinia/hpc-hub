@@ -76,9 +76,9 @@ def run_interactive(
 
     while open_streams:
         if cancelled():
-            stop("Cancelled")
+            stop(t("backend.vpn.cancelled"))
         if time.monotonic() > deadline:
-            stop("VPN login timed out")
+            stop(t("backend.vpn.loginTimedOut"))
         try:
             name, data = chunks.get(timeout=0.3)
         except queue.Empty:
@@ -88,7 +88,7 @@ def run_interactive(
                     partial[name] = ""
                     reply = answer(text.strip())
                     if reply is None:
-                        stop("VPN login cancelled")
+                        stop(t("backend.vpn.loginCancelled"))
                     try:
                         proc.stdin.write((reply + "\n").encode())
                         proc.stdin.flush()
@@ -155,11 +155,19 @@ def split_errors(cfg: ClusterConfig) -> list[str]:
         try:
             ipaddress.ip_network(net, strict=False)
         except ValueError:
-            errors.append(f"Not a network: {net}")
+            errors.append(t("backend.vpn.notNetwork", net=net))
     for dom in cfg.vpn.domains.split():
         if not re.fullmatch(r"~?[A-Za-z0-9.-]+", dom):
-            errors.append(f"Not a domain: {dom}")
+            errors.append(t("backend.vpn.notDomain", domain=dom))
     return errors
+
+
+def joined(errors: list[str]) -> str:
+    """The errors as one message, "a; b; c", each keeping its key (a Text glued with "; " would lose them)."""
+    said = errors[-1]
+    for error in reversed(errors[:-1]):
+        said = t("backend.vpn.errors", first=error, rest=said)
+    return said
 
 
 def nm_ip_args(cfg: ClusterConfig) -> list[str]:
@@ -193,12 +201,12 @@ class Vpn:
 
     def ensure_profile(self) -> None:
         if not self.cfg.vpn.gateway:
-            raise VpnError("The VPN address is empty. Set it in this cluster's Settings, under Advanced.")
+            raise VpnError(t("backend.vpn.addressEmpty"))
         data = nm_vpn_data(self.cfg)
         names = self._nmcli("-t", "-g", "NAME", "connection", "show").stdout.splitlines()
         errors = split_errors(self.cfg)
         if errors:
-            raise VpnError("; ".join(errors))
+            raise VpnError(joined(errors))
         ip = nm_ip_args(self.cfg)
         if self.name in names:
             res = self._nmcli("connection", "modify", "id", self.name, "vpn.data", data, *ip)
@@ -209,7 +217,7 @@ class Vpn:
                 "connection.permissions", f"user:{getpass.getuser()}", "vpn.data", data, *ip,
             )
         if res.returncode != 0:
-            raise VpnError(res.stderr.strip() or "Could not set up NetworkManager VPN profile")
+            raise VpnError(res.stderr.strip() or t("backend.vpn.noProfile"))
 
     def is_active(self) -> bool:
         res = self._nmcli("-t", "-g", "NAME", "connection", "show", "--active")
@@ -276,8 +284,7 @@ class Vpn:
             if any("No SSO handler" in line for line in err):
                 raise NeedsWebLogin("VPN wants web sign-in")
             if no_user:
-                raise VpnError(f"{self.cfg.name}'s VPN asks for a username first: add your VPN login in the "
-                               "cluster's settings")
+                raise VpnError(t("backend.vpn.needsUsername", name=self.cfg.name))
             if asked[prompts.PASSWORD] > 1:
                 raise VpnError(t("backend.vpn.rejectedPassword"))
             tail = next((line for line in reversed(err) if line.strip()), "")
@@ -295,7 +302,7 @@ class Vpn:
         finally:
             os.unlink(path)
         if res.returncode != 0:
-            raise VpnError(res.stderr.strip() or "VPN tunnel did not come up")
+            raise VpnError(res.stderr.strip() or t("backend.vpn.tunnelDown"))
 
     def resume(self) -> bool:
         """Start a VPN that is up but carries nothing again, asking nothing. Only HPC Hub's own tunnels can

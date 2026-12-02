@@ -14,6 +14,7 @@ from . import tunnels
 from .config import ClusterConfig
 from .fastshell import NODE_SLOTS, FastShell, FastShellError
 from .paths import WINDOWS, runtime_dir
+from .text import t
 
 COMMON = [
     "-o", "StrictHostKeyChecking=accept-new",
@@ -152,15 +153,15 @@ class SshMaster:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if self.proc.poll() is not None:
-                raise SshError(self._last_error() or "SSH login failed")
+                raise SshError(self._last_error() or t("backend.ssh.loginFailed"))
             if self.alive():
                 return
             if cancelled():
                 self.stop()
-                raise SshError("Cancelled")
+                raise SshError(t("backend.ssh.cancelled"))
             time.sleep(0.5)
         self.stop()
-        raise SshError("SSH login timed out")
+        raise SshError(t("backend.ssh.loginTimedOut"))
 
     def _read_errors(self, proc: subprocess.Popen) -> None:
         for line in proc.stderr:
@@ -369,7 +370,7 @@ class SshMaster:
         spec = f"127.0.0.1:{local}:{remote_host}:{int(remote_port)}"
         res = subprocess.run(["ssh", "-O", "forward", "-L", spec, *self._target()], capture_output=True, text=True)
         if res.returncode != 0:
-            raise SshError(res.stderr.strip() or "Port forward failed")
+            raise SshError(res.stderr.strip() or t("backend.ssh.forwardFailed"))
         return local
 
     def copy_argv(self, src: str, dst: str) -> list[str]:

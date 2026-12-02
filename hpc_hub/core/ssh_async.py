@@ -27,6 +27,7 @@ from . import ssh_bridge, tunnels
 from .config import ClusterConfig
 from .fastshell import SLOTS, START, FastShellError, stop_line, wrap
 from .ssh import CHANNEL, SshError, SshMaster
+from .text import t
 
 KNOWN_HOSTS = Path.home() / ".ssh" / "known_hosts"  # where Windows' own OpenSSH keeps them too
 OPTIONS: dict = {}  # more asyncssh connect options (tests leave your keys and agent out)
@@ -299,22 +300,22 @@ class AsyncSshMaster(SshMaster):
             if cancelled():
                 future.cancel()
                 self.stop()
-                raise SshError("Cancelled")
+                raise SshError(t("backend.ssh.cancelled"))
         try:
             future.result()
         except asyncssh.PermissionDenied:
-            raise self._error(f"{self.username}@{self.cfg.host}: Permission denied ({AUTH}).")
+            raise self._error(t("backend.ssh.permissionDenied", who=f"{self.username}@{self.cfg.host}", how=AUTH))
         except asyncssh.HostKeyNotVerifiable:
-            raise self._error(f"Host key verification failed: {self.cfg.host} is not the server it was before "
-                              f"(its key differs from the one in {KNOWN_HOSTS})")
+            raise self._error(t("backend.ssh.hostKeyChanged", host=self.cfg.host, file=str(KNOWN_HOSTS)))
         except asyncssh.Error as e:
-            raise self._error(e.reason or str(e) or "SSH login failed")
+            raise self._error(e.reason or str(e) or t("backend.ssh.loginFailed"))
         except TimeoutError:
-            raise self._error("SSH login timed out")
+            raise self._error(t("backend.ssh.loginTimedOut"))
         except FileNotFoundError as e:
-            raise self._error(f"Can't open {e.filename}: the file isn't there")
+            raise self._error(t("backend.ssh.fileMissing", file=str(e.filename)))
         except OSError as e:
-            raise self._error(f"connect to host {self.cfg.host} port {self.cfg.port}: {e.strerror or e}")
+            raise self._error(t("backend.ssh.connectFailed", host=self.cfg.host, port=self.cfg.port,
+                                error=str(e.strerror or e)))
 
     def _error(self, message: str) -> SshError:
         self.log(f"ssh: {message}")
@@ -447,11 +448,11 @@ class AsyncSshMaster(SshMaster):
         """Forward a free local port to remote_host:remote_port over the connection."""
         conn = self._conn
         if conn is None:
-            raise SshError("Not connected to the cluster")
+            raise SshError(t("backend.ssh.notConnected"))
         try:
             listener = call(conn.forward_local_port("127.0.0.1", 0, remote_host, int(remote_port)), 30)
         except (OSError, asyncssh.Error, TimeoutError) as e:
-            raise SshError(f"Port forward failed: {e}")
+            raise SshError(t("backend.ssh.forwardFailedWhy", error=str(e)))
         self._listeners.append(listener)
         return listener.get_port()
 
@@ -461,7 +462,7 @@ class AsyncSshMaster(SshMaster):
         on the loop thread."""
         conn = self._conn
         if conn is None or not self.alive():
-            raise SshError("Not connected to the cluster")
+            raise SshError(t("backend.ssh.notConnected"))
         return call(self._open_channel(conn, command, cols, rows, on_data, on_exit), 30)
 
     @staticmethod

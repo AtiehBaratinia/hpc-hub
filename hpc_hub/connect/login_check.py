@@ -8,6 +8,7 @@ from dataclasses import replace
 
 from ..core.config import ClusterConfig
 from ..core.ssh import SshError, new_master
+from ..core.text import message, t
 from . import prompts
 from .messages import plain, wrong_password
 from .network import reachable
@@ -19,12 +20,11 @@ def check(cfg: ClusterConfig, askpass, username: str, password: str) -> dict:
     """{ok: True} it works, {ok: False, text} the password was refused, {ok: None, text} can't tell (no password,
     the cluster out of reach, any other failure): the first start goes on and the real connect says more."""
     if not password:
-        return {"ok": None, "text": "No password to check yet, so your login is checked when you connect."}
+        return {"ok": None, "text": t("backend.connect.checkNoPassword")}
     if not reachable(cfg.host, cfg.port or 22):
-        where = (f"{cfg.name} can only be reached through its VPN, which isn't on yet" if cfg.vpn.enabled
-                 else f"{cfg.name} can't be reached from this network")
-        return {"ok": None, "text": f"HPC Hub can't check this password yet: {where}. It's checked when you connect, "
-                                    "and if it's wrong you can type it again then."}
+        if cfg.vpn.enabled:
+            return {"ok": None, "text": t("backend.connect.checkLaterVpn", name=cfg.name)}
+        return {"ok": None, "text": t("backend.connect.checkLater", name=cfg.name)}
     seen = {"passwords": 0, "past": False}
 
     def on_prompt(prompt: str) -> str | None:
@@ -41,7 +41,7 @@ def check(cfg: ClusterConfig, askpass, username: str, password: str) -> dict:
         master.start(timeout=TIMEOUT)
         return {"ok": True, "text": ""}  # no second step: logged in
     except (SshError, OSError) as e:
-        failed = str(e)
+        failed = message(e)
     finally:
         askpass.unregister(token)
         master.stop()

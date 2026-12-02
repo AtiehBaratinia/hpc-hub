@@ -9,6 +9,8 @@ from pathlib import Path
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from .text import t
+
 KEY_ENV = "HPC_HUB_VAULT_KEY"
 NONCE = 12
 
@@ -27,7 +29,7 @@ class FileVault:
         try:
             self._aes = AESGCM(bytes.fromhex(key))
         except ValueError as e:
-            raise RuntimeError("No safe place to keep passwords here (no vault key)") from e
+            raise RuntimeError(t("backend.core.noVault")) from e
         self.path = path or default_path()
 
     def _read(self) -> dict[str, str]:

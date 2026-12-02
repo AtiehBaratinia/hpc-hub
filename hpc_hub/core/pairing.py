@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
 from ..vendor.qrcodegen import QrCode
 from . import credentials
+from .text import t
 
 PREFIX = "hpchub-pair:2:"
 OLD_PREFIX = "hpchub-pair:1:"  # not sealed: a desktop from before the phone code
@@ -26,9 +27,8 @@ LIFETIME = 600  # seconds a code is good for: an old photo of the screen is refu
 ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"  # Crockford's base32: no I, L, O or U to mix up
 CODE_LENGTH = 10  # 50 random bits, and Scrypt makes each guess slow
 SALT, NONCE, TAG = 16, 12, 16
-WRONG_CODE = ("This code was made for another phone code. Type the code shown on this phone on the desktop "
-              "again.")
-UNREADABLE = "The code could not be read. Show it again on the desktop."
+WRONG_CODE = t("backend.pairing.wrongCode")
+UNREADABLE = t("backend.pairing.unreadable")
 
 
 class PairingError(ValueError):
@@ -88,10 +88,9 @@ def normalize(typed: str) -> str:
     """The code as typed (any case, with spaces or dashes, O for 0, I or L for 1) as its ten characters."""
     raw = re.sub(r"[\s\-‐-―−]", "", str(typed)).upper().translate(str.maketrans("OIL", "011"))
     if len(raw) != CODE_LENGTH:
-        raise PairingError(f"The phone code has {CODE_LENGTH} letters and digits, like 7K2QM-X9D4R, and this one has "
-                           f"{len(raw)}. It is on the phone, after you tap Scan from your computer.")
+        raise PairingError(t("backend.pairing.codeLength", length=CODE_LENGTH, got=len(raw)))
     if bad := sorted({ch for ch in raw if ch not in ALPHABET}):
-        raise PairingError(f"The phone code has no {', '.join(bad)}. Check it on the phone and type it again.")
+        raise PairingError(t("backend.pairing.badCharacters", characters=", ".join(bad)))
     return raw
 
 
@@ -115,12 +114,11 @@ def parse(text: str, phone: str, now: float | None = None) -> Code:
     """The logins in a scanned QR, opened with the code this phone showed."""
     text = text.strip()
     if text.startswith(OLD_PREFIX):
-        raise PairingError("This code is from an older HPC Hub on the desktop. Update HPC Hub there, then open Set "
-                           "up the phone app again.")
+        raise PairingError(t("backend.pairing.olderDesktop"))
     if not text.startswith(PREFIX):
         if text.startswith("hpchub-pair:"):
-            raise PairingError("This code is from a newer HPC Hub on the desktop. Update the phone app.")
-        raise PairingError("This is not an HPC Hub code. Open Set up the phone app on the desktop.")
+            raise PairingError(t("backend.pairing.newerDesktop"))
+        raise PairingError(t("backend.pairing.notOurs"))
     try:
         blob = _unb64(text[len(PREFIX):])
     except ValueError as e:
@@ -142,7 +140,7 @@ def parse(text: str, phone: str, now: float | None = None) -> Code:
     except (ValueError, KeyError, TypeError, AttributeError) as e:
         raise PairingError(UNREADABLE) from e
     if (time.time() if now is None else now) > exp:
-        raise PairingError("This code is too old. Show a new one on the desktop.")
+        raise PairingError(t("backend.pairing.tooOld"))
     return Code([e for e in entries if e.username], key)
 
 
