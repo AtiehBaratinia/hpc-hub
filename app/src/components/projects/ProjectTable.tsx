@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronUp } from 'lucide-react'
 
+import { t } from '../../i18n'
 import type { Project } from '../../types/projects'
 import { COLUMNS } from './columns'
 import type { Sort, SortKey } from './format'
@@ -32,13 +33,13 @@ export function ProjectTable({ projects, sort, onSort, live, act }: {
                   desc: sort.key === c.key ? !sort.desc : c.key === 'opened' })}
                   className={`flex h-9 w-full items-center gap-1 px-3 whitespace-nowrap hover:text-text
                     ${sort.key === c.key ? 'text-text' : ''}`}>
-                  {c.title}
+                  {t(c.title)}
                   {sort.key === c.key && (sort.desc ? <ChevronDown size={14} /> : <ChevronUp size={14} />)}
                 </button>
-              ) : <span className="flex h-9 items-center px-3 whitespace-nowrap">{c.title}</span>}
+              ) : <span className="flex h-9 items-center px-3 whitespace-nowrap">{t(c.title)}</span>}
             </th>
           ))}
-          <th aria-label="Actions" />
+          <th aria-label={t('app.projects.columns.actions')} />
         </tr>
       </thead>
       <tbody>

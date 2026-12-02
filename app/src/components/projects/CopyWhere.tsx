@@ -1,5 +1,6 @@
 import { FolderOpen } from 'lucide-react'
 
+import { t, tx } from '../../i18n'
 import type { CopyTarget, CopyTargets, Place } from '../../types/projects'
 import { shortName } from '../clusters/loginCopy'
 import { ChoiceRow } from '../e/ChoiceRow'
@@ -28,14 +29,15 @@ export function CopyWhere({ info, to, onTo, dst, spots, spot, into, intoPath, on
   return (
     <>
       <List>
-        <ChoiceRow label="To" value={to} onChange={onTo} options={info.targets.map((t) => ({ value: t.id,
-          label: t.same ? `${shortName(t)}, another folder` : shortName(t),
-          hint: t.same ? 'Like another group\'s Project' : t.connected ? 'Connected' : 'Not connected' }))} />
+        <ChoiceRow label={t('app.projects.copy.to')} value={to} onChange={onTo} options={info.targets.map((x) => ({
+          value: x.id, label: x.same ? t('app.projects.copy.anotherFolder', { name: shortName(x) }) : shortName(x),
+          hint: x.same ? t('app.projects.copy.likeGroup')
+            : x.connected ? t('app.projects.connected') : t('app.projects.notConnected') }))} />
       </List>
       <div className="px-5 pt-3">
         {dst && !dst.connected
-          ? <p className="text-sm text-dim">Connect to {dstName} on Clusters to choose Home, Project or Scratch.</p>
-          : spots.length > 0 ? <Segments label="Into" value={spot?.label ?? ''}
+          ? <p className="text-sm text-dim">{t('app.projects.copy.connectToChoose', { name: dstName })}</p>
+          : spots.length > 0 ? <Segments label={t('app.projects.copy.into')} value={spot?.label ?? ''}
               options={spots.map((s) => [s.label, s.label] as const)}
               onChange={(label) => {
                 const s = spots.find((x) => x.label === label)
@@ -43,17 +45,17 @@ export function CopyWhere({ info, to, onTo, dst, spots, spot, into, intoPath, on
               }} />
             : <Spinner />}
         {spot?.label.startsWith('Scratch') && (
-          <p className="pt-2 text-sm text-dim">Scratch gets cleaned up. Keep work you need in Project.</p>
+          <p className="pt-2 text-sm text-dim">{t('app.projects.copy.scratch')}</p>
         )}
         <div className="flex items-end gap-2 pt-1">
-          <div className="min-w-0 flex-1"><Field label="Into folder" value={into ?? intoPath}
+          <div className="min-w-0 flex-1"><Field label={t('app.projects.copy.intoFolder')} value={into ?? intoPath}
             onChange={(e) => onInto(e.target.value)} /></div>
-          <button aria-label="Choose a folder" title="Choose a folder" onClick={onBrowse}
+          <button aria-label={t('app.projects.chooseFolder')} title={t('app.projects.chooseFolder')} onClick={onBrowse}
             className="mb-1.5 grid size-10 shrink-0 place-items-center rounded-lg border border-line-strong
               hover:bg-hover active:bg-pressed"><FolderOpen size={18} className="text-dim" /></button>
         </div>
-        <p className="text-sm text-dim">Lands in <span className="font-mono break-all">
-          {intoPath.replace(/\/+$/, '')}/{info.name}</span></p>
+        <p className="text-sm text-dim">{tx('app.projects.copy.lands', { path: <span className="font-mono break-all">
+          {intoPath.replace(/\/+$/, '')}/{info.name}</span> })}</p>
       </div>
     </>
   )

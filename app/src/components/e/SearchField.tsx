@@ -1,6 +1,7 @@
 import { Search, X } from 'lucide-react'
+import { t } from '../../i18n'
 
-export function SearchField({ value, onChange, placeholder = 'Search', autoFocus }:
+export function SearchField({ value, onChange, placeholder = t('app.e.search'), autoFocus }:
   { value: string; onChange: (v: string) => void; placeholder?: string; autoFocus?: boolean }) {
   return (
     <label className="flex h-10 items-center gap-2 rounded-lg bg-soft px-3">
@@ -8,7 +9,7 @@ export function SearchField({ value, onChange, placeholder = 'Search', autoFocus
       <input value={value} placeholder={placeholder} aria-label={placeholder} autoFocus={autoFocus}
         onChange={(e) => onChange(e.target.value)} spellCheck={false}
         className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-dim" />
-      {value && <button aria-label="Clear" onClick={() => onChange('')}
+      {value && <button aria-label={t('app.e.clear')} onClick={() => onChange('')}
         className="-mr-1.5 grid size-7 place-items-center rounded-md text-dim hover:bg-hover"><X size={15} /></button>}
     </label>
   )

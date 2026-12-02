@@ -5,6 +5,7 @@
 import { CircleAlert } from 'lucide-react'
 import { Component, useState, type ErrorInfo, type ReactNode } from 'react'
 
+import { t } from '../../i18n'
 import { inTauri } from '../app/platform'
 import { EButton } from '../e/EButton'
 import { caught } from './catchers'
@@ -21,7 +22,7 @@ export class PageBoundary extends Component<Props, { error: string }> {
   }
 
   componentDidCatch(e: unknown, info: ErrorInfo) {
-    const message = `A page stopped working: ${PageBoundary.getDerivedStateFromError(e).error}`
+    const message = t('app.report.pageStopped', { error: PageBoundary.getDerivedStateFromError(e).error })
     const stack = e instanceof Error ? e.stack ?? '' : ''
     caught({ message, stack }, false)  // kept for the report's log; this page is the message, not a toast
     this.setState({ error: [message, stack, info.componentStack?.trim() ?? ''].filter(Boolean).join('\n\n') })
@@ -47,12 +48,11 @@ function Stopped({ error, whole }: { error: string; whole: boolean }) {
   return (
     <div role="alert" className="flex h-full flex-col items-center justify-center gap-2 bg-window p-8 text-center">
       <CircleAlert size={28} className="mb-1 text-dim" />
-      <h2 className="text-md font-semibold">{whole ? 'HPC Hub stopped working' : 'This page stopped working'}</h2>
-      <p className="max-w-[44ch] text-base text-dim">Your clusters, jobs and files are not affected. Reload to start
-        it again.</p>
+      <h2 className="text-md font-semibold">{whole ? t('app.report.hubStopped') : t('app.report.thisPageStopped')}</h2>
+      <p className="max-w-[44ch] text-base text-dim">{t('app.report.notAffected')}</p>
       <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
-        <EButton onClick={() => location.reload()}>Reload</EButton>
-        <EButton kind="primary" onClick={report}>Report it</EButton>
+        <EButton onClick={() => location.reload()}>{t('app.report.reload')}</EButton>
+        <EButton kind="primary" onClick={report}>{t('app.report.reportIt')}</EButton>
       </div>
       {start && <ReportDialog start={start} onClose={() => setStart(null)} />}
     </div>

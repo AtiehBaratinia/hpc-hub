@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { Segments } from '../e/Segments'
 import { BIG, type How } from './copyPlan'
 import { CopyStep } from './CopyStep'
@@ -7,21 +8,19 @@ type Props = { dstName: string; same: boolean; how: How; onHow: (how: How) => vo
 
 export function CopyHow({ dstName, same, how, onHow, files, missing }: Props) {
   if (same) {
-    return <p className={NOTE}>{dstName} copies it from folder to folder itself. Copying again only sends
-      what changed, and the files count for the group whose folder they land in.</p>
+    return <p className={NOTE}>{t('app.projects.copy.sameCluster', { name: dstName })}</p>
   }
   const sync = how === 'globus'
   return (
-    <CopyStep title="How">
+    <CopyStep title={t('app.projects.copy.how')}>
       <div className="px-5">
-        <Segments label="How" value={how} onChange={onHow}
-          options={[['globus', 'Globus'], ['laptop', 'Through this laptop']] as const} />
+        <Segments label={t('app.projects.copy.how')} value={how} onChange={onHow}
+          options={[['globus', t('app.projects.copy.globus')], ['laptop', t('app.projects.copy.laptop')]] as const} />
       </div>
       <p className={NOTE}>
-        {sync ? 'Cluster to cluster, for big projects. Copying again only sends what changed.'
-          : 'Simple, fine for smaller projects.'}
-        {!sync && files > BIG && ' That is big: Globus is much faster.'}</p>
-      {missing && <p className={`${NOTE} text-bad`}>Globus needs {missing} first. Set it up in Files, Transfers.</p>}
+        {sync ? t('app.projects.copy.globusNote') : t('app.projects.copy.laptopNote')}
+        {!sync && files > BIG && ` ${t('app.projects.copy.big')}`}</p>
+      {missing && <p className={`${NOTE} text-bad`}>{t('app.projects.copy.globusMissing', { missing })}</p>}
     </CopyStep>
   )
 }

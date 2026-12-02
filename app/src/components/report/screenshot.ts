@@ -2,6 +2,8 @@
 // goes into an SVG, the SVG onto a canvas, the canvas out as PNG. No permission and no native code, on every
 // platform's webview. Fonts the page loads from files fall back to system ones, and pseudo-elements are left out.
 
+import { t } from '../../i18n'
+
 export const SHOT_LIMIT = 2_500_000  // bytes of PNG the report server takes
 const MAX_WIDTH = 1600  // pixels: plenty to see a layout, small enough to send
 
@@ -51,12 +53,12 @@ function draw(svg: string, width: number, height: number, scale: number): Promis
       canvas.width = Math.round(width * scale)
       canvas.height = Math.round(height * scale)
       const ctx = canvas.getContext('2d')
-      if (!ctx) { reject(new Error('No canvas here')); return }
+      if (!ctx) { reject(new Error(t('app.report.shot.noCanvas'))); return }
       ctx.scale(scale, scale)
       ctx.drawImage(img, 0, 0)
       try { resolve(canvas.toDataURL('image/png')) } catch (e) { reject(e as Error) }
     }
-    img.onerror = () => reject(new Error('The picture could not be drawn'))
+    img.onerror = () => reject(new Error(t('app.report.shot.notDrawn')))
     img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
   })
 }
@@ -83,7 +85,7 @@ export async function captureWindow(skip: (el: Element) => boolean): Promise<str
     if (shotBytes(png) <= SHOT_LIMIT) return png
     scale *= 0.7
   }
-  throw new Error('The screenshot came out too big to send')
+  throw new Error(t('app.report.shot.tooBig'))
 }
 
 /** A picture you pasted (any image type) as a PNG data URL the report server takes: at most MAX_WIDTH wide, made
@@ -94,7 +96,7 @@ export async function fitPicture(blob: Blob): Promise<string> {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const i = new Image()
       i.onload = () => resolve(i)
-      i.onerror = () => reject(new Error('That picture could not be read'))
+      i.onerror = () => reject(new Error(t('app.report.shot.notRead')))
       i.src = url
     })
     let scale = Math.min(1, MAX_WIDTH / img.naturalWidth)
@@ -103,13 +105,13 @@ export async function fitPicture(blob: Blob): Promise<string> {
       canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
       canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
       const ctx = canvas.getContext('2d')
-      if (!ctx) throw new Error('No canvas here')
+      if (!ctx) throw new Error(t('app.report.shot.noCanvas'))
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
       const png = canvas.toDataURL('image/png')
       if (shotBytes(png) <= SHOT_LIMIT) return png
       scale *= 0.7
     }
-    throw new Error('The picture is too big to send')
+    throw new Error(t('app.report.shot.pictureTooBig'))
   } finally {
     URL.revokeObjectURL(url)
   }

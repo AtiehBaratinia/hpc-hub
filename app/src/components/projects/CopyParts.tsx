@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { CopyPlan } from '../../types/projects'
 import { CheckRow } from '../e/CheckRow'
 import { List } from '../e/List'
@@ -10,7 +11,7 @@ type Props = { plan: CopyPlan | null; keep: Record<string, boolean>; onKeep: (ke
 
 export function CopyParts({ plan, keep, onKeep, note }: Props) {
   return (
-    <CopyStep title="What to take">
+    <CopyStep title={t('app.projects.copy.what')}>
       <List>
         {plan?.parts.map((x) => (
           <CheckRow key={x.name} label={x.name} value={size(x.size)} checked={!!keep[x.name]}

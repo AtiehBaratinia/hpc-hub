@@ -2,6 +2,7 @@
 // error nothing caught (catchers.ts) into one quiet toast with Report. The phone wraps the window for Android's Back.
 import { useEffect, useState, type ReactNode } from 'react'
 
+import { t } from '../../i18n'
 import { useToast } from '../useToast'
 import { onCaught } from './catchers'
 import { onOpenReport, type ReportStart } from './open'
@@ -13,7 +14,7 @@ export function ReportHost({ wrap = (n) => n }: { wrap?: (dialog: ReactNode, clo
   useEffect(() => onOpenReport(setStart), [])
   useEffect(() => onCaught((c) => {
     const error = c.stack && !c.stack.includes(c.message) ? `${c.message}\n\n${c.stack}` : c.stack || c.message
-    toast(`Something went wrong: ${c.message}`, { kind: 'error', report: { kind: 'error', error } })
+    toast(t('app.report.wentWrong', { error: c.message }), { kind: 'error', report: { kind: 'error', error } })
   }), [toast])
   if (!start) return null
   const close = () => setStart(null)

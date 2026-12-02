@@ -4,6 +4,7 @@
 import { Camera, CircleCheck } from 'lucide-react'
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
 
+import { t, tx } from '../../i18n'
 import { call } from '../../rpc'
 import { readImage } from '../app/clipboard'
 import { imageIn } from '../terminals/imageData'
@@ -70,7 +71,7 @@ export function ReportDialog({ start, onClose }: { start: ReportStart; onClose: 
       setShot(await captureWindow((el) => el === own))
     } catch (e) {
       setWithShot(false)
-      setShotError(`No screenshot: ${(e as Error).message || 'this window could not be drawn'}.`)
+      setShotError(t('app.report.noShot', { why: (e as Error).message || t('app.report.notDrawn') }))
     }
   }
 
@@ -81,7 +82,7 @@ export function ReportDialog({ start, onClose }: { start: ReportStart; onClose: 
       setWithShot(true)
       setPasted(true)
     } catch (e) {
-      setShotError(`No screenshot: ${(e as Error).message}.`)
+      setShotError(t('app.report.noShot', { why: (e as Error).message }))
     }
   }
 
@@ -107,7 +108,7 @@ export function ReportDialog({ start, onClose }: { start: ReportStart; onClose: 
       setWithShot(true)
       setPasted(false)
     } catch (e) {
-      setShotError(`No screenshot: ${(e as Error).message || 'this window could not be drawn'}.`)
+      setShotError(t('app.report.noShot', { why: (e as Error).message || t('app.report.notDrawn') }))
     }
     setSmall(false)
   }
@@ -129,13 +130,13 @@ export function ReportDialog({ start, onClose }: { start: ReportStart; onClose: 
 
   if (sent) {
     return (
-      <EDialog title="Report sent" width={440} onClose={onClose}
-        actions={<EButton kind="primary" className="flex-1" autoFocus onClick={onClose}>Close</EButton>}>
+      <EDialog title={t('app.report.sent')} width={440} onClose={onClose}
+        actions={<EButton kind="primary" className="flex-1" autoFocus onClick={onClose}>{t('common.close')}</EButton>}>
         <div className="flex flex-col items-center gap-3 px-5 pt-2 pb-3 text-center">
           <CircleCheck size={36} strokeWidth={1.5} className="text-ok" />
-          <p>Thank you. This helps make HPC Hub better.</p>
-          <p className="text-sm text-dim">If you write about it later, its number is{' '}
-            <b className="font-semibold text-text select-text">{sent}</b>.</p>
+          <p>{t('app.report.thanks')}</p>
+          <p className="text-sm text-dim">{tx('app.report.number', {
+            number: <b className="font-semibold text-text select-text">{sent}</b> })}</p>
         </div>
       </EDialog>
     )
@@ -145,11 +146,11 @@ export function ReportDialog({ start, onClose }: { start: ReportStart; onClose: 
     return (
       <OnTop>
         <div className="style-e fixed bottom-4 left-1/2 z-40 -translate-x-1/2">
-          <div ref={bar} role="dialog" aria-label="Report a problem, minimized" className="dialog-in flex items-center
+          <div ref={bar} role="dialog" aria-label={t('app.report.minimized')} className="dialog-in flex items-center
             gap-2 rounded-xl bg-window py-2 pr-2 pl-4 shadow-[var(--shadow-dialog)]">
-            <span className="text-sm">Go to the screen that shows the problem.</span>
-            <EButton kind="primary" icon={Camera} onClick={shootNow}>Take screenshot</EButton>
-            <EButton onClick={() => setSmall(false)}>Back to report</EButton>
+            <span className="text-sm">{t('app.report.goTo')}</span>
+            <EButton kind="primary" icon={Camera} onClick={shootNow}>{t('app.report.take')}</EButton>
+            <EButton onClick={() => setSmall(false)}>{t('app.report.back')}</EButton>
           </div>
         </div>
       </OnTop>
@@ -158,43 +159,41 @@ export function ReportDialog({ start, onClose }: { start: ReportStart; onClose: 
 
   const ready = !!preview && scrubbed.of === note && (!withShot || !!shot) && (!user || !!note.trim())
   return (
-    <EDialog title={user ? 'Report a problem' : 'Report this problem'} width={600} onClose={onClose}
+    <EDialog title={user ? t('app.report.titleUser') : t('app.report.titleError')} width={600} onClose={onClose}
       onMinimize={() => setSmall(true)} actions={<>
-      <EButton className="flex-1" onClick={onClose}>Cancel</EButton>
+      <EButton className="flex-1" onClick={onClose}>{t('common.cancel')}</EButton>
       <EButton kind="primary" className="flex-1" disabled={!ready || sending} onClick={send}>
-        {sending ? 'Sending…' : sendError ? 'Try again' : 'Send report'}</EButton>
+        {sending ? t('app.report.sending') : sendError ? t('common.retry') : t('app.report.send')}</EButton>
     </>}>
       <div onPaste={onPaste} onKeyDown={onKey}>
       <span ref={marker} hidden />
       <div className="px-5">
         {!user && start.error && <p className="pb-2 font-semibold break-words">{start.error.trim().split('\n')[0]}</p>}
-        <TextArea label={user ? 'What went wrong?' : 'What were you doing? (optional)'} rows={3} value={note}
+        <TextArea label={user ? t('app.report.whatWrong') : t('app.report.whatDoing')} rows={3} value={note}
           maxLength={NOTE_LIMIT} autoFocus={user} onChange={(e) => setNote(e.target.value)}
-          placeholder={user ? 'What you did, what you expected, and what happened instead' : undefined} />
-        <Field label="Your email, if you would like an answer (optional)" type="email" value={contact}
+          placeholder={user ? t('app.report.notePlaceholder') : undefined} />
+        <Field label={t('app.report.email')} type="email" value={contact}
           maxLength={CONTACT_LIMIT} onChange={(e) => setContact(e.target.value)} />
       </div>
       <div className="mt-2 border-t border-line">
-        <CheckRow label={<span className="block break-normal">Add a screenshot of the window<span className="block
-          text-sm text-dim">It shows whatever is on screen, so look at it below first.</span></span>}
+        <CheckRow label={<span className="block break-normal">{t('app.report.addShot')}<span className="block
+          text-sm text-dim">{t('app.report.addShotNote')}</span></span>}
           value={withShot && !shot ? <Spinner /> : undefined} checked={withShot} onChange={tick} />
-        <p className="px-5 pb-2 text-sm text-dim">Or paste a picture with Ctrl+V. For another screen, minimize this
-          window (– at the top) and take it there.</p>
+        <p className="px-5 pb-2 text-sm text-dim">{t('app.report.paste')}</p>
       </div>
       {shotError && <p className="px-5 pt-2 text-sm text-dim">{shotError}</p>}
 
       <h3 className="px-5 pt-5 pb-1.5 text-xs font-semibold tracking-wide text-dim uppercase">
-        Everything that will be sent</h3>
+        {t('app.report.everything')}</h3>
       <div className="px-5">
-        {failed ? <DialogNote error>Could not prepare the report: {failed}</DialogNote>
+        {failed ? <DialogNote error>{t('app.report.couldNotPrepare', { error: failed })}</DialogNote>
           : !preview ? <div className="grid h-24 place-items-center"><Spinner size={20} /></div>
-            : <pre aria-label="Report" tabIndex={0} className="max-h-64 overflow-auto rounded-lg border border-line
+            : <pre aria-label={t('app.report.report')} tabIndex={0} className="max-h-64 overflow-auto rounded-lg border border-line
                 bg-inset p-3 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap text-dim select-text">
                 {reportText(preview, scrubbed.of === note ? scrubbed.text : note, contact)}</pre>}
-        {shot && <img src={shot} alt={pasted ? 'The picture you pasted, which will be sent' : 'The screenshot that will be sent'}
+        {shot && <img src={shot} alt={pasted ? t('app.report.pastedAlt') : t('app.report.shotAlt')}
           className="mt-2 max-h-48 rounded-lg border border-line object-contain" />}
-        <p className="pt-2 pb-1 text-sm text-dim">Names, folders and addresses were replaced with placeholders such
-          as {'<user>'} and {'<ip>'}. Passwords are never included. Nothing is sent until you press Send.</p>
+        <p className="pt-2 pb-1 text-sm text-dim">{t('app.report.scrubbed', { user: '<user>', ip: '<ip>' })}</p>
       </div>
       {sendError && <div ref={problem} className="pt-2"><DialogNote error>{sendError}</DialogNote></div>}
       </div>

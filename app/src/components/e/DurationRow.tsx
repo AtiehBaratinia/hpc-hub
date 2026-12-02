@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { t } from '../../i18n'
 import { human } from '../clusters/time'
 import { Duration } from './Duration'
 import { NumberBox } from './NumberBox'
@@ -11,7 +12,7 @@ export function DurationRow({ label, minutes: total, max, onChange }:
   { label: string; minutes: number; max?: number | null; onChange: (m: number) => void }) {
   const [draft, setDraft] = useState<[string, string, string] | null>(null)
   const ok = inRange(total, 1, max)
-  const limit = total < 1 ? 'At least 1 min' : max ? `Up to ${human(max)}` : ''
+  const limit = total < 1 ? t('app.e.atLeastMin') : max ? t('app.e.upTo', { amount: human(max) }) : ''
   if (draft !== null) {
     const set = (i: number, t: string) => {
       const next = [...draft] as [string, string, string]
@@ -26,9 +27,9 @@ export function DurationRow({ label, minutes: total, max, onChange }:
         <div className="flex justify-between gap-3 text-sm text-dim">
           <span>{label}</span><span className={ok ? '' : 'font-semibold text-bad'}>{limit}</span></div>
         <div className="flex gap-2">
-          <NumberBox inline label="Days" value={draft[0]} unit="d" bad={!ok} onChange={(t) => set(0, t)} />
-          <NumberBox inline label="Hours" value={draft[1]} unit="h" bad={!ok} autoFocus onChange={(t) => set(1, t)} />
-          <NumberBox inline label="Minutes" value={draft[2]} unit="min" bad={!ok} onChange={(t) => set(2, t)} />
+          <NumberBox inline label={t('app.e.days')} value={draft[0]} unit={t('app.e.unitD')} bad={!ok} onChange={(t) => set(0, t)} />
+          <NumberBox inline label={t('app.e.hours')} value={draft[1]} unit={t('app.e.unitH')} bad={!ok} autoFocus onChange={(t) => set(1, t)} />
+          <NumberBox inline label={t('app.e.minutes')} value={draft[2]} unit={t('app.e.unitMin')} bad={!ok} onChange={(t) => set(2, t)} />
         </div>
       </div>
     )

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { t } from '../../i18n'
 import { Amount } from './Amount'
 import { NumberBox } from './NumberBox'
 import { Row } from './Row'
@@ -13,8 +14,8 @@ export function NumberRow({ label, value, unit, showUnit = true, min = 1, max, n
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const ok = inRange(value, min, max)
-  const units = (n: number) => `${n} ${n === 1 && unit.endsWith('s') ? unit.slice(0, -1) : unit}`  // 1 core
-  const limit = value < min ? `At least ${units(min)}` : max ? `Up to ${units(max)}` : ''
+  const units = (n: number) => t('app.e.amount', { n, unit: n === 1 && unit.endsWith('s') ? unit.slice(0, -1) : unit })  // 1 core
+  const limit = value < min ? t('app.e.atLeast', { amount: units(min) }) : max ? t('app.e.upTo', { amount: units(max) }) : ''
   if (draft !== null) {
     return (
       <div className="flex flex-col gap-2 border-b border-line bg-soft px-5 pt-2.5 pb-3" onBlur={() => setDraft(null)}>

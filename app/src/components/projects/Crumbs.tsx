@@ -1,4 +1,5 @@
 import { HardDrive, House } from 'lucide-react'
+import { t } from '../../i18n'
 
 export function Crumbs({ path, home, go }: { path: string; home: string; go: (p: string) => void }) {
   const inHome = home && (path === home || path.startsWith(home + '/'))
@@ -9,7 +10,7 @@ export function Crumbs({ path, home, go }: { path: string; home: string; go: (p:
     <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
       <button onClick={() => go(base || '/')} className={`${crumb} flex items-center gap-1.5 ${parts.length
         ? 'text-dim' : 'font-semibold'}`}>
-        {inHome ? <><House size={14} /> Home</> : <><HardDrive size={14} /> /</>}
+        {inHome ? <><House size={14} /> {t('app.projects.picker.home')}</> : <><HardDrive size={14} /> /</>}
       </button>
       {parts.map((part, i) => (
         <span key={i} className="flex shrink-0 items-center">

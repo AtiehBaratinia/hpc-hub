@@ -1,6 +1,7 @@
 import { Eye, EyeOff } from 'lucide-react'
 import { useState, type InputHTMLAttributes, type ReactNode } from 'react'
 
+import { t } from '../../i18n'
 import { BOX } from './styles'
 
 export function Field({ label, type, ...props }: { label: ReactNode } & InputHTMLAttributes<HTMLInputElement>) {
@@ -12,7 +13,7 @@ export function Field({ label, type, ...props }: { label: ReactNode } & InputHTM
       <span className="relative block">
         <input spellCheck={false} autoComplete="off" {...props} type={secret && shown ? 'text' : type}
           className={`h-10 ${BOX} ${secret ? 'pr-10' : ''}`} />
-        {secret && <button type="button" aria-label={shown ? 'Hide' : 'Show'} onClick={() => setShown(!shown)}
+        {secret && <button type="button" aria-label={shown ? t('common.hide') : t('common.show')} onClick={() => setShown(!shown)}
           className="absolute top-1 right-1 grid size-8 place-items-center rounded-md text-dim hover:bg-hover">
           {shown ? <EyeOff size={16} /> : <Eye size={16} />}</button>}
       </span>

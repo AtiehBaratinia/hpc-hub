@@ -1,6 +1,7 @@
 import { ArrowUp, Eye, EyeOff, Folder, FolderPlus, HardDrive, House, Pencil } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Folder as FolderList, Place, Places, Project, ProjectCluster } from '../../types/projects'
 import { shortName } from '../clusters/loginCopy'
@@ -89,48 +90,49 @@ export function FolderPicker({ cluster, start, onPick, onClose, projects: given 
   )
 
   return (
-    <EDialog title={`Choose a folder on ${shortName(cluster)}`} width={860} onClose={onClose}
+    <EDialog title={t('app.projects.picker.title', { name: shortName(cluster) })} width={860} onClose={onClose}
       actions={<>
         <span className="min-w-0 flex-1 self-center truncate font-mono text-sm text-dim" dir="rtl">
-          {target && <bdi>{short(target, at?.home ?? '') === '~' ? 'Home folder' : short(target, at?.home ?? '')}</bdi>}
+          {target && <bdi>{short(target, at?.home ?? '') === '~' ? t('app.projects.homeFolder') : short(target, at?.home ?? '')}</bdi>}
         </span>
         <EButton kind="primary" disabled={!target} onClick={() => { onClose(); onPick(target) }}>
-          {picked ? `Choose ${picked}` : 'Choose this folder'}</EButton>
+          {picked ? t('app.projects.picker.choose', { name: picked }) : t('app.projects.picker.chooseThis')}</EButton>
       </>}>
       <div className="flex h-[440px] gap-4 px-5">
         <nav className="w-[180px] shrink-0 overflow-y-auto border-r border-line pr-3">
-          {side('Places', places, false)}
-          {side('Projects', projects, true)}
+          {side(t('app.projects.picker.places'), places, false)}
+          {side(t('app.projects.picker.projects'), projects, true)}
         </nav>
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex items-center gap-1">
-            <IconBtn icon={ArrowUp} label="Up one folder" disabled={!at || at.path === '/'}
+            <IconBtn icon={ArrowUp} label={t('app.projects.picker.up')} disabled={!at || at.path === '/'}
               onClick={() => at && go(parent(at.path))} />
             {typing
               ? <form className="flex min-w-0 flex-1" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) go(typed.trim()) }}>
-                  <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Go to a path"
-                    placeholder="~/project or /scratch" spellCheck={false} className={INPUT} /></form>
+                  <input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} aria-label={t('app.projects.picker.goTo')}
+                    placeholder={t('app.projects.picker.goToPlaceholder')} spellCheck={false} className={INPUT} /></form>
               : at && <Crumbs path={at.path} home={at.home} go={go} />}
-            <IconBtn icon={Pencil} label="Type a path" onClick={() => { setTyped(at?.path ?? ''); setTyping(!typing) }} />
-            <IconBtn icon={hidden ? EyeOff : Eye} label={hidden ? 'Hide hidden folders' : 'Show hidden folders'}
+            <IconBtn icon={Pencil} label={t('app.projects.picker.type')} onClick={() => { setTyped(at?.path ?? ''); setTyping(!typing) }} />
+            <IconBtn icon={hidden ? EyeOff : Eye} label={hidden ? t('app.projects.picker.hideHidden') : t('app.projects.picker.showHidden')}
               onClick={() => setHidden(!hidden)} />
-            <IconBtn icon={FolderPlus} label="New folder here" onClick={() => setNaming('')} />
+            <IconBtn icon={FolderPlus} label={t('app.projects.picker.newFolder')} onClick={() => setNaming('')} />
           </div>
-          {(at?.folders.length ?? 0) > 8 && <SearchField value={filter} onChange={setFilter} placeholder="Filter" />}
+          {(at?.folders.length ?? 0) > 8 && <SearchField value={filter} onChange={setFilter} placeholder={t('app.projects.picker.filter')} />}
           {naming !== null && (
             <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); newFolder() }}>
-              <input autoFocus value={naming} onChange={(e) => setNaming(e.target.value)} placeholder="New folder name"
-                aria-label="New folder name" spellCheck={false} className={INPUT}
+              <input autoFocus value={naming} onChange={(e) => setNaming(e.target.value)} placeholder={t('app.projects.picker.folderName')}
+                aria-label={t('app.projects.picker.folderName')} spellCheck={false} className={INPUT}
                 onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setNaming(null) } }} />
-              <EButton type="button" small onClick={() => setNaming(null)}>Don't make it</EButton>
-              <EButton type="submit" small kind="primary" disabled={!naming.trim()}>Make folder</EButton>
+              <EButton type="button" small onClick={() => setNaming(null)}>{t('app.projects.picker.dontMake')}</EButton>
+              <EButton type="submit" small kind="primary" disabled={!naming.trim()}>{t('app.projects.picker.make')}</EButton>
             </form>
           )}
           <div className="min-h-0 flex-1 overflow-y-auto border-t border-line">
             {loading && !at ? <div className="grid h-full place-items-center"><Spinner size={24} /></div>
               : shown.length === 0
                 ? <p className="grid h-full place-items-center text-dim">
-                    {at && at.folders.length ? `${at.folders.length} hidden or filtered` : 'No folders here'}</p>
+                    {at && at.folders.length ? t('app.projects.picker.hiddenOrFiltered', { n: at.folders.length })
+                      : t('app.projects.picker.noFolders')}</p>
                 : shown.map((f) => (
                   <button key={f} onClick={() => setPicked(picked === f ? '' : f)}
                     onDoubleClick={() => at && go(join(at.path, f))}

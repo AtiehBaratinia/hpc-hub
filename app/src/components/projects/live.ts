@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { GitStatus, Project, ProjectCluster } from '../../types/projects'
 import type { Listing } from '../../types/terminals'
@@ -57,5 +58,6 @@ export function useLive(clusters: ProjectCluster[], projects: Project[]): Live {
 /** All of it in one line for the phone's rows: "2 running · main · 3 changed", "" when there is nothing. */
 export function liveLine(live: Live, p: Project) {
   const n = live.running(p), g = live.git(p)
-  return [n > 0 && `${n} running`, g?.branch, g && g.changed > 0 && `${g.changed} changed`].filter(Boolean).join(' · ')
+  return [n > 0 && t('app.projects.row.running', { n }), g?.branch,
+    g && g.changed > 0 && t('app.projects.row.changed', { n: g.changed })].filter(Boolean).join(' · ')
 }

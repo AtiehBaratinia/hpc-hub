@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Project } from '../../types/projects'
 import { useAskForNode } from '../clusters/AskForNode'
@@ -40,19 +41,20 @@ export function CopyDialog({ p, onClose, onStarted }:
   const nodeFirst = useAskForNode()
   const start = () => {
     if (!dst) return
-    if (!dst.connected) return setError(`Connect to ${dstName} first`)
+    if (!dst.connected) return setError(t('app.projects.copy.connectFirst', { name: dstName }))
     setBusy(true)
     call<{ id: string; chats: string }>('projects.copy', {
       id: p.id, to: dst.id, into: intoPath, how, size: files,
       skip: (plan?.parts ?? []).filter((x) => !keep[x.name]).map((x) => x.name), chats: picked.map((c) => c.id),
     }).then((r) => {
       const where = same ? intoPath : dstName
-      onStarted([r.id, r.chats].filter(Boolean), `${sync ? 'Syncing' : 'Copying'} ${p.name} to ${where}`)
+      onStarted([r.id, r.chats].filter(Boolean),
+        t(sync ? 'app.projects.copy.syncing' : 'app.projects.copy.copying', { name: p.name, where }))
       onClose()
     }).catch((e: Error) => { setError(e.message); setBusy(false) })
   }
   // on its own cluster the copy runs there, on your compute node: never on the login node
-  const go = () => (dst?.same ? nodeFirst.guard(dst.id, 'The copy', start) : start())
+  const go = () => (dst?.same ? nodeFirst.guard(dst.id, t('app.projects.copy.theCopy'), start) : start())
 
   const pickTarget = (id: string) => {
     setTo(id)
@@ -63,16 +65,18 @@ export function CopyDialog({ p, onClose, onStarted }:
 
   return (
     <>
-      <EDialog title={`Copy or sync ${p.name}`} width={580} onClose={picking ? () => {} : onClose}
+      <EDialog title={t('app.projects.copy.title', { name: p.name })} width={580} onClose={picking ? () => {} : onClose}
         actions={info && info.targets.length > 0 && <MainButton disabled={!dst || !!missing || busy} onClick={go}>
-          {busy && <Spinner size={16} />}{sync ? 'Sync' : 'Copy'}{plan ? ` ${size(files)}` : ''}</MainButton>}>
+          {busy && <Spinner size={16} />}{plan
+            ? t(sync ? 'app.projects.copy.syncSize' : 'app.projects.copy.copySize', { size: size(files) })
+            : t(sync ? 'app.projects.copy.sync' : 'app.projects.copy.copy')}</MainButton>}>
         {!info ? <div className="grid h-40 place-items-center">
             {error ? <p className="text-bad">{error} <ReportLink className="ml-1" error={error} /></p> : <Spinner size={24} />}</div>
           : (
           <>
             <CopyWhere info={info} to={to} onTo={pickTarget} dst={dst} spots={spots} spot={spotFor(intoPath, spots)}
               into={into} intoPath={intoPath} onInto={setInto}
-              onBrowse={() => dst?.connected ? setPicking(true) : setError(`Connect to ${dstName} first`)} />
+              onBrowse={() => dst?.connected ? setPicking(true) : setError(t('app.projects.copy.connectFirst', { name: dstName }))} />
             <CopyHow dstName={dstName} same={same} how={how} onHow={setHow} files={files} missing={missing} />
             <CopyParts plan={plan} keep={keep} onKeep={setKeep} note={measureNote(planError, plan)} />
             {plan && (plan.chats.length > 0 || plan.chats_error) && (

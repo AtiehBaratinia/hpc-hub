@@ -1,5 +1,6 @@
 import { ClipboardCopy, Copy, EllipsisVertical, FileText, Folder, GitBranch, Pencil, Trash2 } from 'lucide-react'
 
+import { t } from '../../i18n'
 import type { Project } from '../../types/projects'
 import { EButton } from '../e/EButton'
 import { StatusDot } from '../e/StatusDot'
@@ -27,16 +28,17 @@ export function ProjectRow({ p, live, act }: { p: Project; live: Live; act: RowA
             <bdi>{p.path}</bdi></div>
         </div>)
       case 'cluster': return known ? clusterOf(p)
-        : <span className="text-dim" title={`${p.cluster} is not set up in HPC Hub`}>Not set up</span>
-      case 'group': return p.group || <span className="text-dim">Yours</span>
+        : <span className="text-dim" title={t('app.projects.row.notSetUpTip', { cluster: p.cluster })}>
+          {t('app.projects.row.notSetUp')}</span>
+      case 'group': return p.group || <span className="text-dim">{t('app.projects.yours')}</span>
       case 'opened': return openedText(p.opened)
       case 'running': return running > 0 &&
-        <span className="flex items-center gap-2"><StatusDot tone="on" />{running} running</span>
+        <span className="flex items-center gap-2"><StatusDot tone="on" />{t('app.projects.row.running', { n: running })}</span>
       case 'git': return git && (
         <span className="flex items-center gap-1.5 text-sm text-dim">
           <GitBranch size={14} className="shrink-0" />
           <span className="max-w-[140px] truncate" title={git.branch}>{git.branch}</span>
-          {git.changed > 0 && <span className="shrink-0">· {git.changed} changed</span>}
+          {git.changed > 0 && <span className="shrink-0">· {t('app.projects.row.changed', { n: git.changed })}</span>}
         </span>)
     }
   }
@@ -48,15 +50,16 @@ export function ProjectRow({ p, live, act }: { p: Project; live: Live; act: RowA
       ))}
       <td className="pr-1 pl-2">
         <div className="flex items-center justify-end gap-1">
-          {known && <EButton small onClick={() => act.show(p)}>Open</EButton>}
-          {known && <EButton small icon={Copy} aria-label="Copy or sync" title="Copy or sync" className="@max-[1160px]:px-2"
-            onClick={() => act.copy(p)}><span className="@max-[1160px]:hidden">Copy or sync</span></EButton>}
-          <Menu label={`More for ${p.name}`} className="grid size-9 place-items-center rounded-md text-dim
+          {known && <EButton small onClick={() => act.show(p)}>{t('common.open')}</EButton>}
+          {known && <EButton small icon={Copy} aria-label={t('app.projects.row.copy')} title={t('app.projects.row.copy')}
+            className="@max-[1160px]:px-2" onClick={() => act.copy(p)}>
+            <span className="@max-[1160px]:hidden">{t('app.projects.row.copy')}</span></EButton>}
+          <Menu label={t('app.projects.row.more', { name: p.name })} className="grid size-9 place-items-center rounded-md text-dim
             hover:bg-hover hover:text-text" trigger={<EllipsisVertical size={18} />}
             groups={[[
-              { label: 'Edit', icon: Pencil, onClick: () => act.edit(p) },
-              { label: 'Copy path', icon: ClipboardCopy, onClick: () => act.copyPath(p) },
-            ], [{ label: 'Remove from the list', icon: Trash2, danger: true, onClick: () => act.remove(p) }]]} />
+              { label: t('common.edit'), icon: Pencil, onClick: () => act.edit(p) },
+              { label: t('app.projects.row.copyPath'), icon: ClipboardCopy, onClick: () => act.copyPath(p) },
+            ], [{ label: t('app.projects.row.remove'), icon: Trash2, danger: true, onClick: () => act.remove(p) }]]} />
         </div>
       </td>
     </tr>

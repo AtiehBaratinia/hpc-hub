@@ -1,3 +1,4 @@
+import { t as tr } from '../../i18n'
 import type { Project } from '../../types/projects'
 import { shortName } from '../clusters/loginCopy'
 
@@ -20,12 +21,12 @@ export function openedText(ts: number) {
   if (!ts) return ''
   const t = new Date(ts * 1000), now = new Date()
   const min = (now.getTime() - t.getTime()) / 60000
-  if (min < 1) return 'Just now'
-  if (min < 60) return `${Math.floor(min)} min ago`
+  if (min < 1) return tr('app.projects.opened.now')
+  if (min < 60) return tr('app.projects.opened.minAgo', { n: Math.floor(min) })
   const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
   const days = Math.round((day(now) - day(t)) / 86400000)
-  if (days === 0) return `${Math.floor(min / 60)} h ago`
-  if (days === 1) return 'Yesterday'
+  if (days === 0) return tr('app.projects.opened.hAgo', { n: Math.floor(min / 60) })
+  if (days === 1) return tr('app.projects.opened.yesterday')
   const date = t.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-  return t.getFullYear() === now.getFullYear() ? date : `${date} ${t.getFullYear()}`
+  return t.getFullYear() === now.getFullYear() ? date : tr('app.projects.opened.dateYear', { date, year: t.getFullYear() })
 }

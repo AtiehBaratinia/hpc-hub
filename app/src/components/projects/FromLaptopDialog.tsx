@@ -2,6 +2,7 @@
 // that folder's own chats (hpc_hub/projects/from_laptop.py), and copies only what stays ticked.
 import { useEffect, useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { CopyPlan, CopyTarget, CopyTargets, ProjectCluster } from '../../types/projects'
 import { inTauri } from '../app/platform'
@@ -23,7 +24,7 @@ type LocalPlan = CopyPlan & { name: string; folder: string }
 async function pickLocalFolder(): Promise<string | null> {
   if (!inTauri) return '/home/jdoe/research/thesis'  // design preview
   const { open } = await import('@tauri-apps/plugin-dialog')
-  const picked = await open({ title: 'Choose the project folder on this computer', directory: true })
+  const picked = await open({ title: t('app.projects.fromLaptopDialog.pickTitle'), directory: true })
   return typeof picked === 'string' ? picked : null
 }
 
@@ -66,43 +67,46 @@ export function FromLaptopDialog({ clusters, onClose, onStarted }: {
 
   const start = () => {
     if (!plan || !dst) return
-    if (!dst.connected) return setError(`Connect to ${dstName} first`)
+    if (!dst.connected) return setError(t('app.projects.copy.connectFirst', { name: dstName }))
     setBusy(true)
     call<{ id: string; chats: string }>('projects.local_copy', {
       folder: plan.folder, to: dst.id, into: intoPath,
       skip: plan.parts.filter((x) => !keep[x.name]).map((x) => x.name), chats: picked.map((c) => c.id),
     }).then((r) => {
-      onStarted([r.id, r.chats].filter(Boolean), `Copying ${plan.name} from this computer to ${dstName}`)
+      onStarted([r.id, r.chats].filter(Boolean),
+        t('app.projects.fromLaptopDialog.copying', { name: plan.name, where: dstName }))
       onClose()
     }).catch((e: Error) => { setError(e.message); setBusy(false) })
   }
 
   return (
     <>
-      <EDialog title="Project from this computer" width={580} onClose={picking ? () => {} : onClose}
+      <EDialog title={t('app.projects.fromLaptopDialog.title')} width={580} onClose={picking ? () => {} : onClose}
         actions={plan && <MainButton disabled={!dst || busy} onClick={start}>
-          {busy && <Spinner size={16} />}Copy {size(files)}{picked.length ? ` and ${picked.length} chats` : ''}
+          {busy && <Spinner size={16} />}{picked.length
+            ? t('app.projects.fromLaptopDialog.copyChats', { size: size(files), n: picked.length })
+            : t('app.projects.copy.copySize', { size: size(files) })}
         </MainButton>}>
         {!plan ? <div className="grid h-40 place-items-center px-5 text-center">
             {error ? <p className="text-bad">{error}</p> : <Spinner size={24} />}</div> : (
           <>
-            <CopyStep title="From this computer">
+            <CopyStep title={t('app.projects.fromLaptop')}>
               <div className="flex items-center gap-3 px-5">
                 <span className="min-w-0 flex-1 font-mono text-sm break-all">{plan.folder}</span>
                 <button onClick={choose} className="shrink-0 text-sm font-semibold underline underline-offset-2">
-                  Choose another</button>
+                  {t('app.projects.fromLaptopDialog.another')}</button>
               </div>
-              <p className={NOTE}>HPC Hub reads only this folder and the Claude chats started in it.</p>
+              <p className={NOTE}>{t('app.projects.fromLaptopDialog.readsOnly')}</p>
             </CopyStep>
             <div className="pt-5">
               <CopyWhere info={info} to={to} onTo={(id) => { setTo(id); setInto(null); setError('') }} dst={dst}
                 spots={spots} spot={spots.find((s) => intoPath === s.path || intoPath.startsWith(`${s.path}/`))}
                 into={into} intoPath={intoPath} onInto={setInto}
-                onBrowse={() => dst?.connected ? setPicking(true) : setError(`Connect to ${dstName} first`)} />
+                onBrowse={() => dst?.connected ? setPicking(true) : setError(t('app.projects.copy.connectFirst', { name: dstName }))} />
             </div>
             <CopyParts plan={plan} keep={keep} onKeep={setKeep}
-              note={plan.parts_error ? `Could not measure it: ${plan.parts_error}`
-                : 'Untick what you can make again on the cluster, like outputs or environments.'} />
+              note={plan.parts_error ? t('app.projects.copy.couldNotMeasure', { error: plan.parts_error })
+                : t('app.projects.fromLaptopDialog.untick')} />
             {(plan.chats.length > 0 || plan.chats_error) && (
               <CopyChats plan={plan} chats={chats} onChats={setChats} />
             )}
