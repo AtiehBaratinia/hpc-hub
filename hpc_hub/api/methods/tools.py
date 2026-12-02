@@ -223,20 +223,32 @@ PATH_LINE = 'export PATH="$HOME/.local/bin:$PATH"  # added by HPC Hub for its ag
 def install_script(a: catalog.Agent) -> str:
     """What the install terminal runs: the installer, then ~/.local/bin on PATH if a new shell can't find the
     agent, then what to do next. Ends in a shell, so the terminal stays open to read."""
-    how, cmd = catalog.INSTALL[a.id], _default_command(a)
     done = f"{a.name} is installed. Start it again from HPC Hub: the first start asks you to sign in to {a.name}."
+    return installer_script(a.name, catalog.INSTALL[a.id], _default_command(a), done)
+
+
+def installer_script(name: str, how: str, cmd: str, done: str, path: bool = True) -> str:
+    """A maker's own installer in a terminal (agents, Lean, uv). path: ~/.local/bin goes on PATH in ~/.bashrc when a
+    new shell can't find cmd (off when the installer sets PATH up itself)."""
+    fix = (f"if ! bash -ic {shlex.quote(f'type -t {cmd}')} >/dev/null 2>&1 </dev/null; then "
+           f"printf '\\n%s\\n' {shlex.quote(PATH_LINE)} >> ~/.bashrc && "
+           "echo && echo 'Added ~/.local/bin to your PATH in ~/.bashrc.'; fi; ") if path else ""
     return "; ".join([
         "set -o pipefail",  # a download that fails is a failed install, not bash happily running nothing
-        f"echo {shlex.quote(f'Installing {a.name} with its official installer, in your home folder:')}",
+        f"echo {shlex.quote(f'Installing {name} with its official installer, in your home folder:')}",
         f"echo {shlex.quote('  ' + how)}", "echo",
-        f"if {how}; then "
-        f"if ! bash -ic {shlex.quote(f'type -t {cmd}')} >/dev/null 2>&1 </dev/null; then "
-        f"printf '\\n%s\\n' {shlex.quote(PATH_LINE)} >> ~/.bashrc && "
-        "echo && echo 'Added ~/.local/bin to your PATH in ~/.bashrc.'; fi; "
+        f"if {how}; then {fix}"
         f"echo; echo {shlex.quote(done)}; "
-        f"else echo; echo {shlex.quote(f'{a.name} did not install. The lines above say why.')}; fi",
+        f"else echo; echo {shlex.quote(f'{name} did not install. The lines above say why.')}; fi",
         "exec bash -l",
     ])
+
+
+def install_tab(s, key: str, title: str, script: str, color: str = "") -> dict:
+    """A terminal tab on the login node that runs script, so you watch it."""
+    name = f"hpchub-install-{key}-{time.strftime('%H%M%S')}"
+    line = tmux.open_line(name, f"bash -c {shlex.quote(script)}", title, color)
+    return {"argv": s.ssh.argv(line, tty=True), "name": name, "node": "", "title": title, "color": color}
 
 
 @method("tools.agent_install")
@@ -248,12 +260,7 @@ def agent_install(cluster: str, agent: str) -> dict:
     how = catalog.INSTALL.get(a.id)
     if not how:
         raise ValueError(f"HPC Hub doesn't know how to install {a.name}")
-    script = install_script(a)
-    name = f"hpchub-install-{a.id}-{time.strftime('%H%M%S')}"
-    title = f"Install {a.name}"
-    color = tmux.AGENT_COLORS.get(a.id, "")
-    line = tmux.open_line(name, f"bash -c {shlex.quote(script)}", title, color)
-    return {"argv": s.ssh.argv(line, tty=True), "name": name, "node": "", "title": title, "color": color}
+    return install_tab(s, a.id, f"Install {a.name}", install_script(a), tmux.AGENT_COLORS.get(a.id, ""))
 
 
 @method("tools.ask_start", slow=True)

@@ -16,7 +16,7 @@ export function EDialog({ title, icon: Icon, onClose, onBack, onMinimize, childr
       <div className="style-e dialog-scrim fixed inset-0 z-40 grid place-items-center bg-scrim p-4"
         onMouseDown={onClose}>
         <div role="dialog" aria-modal="true" aria-label={title} onMouseDown={(e) => e.stopPropagation()}
-          style={{ width }} className="dialog-in flex max-h-[90vh] max-w-full flex-col rounded-xl bg-window
+          style={{ maxWidth: width }} className="dialog-in flex max-h-[90vh] w-full flex-col rounded-xl bg-window
             shadow-[var(--shadow-dialog)]">
           <header className={`flex h-14 shrink-0 items-center gap-2 pr-2 ${onBack ? 'pl-2' : 'pl-5'}`}>
             {onBack && <button type="button" aria-label="Back" onClick={onBack} className="grid size-9

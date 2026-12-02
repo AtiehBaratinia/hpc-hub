@@ -1,0 +1,142 @@
+"""The cluster card's Tools: what each cluster has for research (GitHub CLI, Git name and email, Lean, uv, Conda,
+the AI agents), and installing, signing in and out, and uninstalling them. Everything runs on the login node, in
+your home folder. Chats are never removed (agents/research.py)."""
+
+import shlex
+import time
+
+from ...agents import research
+from ..hub import hub
+from ..server import method
+from .latex.github import install_gh
+from .tools import PATH_LINE, _agent, install_tab, installer_script
+
+
+def _run(s, script: str, timeout: float = 60) -> str:
+    """A script on the login node, in bash whatever your shell is. Its "error=" line becomes the error."""
+    res = s.ssh.run(f"bash -c {shlex.quote(script)} </dev/null", timeout=timeout)
+    out = res.stdout or ""
+    for line in out.splitlines():
+        if line.startswith("error="):
+            raise RuntimeError(research.clean(line[6:]))
+    return out
+
+
+def _commands(s) -> dict[str, str]:
+    return {a: getattr(s.cfg, a).command for a in research.LAYOUTS}
+
+
+@method("tools.research", slow=True)
+def check(cluster: str) -> dict:
+    """One quick read-only look on the login node. Asked when you open the sheet, not on every page load."""
+    s = hub().connected(cluster)
+    commands = _commands(s)
+    found = research.summary(research.parse(_run(s, research.check_script(commands), timeout=90)), commands)
+    return {**found, "cluster": cluster, "name": s.cfg.name, "checked": int(time.time())}
+
+
+# -- GitHub CLI ------------------------------------------------------------------------------------------------------
+@method("tools.gh_install", slow=True)
+def gh_install(cluster: str) -> dict:
+    """gh's official release for this machine into ~/.local/bin, checked against the checksum file GitHub publishes
+    (the same install as the Papers' GitHub sign-in). Then ~/.local/bin goes on PATH in ~/.bashrc if a new shell
+    can't find gh, as for the agents."""
+    s = hub().connected(cluster)
+    script = (f"set -o pipefail; if {install_gh()}; then echo \"version=$v\"; "
+              f"if ! bash -ic 'type -t gh' >/dev/null 2>&1 </dev/null; then "
+              f"printf '\\n%s\\n' {shlex.quote(PATH_LINE)} >> ~/.bashrc && echo path=added; fi; "
+              "else echo \"error=gh did not install: the download failed or did not match GitHub's checksum\"; fi")
+    got = research.parse(_run(s, script, timeout=300))
+    return {"version": got.get("version", ""), "path_added": got.get("path") == "added"}
+
+
+@method("tools.gh_login_start", slow=True)
+def gh_login_start(cluster: str) -> dict:
+    """gh's sign-in in the browser: it runs on the login node and waits there; this answers its one-time code and the
+    page to enter it on."""
+    s = hub().connected(cluster)
+    out = _run(s, research.gh_login_start_script(), timeout=60)
+    code, url = research.device_code(out)
+    if not code:
+        last = [x for x in out.splitlines() if x.strip()][-1:] or ["gh did not give a code"]
+        raise RuntimeError(research.clean(last[0]))
+    return {"code": code, "url": url}
+
+
+@method("tools.gh_login_poll")
+def gh_login_poll(cluster: str) -> dict:
+    """waiting while gh waits for you on github.com; done with your GitHub user; failed with gh's last words."""
+    s = hub().connected(cluster)
+    got = research.parse(_run(s, research.gh_login_poll_script(), timeout=30))
+    if got.get("running") == "yes":
+        return {"state": "waiting"}
+    if got.get("token") == "yes":
+        return {"state": "done", "user": got.get("user", "")}
+    return {"state": "failed", "message": research.clean(got.get("last", "")) or "The sign-in did not finish"}
+
+
+@method("tools.gh_login_cancel")
+def gh_login_cancel(cluster: str) -> dict:
+    s = hub().connected(cluster)
+    _run(s, research.gh_login_cancel_script(), timeout=30)
+    return {}
+
+
+@method("tools.gh_signout")
+def gh_signout(cluster: str) -> dict:
+    """gh's own sign-out for github.com. gh, your Git name and email and your repositories stay."""
+    s = hub().connected(cluster)
+    _run(s, research.gh_signout_script(), timeout=60)
+    return {}
+
+
+@method("tools.git_suggest", slow=True)
+def git_suggest(cluster: str) -> dict:
+    """Your Git name and email as GitHub knows them: your name (or login) and GitHub's private noreply address."""
+    s = hub().connected(cluster)
+    got = research.parse(_run(s, research.gh_user_script(), timeout=40))
+    login, uid = got.get("login", ""), got.get("id", "")
+    if not login or not uid.isdigit():
+        return {"name": "", "email": "", "login": ""}
+    return {"name": got.get("name") or login, "email": research.noreply(login, uid), "login": login}
+
+
+@method("tools.git_identity")
+def git_identity(cluster: str, name: str, email: str) -> dict:
+    """Set git's name and email for you on the cluster (git config --global)."""
+    s = hub().connected(cluster)
+    out = _run(s, research.git_identity_script(name, email), timeout=30)
+    if "saved=yes" not in out:
+        raise RuntimeError("git could not save your name and email")
+    return {"name": name.strip(), "email": email.strip()}
+
+
+# -- Lean and uv -----------------------------------------------------------------------------------------------------
+@method("tools.tool_install")
+def tool_install(cluster: str, tool: str) -> dict:
+    """Lean (with elan) or uv by its official installer, in a terminal on the login node, so you watch it."""
+    s = hub().connected(cluster)
+    if tool not in research.INSTALLERS:
+        raise ValueError(f"HPC Hub doesn't install {tool}")
+    name, how, cmd = research.INSTALLERS[tool]
+    done = f"{name} is installed. Open a new terminal to use it, and press Check again in HPC Hub's Tools."
+    script = installer_script(name, how, cmd, done, path=tool != "lean")  # elan sets up its own PATH
+    return install_tab(s, tool, f"Install {name}", script)
+
+
+# -- AI agents -------------------------------------------------------------------------------------------------------
+@method("tools.agent_signout")
+def agent_signout(cluster: str, agent: str) -> dict:
+    """Only the agent's sign-in goes (its own logout where it has one). The program and all chats stay."""
+    s = hub().connected(cluster)
+    _agent(agent)
+    return research.done_lists(_run(s, research.signout_script(agent), timeout=90))
+
+
+@method("tools.agent_uninstall", slow=True)
+def agent_uninstall(cluster: str, agent: str, signin: bool = False) -> dict:
+    """Remove the agent's program (its own installer's copy only), and its sign-in when signin. Its background
+    server stops first. Its chats, settings and history stay."""
+    s = hub().connected(cluster)
+    _agent(agent)
+    return research.done_lists(_run(s, research.uninstall_script(agent, bool(signin)), timeout=120))

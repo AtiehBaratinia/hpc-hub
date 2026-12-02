@@ -1,0 +1,154 @@
+// The cluster card's Tools: what this cluster has for research, each with what you can do about it. It looks when
+// it opens (one quick read-only call on the login node), not on every page load; Check again looks once more.
+import { Ellipsis, GitCommitHorizontal, Layers, LogOut, Package, RefreshCw, Sigma, Trash2 } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+
+import { useGo } from '../../nav'
+import { call } from '../../rpc'
+import type { AgentTool, Research } from '../../types/research'
+import type { Started } from '../../types/tools'
+import { agentIcon } from '../agents/AgentIcon'
+import { EButton } from '../e/EButton'
+import { EDialog } from '../e/EDialog'
+import { Menu, type MenuItem } from '../projects/Menu'
+import { openTmux } from '../terminals/tabs'
+import { Spinner } from '../ui/Spinner'
+import { useToast } from '../useToast'
+import { GhInstallDialog, GhSignInDialog, GitDialog, SignOutDialog, ToolInstallDialog, UninstallDialog } from './dialogs'
+import { GithubIcon, Group, ToolRow } from './parts'
+import { agentLine, checkedWords, condaLine, ghLine, gitLine, leanLine, uvLine } from './words'
+
+type Open = null | 'gh-install' | 'gh-signin' | 'gh-signout' | { git: boolean } | { install: 'lean' | 'uv' }
+  | { signout: AgentTool } | { uninstall: AgentTool }
+
+const errorOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+/** onAgent: start the agent (its first start asks you to sign in). */
+export function ResearchSheet({ cluster, name, onClose, onAgent }:
+  { cluster: string; name: string; onClose: () => void; onAgent: (agent: string) => void }) {
+  const toast = useToast()
+  const go = useGo()
+  const [data, setData] = useState<Research | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(true)
+  const [open, setOpen] = useState<Open>(null)
+  const close = useCallback(() => setOpen(null), [])
+
+  const look = useCallback(() => {
+    call<Research>('tools.research', { cluster })
+      .then((d) => { setData(d); setError('') })
+      .catch((e) => setError(errorOf(e)))
+      .finally(() => setBusy(false))
+  }, [cluster])
+  useEffect(look, [look])  // busy from the start
+  const load = useCallback(() => { setBusy(true); look() }, [look])
+
+  const done = useCallback((text: string) => { setOpen(null); toast(text); load() }, [toast, load])
+  const signedIn = useCallback(() => { setOpen({ git: true }); load() }, [load])
+
+  async function terminal(method: string, params: Record<string, unknown>) {
+    try {
+      const tab = await call<Started>(method, { cluster, ...params })
+      openTmux(cluster, tab)
+      onClose()
+      go('terminals')
+    } catch (e) {
+      toast(errorOf(e), { kind: 'error' })
+    }
+  }
+
+  const btn = (label: string, onClick: () => void, quiet = false) =>
+    <EButton small kind={quiet ? 'quiet' : 'plain'} onClick={onClick}>{label}</EButton>
+  const more = (label: string, items: MenuItem[]) => items.length > 0 && (
+    <Menu groups={[items]} label={label} trigger={<Ellipsis size={18} />}
+      className="grid size-9 shrink-0 place-items-center rounded-full text-dim hover:bg-hover" />)
+
+  function agentRow(a: AgentTool) {
+    const items: MenuItem[] = [
+      ...(a.signed_in && a.can_sign_out ? [{ label: `Sign out of ${a.name}`, icon: LogOut,
+        onClick: () => setOpen({ signout: a }) }] : []),
+      ...(a.can_uninstall ? [{ label: `Uninstall ${a.name}…`, icon: Trash2, danger: true,
+        onClick: () => setOpen({ uninstall: a }) }] : []),
+    ]
+    return (
+      <ToolRow key={a.id} icon={agentIcon(a.id)} name={a.name} line={agentLine(a)}>
+        {!a.installed && btn('Install', () => terminal('tools.agent_install', { agent: a.id }))}
+        {a.installed && !a.signed_in && btn('Sign in', () => { onClose(); onAgent(a.id) })}
+        {more(`More for ${a.name}`, items)}
+      </ToolRow>
+    )
+  }
+
+  const d = data && { ...data, name }  // the card's name for it
+  return (
+    <>
+      <EDialog title={`Tools on ${name}`} width={560} onClose={onClose}>
+        <div className="flex items-center gap-1.5 px-4 pb-2 text-sm text-dim sm:px-5" role="status">
+          {busy ? <><Spinner />Checking {name}. This takes a few seconds.</>
+            : d ? checkedWords(d.checked) : ''}
+          {!busy && <EButton small kind="quiet" icon={RefreshCw} className="ml-auto" onClick={load}>Check again</EButton>}
+        </div>
+        {error && !busy && <p role="alert" className="px-5 pb-3 text-bad">Couldn&apos;t check {name}: {error}</p>}
+        {!d && busy && <Skeleton />}
+        {d && (
+          <div className={busy ? 'opacity-60' : ''}>
+            <Group title="GitHub">
+              <ToolRow icon={GithubIcon} name="GitHub CLI (gh)" line={ghLine(d.gh)}>
+                {!d.gh.installed && btn('Install', () => setOpen('gh-install'))}
+                {d.gh.installed && !d.gh.signed_in && btn('Sign in', () => setOpen('gh-signin'))}
+                {d.gh.signed_in && more('More for GitHub CLI',
+                  [{ label: 'Sign out of GitHub', icon: LogOut, onClick: () => setOpen('gh-signout') }])}
+              </ToolRow>
+              <ToolRow icon={GitCommitHorizontal} name="Git name and email" line={gitLine(d.git)}>
+                {d.git.installed && (d.git.name && d.git.email ? btn('Change', () => setOpen({ git: false }), true)
+                  : btn(d.gh.signed_in ? 'Set from GitHub' : 'Set', () => setOpen({ git: false })))}
+              </ToolRow>
+            </Group>
+            <Group title="Languages and environments">
+              <ToolRow icon={Sigma} name="Lean" line={leanLine(d.lean)}>
+                {!d.lean.installed && btn('Install', () => setOpen({ install: 'lean' }))}
+              </ToolRow>
+              <ToolRow icon={Package} name="uv" line={uvLine(d.uv)}>
+                {!d.uv.installed && btn('Install', () => setOpen({ install: 'uv' }))}
+              </ToolRow>
+              <ToolRow icon={Layers} name="Conda" line={condaLine(d.conda)} />
+            </Group>
+            <Group title="AI agents">{d.agents.map(agentRow)}</Group>
+            <p className="px-4 pt-3 pb-2 text-sm text-dim sm:px-5">
+              Everything installs in your home folder. Nothing needs admin rights.</p>
+          </div>
+        )}
+      </EDialog>
+      {d && open === 'gh-install' && <GhInstallDialog data={d} onClose={close}
+        onDone={() => { setOpen('gh-signin'); load() }} />}
+      {d && open === 'gh-signin' && <GhSignInDialog data={d} onClose={close} onDone={signedIn} />}
+      {d && open === 'gh-signout' && <SignOutDialog data={d} agent={null} onClose={close} onDone={done} />}
+      {d && open && typeof open === 'object' && 'git' in open && <GitDialog data={d} after={open.git} onClose={close}
+        onDone={() => { setOpen(null); load() }} />}
+      {d && open && typeof open === 'object' && 'install' in open && <ToolInstallDialog data={d} tool={open.install}
+        onClose={close} onInstall={() => terminal('tools.tool_install', { tool: open.install })} />}
+      {d && open && typeof open === 'object' && 'signout' in open && <SignOutDialog data={d} agent={open.signout}
+        onClose={close} onDone={done} />}
+      {d && open && typeof open === 'object' && 'uninstall' in open && <UninstallDialog data={d} agent={open.uninstall}
+        onClose={close} onDone={done} />}
+    </>
+  )
+}
+
+function Skeleton() {
+  const row = (w: number) => (
+    <li className="flex min-h-[60px] items-center gap-3 border-b border-line py-2.5 pr-3 pl-5">
+      <span className="size-9 shrink-0 rounded-lg bg-inset" />
+      <span className="flex flex-1 flex-col gap-2">
+        <span className="h-3 animate-pulse rounded bg-inset" style={{ width: `${w}%` }} />
+        <span className="h-3 animate-pulse rounded bg-inset" style={{ width: `${w + 20}%` }} />
+      </span>
+    </li>
+  )
+  return (
+    <div aria-hidden>
+      <Group title="GitHub">{row(30)}{row(40)}</Group>
+      <Group title="AI agents">{row(25)}{row(35)}</Group>
+    </div>
+  )
+}

@@ -58,6 +58,9 @@ ends.
 - Paste a screenshot into a terminal: HPC Hub puts it on the cluster, so Claude or Codex can see it.
 - Decide what Claude may do on each cluster: edit without asking, keep deleted files for 7 days, always ask before
   cancelling jobs or force pushing.
+- Tools on each cluster card: see whether GitHub CLI is installed and who is signed in, your Git name and email, Lean,
+  uv, Conda and each AI agent. Install gh (checked against GitHub's checksums) and sign in with a code, install Lean or
+  uv, sign out of an agent, or uninstall it with or without its sign-in. Chats always stay.
 
 <p align="center"><img src="docs/screenshots/terminals.png" alt="Terminal sessions on two clusters" width="720"></p>
 

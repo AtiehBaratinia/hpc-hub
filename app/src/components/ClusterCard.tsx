@@ -1,5 +1,5 @@
-import { Bot, ChevronDown, Code, Cpu, Folder, MoreVertical, Plug, Power, Server, Settings, Smartphone, SquareTerminal, Users, type LucideIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Bot, ChevronDown, Code, Cpu, Folder, MoreVertical, Plug, Power, Server, Settings, Smartphone, SquareTerminal, Users, Wrench, type LucideIcon } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
 
 import { useGo } from '../nav'
 import { call } from '../rpc'
@@ -19,12 +19,13 @@ import { StatusDot, type Tone } from './e/StatusDot'
 import { Menu, type MenuItem } from './projects/Menu'
 import { useTools } from './tools/useTools'
 import { ReportLink } from './report/ReportLink'
+import { ResearchSheet } from './research/ResearchSheet'
 import { IconButton } from './ui/IconButton'
 import { IconTile } from './ui/IconTile'
 import { Spinner } from './ui/Spinner'
 import { useToast } from './useToast'
 
-type Open = null | 'settings' | 'login' | 'compute' | 'request' | 'phone' | 'release' | 'disconnect'
+type Open = null | 'settings' | 'login' | 'compute' | 'request' | 'phone' | 'release' | 'disconnect' | 'tools'
   | { switch: { id: string; name: string }; vpnOnly: boolean }
 
 const WAITING = 'Requesting compute node'
@@ -57,7 +58,7 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
   const left = useTimeLeft(c.id, s.job ?? '')
   const short = shortName(c)
   const [word, tone] = status(s, vpnOnly)
-  const close = () => setOpen(null)
+  const close = useCallback(() => setOpen(null), [])
   const [asked, setAsked] = useState(false)  // the window opened once for this pick
   useEffect(() => {
     if (s.pick_node && !asked) { setAsked(true); setOpen('request') }
@@ -136,6 +137,7 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
               <Menu groups={agents} label={`Agents on ${short}`} trigger={<><Bot size={16} className="text-dim" />Agents
                 <ChevronDown size={16} className="text-dim" /></>}
                 className="flex h-10 items-center gap-2 rounded-lg bg-pill px-3.5 font-semibold hover:bg-selected" />
+              <ClusterAction icon={Wrench} label="Tools" onClick={() => setOpen('tools')} />
             </div>
           </>
         )}
@@ -159,6 +161,8 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
         start={open === 'settings' ? '' : open} onClose={close} />}
       {open === 'request' && <ComputeDialog cluster={c} onClose={close} />}
       {open === 'phone' && <PairPhoneDialog only={[c.id]} onClose={close} />}
+      {open === 'tools' && <ResearchSheet cluster={c.id} name={c.name} onClose={close}
+        onAgent={(agent) => tools.open(c.id, c.name, `agent:${agent}`)} />}
       {open === 'release' && a && <ConfirmDialog title={`Release node ${a.node}?`} danger keep="Keep it"
         confirm="Release node" onConfirm={() => run('clusters.release_node')} onClose={close}
         text={<><p>Anything running on it stops.</p><p>You stay connected, and your files stay where they are.</p></>} />}
