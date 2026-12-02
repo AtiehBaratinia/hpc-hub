@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { Cluster } from '../../types'
 import type { Account, Partition, StorageRow } from '../../types/usage'
 import { n } from './format'
@@ -11,16 +12,20 @@ export const busiest = <T extends Account>(list: T[]): T | null =>
 /** 1463 of 2048 GB -> '1.4 of 2 TB'; small ones stay in GB. */
 export function storageSize(r: StorageRow): string {
   const tb = (gb: number) => Number((gb / 1024).toFixed(1)).toString()
-  if (!r.quota) return r.used >= 1000 ? `${tb(r.used)} TB used` : `${n(r.used)} GB used`
-  return r.quota >= 1000 ? `${tb(r.used)} of ${tb(r.quota)} TB` : `${n(r.used)} of ${n(r.quota)} GB`
+  if (!r.quota) {
+    return r.used >= 1000 ? t('clusters.usage.summary.tbUsed', { used: tb(r.used) })
+      : t('clusters.usage.summary.gbUsed', { used: n(r.used) })
+  }
+  return r.quota >= 1000 ? t('clusters.usage.summary.tbOf', { used: tb(r.used), quota: tb(r.quota) })
+    : t('clusters.usage.summary.gbOf', { used: n(r.used), quota: n(r.quota) })
 }
 
 /** "general 94% busy, 102 waiting": the up queue with the most jobs waiting, or quiet when none wait. */
 export function queueText(parts: Partition[]): string {
   const top = parts.filter((p) => p.up).reduce<Partition | null>((b, p) => (!b || p.pending > b.pending ? p : b), null)
-  if (!top || !top.pending) return 'quiet'
-  const busy = top.cpus_total ? `${Math.round((100 * top.cpus_used) / top.cpus_total)}% busy, ` : ''
-  return `${top.name} ${busy}${n(top.pending)} waiting`
+  if (!top || !top.pending) return t('clusters.usage.summary.quiet')
+  const vars = { name: top.name, waiting: n(top.pending), busy: Math.round((100 * top.cpus_used) / (top.cpus_total || 1)) }
+  return t(top.cpus_total ? 'clusters.usage.summary.busyWaiting' : 'clusters.usage.summary.waiting', vars)
 }
 
 /** Scratch rows without a stated purge get -1: files go, but nobody said when. */

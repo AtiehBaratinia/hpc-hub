@@ -1,3 +1,4 @@
+import { t, tx } from '../../i18n'
 import type { Cluster, Session } from '../../types'
 import type { Allocation } from '../../types/usage'
 import { Bar } from './Bar'
@@ -15,7 +16,7 @@ export function AllocationCard({ a, c, s, me, onOpen }: { a: Allocation; c: Clus
   return (
     <div role="button" tabIndex={0} onClick={open}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open() } }}
-      title={`See who used ${a.account}`}
+      title={t('clusters.usage.allocationCard.seeWho', { account: a.account })}
       className={`${CARD} flex cursor-pointer flex-col gap-3 px-[18px] pt-[18px] pb-4 text-left transition-colors
         hover:border-line-strong focus-visible:outline-2 focus-visible:outline-focus`}>
       <CardHead c={c} s={s} right={red && (
@@ -29,11 +30,13 @@ export function AllocationCard({ a, c, s, me, onOpen }: { a: Allocation; c: Clus
         </div>
       </div>
       {a.quota > 0 ? <Bar value={a.used / a.quota} mine={a.mine / a.quota} className="w-full" />
-        : <div className="h-2 text-xs leading-2 text-dim">{a.rate > 0 ? 'No limit, billed per SU' : 'No limit'}</div>}
-      <p className="min-h-9 text-sm">{pace.bold && <b className="font-semibold">{pace.bold}</b>}{pace.text}</p>
+        : <div className="h-2 text-xs leading-2 text-dim">
+          {t(a.rate > 0 ? 'clusters.usage.allocationCard.noLimitBilled' : 'clusters.usage.allocationCard.noLimit')}</div>}
+      <p className="min-h-9 text-sm">{pace.bold
+        ? tx('clusters.usage.pace.shortTime', { bold: <b className="font-semibold">{pace.bold}</b> }) : pace.text}</p>
       {a.weeks ? <Weeks weeks={a.weeks} />
         : <p className="flex h-16 items-center text-xs text-dim">
-          SUs per week are not available on this cluster.</p>}
+          {t('clusters.usage.allocationCard.noWeeks')}</p>}
       <div className="mt-auto truncate border-t border-line pt-2.5 text-xs text-dim"
         title={footer(a, me)}>{footer(a, me)}</div>
     </div>

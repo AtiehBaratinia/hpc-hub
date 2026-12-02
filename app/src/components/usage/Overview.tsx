@@ -1,6 +1,7 @@
 import { CircleAlert, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 
+import { t, tn } from '../../i18n'
 import type { Cluster, Session } from '../../types'
 import type { Allocations, Partition, Storage } from '../../types/usage'
 import { NotConnected } from '../clusters/NotConnected'
@@ -16,7 +17,8 @@ import { busiest, fullName } from './summary'
 import { useEach } from './useEach'
 import type { OpenView } from './view'
 
-const SORTS = [['time', 'Sort: least time left'], ['cluster', 'Sort: by cluster']] as const
+const sorts = () =>
+  [['time', t('clusters.usage.overview.sortTime')], ['cluster', t('clusters.usage.overview.sortCluster')]] as const
 
 export function Overview({ clusters, sessions, onOpen, inset }:
   { clusters: Cluster[]; sessions: Record<string, Session>; onOpen: OpenView; inset?: boolean }) {
@@ -48,8 +50,9 @@ export function Overview({ clusters, sessions, onOpen, inset }:
     const g = groups(c.id)
     if (g.data) {
       if (!g.data.groups.length) {
-        items.push({ key: c.id, order: 1.5e9, at, node: <NoteCard c={c} s={s} title="No groups to bill"
-          text={`Your account on ${fullName(c)} is not in a group with SUs.`} /> })
+        items.push({ key: c.id, order: 1.5e9, at,
+          node: <NoteCard c={c} s={s} title={t('clusters.usage.overview.noGroups')}
+            text={t('clusters.usage.overview.noGroupsText', { cluster: fullName(c) })} /> })
       }
       for (const a of g.data.groups) {
         count++
@@ -58,9 +61,11 @@ export function Overview({ clusters, sessions, onOpen, inset }:
           node: <AllocationCard a={a} c={c} s={s} me={g.data.me} onOpen={onOpen} /> })
       }
     } else if (g.error) {
-      items.push({ key: c.id, order: 1.5e9, at, node: <NoteCard c={c} s={s} title="Could not read groups" text={g.error} /> })
+      items.push({ key: c.id, order: 1.5e9, at,
+        node: <NoteCard c={c} s={s} title={t('clusters.usage.overview.couldNotReadGroups')} text={g.error} /> })
     } else {
-      items.push({ key: c.id, order: 1.9e9, at, node: <NoteCard c={c} s={s} title="Reading groups" busy /> })
+      items.push({ key: c.id, order: 1.9e9, at,
+        node: <NoteCard c={c} s={s} title={t('clusters.usage.overview.readingGroups')} busy /> })
     }
   })
   items.sort((a, b) => (sort === 'cluster' ? a.at - b.at || a.order - b.order : a.order - b.order || a.at - b.at))
@@ -69,14 +74,16 @@ export function Overview({ clusters, sessions, onOpen, inset }:
   return (
     <div className={`flex flex-col pb-8 ${inset ? 'px-4 pt-3' : 'px-7 pt-[22px]'}`}>
       <div className="mb-[18px] flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h2 className="text-xl font-semibold">Allocations</h2>
+        <h2 className="text-xl font-semibold">{t('clusters.usage.overview.allocations')}</h2>
         <span className="text-sm text-dim">
-          {count ? `${count} group${count === 1 ? '' : 's'} on ${withData.size} cluster${withData.size === 1 ? '' : 's'}`
-            + ' · darker part of each bar is you' : on.length ? '' : 'No cluster is connected'}</span>
+          {count ? t('clusters.usage.overview.count', { groups: tn('clusters.usage.overview.groups', count),
+            clusters: tn('clusters.usage.overview.clusters', withData.size) })
+            : on.length ? '' : t('clusters.usage.overview.noneConnected')}</span>
         <span className="flex-1" />
-        <Select label="Sort" value={sort} onChange={setSort} options={SORTS} />
+        <Select label={t('clusters.usage.overview.sort')} value={sort} onChange={setSort} options={sorts()} />
         {busy && tick ? <span className="grid size-9 shrink-0 place-items-center"><Spinner /></span>
-          : <IconButton icon={RefreshCw} label="Refresh" onClick={() => setTick(tick + 1)} disabled={!on.length} />}
+          : <IconButton icon={RefreshCw} label={t('common.refresh')} onClick={() => setTick(tick + 1)}
+            disabled={!on.length} />}
       </div>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(250px,1fr))] gap-4">
         {items.map((it) => <div key={it.key} className={it.quiet ? 'self-start' : 'flex flex-col [&>*]:flex-1'}>
@@ -84,7 +91,7 @@ export function Overview({ clusters, sessions, onOpen, inset }:
       </div>
       {on.length > 0 && <>
         <div className="mt-[26px] mb-3 flex flex-wrap items-baseline gap-x-6 gap-y-1">
-          <h2 className="text-xl font-semibold">Storage</h2>
+          <h2 className="text-xl font-semibold">{t('clusters.usage.overview.storage')}</h2>
           <span className="flex-1" />
           <Queues shown={on} load={load} onOpen={onOpen} />
         </div>
@@ -92,7 +99,8 @@ export function Overview({ clusters, sessions, onOpen, inset }:
           {on.map((c) => <StorageCard key={c.id} c={c} s={sessions[c.id]} got={storage(c.id)} onOpen={onOpen} />)}
         </div>
       </>}
-      {!clusters.length && <p className="flex items-center gap-2 text-dim"><CircleAlert size={16} />No clusters set up.</p>}
+      {!clusters.length && <p className="flex items-center gap-2 text-dim"><CircleAlert size={16} />
+        {t('clusters.usage.overview.noClusters')}</p>}
     </div>
   )
 }

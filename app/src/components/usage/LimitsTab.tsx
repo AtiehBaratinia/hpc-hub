@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 
+import { t, tn } from '../../i18n'
 import type { Guide, GuideQueue } from '../../types/usage'
 import { human } from '../clusters/time'
 import { n } from './format'
@@ -17,32 +18,37 @@ function Cell({ value, sub }: { value: ReactNode; sub?: string }) {
   )
 }
 
-const size = (v: number | null, none = 'Not listed') => (v === null ? none : n(v))
+const size = (v: number | null) => (v === null ? t('clusters.usage.limits.notListed') : n(v))
 
 function about(q: GuideQueue): string {
-  return [q.nodes !== null ? `${n(q.nodes)} node${q.nodes === 1 ? '' : 's'}` : '', q.whole_nodes ? 'whole nodes only' : '',
-    q.can_be_stopped ? 'other jobs can stop yours' : ''].filter(Boolean).join(' · ')
+  return [q.nodes !== null ? tn('clusters.usage.limits.nodes', q.nodes) : '',
+    q.whole_nodes ? t('clusters.usage.limits.wholeNodes') : '',
+    q.can_be_stopped ? t('clusters.usage.limits.canBeStopped') : ''].filter(Boolean).join(' · ')
 }
 
 function QueueRow({ q, gpus }: { q: GuideQueue; gpus: boolean }) {
   const cost = costText(q.billing, q.whole_nodes, q.gpus.length > 0)
-  const perNode = q.max_nodes !== 1 && q.cores_per_node ? `${n(q.cores_per_node)} on each node` : ''
-  const perCore = q.mem_per_core_gb ? `At most ${q.mem_per_core_gb} GB per core`
-    : q.default_mem_per_core_gb ? `${q.default_mem_per_core_gb} GB per core unless you ask` : ''
+  const perNode = q.max_nodes !== 1 && q.cores_per_node
+    ? t('clusters.usage.limits.perNode', { n: n(q.cores_per_node) }) : ''
+  const perCore = q.mem_per_core_gb ? t('clusters.usage.limits.atMostPerCore', { gb: q.mem_per_core_gb })
+    : q.default_mem_per_core_gb ? t('clusters.usage.limits.defaultPerCore', { gb: q.default_mem_per_core_gb }) : ''
   return (
     <tr className="border-b border-line last:border-0">
       <td className="py-2.5 pr-2 pl-4 align-top normal-nums">
-        <div className={q.up ? '' : 'text-dim'}>{q.name}{!q.up && ' (down)'}
-          {q.default && <span className="text-sm text-dim"> default</span>}</div>
+        <div className={q.up ? '' : 'text-dim'}>{q.name}{!q.up && ` ${t('clusters.usage.limits.down')}`}
+          {q.default && <span className="text-sm text-dim"> {t('clusters.usage.limits.default')}</span>}</div>
         <div className="w-[150px] text-sm text-dim">{about(q)}</div>
       </td>
-      <Cell value={q.longest === null ? 'No limit' : human(q.longest)}
-        sub={q.default_time ? `${human(q.default_time)} unless you ask` : ''} />
+      <Cell value={q.longest === null ? t('clusters.usage.limits.noLimit') : human(q.longest)}
+        sub={q.default_time ? t('clusters.usage.limits.defaultTime', { time: human(q.default_time) }) : ''} />
       <Cell value={size(q.max_nodes)} />
       <Cell value={size(q.cores)} sub={perNode} />
-      <Cell value={q.memory_gb === null ? 'Not listed' : `${n(q.memory_gb)} GB`} sub={perCore} />
-      {gpus && <Cell value={q.gpus.length ? q.gpus.map((g) => `${n(g.count)} × ${g.type || 'GPU'}`).join(', ')
-        : <span className="text-dim">none</span>} />}
+      <Cell value={q.memory_gb === null ? t('clusters.usage.limits.notListed')
+        : t('clusters.usage.limits.gb', { n: n(q.memory_gb) })} sub={perCore} />
+      {gpus && <Cell value={q.gpus.length
+        ? q.gpus.map((g) => t('clusters.usage.limits.gpuCount',
+          { n: n(g.count), type: g.type || t('clusters.usage.limits.gpu') })).join(', ')
+        : <span className="text-dim">{t('clusters.usage.limits.none')}</span>} />}
       <td className="w-[190px] py-2.5 pr-4 pl-2 align-top">
         <div>{cost.value}</div>
         {cost.sub && <div className="text-sm text-dim">{cost.sub}</div>}
@@ -53,11 +59,11 @@ function QueueRow({ q, gpus }: { q: GuideQueue; gpus: boolean }) {
 
 /** Per queue, the most one job may ask for and what it costs; then the same for each priority. Read from Slurm. */
 export function LimitsTab({ guide, error }: { guide: Guide | null; error: string }) {
-  const note = error ? `Could not read the limits: ${error}` : !guide ? 'Reading from Slurm…'
-    : !guide.known ? 'Slurm did not say what this cluster allows.'
-      : `The most one job can ask for on each queue you can use, read from Slurm just now.${guide.others
-        ? ` ${n(guide.others)} other ${guide.others === 1 ? 'queue needs' : 'queues need'} a group or priority you don't have.` : ''}`
+  const note = error ? t('clusters.usage.limits.couldNotRead', { error }) : !guide ? t('clusters.usage.limits.reading')
+    : !guide.known ? t('clusters.usage.limits.unknown')
+      : guide.others ? tn('clusters.usage.limits.readNowOthers', guide.others) : t('clusters.usage.limits.readNow')
   const gpus = (guide?.queues ?? []).some((q) => q.gpus.length)
+  const noLimit = <span className="text-dim">{t('clusters.usage.limits.noLimit')}</span>
   return (
     <>
       <Section note={note}>
@@ -66,13 +72,13 @@ export function LimitsTab({ guide, error }: { guide: Guide | null; error: string
             <table className="w-full border-collapse text-base tabular-nums">
               <thead>
                 <tr className="border-b border-line text-left text-xs whitespace-nowrap text-dim">
-                  <th className="py-2.5 pr-2 pl-4 font-semibold">Queue</th>
-                  <th className={HEAD}>Longest time</th>
-                  <th className={HEAD}>Nodes</th>
-                  <th className={HEAD}>Cores</th>
-                  <th className={HEAD}>Memory per node</th>
-                  {gpus && <th className={HEAD}>GPUs per node</th>}
-                  <th className="pr-4 pl-2 font-semibold">Cost an hour</th>
+                  <th className="py-2.5 pr-2 pl-4 font-semibold">{t('clusters.usage.limits.queue')}</th>
+                  <th className={HEAD}>{t('clusters.usage.limits.longestTime')}</th>
+                  <th className={HEAD}>{t('clusters.usage.limits.nodesHead')}</th>
+                  <th className={HEAD}>{t('clusters.usage.limits.cores')}</th>
+                  <th className={HEAD}>{t('clusters.usage.limits.memoryPerNode')}</th>
+                  {gpus && <th className={HEAD}>{t('clusters.usage.limits.gpusPerNode')}</th>}
+                  <th className="pr-4 pl-2 font-semibold">{t('clusters.usage.limits.costAnHour')}</th>
                 </tr>
               </thead>
               <tbody>{guide.queues.map((q) => <QueueRow key={q.name} q={q} gpus={gpus} />)}</tbody>
@@ -81,16 +87,16 @@ export function LimitsTab({ guide, error }: { guide: Guide | null; error: string
         )}
       </Section>
       {!!guide?.qos.length && (
-        <Section title="Priorities" note="Each job runs under one priority. It can set a shorter time or a lower cap than its queue.">
+        <Section title={t('clusters.usage.limits.priorities')} note={t('clusters.usage.limits.prioritiesNote')}>
           <div className="overflow-x-auto border-y border-line">
             <table className="w-full border-collapse text-base tabular-nums">
               <thead>
                 <tr className="border-b border-line text-left text-xs whitespace-nowrap text-dim">
-                  <th className="py-2.5 pr-2 pl-4 font-semibold">Priority</th>
-                  <th className={HEAD}>Longest time</th>
-                  <th className={HEAD}>One job</th>
-                  <th className={HEAD}>All your jobs together</th>
-                  <th className="pr-4 pl-2 font-semibold">SUs</th>
+                  <th className="py-2.5 pr-2 pl-4 font-semibold">{t('clusters.usage.limits.priority')}</th>
+                  <th className={HEAD}>{t('clusters.usage.limits.longestTime')}</th>
+                  <th className={HEAD}>{t('clusters.usage.limits.oneJob')}</th>
+                  <th className={HEAD}>{t('clusters.usage.limits.allJobs')}</th>
+                  <th className="pr-4 pl-2 font-semibold">{t('clusters.usage.limits.sus')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -100,9 +106,9 @@ export function LimitsTab({ guide, error }: { guide: Guide | null; error: string
                       <div>{q.name}</div>
                       <div className="text-sm text-dim">{q.queues.join(', ')}</div>
                     </td>
-                    <Cell value={q.longest === null ? 'No limit' : human(q.longest)} />
-                    <Cell value={capsText(q.per_job) || <span className="text-dim">No limit</span>} />
-                    <Cell value={capsText(q.per_user) || <span className="text-dim">No limit</span>} />
+                    <Cell value={q.longest === null ? t('clusters.usage.limits.noLimit') : human(q.longest)} />
+                    <Cell value={capsText(q.per_job) || noLimit} />
+                    <Cell value={capsText(q.per_user) || noLimit} />
                     <td className="py-2.5 pr-4 pl-2 align-top">{factorText(q.factor)}</td>
                   </tr>
                 ))}

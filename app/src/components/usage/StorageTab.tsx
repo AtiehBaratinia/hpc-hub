@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { Storage } from '../../types/usage'
 import { List } from '../ui/List'
 import { QuotaRow } from './QuotaRow'
@@ -5,7 +6,7 @@ import { Section } from './Section'
 
 export function StorageTab({ storage, error, onBackup }:
   { storage: Storage | null; error: string; onBackup?: () => void }) {
-  const note = error ? `Could not load: ${error}` : !storage ? 'Loading…' : ''
+  const note = error ? t('clusters.usage.storageTab.couldNotLoad', { error }) : !storage ? t('common.loading') : ''
   return (
     <Section note={note}>
       {storage && storage.rows.length > 0 && <List>{storage.rows.map((r) => <QuotaRow key={r.label} r={r}

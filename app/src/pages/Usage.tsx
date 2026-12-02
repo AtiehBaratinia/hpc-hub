@@ -17,12 +17,15 @@ import { busiest } from '../components/usage/summary'
 import { SuTab } from '../components/usage/SuTab'
 import { useRemote } from '../components/usage/useRemote'
 import type { View } from '../components/usage/view'
+import { t } from '../i18n'
 import { useGo, usePageParams } from '../nav'
 import type { Account, Guide, Partition, People, Storage } from '../types/usage'
 
-const PERIODS = [['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last year']] as const
-const TABS = [['overview', 'Overview'], ['su', 'Hours'], ['storage', 'Storage'], ['load', 'Queues'],
-  ['limits', 'Limits']] as const
+const periods = () => [['7', t('clusters.usage.page.last7')], ['30', t('clusters.usage.page.last30')],
+  ['90', t('clusters.usage.page.last90')], ['365', t('clusters.usage.page.lastYear')]] as const
+const tabs = () => [['overview', t('clusters.usage.page.tabOverview')], ['su', t('clusters.usage.page.tabSu')],
+  ['storage', t('clusters.usage.page.tabStorage')], ['load', t('clusters.usage.page.tabLoad')],
+  ['limits', t('clusters.usage.page.tabLimits')]] as const
 
 export function Usage() {
   const { clusters, sessions, cluster, session, connected, error: clustersError, setCluster } = useActiveCluster()
@@ -50,7 +53,8 @@ export function Usage() {
   const guide = useRemote<Guide>('clusters.limits', id && single && tab === 'limits' ? { cluster: id } : null, tick)
   const noAccounts = tab === 'load' || tab === 'limits'  // what these show doesn't depend on the group
 
-  if (clustersError) return <EmptyState icon={CircleAlert} title="Could not load clusters" text={clustersError} report />
+  if (clustersError) return <EmptyState icon={CircleAlert} title={t('clusters.usage.page.couldNotLoadClusters')}
+    text={clustersError} report />
   if (!clusters || !cluster) return <div className="grid h-full place-items-center"><Spinner size={24} /></div>
 
   const open = (to: string, view: View, group?: string) => {
@@ -75,12 +79,13 @@ export function Usage() {
   else if (tab === 'overview') {
     body = <Overview clusters={[cluster]} sessions={sessions} onOpen={open} inset />
   } else if (!noAccounts && accounts.error) {
-    body = <EmptyState icon={CircleAlert} title="Could not read accounts" text={accounts.error} report />
+    body = <EmptyState icon={CircleAlert} title={t('clusters.usage.page.couldNotReadAccounts')} text={accounts.error}
+      report />
   } else if (!noAccounts && !accounts.data) body = <div className="grid h-full place-items-center"><Spinner size={24} /></div>
   else body = (
     <div className="flex max-w-[900px] flex-col gap-6 px-4 pt-2 pb-6">
       {tab === 'su' && <SuTab account={account} people={people.data} error={people.error} loading={people.loading}
-        period={PERIODS.find(([d]) => d === days)![1]}
+        period={periods().find(([d]) => d === days)![1]}
         onPerson={(user) => go('jobs', { cluster: cluster.id, user })} />}
       {tab === 'storage' && <StorageTab storage={storage.data} error={storage.error}
         onBackup={() => go('backup', { cluster: cluster.id })} />}
@@ -93,15 +98,17 @@ export function Usage() {
     <div className="flex h-full flex-col">
       {!off && <div className="flex shrink-0 flex-wrap items-center gap-2 px-4 py-3">
         <div className="mr-2 w-[480px] max-w-full shrink">
-          <Segments label="Show" value={tab} onChange={setTab} options={TABS} /></div>
-        {single && !noAccounts && <Select label="Group to bill" value={name} onChange={setPick}
-          disabled={!list.length}
-          options={list.length ? list.map((a) => [a.account, a.account] as const) : [['', '(no account)'] as const]} />}
-        {tab === 'su' && <Select label="Period" value={days} onChange={setDays} options={PERIODS} />}
+          <Segments label={t('clusters.usage.page.show')} value={tab} onChange={setTab} options={tabs()} /></div>
+        {single && !noAccounts && <Select label={t('clusters.usage.page.groupToBill')} value={name}
+          onChange={setPick} disabled={!list.length} options={list.length
+            ? list.map((a) => [a.account, a.account] as const) : [['', t('clusters.usage.page.noAccount')] as const]} />}
+        {tab === 'su' && <Select label={t('clusters.usage.page.period')} value={days} onChange={setDays}
+          options={periods()} />}
         <span className="flex-1" />
         {single && (loading && (accounts.data || noAccounts)
           ? <span className="grid size-9 shrink-0 place-items-center"><Spinner /></span>
-          : <IconButton icon={RefreshCw} label="Refresh" onClick={() => setTick(tick + 1)} disabled={!connected} />)}
+          : <IconButton icon={RefreshCw} label={t('common.refresh')} onClick={() => setTick(tick + 1)}
+            disabled={!connected} />)}
       </div>}
       <div className="min-h-0 flex-1 overflow-auto scheme-light-dark">{body}</div>
     </div>

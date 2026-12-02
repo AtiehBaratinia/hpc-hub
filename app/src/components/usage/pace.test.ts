@@ -34,7 +34,8 @@ describe('paceLine', () => {
   it('says when it lasts past the end', () =>
     expect(paceLine(group({ end: '2026-12-31' })).text).toBe(`${used} At this pace it lasts past the end date.`))
   it('puts a short time in bold', () =>
-    expect(paceLine(group({ days_left: 12.4 }))).toEqual({ bold: 'About 12 days left', text: ' at the pace of the last month.' }))
+    expect(paceLine(group({ days_left: 12.4 })))
+      .toEqual({ bold: 'About 12 days left', text: 'About 12 days left at the pace of the last month.' }))
   it('says one day, not days', () => expect(paceLine(group({ days_left: 1.2 })).bold).toBe('About 1 day left'))
   it('says less than a day', () => expect(paceLine(group({ days_left: 0.5 })).bold).toBe('Less than a day left'))
   it('says plenty past a year', () =>

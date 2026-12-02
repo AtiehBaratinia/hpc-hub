@@ -1,6 +1,7 @@
 import { ArchiveRestore, ChevronDown, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 
+import { t } from '../../i18n'
 import type { StorageRow } from '../../types/usage'
 import { banner } from '../backup/copy'
 import { Bar } from './Bar'
@@ -10,8 +11,10 @@ import { purgeDays } from './summary'
 export function QuotaRow({ r, onBackup }: { r: StorageRow; onBackup?: () => void }) {
   const [open, setOpen] = useState(false)
   const people = Object.entries(r.people).sort((a, b) => b[1] - a[1])
-  const yours = r.mine != null && r.label !== 'Home' ? ` · yours ${n(r.mine)} GB` : ''
-  const size = r.quota ? `${n(r.used)} of ${n(r.quota)} GB (${pct(r.used, r.quota)})` : `${n(r.used)} GB, no quota`
+  const yours = r.mine != null && r.label !== 'Home' ? ` · ${t('clusters.usage.quotaRow.yours', { gb: n(r.mine) })}` : ''
+  const size = r.quota
+    ? t('clusters.usage.quotaRow.ofQuota', { used: n(r.used), quota: n(r.quota), pct: pct(r.used, r.quota) })
+    : t('clusters.usage.quotaRow.noQuota', { used: n(r.used) })
   const purge = purgeDays(r)
   return (
     <div>
@@ -36,7 +39,8 @@ export function QuotaRow({ r, onBackup }: { r: StorageRow; onBackup?: () => void
       {open && people.map(([user, gb]) => (
         <div key={user} className="flex h-11 items-center border-t border-line pr-11 pl-8 text-base">
           <span className="flex-1">{user}</span>
-          <span className="tabular-nums">{n(gb, 1)} GB · <span className="text-dim">{pct(gb, r.used)}</span></span>
+          <span className="tabular-nums">{t('clusters.usage.quotaRow.gb', { gb: n(gb, 1) })} · <span className="text-dim">
+            {pct(gb, r.used)}</span></span>
         </div>
       ))}
     </div>

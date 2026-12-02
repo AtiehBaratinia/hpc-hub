@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { t } from '../../i18n'
 import { n } from './format'
 import { day, weekEnds } from './pace'
 
@@ -18,8 +19,8 @@ export function Weeks({ weeks }: { weeks: number[] }) {
   return (
     <div>
       <div className="mb-1 truncate text-xs text-dim tabular-nums">
-        {at == null ? 'SUs per week, last 12 weeks'
-          : `${day(iso(first(at)))} to ${day(iso(ends[at]))}: ${n(weeks[at])} SUs`}
+        {at == null ? t('clusters.usage.weeks.title')
+          : t('clusters.usage.weeks.range', { from: day(iso(first(at))), to: day(iso(ends[at])), sus: n(weeks[at]) })}
       </div>
       <div className="relative h-11" onMouseLeave={() => setAt(null)}>
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block h-11 w-full" aria-hidden>
@@ -33,7 +34,7 @@ export function Weeks({ weeks }: { weeks: number[] }) {
           ring-2 ring-window" style={{ left: `${(100 * at) / (weeks.length - 1)}%`, top: y(weeks[at]) }} />}
         <div className="absolute inset-0 flex">
           {weeks.map((v, i) => <span key={i} className="h-full flex-1" onMouseEnter={() => setAt(i)}
-            aria-label={`${day(iso(ends[i]))}: ${n(v)} SUs`} />)}
+            aria-label={t('clusters.usage.weeks.week', { day: day(iso(ends[i])), sus: n(v) })} />)}
         </div>
       </div>
     </div>
