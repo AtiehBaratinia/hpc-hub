@@ -1,6 +1,7 @@
 import { t, tn } from '../../i18n'
 import { sessionKind, type TmuxSession } from '../../types/terminals'
 import type { Tab } from './tabs'
+import type { KeptTab } from './workspace/types'
 
 /** How long ago: "5 min", "3 h", "2 days"; '' when not known. */
 export function ago(ts: number, now = Date.now() / 1000): string {
@@ -30,8 +31,26 @@ export function withOpened(sessions: TmuxSession[], tabs: Tab[], cluster: string
   for (const t of tabs) {
     if (t.cluster === cluster && t.session && !items.some((s) => s.name === t.session)) {
       items.unshift({ name: t.session, kind: t.kind, created: 0, attached: 1, label: t.title, color: t.color,
-        command: '', windows: 1, path: '', remote: '', node: t.node, title: t.title, agent: 'term', job: '' })
+        command: '', windows: 1, path: '', remote: '', node: t.node, title: t.title,
+        agent: /^hpchub-([a-z]+)-/.exec(t.session)?.[1] ?? 'term', job: '' })
     }
+  }
+  return items
+}
+
+/** Tabs the cluster keeps whose session died (its node gone) or ended, after the rest: the list shows them too, so
+ *  they can come back (workspace/). */
+export function withKept(sessions: TmuxSession[], kept: KeptTab[]): TmuxSession[] {
+  // a tab just opened here has no folder yet: the kept one's
+  const items = sessions.map((s) => {
+    const k = s.path ? undefined : kept.find((x) => x.session === s.name)
+    return k?.folder ? { ...s, path: k.folder } : s
+  })
+  for (const k of kept) {
+    if (k.state === 'live' || items.some((s) => s.name === k.session)) continue
+    const agent = /^hpchub-([a-z]+)-/.exec(k.session)?.[1] ?? ''
+    items.push({ name: k.session, kind: k.kind, created: 0, attached: 0, label: k.title, color: k.color, command: '',
+      windows: 1, path: k.folder, remote: '', node: k.node, title: k.title, agent, job: k.job })
   }
   return items
 }

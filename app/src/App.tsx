@@ -22,6 +22,7 @@ import { setReportPage } from './components/report/open'
 import { DemoCrash, PageBoundary } from './components/report/PageBoundary'
 import { ReportHost } from './components/report/ReportHost'
 import { Sidebar } from './components/Sidebar'
+import { startWorkspace } from './components/terminals/workspace/watch'
 import { ToastProvider } from './components/toast'
 import { EmptyState } from './components/ui/EmptyState'
 import { Spinner } from './components/ui/Spinner'
@@ -120,6 +121,7 @@ export default function App() {
     call<SetupStatus>('setup.status').then(setSetup).catch(() => {})
   }, [])
   useEvent('unblocked', () => location.reload())  // the other HPC Hub closed: this one carries on (hub.py)
+  useEffect(() => startWorkspace({ openTabs: true }), [])  // the tabs kept on each cluster open here too
   const showExperimental = (e: Experiments) => {
     setExperiments(e)
     if (off(page, e)) go('clusters')

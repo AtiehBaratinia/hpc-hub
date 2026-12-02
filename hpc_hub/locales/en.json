@@ -1361,6 +1361,18 @@
         "upToMemoryPerNode": "up to {gb} GB memory per node",
         "wholeNodes": "You always get whole nodes, even if you ask for fewer cores",
         "canBeStopped": "Other jobs can stop yours"
+      },
+      "bringBack": {
+        "title": "Bring back",
+        "resumes": "Resumes its chat in {folder}, then sends \"{message}\"",
+        "resumesQuiet": "Resumes its chat in {folder}",
+        "opensAgain": "Opens again in {folder}",
+        "messageTo": "Message to {agent} when it comes back",
+        "note": "These ran on {node}, which ended at {time}. They come back on the new node.",
+        "noteNoNode": "These come back on the new node.",
+        "had": "Job {job} had {cpus} cores, {gb} GB and {time}.",
+        "hadGpus": "Job {job} had {cpus} cores, {gpus} GPUs, {gb} GB and {time}.",
+        "useSize": "Use that size"
       }
     },
     "globus": {
@@ -3302,6 +3314,93 @@
         "lastAnswer": "Last answer",
         "changeInBackup": "Change in Backup"
       }
+    },
+    "bringBack": {
+      "mark": {
+        "live": "Live: the session runs",
+        "gone": "Node gone",
+        "ended": "Ended",
+        "waiting": "Waiting for node",
+        "starting": "Starting",
+        "attaching": "Attaching"
+      },
+      "why": {
+        "timeout": "{node} ended at {time}: job {job} ran out of time.",
+        "cancelled": "{node} ended at {time}: job {job} was cancelled.",
+        "nodeFail": "{node} failed at {time}, and job {job} ended with it.",
+        "outOfMemory": "{node} ended at {time}: job {job} ran out of memory.",
+        "preempted": "{node} ended at {time}: job {job} made room for another job.",
+        "unknown": "{node} ended at {time}, with job {job}."
+      },
+      "bar": {
+        "nodeGone": "{node} is gone",
+        "timeout": "job {job} ended: time ran out",
+        "cancelled": "job {job} ended: cancelled",
+        "nodeFail": "job {job} ended: node failed",
+        "outOfMemory": "job {job} ended: out of memory",
+        "preempted": "job {job} ended: made room for another job",
+        "unknown": "job {job} ended",
+        "noJob": "its job ended",
+        "ended": "session ended at {time}",
+        "waiting": "waiting for a node",
+        "starting": "starting on {node}"
+      },
+      "card": {
+        "waiting": "Waiting for a node",
+        "starting": "Starting on {node}",
+        "chatComes": "This chat comes back by itself.",
+        "terminalComes": "This terminal comes back by itself.",
+        "closeTab": "Close tab",
+        "ended": "This session finished by itself at {time}. Its last screen is above.",
+        "endedChat": "This chat finished by itself at {time}. It is above.",
+        "openAgain": "Open again",
+        "cannot": "HPC Hub can't bring this one back. Close the tab, and start it again yourself.",
+        "chatWhat": "Continue brings this chat back on a node and sends it \"{message}\".",
+        "shellWhat": "Continue opens it again in {folder} on a node.",
+        "continueOn": "Continue on {node}"
+      },
+      "screen": {
+        "ended": "Ended at {time}",
+        "gone": "{node} is gone",
+        "goneAt": "{node} is gone: job {job} ended at {time}",
+        "continued": "Continued on {node} at {time}"
+      },
+      "row": {
+        "finishedAt": "finished at {time}"
+      },
+      "banner": {
+        "waiting": "Waiting for a node ({secs} s). Your sessions come back by themselves.",
+        "waitingJob": "Waiting for a node. Job {job} is in the queue ({secs} s). Your sessions come back by themselves.",
+        "bringing": "Got {node}. Bringing your sessions back: {done} of {total}.",
+        "back": {
+          "one": "{n} session is back on {node}.",
+          "other": "{n} sessions are back on {node}."
+        },
+        "backMessaged": {
+          "one": "{n} session is back on {node}. It got its message.",
+          "other": "{n} sessions are back on {node}. Each agent got its message."
+        },
+        "backSome": "{n} of {total} sessions are back on {node}. The tabs of the others say why they could not come back.",
+        "elsewhere": "Opened the tabs you have on your other computer. They are kept on {cluster}, so every computer opens the same ones."
+      },
+      "sameEverywhere": "Same as your other computer",
+      "cardNote": {
+        "bringing": "Bringing your sessions back: {done} of {total}",
+        "open": "Open Terminals",
+        "waiting": {
+          "one": "Your session comes back once the node is there.",
+          "other": "Your {n} sessions come back once the node is there."
+        },
+        "gone": {
+          "one": "{n} session gone",
+          "other": "{n} sessions gone"
+        },
+        "ranOn": "They ran on {node}. Get a node to bring them back.",
+        "ranOnOne": "It ran on {node}. Get a node to bring it back.",
+        "getNode": "Get a node to bring them back.",
+        "getNodeOne": "Get a node to bring it back."
+      },
+      "failed": "Could not bring this session back: {error}"
     }
   },
   "latex": {
@@ -6821,6 +6920,11 @@
       "openFailed": "Could not open the file",
       "changedWhileRead": "The file changed while it was read. Open it again",
       "saveFailed": "Could not save the file"
+    },
+    "sessions": {
+      "couldNotSave": "Could not keep your open tabs on the cluster: {error}",
+      "notKept": "HPC Hub has no tab {title} kept on this cluster.",
+      "cannotBringBack": "HPC Hub can't bring {title} back. Open it again yourself."
     }
   }
 }

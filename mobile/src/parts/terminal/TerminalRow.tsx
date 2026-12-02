@@ -4,21 +4,29 @@
 import { Copy, ExternalLink, MoreVertical } from 'lucide-react'
 
 import { openLink } from '@shared/components/app/openLink'
-import { SessionIcon } from '@shared/components/terminals/SessionIcon'
 import { sessionLines } from '@shared/components/terminals/sessionText'
 import { openSession } from '@shared/components/terminals/tabs'
+import { LiveIcon } from '@shared/components/terminals/workspace/LiveIcon'
+import { isDead, type Mark } from '@shared/components/terminals/workspace/marks'
+import { openKept } from '@shared/components/terminals/workspace/open'
+import { RowSub } from '@shared/components/terminals/workspace/RowSub'
+import type { DeadJob, KeptTab } from '@shared/components/terminals/workspace/types'
 import { copyText } from '@shared/components/terminals/xterm'
 import { t } from '@shared/i18n'
-import type { TmuxSession } from '@shared/types/terminals'
+import { sessionKind, type TmuxSession } from '@shared/types/terminals'
 import { Menu, useToast } from '../../ui'
 import { useSessionMenu } from './sessionMenu'
 
-export function TerminalRow({ cluster, s, nodes, open, onRefresh, chat = true }: {
+/** mark: live, or how it stands when it isn't running; kept, job: what the cluster keeps about its tab (a chat whose
+ *  node is gone opens as its tab, with Continue). */
+export function TerminalRow({ cluster, s, nodes, open, onRefresh, chat = true, mark = '', kept, job }: {
   cluster: string; s: TmuxSession; nodes: Record<string, string> | null; open: boolean; onRefresh: () => void
-  chat?: boolean
+  chat?: boolean; mark?: Mark; kept?: KeptTab; job?: DeadJob
 }) {
   const toast = useToast()
   const { title, sub } = sessionLines(s, open, nodes)
+  const dead = isDead(mark)
+  const show = () => (dead && kept && !open ? openKept(cluster, kept, job ?? {}) : openSession(cluster, s))
   const { items, dialog } = useSessionMenu({ cluster, name: s.name, kind: s.kind, node: s.node, title: s.title },
     onRefresh)
   const code = s.remote.startsWith('code:')
@@ -28,12 +36,13 @@ export function TerminalRow({ cluster, s, nodes, open, onRefresh, chat = true }:
       toast(t('phone.sessions.menu.pairingCopied', { code: s.remote.slice(5) })))
   }
   return (
-    <div onClick={chat ? () => openSession(cluster, s) : undefined} className={`flex min-h-14 items-center gap-3
+    <div onClick={chat ? show : undefined} className={`flex min-h-14 items-center gap-3
       border-b border-line py-2 pr-1.5 pl-4 ${chat ? 'active:bg-pressed' : ''}`}>
-      <SessionIcon agent={s.agent} session={s.name} size={20} />
+      <LiveIcon mark={mark} agent={s.agent} session={s.name} size={20} />
       <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-        <div className={chat ? '' : 'text-dim'}>{title}</div>
-        <div className="text-sm text-dim">{sub}</div>
+        <div className={dead ? 'text-faint' : chat ? '' : 'text-dim'}>{title}</div>
+        <div className="text-sm text-dim">
+          <RowSub mark={mark} kept={kept} job={job} what={sessionKind(s)} node={s.node} otherwise={sub} /></div>
       </div>
       <span className="contents" onClick={(e) => e.stopPropagation()}>
         <Menu label={t('phone.sessions.menu.more')} groups={[...(code || s.remote.startsWith('http') ? [[{ label: code

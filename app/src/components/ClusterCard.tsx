@@ -10,7 +10,8 @@ import { PairPhoneDialog } from './app/PairPhoneDialog'
 import { leftText, useTimeLeft } from './app/watch'
 import { ClusterAction } from './ClusterAction'
 import { dropped } from './clusters/dropped'
-import { ComputeDialog } from './clusters/ComputeDialog'
+import { NodeWindow } from './terminals/workspace/NodeWindow'
+import { ClusterBringNote } from './terminals/workspace/Notes'
 import { shortName } from './clusters/loginCopy'
 import { LogView } from './clusters/LogView'
 import { SettingsDialog } from './clusters/SettingsDialog'
@@ -144,6 +145,7 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
                     <button type="button" onClick={() => setOpen('request')} disabled={busy}
                       className="font-semibold underline-offset-2 hover:underline disabled:opacity-50">{t('clusters.card.getOne')}</button></>}
             </div>
+            <ClusterBringNote cluster={c.id} node={a?.node ?? ''} />
             <div className="flex flex-wrap gap-2">
               <ClusterAction icon={SquareTerminal} label={t('clusters.card.terminal')} onClick={() => go('terminals', { cluster: c.id, new: '1' })} />
               <ClusterAction icon={Code} label="VS Code" onClick={() => tools.open(c.id, c.name, 'vscode')} />
@@ -173,7 +175,7 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
       {tools.dialog}
       {(open === 'settings' || open === 'login' || open === 'compute') && <SettingsDialog cluster={c} hint={hint}
         start={open === 'settings' ? '' : open} onClose={close} />}
-      {open === 'request' && <ComputeDialog cluster={c} onClose={close} />}
+      {open === 'request' && <NodeWindow cluster={c} onClose={close} />}
       {open === 'phone' && <PairPhoneDialog only={[c.id]} onClose={close} />}
       {open === 'tools' && <ResearchSheet cluster={c.id} name={c.name} onClose={close}
         onAgent={(agent) => tools.open(c.id, c.name, `agent:${agent}`)} />}

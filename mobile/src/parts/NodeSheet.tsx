@@ -3,6 +3,8 @@
 import type { ComponentProps } from 'react'
 
 import { ComputeDialog } from '@shared/components/clusters/ComputeDialog'
+import { BringBackScope } from '@shared/components/terminals/workspace/BringBack'
+import { closeNodeWindow, useNodeWindow } from '@shared/components/terminals/workspace/askNode'
 import { NodeFields as DesktopNodeFields } from '@shared/components/clusters/node/NodeFields'
 import { QueueWindow } from '@shared/components/clusters/node/QueueDialog'
 import type { Cluster } from '@shared/types/clusters'
@@ -17,10 +19,18 @@ export function NodeFields({ cluster, ...props }:
     <DesktopNodeFields cluster={cluster.id} {...props} /></QueueWindow.Provider>
 }
 
-/** Get a node now: the desktop's window, the saved size filled in; asks about maintenance first. */
-export function NodeSheet({ cluster, onClose }: { cluster: Cluster; onClose: () => void }) {
+/** Get a node now: the desktop's window, the saved size filled in; asks about maintenance first. Bring back lists the
+ *  sessions that died with the last node (also: the dead tab whose Continue opened it). */
+export function NodeSheet({ cluster, also = '', onClose }: { cluster: Cluster; also?: string; onClose: () => void }) {
   return (
     <BackLayer onBack={onClose}><QueueWindow.Provider value={QueueDialog}>
-      <ComputeDialog cluster={cluster} onClose={onClose} /></QueueWindow.Provider></BackLayer>
+      <BringBackScope cluster={cluster.id} also={also}>
+        <ComputeDialog cluster={cluster} onClose={onClose} /></BringBackScope></QueueWindow.Provider></BackLayer>
   )
+}
+
+/** The window a dead chat's Continue opened, set to the size of the job that ended. */
+export function NodeWindowHost() {
+  const w = useNodeWindow()
+  return w && <NodeSheet key={w.cluster.id + w.also} cluster={w.cluster} also={w.also} onClose={closeNodeWindow} />
 }

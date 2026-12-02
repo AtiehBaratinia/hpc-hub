@@ -11,6 +11,7 @@ import { ClusterAction } from '@shared/components/ClusterAction'
 import { shortName } from '@shared/components/clusters/loginCopy'
 import { LogView } from '@shared/components/clusters/LogView'
 import { ReportLink } from '@shared/components/report/ReportLink'
+import { ClusterBringNote } from '@shared/components/terminals/workspace/Notes'
 import { IconTile } from '@shared/components/ui/IconTile'
 import { Spinner } from '@shared/components/ui/Spinner'
 import { t, tx } from '@shared/i18n'
@@ -127,6 +128,7 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
                   <button type="button" onClick={() => setOpen('request')} disabled={busy}
                     className="-my-3 min-h-11 px-1 font-semibold disabled:opacity-50">{t('phone.clusters.card.getOne')}</button></>}
           </div>
+          <ClusterBringNote cluster={c.id} node={a?.node ?? ''} />
           <div className="mx-auto grid w-full max-w-[320px] grid-cols-2 gap-2 [&>button]:w-full [&>button]:justify-center">
             <ClusterAction icon={MessagesSquare} label={t('phone.clusters.card.newChat')}
               onClick={() => go('terminals', { cluster: c.id, new: '1' })} />

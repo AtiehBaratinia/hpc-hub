@@ -1,0 +1,102 @@
+"""Your open tabs kept on each cluster (terminals/workspace.py): every computer opens the same ones, and the
+sessions that died with their compute node come back on a new one ("Bring back" in the Get a node window, Continue
+on a dead tab). Bringing one back uses what Continue on an ended tab uses: chat.where finds the chat, and
+tools.agent_start resumes it in its folder, here with a first message ("continue"); a shell opens again in its
+folder (terminals.command)."""
+
+import json
+import re
+import threading
+
+from ...core.text import t
+from ...terminals import tmux
+from ...terminals import workspace as ws
+from ..hub import hub
+from ..server import method
+from . import chat as chat_methods
+from . import terminals as terminal_methods
+from . import tools as tool_methods
+
+_locks: dict[str, threading.Lock] = {}
+_locks_lock = threading.Lock()
+
+
+def _lock(cluster: str) -> threading.Lock:
+    """One change at a time to a cluster's file from this app (the app reads and saves it from several places)."""
+    with _locks_lock:
+        return _locks.setdefault(cluster, threading.Lock())
+
+
+def _same(a: dict, b: dict) -> bool:
+    return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
+
+def look(ssh, data: dict, node: str = "") -> bool:
+    """Look at each tab's session again (workspace.classify), and ask sacct about the jobs that just ended. node: the
+    one in use, read too. Answers whether anything changed."""
+    before = json.loads(json.dumps(data))
+    places = sorted({x["node"] for x in data["tabs"] if x["state"] == ws.LIVE and x["node"]} - {node})
+    listing = tmux.list_sessions(ssh, node, *places)
+    alive = {x.name: {"node": x.node, "path": x.path} for x in listing.sessions}
+    for job in ws.classify(data, alive, listing.read, listing.nodes):
+        try:
+            info = ws.job_info(ssh, job)
+        except OSError:
+            info = {}
+        data["jobs"][job] = info or {"end": max((x["ended"] for x in data["tabs"] if x["job"] == job), default=0)}
+    return not _same(before, data)
+
+
+@method("workspace.read")
+def read(cluster: str) -> dict:
+    """The tabs kept on the cluster, each looked at again: live, ended (by itself) or gone (with its node). With what
+    Bring back offers (the sessions that died with the last node) and the facts of the jobs that ended."""
+    s = hub().connected(cluster)
+    with _lock(cluster):
+        data = ws.load(s.ssh)
+        if data["tabs"] and look(s.ssh, data, s.allocation.node if s.allocation else ""):
+            try:
+                ws.save(s.ssh, data)
+            except OSError:
+                pass  # shown as it is; the next look saves it
+    return ws.view(data)
+
+
+@method("workspace.change")
+def change(cluster: str, add: list[dict] | None = None, remove: list[str] | None = None, by: str = "") -> dict:
+    """Tabs opened (or renamed) and closed on this computer: add [{session, kind, title, color, node, folder,
+    replaces?}], remove [session]. Closing a tab takes it off every computer. by: this computer's own made-up id."""
+    s = hub().connected(cluster)
+    with _lock(cluster):
+        data = ws.change(ws.load(s.ssh), add or [], remove or [], by)
+        try:
+            ws.save(s.ssh, data)
+        except OSError as e:
+            raise RuntimeError(t("backend.sessions.couldNotSave", error=str(e))) from e
+    return ws.view(data)
+
+
+def _label(title: str) -> str:
+    """The tab's own name: "Claude · survey" gives "survey" (as app/src/components/terminals/continueChat.ts)."""
+    return re.sub(r"^(Claude|ChatGPT)\s*·\s*", "", title).strip()
+
+
+@method("workspace.bring_back", slow=True)
+def bring_back(cluster: str, session: str, message: str = "continue") -> dict:
+    """One tab whose session died (or ended) as a new session: a Claude or ChatGPT chat resumed in its folder, then
+    sent message (none when it is empty); a shell opened again in its folder, on a compute node if it had one.
+    Answers the new session's command line, as terminals.command does. Waits for the node when there is none."""
+    s = hub().connected(cluster)
+    tab = next((x for x in ws.load(s.ssh)["tabs"] if x["session"] == session), None)
+    if tab is None:
+        raise RuntimeError(t("backend.sessions.notKept", title=session))
+    if not ws.can_bring_back(session):
+        raise RuntimeError(t("backend.sessions.cannotBringBack", title=tab["title"] or session))
+    agent = ws.agent_of(session)
+    message = " ".join(message.split())[:2000]
+    if agent in ws.CONTINUE_AGENTS:
+        at = chat_methods.where(cluster, session, tab["title"])
+        return tool_methods.agent_start(cluster, agent, folder=at.get("folder") or tab["folder"],
+                                        chat_id=at["chat_id"], label=_label(tab["title"]), task=message)
+    return terminal_methods.command(cluster, new={"name": tab["title"] or "Terminal", "color": tab["color"],
+                                                  "folder": tab["folder"] or "~", "node": bool(tab["node"])})

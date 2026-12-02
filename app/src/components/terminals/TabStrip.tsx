@@ -2,10 +2,13 @@ import { X } from 'lucide-react'
 
 import { t } from '../../i18n'
 import { useToast } from '../useToast'
-import { SessionIcon } from './SessionIcon'
 import { SessionMenu } from './SessionMenu'
 import { close, type Tab } from './tabs'
 import { select } from './tabStore'
+import { isDead } from './workspace/marks'
+import { LiveIcon } from './workspace/LiveIcon'
+import { StateMark } from './workspace/StateMark'
+import { useTabFacts } from './workspace/useMark'
 
 export function TabStrip({ tabs, current, onChanged }:
   { tabs: Tab[]; current: string | null; onChanged: () => void }) {
@@ -23,8 +26,7 @@ export function TabStrip({ tabs, current, onChanged }:
           <div key={x.key} onClick={() => select(x.key)} title={x.session || x.title}
             className={`flex h-full max-w-[220px] min-w-[120px] shrink-0 items-center gap-2 border-b-2 pr-1 pl-3 ${
               x.key === current ? 'border-accent font-semibold' : 'border-transparent text-dim hover:bg-hover'}`}>
-            <SessionIcon session={x.session} />
-            <span className={`min-w-0 flex-1 truncate ${x.ended ? 'text-dim' : ''}`}>{x.title}</span>
+            <TabLabel tab={x} />
             <button aria-label={t('common.close')} title={x.session ? t('terminals.tabs.closeKeeps') : t('common.close')}
               onClick={(e) => { e.stopPropagation(); shut(x) }}
               className="grid size-6 shrink-0 place-items-center rounded text-dim hover:bg-hover hover:text-text">
@@ -37,5 +39,19 @@ export function TabStrip({ tabs, current, onChanged }:
           target={{ cluster: tab.cluster, name: tab.session, kind: tab.kind, node: tab.node, title: tab.title }} />
       )}
     </div>
+  )
+}
+
+/** A tab's icon with its live dot, its name, and under it how its session stands (Node gone, Ended, Starting). */
+function TabLabel({ tab }: { tab: Tab }) {
+  const { mark } = useTabFacts(tab)
+  return (
+    <>
+      <LiveIcon mark={mark} session={tab.session} />
+      <span className="flex min-w-0 flex-1 flex-col leading-4">
+        <span className={`truncate ${isDead(mark) ? 'text-faint' : tab.ended ? 'text-dim' : ''}`}>{tab.title}</span>
+        <StateMark mark={mark} small />
+      </span>
+    </>
   )
 }

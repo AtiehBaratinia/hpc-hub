@@ -86,6 +86,15 @@ export function putCluster(c: Cluster) {
   set({ clusters: (snap.clusters ?? []).map((x) => (x.id === c.id ? c : x)) })
 }
 
+/** Hear every change, outside React (the kept tabs watch the clusters' nodes: terminals/workspace/watch.ts). */
+export function watchClusters(fn: (s: Snapshot) => void): () => void {
+  const each = () => fn(snap)
+  subs.add(each)
+  return () => { subs.delete(each) }
+}
+
+export const clusterSnapshot = () => snap
+
 export function useClusters(): Snapshot {
   return useSyncExternalStore((fn) => { subs.add(fn); return () => subs.delete(fn) }, () => snap)
 }

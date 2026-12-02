@@ -8,6 +8,8 @@ import { setNotify } from '../components/terminals/tabNotify'
 import { TabStrip } from '../components/terminals/TabStrip'
 import { TerminalView } from '../components/terminals/TerminalView'
 import { useTabs } from '../components/terminals/useTabs'
+import { NodeWindowHost } from '../components/terminals/workspace/NodeWindow'
+import { BringBackBanners } from '../components/terminals/workspace/Notes'
 import { Button } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/EmptyState'
 import { IconButton } from '../components/ui/IconButton'
@@ -46,6 +48,7 @@ export function Terminals() {
       )}
       <section className="flex min-w-0 flex-1 flex-col">
         {tabs.length > 0 && <TabStrip tabs={tabs} current={current} onChanged={refresh} />}
+        <BringBackBanners />
         <div className="relative min-h-0 flex-1">
           {tabs.map((t) => <TerminalView key={t.key} tab={t} shown={t.key === current} rail />)}
           {!tabs.length && (
@@ -58,6 +61,7 @@ export function Terminals() {
       {creating && live.length > 0 && <NewTerminalDialog live={live} cluster={params.cluster}
         folder={params.folder} onClose={() => setCreating(false)}
         onOpened={() => setTimeout(refresh, 2000)} />}
+      <NodeWindowHost />
     </div>
   )
 }

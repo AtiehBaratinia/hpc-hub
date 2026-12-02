@@ -6,6 +6,7 @@ import { GROUPS, HOME } from '@shared/components/app/pages'
 import { setReportPage } from '@shared/components/report/open'
 import { DemoCrash, PageBoundary } from '@shared/components/report/PageBoundary'
 import { ReportHost } from '@shared/components/report/ReportHost'
+import { startWorkspace } from '@shared/components/terminals/workspace/watch'
 import { Spinner } from '@shared/components/ui/Spinner'
 import { firstPlace, NavProvider, usePhoneNav, type PhonePage } from './nav'
 import { Drawer, phoneTitle } from './parts/Drawer'
@@ -57,6 +58,7 @@ function Screens() {
     [place.page, place.params.tab])
   const shown = place.page === 'terminals'
   useEffect(watchKeyboard, [])  // the page ends above the on-screen keyboard
+  useEffect(() => startWorkspace({ openTabs: false }), [])  // the kept tabs: listed here, opened on a tap
   return (
     <div className="phone-shell flex h-full flex-col pt-[var(--top)]">
       <main className="relative min-h-0 flex-1">

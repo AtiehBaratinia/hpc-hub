@@ -13,6 +13,10 @@ import { chatState } from '@shared/components/chat/useChat'
 import { MonitorBar } from '@shared/components/terminals/MonitorBar'
 import { park } from '@shared/components/terminals/park'
 import { start, type Tab } from '@shared/components/terminals/tabs'
+import { DeadBar } from '@shared/components/terminals/workspace/DeadBar'
+import { EndDock } from '@shared/components/terminals/workspace/EndCard'
+import { isDead } from '@shared/components/terminals/workspace/marks'
+import { useTabFacts } from '@shared/components/terminals/workspace/useMark'
 import { t } from '@shared/i18n'
 import { useGo } from '@shared/nav'
 import { useBackLayer } from '../../nav'
@@ -39,12 +43,15 @@ export function TerminalPane({ tab, shown }: { tab: Tab; shown: boolean }) {
     }
   }, [tab])
 
+  // its session isn't running (its node gone, ended, or coming back): a card says so, the bar under it too
+  const facts = useTabFacts(tab)
+  const card = isDead(facts.mark) || facts.mark === 'waiting' || facts.mark === 'starting'
   const cwd = chatState(tab.key).cwd
   const where = <span className="block truncate text-sm text-dim">{[tab.node, cwd].filter(Boolean).join(' · ')}</span>
 
   return (
     <div className={`absolute inset-0 flex flex-col bg-view ${shown ? '' : 'invisible'}`}>
-      {tab.banners.map((b) => (
+      {tab.banners.filter((b) => !(card && b.id === tab.lost)).map((b) => (
         <div key={b.id} className="flex min-h-11 shrink-0 items-center gap-2 border-b border-line bg-accent/15 py-1 pr-1
           pl-4">
           <span className="min-w-0 flex-1 text-sm break-words">{b.text}</span>
@@ -56,9 +63,11 @@ export function TerminalPane({ tab, shown }: { tab: Tab; shown: boolean }) {
       <div className="relative min-h-0 flex-1">
         <ChatView tab={tab} shown={shown} phone useBack={useBackLayer} toggle={null} title={where}
           onTerminal={() => {}} />
+        {card && <EndDock tab={tab} facts={facts} />}
       </div>
       {tab.session && tab.cluster && <div className="phone-monitor">
-        <MonitorBar cluster={tab.cluster} session={tab.session} node={tab.node} shown={shown} /></div>}
+        {card ? <DeadBar facts={facts} />
+          : <MonitorBar cluster={tab.cluster} session={tab.session} node={tab.node} shown={shown} />}</div>}
     </div>
   )
 }

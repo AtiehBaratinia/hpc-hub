@@ -21,6 +21,10 @@ import { MonitorBar } from './MonitorBar'
 import { park } from './park'
 import { Popover } from './Popover'
 import { start, type Tab } from './tabs'
+import { DeadBar } from './workspace/DeadBar'
+import { EndDock } from './workspace/EndCard'
+import { isDead } from './workspace/marks'
+import { useTabFacts } from './workspace/useMark'
 import { copy, paste, rightClickPastes } from './xterm'
 
 /** One tab's terminal. A Claude or ChatGPT tab can show as a chat too (Chat | Terminal); plain: only ever the
@@ -41,6 +45,9 @@ export function TerminalView({ tab, shown, rail = false, plain = false }: { tab:
     if (v === 'terminal') requestAnimationFrame(() => { tab.fit.fit(); tab.term.focus() })
   }
   const chat = chats && view === 'chat'
+  // its session isn't running (its node gone, ended, or coming back): a card says so, the bar under it too
+  const facts = useTabFacts(tab)
+  const card = isDead(facts.mark) || facts.mark === 'waiting' || facts.mark === 'starting'
 
   useEffect(() => {
     const box = host.current!
@@ -87,7 +94,7 @@ export function TerminalView({ tab, shown, rail = false, plain = false }: { tab:
 
   return (
     <div className={`absolute inset-0 flex flex-col ${shown ? '' : 'invisible'}`}>
-      {tab.banners.map((b) => (
+      {tab.banners.filter((b) => !(card && b.id === tab.lost)).map((b) => (
         <div key={b.id} className="flex min-h-11 shrink-0 items-center gap-3 border-b border-line bg-accent/15 py-1 pr-2 pl-4">
           <span className="min-w-0 flex-1 text-center text-sm">{b.text}</span>
           {b.button && <Button kind="suggested" onClick={b.cluster
@@ -101,9 +108,10 @@ export function TerminalView({ tab, shown, rail = false, plain = false }: { tab:
       <div className="relative flex min-h-0 flex-1 flex-col">
         {rail ? <HistoryFrame tab={tab} shown={shown}>{terminal}</HistoryFrame> : terminal}
         {chat && <ChatView tab={tab} shown={shown} title={title} toggle={toggle} onTerminal={() => setView('terminal')} />}
+        {card && <EndDock tab={tab} facts={facts} />}
       </div>
-      {tab.session && tab.cluster && <MonitorBar cluster={tab.cluster} session={tab.session} node={tab.node}
-        shown={shown} />}
+      {tab.session && tab.cluster && (card ? <DeadBar facts={facts} />
+        : <MonitorBar cluster={tab.cluster} session={tab.session} node={tab.node} shown={shown} />)}
       {menu && (
         <Popover x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
           <MenuItem onClick={() => { setMenu(null); copy(tab, toast) }}>{t('common.copy')}</MenuItem>

@@ -1,0 +1,158 @@
+// Continue on a dead tab, and Get node with sessions ticked under Bring back (the owner's mockup): with no node the
+// real Get a node window opens set to the size of the job that ended; with one, the session comes back on it at once.
+// After Get node the ticked ones wait for the node, then come back one by one.
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { Cluster, Session } from '../../../types/clusters'
+
+const h = vi.hoisted(() => ({
+  calls: [] as [string, Record<string, unknown>][],
+  sessions: {} as Record<string, Session>,
+  open: new Set<string>(),
+  fail: '',
+}))
+
+vi.mock('../../../rpc', () => ({
+  call: vi.fn(async (method: string, params: Record<string, unknown>) => {
+    h.calls.push([method, params])
+    if (method === 'clusters.waiting_node') return { job: '812399' }
+    if (method === 'workspace.read') return { tabs: [], jobs: {}, offered: [], last: '', by: '', updated: 0 }
+    if (method === 'workspace.bring_back') {
+      if (h.fail === params.session) throw new Error('Claude never saved this chat')
+      return { argv: ['ssh'], name: `${params.session}-new`, node: 'n0057' }
+    }
+    return null
+  }),
+  on: () => () => {},
+}))
+vi.mock('../../clusters/store', () => ({
+  clusterSnapshot: () => ({ sessions: h.sessions }),
+  watchClusters: () => () => {},
+}))
+vi.mock('../tabs', () => ({ openTmux: vi.fn() }))
+vi.mock('../tabStore', () => ({
+  getTab: (key: string) => (h.open.has(key) ? { key, banners: [] } : undefined),
+}))
+vi.mock('../banners', () => ({ banner: vi.fn() }))
+vi.mock('./open', () => ({ revive: vi.fn() }))
+vi.mock('./sync', () => ({ noteReplaced: vi.fn() }))
+
+const { continueTab, continueWay } = await import('./continue')
+const { nodeWindowNow, closeNodeWindow } = await import('./askNode')
+const { afterWindow, check } = await import('./run')
+const { getStore, resetStore } = await import('./store')
+const { runMark } = await import('./marks')
+const { openTmux } = await import('../tabs')
+const { revive } = await import('./open')
+
+const CLAUDE = 'hpchub-claude-812345-3f2a9c1e'
+const SHELL = 'hpchub-term-1202-101500'
+const kept = { session: CLAUDE, kind: 'tmux' as const, title: 'Claude · survey', color: '', node: 'n0042',
+  job: '812345', folder: '/home/jdoe/survey', state: 'gone' as const, ended: 1000 }
+const job = { state: 'TIMEOUT', end: 1000, cpus: 8, mem_gb: 32, time: '04:00:00', partition: 'general' }
+const wulver = { id: 'wulver', name: 'Wulver', host: 'wulver.example.edu',
+  profile: { cpus: 2, mem_gb: 8, time: '04:00:00', partition: 'general', account: 'ab12', qos: 'standard' },
+  ask_node: false } as unknown as Cluster
+const flush = () => new Promise((r) => setTimeout(r, 0))
+
+beforeEach(() => {
+  h.calls = []
+  h.sessions = {}
+  h.open = new Set()
+  h.fail = ''
+  resetStore()
+  closeNodeWindow()
+  vi.mocked(openTmux).mockClear()
+  vi.mocked(revive).mockClear()
+})
+
+describe('Continue on a dead tab', () => {
+  it('with no node opens the Get a node window set to the size of the job that ended', () => {
+    continueTab('wulver', wulver, kept, job, '')
+    const w = nodeWindowNow()
+    expect(w?.also).toBe(CLAUDE)
+    expect(w?.cluster.profile).toMatchObject({ cpus: 8, mem_gb: 32, time: '04:00:00', account: 'ab12', qos: 'standard' })
+    expect(h.calls.filter(([m]) => m === 'workspace.bring_back')).toEqual([])
+  })
+
+  it('with a node brings the chat back on it at once, and sends "continue"', async () => {
+    h.open.add(`wulver/${CLAUDE}`)
+    h.sessions = { wulver: { id: 'wulver', state: 'Connected', connected: true, node: 'n0057', job: '812399' } }
+    continueTab('wulver', wulver, kept, job, 'n0057')
+    await flush()
+    expect(h.calls).toContainEqual(['workspace.bring_back', { cluster: 'wulver', session: CLAUDE, message: 'continue' }])
+    expect(revive).toHaveBeenCalledOnce()  // into its old tab
+    expect(nodeWindowNow()).toBeNull()
+    expect(getStore().runs.wulver).toBeUndefined()  // one Continue leaves no note behind
+  })
+
+  it('Open again on a chat that ended by itself sends no message', async () => {
+    h.sessions = { wulver: { id: 'wulver', state: 'Connected', connected: true, node: 'n0057', job: '812399' } }
+    continueTab('wulver', wulver, { ...kept, state: 'ended' }, job, 'n0057', true)
+    await flush()
+    expect(h.calls).toContainEqual(['workspace.bring_back', { cluster: 'wulver', session: CLAUDE, message: '' }])
+    expect(openTmux).toHaveBeenCalledOnce()  // not open here: a new tab
+  })
+
+  it('needs no node for a session that ran on the login node', () => {
+    expect(continueWay({ ...kept, node: '' }, '')).toBe('now')
+    expect(continueWay(kept, '')).toBe('window')
+  })
+})
+
+describe('Get node with sessions ticked', () => {
+  const picks = [{ session: CLAUDE, message: 'continue' }, { session: SHELL, message: '' }]
+
+  it('waits for the node, then brings each back on it, in order', async () => {
+    h.sessions = { wulver: { id: 'wulver', state: 'Connected', connected: true } }
+    afterWindow('wulver', picks, '812345')
+    expect(getStore().runs.wulver).toBeUndefined()  // no request seen yet
+    h.sessions = { wulver: { id: 'wulver', state: 'Requesting compute node', connected: true } }
+    check(h.sessions)
+    expect(runMark(getStore().runs.wulver, CLAUDE)).toBe('waiting')
+    await flush()
+    expect(getStore().runs.wulver.job).toBe('812399')  // the request in the queue, for the banner
+    h.sessions = { wulver: { id: 'wulver', state: 'Connected', connected: true, node: 'n0057', job: '812399' } }
+    check(h.sessions)
+    expect(getStore().runs.wulver.phase).toBe('node')
+    await flush(); await flush()
+    expect(h.calls.filter(([m]) => m === 'workspace.bring_back').map(([, p]) => [p.session, p.message]))
+      .toEqual([[CLAUDE, 'continue'], [SHELL, '']])
+    expect(getStore().runs.wulver).toMatchObject({ phase: 'done', node: 'n0057', done: [CLAUDE, SHELL] })
+  })
+
+  it('brings nothing back when the window closed without asking for a node', () => {
+    vi.useFakeTimers()
+    try {
+      h.sessions = { wulver: { id: 'wulver', state: 'Connected', connected: true } }
+      afterWindow('wulver', picks, '812345')
+      vi.advanceTimersByTime(30000)
+      h.sessions = { wulver: { id: 'wulver', state: 'Requesting compute node', connected: true } }
+      check(h.sessions)
+      expect(getStore().runs.wulver).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('forgets them when the request ends without a node (cancelled)', () => {
+    h.sessions = { wulver: { id: 'wulver', state: 'Requesting compute node', connected: true } }
+    afterWindow('wulver', picks, '812345')
+    check(h.sessions)
+    expect(getStore().runs.wulver.phase).toBe('wait')
+    h.sessions = { wulver: { id: 'wulver', state: 'Connected', connected: true } }
+    check(h.sessions)
+    expect(getStore().runs.wulver).toBeUndefined()
+  })
+
+  it('goes on with the others when one can\'t come back, and says so on its tab', async () => {
+    h.fail = CLAUDE
+    h.open.add(`wulver/${CLAUDE}`)
+    h.sessions = { wulver: { id: 'wulver', state: 'Connected', connected: true, node: 'n0057', job: '812399' } }
+    afterWindow('wulver', picks, '812345')
+    await flush(); await flush()
+    expect(getStore().runs.wulver).toMatchObject({ phase: 'done', done: [SHELL], failed: [CLAUDE] })
+    const { banner } = await import('../banners')
+    expect(vi.mocked(banner).mock.calls[0][1]).toContain('Claude never saved this chat')
+  })
+})

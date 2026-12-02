@@ -11,18 +11,22 @@ import { shortName } from '@shared/components/clusters/loginCopy'
 import { chatAgentOf } from '@shared/components/chat/agents'
 import { useListings, useLive, type Live } from '@shared/components/terminals/data'
 import { ListNote } from '@shared/components/terminals/ListNote'
-import { withOpened } from '@shared/components/terminals/sessionText'
+import { withKept, withOpened } from '@shared/components/terminals/sessionText'
 import { tabKey } from '@shared/components/terminals/tabKey'
 import { setNotify } from '@shared/components/terminals/tabNotify'
 import { select } from '@shared/components/terminals/tabStore'
 import type { Tab } from '@shared/components/terminals/tabs'
 import { useTabs } from '@shared/components/terminals/useTabs'
+import { rowMark, runMark } from '@shared/components/terminals/workspace/marks'
+import { BringBackBanners, SameTag } from '@shared/components/terminals/workspace/Notes'
+import { useStore } from '@shared/components/terminals/workspace/store'
 import { t } from '@shared/i18n'
 import { usePageParams } from '@shared/nav'
 import { AGENT_NAMES } from '@shared/types/terminals'
 import { useBackLayer } from '../nav'
 import { useStart } from '../parts/agents/useStart'
 import { Header } from '../parts/Header'
+import { NodeWindowHost } from '../parts/NodeSheet'
 import { chatAgent } from '../parts/terminal/chatView'
 import { TabBar } from '../parts/terminal/TabBar'
 import { TerminalPane } from '../parts/terminal/TerminalPane'
@@ -70,6 +74,7 @@ export function Terminals({ shown }: { shown: boolean }) {
               <IconBtn icon={RefreshCw} label={t('common.refresh')} onClick={refresh} />
               <Button kind="primary" icon={Plus} onClick={newChat}>{t('phone.sessions.newSession')}</Button>
             </div>
+            <BringBackBanners />
             {!live.length && <div className="h-[50vh]"><EmptyState icon={MessagesSquare}
               title={t('phone.sessions.noneTitle')} text={t('phone.sessions.noneText')} />
             </div>}
@@ -81,6 +86,7 @@ export function Terminals({ shown }: { shown: boolean }) {
       {picking && <NewChat live={live} cluster={picking.cluster} onClose={() => setPicking(null)}
         onPick={(c, agent) => { setPicking(null); void start.open(c.id, c.name, `agent:${agent}`, picking.folder) }} />}
       {start.sheet}
+      <NodeWindowHost />
     </div>
   )
 }
@@ -89,17 +95,24 @@ function ClusterChats({ cluster, listed, tabs, onRefresh }: {
   cluster: Live; listed?: ReturnType<typeof useListings>['listings'][string]; tabs: Tab[]; onRefresh: () => void
 }) {
   const listing = listed?.listing
-  const items = withOpened(listing?.sessions ?? [], tabs, cluster.id)
+  const { spaces, runs } = useStore()
+  const space = spaces[cluster.id]
+  // the tabs the cluster keeps whose session died with its node, or ended, are listed too
+  const items = withKept(withOpened(listing?.sessions ?? [], tabs, cluster.id), space?.tabs ?? [])
   const chats = items.filter((s) => chatAgentOf(s.name))
   const others = items.filter((s) => !chatAgentOf(s.name))
-  const row = (s: (typeof items)[number], chat: boolean) => (
-    <TerminalRow key={s.name} cluster={cluster.id} s={s} nodes={listing?.nodes ?? null} onRefresh={onRefresh}
-      chat={chat} open={tabs.some((x) => x.key === tabKey(cluster.id, s.name))} />
-  )
+  const row = (s: (typeof items)[number], chat: boolean) => {
+    const tab = tabs.find((x) => x.key === tabKey(cluster.id, s.name))
+    const kept = space?.tabs.find((k) => k.session === s.name)
+    const mark = rowMark(!!listing?.sessions.some((x) => x.name === s.name), tab, kept,
+      runMark(runs[cluster.id], s.name))
+    return <TerminalRow key={s.name} cluster={cluster.id} s={s} nodes={listing?.nodes ?? null} onRefresh={onRefresh}
+      chat={chat} open={!!tab} mark={mark} kept={kept} job={kept ? space?.jobs[kept.job] : undefined} />
+  }
   return (
     <div className="mb-2">
-      <h3 className="border-b border-line px-4 pt-4 pb-1.5 text-xs font-semibold tracking-wide text-dim uppercase">
-        {shortName(cluster)}</h3>
+      <h3 className="flex items-center gap-2 border-b border-line px-4 pt-4 pb-1.5 text-xs font-semibold tracking-wide
+        text-dim uppercase">{shortName(cluster)}<SameTag cluster={cluster.id} /></h3>
       {!listing && listed?.error && <ListNote>{listed.error}</ListNote>}
       {!listing && !listed?.error && <ListNote>{t('common.loading')}</ListNote>}
       {listing && !listing.has_tmux && !items.length && <ListNote>{t('phone.sessions.noTmux')}</ListNote>}

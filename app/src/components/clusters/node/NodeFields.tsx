@@ -7,6 +7,7 @@ import { List } from '../../e/List'
 import { NumberRow } from '../../e/NumberRow'
 import { Row } from '../../e/Row'
 import { Segments } from '../../e/Segments'
+import { BringBackSlot } from '../../terminals/workspace/BringBack'
 import { chosen, presets, withGpu } from '../gpus'
 import { queueText } from '../priority'
 import { suText } from '../su'
@@ -99,6 +100,7 @@ export function NodeFields({ cluster, value: p, onChange, onValid, extra = true,
         onShorten={(m) => set({ time: slurmTime(m) })} />}
       {!!p.gpus && gpus.length > 0 && <GpuPart gpus={gpus} limits={limits} value={p} onChange={change} />}
       {su && <List><Row label={t('clusters.node.fields.cost')} sub={su.sub} value={su.value} /></List>}
+      {now && <BringBackSlot cluster={cluster} value={p} onChange={change} />}
       {open && <Queue cluster={cluster} limits={limits} value={p} onChange={change} extra={extra}
         only={p.gpus ? gpuQueues : undefined} hide={p.gpus ? undefined : limits?.gpu_queues}
         onClose={() => setOpen(false)} />}

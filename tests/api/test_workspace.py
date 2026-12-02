@@ -1,0 +1,136 @@
+"""workspace.read, workspace.change and workspace.bring_back on a fake cluster: the tabs looked at again and saved,
+and a session brought back the way Continue on an ended tab does it (chat.where, then tools.agent_start resuming the
+chat in its folder, here with "continue"), a shell opened again in its folder."""
+
+import pytest
+
+from hpc_hub.agents import catalog
+from hpc_hub.api.methods import workspace as methods
+from hpc_hub.compute.slurm import Allocation
+from hpc_hub.core.cluster_settings import AgentSettings
+from hpc_hub.terminals import tmux
+from hpc_hub.terminals import workspace as ws
+
+CHAT = "3f2a9c1e-1111-4222-8333-444455556666"
+CLAUDE = "hpchub-claude-812345-3f2a9c1e"
+CODEX = "hpchub-codex-812345-101500"
+SHELL = "hpchub-term-1202-101500"
+
+
+class Session:
+    def __init__(self, allocation=None):
+        self.ssh, self.allocation = object(), allocation
+
+
+class Hub:
+    def __init__(self, s):
+        self.s = s
+
+    def connected(self, cluster):
+        assert cluster == "wulver"
+        return self.s
+
+
+@pytest.fixture
+def cluster(monkeypatch):
+    """A cluster whose file holds three tabs from job 812345 on n0042; saves are kept in .saved."""
+    state = {"file": ws.change(ws.empty(), [
+        {"session": CLAUDE, "title": "Claude · survey", "node": "n0042", "folder": "/home/jdoe/survey"},
+        {"session": CODEX, "title": "ChatGPT · thesis", "node": "n0042", "job": "812345",
+         "folder": "/home/jdoe/thesis"},
+        {"session": SHELL, "title": "bootstrap", "node": "n0042", "job": "812345", "folder": "/scratch/jdoe/proj"},
+    ], [], "ab12"), "saved": [], "calls": []}
+    s = Session(Allocation("812399", "n0057"))
+    monkeypatch.setattr(methods, "hub", lambda: Hub(s))
+    monkeypatch.setattr(ws, "load", lambda ssh: ws.normal(state["file"]))
+    monkeypatch.setattr(ws, "save", lambda ssh, data: state["saved"].append(ws.normal(data)))
+    return state
+
+
+def test_read_finds_the_sessions_that_died_with_the_node_and_saves_that(cluster, monkeypatch):
+    listing = tmux.Listing("login01", True, [], nodes={"812399": "n0057"}, read=["", "n0057"])
+    monkeypatch.setattr(tmux, "list_sessions", lambda ssh, *also: listing)
+    monkeypatch.setattr(ws, "job_info", lambda ssh, job: {"state": "TIMEOUT", "end": 1764700920, "cpus": 8,
+                                                          "mem_gb": 32, "time": "04:00:00"})
+    got = methods.read("wulver")
+    assert [x["state"] for x in got["tabs"]] == ["gone", "gone", "gone"]
+    assert got["offered"] == [CLAUDE, CODEX, SHELL] and got["last"] == "812345"
+    assert got["jobs"]["812345"]["state"] == "TIMEOUT"
+    assert cluster["saved"] and cluster["saved"][-1]["tabs"][0]["state"] == "gone"
+
+
+def test_read_saves_nothing_when_nothing_changed(cluster, monkeypatch):
+    listing = tmux.Listing("login01", True, [tmux.Session(x, node="n0042") for x in (CLAUDE, CODEX, SHELL)],
+                           nodes={"812345": "n0042"}, read=["", "n0042"])
+    monkeypatch.setattr(tmux, "list_sessions", lambda ssh, *also: listing)
+    for x in cluster["file"]["tabs"]:
+        x["job"] = "812345"
+    assert methods.read("wulver")["offered"] == [] and cluster["saved"] == []
+
+
+def test_change_saves_what_this_computer_opened_and_closed(cluster):
+    got = methods.change("wulver", add=[{"session": "hpchub-term-1202-120000", "title": "latex", "node": "n0057"}],
+                         remove=[CODEX], by="cd34")
+    assert [x["session"] for x in got["tabs"]] == [CLAUDE, SHELL, "hpchub-term-1202-120000"]
+    assert cluster["saved"][-1]["by"] == "cd34"
+
+
+@pytest.fixture
+def started(monkeypatch):
+    calls = []
+    monkeypatch.setattr(methods.chat_methods, "where", lambda cluster, session, title="": (
+        calls.append(("where", session, title)) or {"chat_id": CHAT, "folder": "/home/jdoe/survey"}))
+    monkeypatch.setattr(methods.tool_methods, "agent_start", lambda cluster, agent, **kw: (
+        calls.append(("agent_start", agent, kw))
+        or {"argv": ["ssh"], "name": f"hpchub-{agent}-812399-x", "node": "n0057"}))
+    monkeypatch.setattr(methods.terminal_methods, "command", lambda cluster, **kw: (
+        calls.append(("command", kw)) or {"argv": ["ssh"], "name": "hpchub-term-1202-130000", "node": "n0057"}))
+    return calls
+
+
+def test_a_claude_chat_resumes_in_its_folder_and_gets_continue(cluster, started):
+    methods.bring_back("wulver", CLAUDE)
+    assert started[0] == ("where", CLAUDE, "Claude · survey")
+    assert started[1] == ("agent_start", "claude", {"folder": "/home/jdoe/survey", "chat_id": CHAT, "label": "survey",
+                                                     "task": "continue"})
+
+
+def test_a_chatgpt_chat_resumes_with_the_message_you_wrote(cluster, started):
+    methods.bring_back("wulver", CODEX, "  pick up\nwhere you stopped ")
+    assert started[0] == ("where", CODEX, "ChatGPT · thesis")
+    assert started[1][1] == "codex" and started[1][2]["task"] == "pick up where you stopped"
+    assert started[1][2]["label"] == "thesis"
+
+
+def test_open_again_without_a_message_sends_none(cluster, started):
+    methods.bring_back("wulver", CLAUDE, "")
+    assert started[1][2]["task"] == ""
+
+
+def test_a_shell_opens_again_in_its_folder_on_a_node(cluster, started):
+    methods.bring_back("wulver", SHELL)
+    assert started == [("command", {"new": {"name": "bootstrap", "color": "", "folder": "/scratch/jdoe/proj",
+                                            "node": True}})]
+
+
+def test_a_tab_the_cluster_does_not_keep_is_refused(cluster, started):
+    with pytest.raises(RuntimeError, match="no tab"):
+        methods.bring_back("wulver", "hpchub-term-1111-000000")
+    assert started == []
+
+
+# the resume commands tools.agent_start builds for each agent, with the first message
+
+def test_claude_resumes_the_chat_and_is_told_to_continue():
+    line = catalog.command(catalog.CLAUDE, AgentSettings(), CHAT, "continue")
+    assert line.endswith(f"--resume {CHAT} continue") and "--session-id" not in line
+
+
+def test_chatgpt_resumes_the_chat_and_is_told_to_continue():
+    line = catalog.command(catalog.CODEX, AgentSettings(), "019a2b3c-4d5e-7f00-8111-222233334444", "continue")
+    assert "resume --no-daemon 019a2b3c-4d5e-7f00-8111-222233334444 continue" in line
+
+
+def test_a_message_is_one_quoted_argument():
+    line = catalog.command(catalog.CLAUDE, AgentSettings(), CHAT, "don't stop; rm -rf ~")
+    assert line.endswith(f"--resume {CHAT} 'don'\"'\"'t stop; rm -rf ~'")

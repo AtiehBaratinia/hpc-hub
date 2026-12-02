@@ -126,6 +126,7 @@ const DEMO_GPUS: Record<string, Gpu[]> = {
 export const demoCluster = (id: string) => clusters.find((c) => c.id === id)
 /** Whether a cluster is connected in the demo right now (the usage answers follow it). */
 export const demoConnected = (id: string) => !!sessions.find((s) => s.id === id)?.connected
+export const demoNode = (id: string) => sessions.find((s) => s.id === id)?.node ?? ''
 
 function find<T extends { id: string }>(list: T[], id: string) {
   return list.find((x) => x.id === id)!

@@ -1,0 +1,20 @@
+// Continue (or Open again) on a dead tab: on the node the cluster has now, at once; else the real Get a node window,
+// set to the size of the job that ended, its Bring back listing that tab with the others that died with the node.
+import type { Cluster } from '../../../types/clusters'
+import { openNodeWindow } from './askNode'
+import { chatOf, CONTINUE } from './picks'
+import { continueNow } from './run'
+import type { DeadJob, KeptTab } from './types'
+
+/** now: on the node there is (or the login node, for a session that ran there); window: a node is needed first. */
+export function continueWay(kept: KeptTab, node: string): 'now' | 'window' {
+  return node || !kept.node ? 'now' : 'window'
+}
+
+/** message: what an agent gets once its chat is back ("continue" after Continue, none after Open again). */
+export function continueTab(id: string, cluster: Cluster | undefined, kept: KeptTab, job: DeadJob, node: string,
+  again = false) {
+  const message = chatOf(kept.session) && !again ? CONTINUE : ''
+  if (continueWay(kept, node) === 'now') continueNow(id, kept.session, message)
+  else if (cluster) openNodeWindow(cluster, job, kept.session)
+}
