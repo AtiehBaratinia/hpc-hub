@@ -153,6 +153,17 @@ export function replaceText(key: string, text: string) {
 }
 
 /** Takes the file as it is on the cluster now. keepEdits false drops unsaved edits; the cursor stays. */
+/** A viewer tab (a PDF) as the cluster has it now: the first look only notes the file's sha; a later, different one
+ *  shows it again (a PDF LaTeX just rebuilt). Without the note every look counted as a change, and the PDF was read
+ *  and drawn again every few seconds (2026-12-01: "lots of flickering"). Answers whether it changed. */
+export function viewerSeen(key: string, sha: string): boolean {
+  const f = getFile(key)
+  if (!f?.viewer || !sha || sha === f.sha) return false
+  const changed = f.sha !== ''
+  patch(key, changed ? { sha, version: f.version + 1 } : { sha })
+  return changed
+}
+
 export async function reloadFile(key: string, keepEdits = false): Promise<void> {
   const f = getFile(key)
   if (!f) return

@@ -1,6 +1,6 @@
 import { call } from '../../rpc'
 import type { FileState, SaveResult } from '../../types/code'
-import { getFile, isDirty, markSaved, openFiles, reloadFile } from './store'
+import { getFile, isDirty, markSaved, openFiles, reloadFile, viewerSeen } from './store'
 
 const EVERY = 10_000
 
@@ -69,6 +69,10 @@ async function look(key: string, s: FileState) {
   if (!s.exists) {
     if (reported.get(key) !== 'deleted') emit({ kind: 'deleted', key })
     reported.set(key, 'deleted')
+    return
+  }
+  if (f.viewer) {  // a PDF tab: no text to compare, only whether the file is another one now
+    if (viewerSeen(key, s.sha)) emit({ kind: 'reloaded', key })
     return
   }
   if (s.sha === f.sha) {

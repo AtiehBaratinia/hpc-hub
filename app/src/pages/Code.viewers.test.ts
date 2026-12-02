@@ -29,6 +29,20 @@ describe('the Code page shows PDFs in a tab of their own', () => {
     expect(calls).not.toContain('code.open')
   })
 
+  // 2026-12-01: the watch saw a PDF tab's empty sha as a change every 10 s, and the PDF was read and drawn again
+  it('draws a PDF again only when the file on the cluster really changed', async () => {
+    const { openFile, getFile, viewerSeen } = await import('../components/code/store')
+    await openFile('wulver', '/home/jdoe/survey/fig.pdf')
+    const key = 'wulver:/home/jdoe/survey/fig.pdf'
+    const v = getFile(key)!.version
+    expect(viewerSeen(key, 'sha-a')).toBe(false)  // the first look only notes it
+    expect(viewerSeen(key, 'sha-a')).toBe(false)  // the same file: nothing to draw
+    expect(getFile(key)!.version).toBe(v)
+    expect(viewerSeen(key, 'sha-b')).toBe(true)  // LaTeX rebuilt it: draw the new one
+    expect(getFile(key)!.version).toBe(v + 1)
+    expect(viewerSeen('wulver:/home/jdoe/notes.txt', 'sha-c')).toBe(false)  // not a viewer tab: not this path
+  })
+
   it('draws the PDF viewer in the tab, with no window over the page', () => {
     expect(pane).toContain("file.viewer === 'pdf'")
     expect(pane).toContain('<PdfTab key=')
