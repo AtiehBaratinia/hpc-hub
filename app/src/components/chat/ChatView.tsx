@@ -483,16 +483,23 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
     el.style.height = `${Math.min(el.scrollHeight, 132)}px`
   }, [draft, phone])
 
-  // ChatGPT: its own picker (a model, then a reasoning level) opens as cards here
+  // ChatGPT: its own picker (a model, then a reasoning level) opens as cards here. The model and level come from
+  // the line under its box, which goes away while it works: the last ones seen stay (2026-12-01: "Model Pick", greyed)
+  const seenUsing = useRef<{ model?: string; effort?: string }>({})
+  if (screen?.using?.model) seenUsing.current = screen.using
+  const shownUsing = seenUsing.current
+  const codexBusy = wait || !!screen?.ask || !!screen?.busy
   const codexModel = (
-    <button type="button" disabled={wait || !!screen?.ask || !!screen?.busy} onClick={() => { send('/model').catch(fail) }}
-      title="Opens ChatGPT's model picker here: pick a model, then a reasoning level"
+    <button type="button" aria-disabled={codexBusy} onClick={() => {
+      if (codexBusy) toast(screen?.busy ? 'ChatGPT is working. Change the model when it is done' : 'Answer ChatGPT first')
+      else send('/model').catch(fail)
+    }} title="Pick a model, then a reasoning level, right here"
       className={`flex shrink-0 items-center gap-1.5 rounded-lg border border-line-strong text-sm hover:bg-hover
-        disabled:opacity-50 ${phone ? 'h-9 px-3' : 'h-8 px-2.5'}`}>
-      <span className="text-dim">Model</span><b className="font-semibold">{screen?.using?.model || 'Pick'}</b>
-      {screen?.using?.effort && <><span className="text-dim">· Effort</span>
-        <b className="font-semibold">{screen.using.effort}</b></>}
-      <ChevronDown size={12} />
+        ${phone ? 'h-9 px-3' : 'h-8 px-2.5'}`}>
+      <span className="text-dim">Model</span>
+      <b className="font-semibold">{shownUsing.model ?? 'ChatGPT'}</b>
+      {shownUsing.effort && <><span className="text-dim">·</span><b className="font-semibold">{shownUsing.effort}</b></>}
+      <ChevronDown size={12} className="text-dim" />
     </button>
   )
   const controls = agent.id === 'codex' ? codexModel : agent.controls && <>
