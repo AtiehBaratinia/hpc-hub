@@ -1,5 +1,6 @@
 import { Bot, Code, Cpu, KeyRound, Server, ShieldCheck } from 'lucide-react'
 
+import { t } from '../../../i18n'
 import { summary, type Cluster, type SettingsInfo } from '../../../types/clusters'
 import { ChoiceRow } from '../../e/ChoiceRow'
 import { DUO_OPTIONS, duoMethod } from '../duo'
@@ -18,18 +19,21 @@ export function Overview({ d, info, user, open, onAuthenticator, up, Choice = Ch
   const want = d.request_node_on_connect ?? true
   return <>
     <List>
-      <Row icon={KeyRound} label="Sign-in" value={user || 'Not set'} opens onPress={() => open('login')} />
-      {d.second_factor === 'code' && d.code_setup && <Row icon={ShieldCheck} label="Authenticator app" opens
+      <Row icon={KeyRound} label={t('clusters.settings.parts.login')} value={user || t('clusters.settings.overview.notSet')}
+        opens onPress={() => open('login')} />
+      {d.second_factor === 'code' && d.code_setup && <Row icon={ShieldCheck}
+        label={t('clusters.settings.overview.authenticator')} opens
         onPress={onAuthenticator} />}
       {d.second_factor !== 'code' && <Choice label="Duo" value={duoMethod(d.duo_answer)} options={DUO_OPTIONS}
         onChange={(duo_answer) => up({ duo_answer })} />}
-      <Row icon={Cpu} label="Compute node" sub={want ? summary(d.profile) : 'Off'} opens
-        onPress={() => open('compute')} />
+      <Row icon={Cpu} label={t('clusters.settings.parts.compute')}
+        sub={want ? summary(d.profile) : t('clusters.settings.overview.off')} opens onPress={() => open('compute')} />
     </List>
-    <Section title="Advanced" note="Changes apply the next time you connect.">
-      <Row icon={Server} label="Server and VPN" value={d.host} opens onPress={() => open('server')} />
-      {d.vscode && <Row icon={Code} label="VS Code job" opens onPress={() => open('vscode')} />}
-      {!!info.agents.length && <Row icon={Bot} label="Agents" sub={info.agents.map((a) => a.name).join(', ')} opens
+    <Section title={t('clusters.settings.overview.advanced')} note={t('clusters.settings.overview.advancedNote')}>
+      <Row icon={Server} label={t('clusters.settings.parts.server')} value={d.host} opens
+        onPress={() => open('server')} />
+      {d.vscode && <Row icon={Code} label={t('clusters.settings.parts.vscode')} opens onPress={() => open('vscode')} />}
+      {!!info.agents.length && <Row icon={Bot} label={t('clusters.settings.parts.agents')} sub={info.agents.map((a) => a.name).join(', ')} opens
         onPress={() => open('agents')} />}
     </Section>
   </>

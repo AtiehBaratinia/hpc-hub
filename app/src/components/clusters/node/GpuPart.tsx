@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { t } from '../../../i18n'
 import type { Limits, Profile } from '../../../types/clusters'
 import { NumberRow } from '../../e/NumberRow'
 import { Row } from '../../e/Row'
@@ -32,12 +33,14 @@ export function GpuPart({ gpus, limits, value: p, onChange }:
   }
   const blocked = fitting(need, gpus, caps).filter((f) => f.blocked).map((f) => f.gpu.label)
   return (
-    <Section title="GPU">
-      <NumberRow label="GPU memory you need" unit="GB" value={need} max={biggest || null} onChange={changeNeed} />
-      <NumberRow label="GPUs" unit="GPUs" showUnit={false} value={p.gpus ?? 1} max={countMax}
-        onChange={changeCount} />
-      <Row label="You get" value={g ? fitName({ gpu: g, count: p.gpus ?? 1, blocked: false }) : 'None'}
-        sub={blocked.length ? `${[...new Set(blocked)].join(', ')} needs another priority, under Queue and priority`
+    <Section title={t('clusters.node.gpu.title')}>
+      <NumberRow label={t('clusters.node.gpu.need')} unit={t('clusters.node.fields.gb')} value={need}
+        max={biggest || null} onChange={changeNeed} />
+      <NumberRow label={t('clusters.node.gpu.gpus')} unit={t('clusters.node.gpu.gpus')} showUnit={false}
+        value={p.gpus ?? 1} max={countMax} onChange={changeCount} />
+      <Row label={t('clusters.node.gpu.youGet')}
+        value={g ? fitName({ gpu: g, count: p.gpus ?? 1, blocked: false }) : t('clusters.node.gpu.none')}
+        sub={blocked.length ? t('clusters.node.gpu.blocked', { gpus: [...new Set(blocked)].join(', ') })
           : undefined} />
     </Section>
   )

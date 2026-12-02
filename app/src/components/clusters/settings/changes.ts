@@ -1,9 +1,16 @@
+import { t } from '../../../i18n'
 import type { Cluster, SettingsInfo } from '../../../types/clusters'
 
 export type Part = '' | 'login' | 'compute' | 'server' | 'vscode' | 'agents'
 
-export const TITLES: Record<Exclude<Part, ''>, string> = { login: 'Sign-in', compute: 'Compute node',
-  server: 'Server and VPN', vscode: 'VS Code job', agents: 'Agents' }
+/** Each section's title, read from the text when it is shown (getters, so the text is never frozen at import). */
+export const TITLES: Record<Exclude<Part, ''>, string> = {
+  get login() { return t('clusters.settings.parts.login') },
+  get compute() { return t('clusters.settings.parts.compute') },
+  get server() { return t('clusters.settings.parts.server') },
+  get vscode() { return t('clusters.settings.parts.vscode') },
+  get agents() { return t('clusters.settings.parts.agents') },
+}
 
 /** advanced: the old flag for the second half of a section (Sign-in's is Server and VPN). */
 export function firstPart(start: string, advanced: boolean): Part {

@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState } from 'react'
 
+import { t } from '../../../i18n'
 import type { Profile } from '../../../types/clusters'
 import { DurationRow } from '../../e/DurationRow'
 import { List } from '../../e/List'
@@ -71,30 +72,33 @@ export function NodeFields({ cluster, value: p, onChange, onValid, extra = true,
   return (
     <>
       <div className="px-5 pb-4">
-        <Segments label="Size" value={p.gpus && quick.some((x) => x.id === 'gpu') ? 'gpu' : on}
+        <Segments label={t('clusters.node.fields.size')} value={p.gpus && quick.some((x) => x.id === 'gpu') ? 'gpu' : on}
           options={quick.map((x) => [x.id, x.label] as const)} onChange={pickSize} />
       </div>
       <List>
-        <NumberRow label="Cores" unit="cores" showUnit={false} value={p.cpus} min={fewest} max={limits?.cores}
-          note={fewest > 1 ? `At least ${fewest} for ${p.mem_gb} GB of memory here` : undefined}
+        <NumberRow label={t('clusters.node.fields.cores')} unit={t('clusters.node.fields.coresUnit')} showUnit={false}
+          value={p.cpus} min={fewest} max={limits?.cores}
+          note={fewest > 1 ? t('clusters.node.fields.fewestCores', { n: fewest, gb: p.mem_gb }) : undefined}
           onChange={(n) => set({ cpus: n })} />
-        <NumberRow label="Memory" unit="GB" value={p.mem_gb} max={limits?.memory_gb}
-          note={perCore ? `Each core comes with up to ${+perCore.toFixed(1)} GB here, so more memory adds cores` : undefined}
+        <NumberRow label={t('clusters.node.fields.memory')} unit={t('clusters.node.fields.gb')} value={p.mem_gb}
+          max={limits?.memory_gb}
+          note={perCore ? t('clusters.node.fields.perCore', { gb: +perCore.toFixed(1) }) : undefined}
           onChange={(n) => set({ mem_gb: n, cpus: Math.max(p.cpus, coresFor(n, perCore)) })} />
-        <DurationRow label="Time" minutes={minutes(p.time) ?? 240} max={limits?.longest}
+        <DurationRow label={t('clusters.node.fields.time')} minutes={minutes(p.time) ?? 240} max={limits?.longest}
           onChange={(m) => set({ time: slurmTime(Math.max(1, m)) })} />
-        <Row label="Queue and priority" value={queue} opens onPress={() => setOpen(true)} />
+        <Row label={t('clusters.node.fields.queue')} value={queue} opens onPress={() => setOpen(true)} />
       </List>
-      {refused && <p role="alert" className="px-5 pb-3 text-sm font-semibold text-bad">{refused} Pick another queue.</p>}
+      {refused && <p role="alert" className="px-5 pb-3 text-sm font-semibold text-bad">
+        {t('clusters.node.fields.refused', { why: refused })}</p>}
       {!refused && limits?.qos_note && <p className="px-5 pb-3 text-sm text-dim">{limits.qos_note}</p>}
       {gpuOnly && (p.gpus
-        ? <p className="px-5 pb-3 text-sm text-dim">The {p.partition} queue is for GPU jobs, so this asks for a GPU.</p>
-        : <p role="alert" className="px-5 pb-3 text-sm font-semibold text-bad">The {p.partition} queue is for GPU jobs.
-          Pick the GPU size, or another queue.</p>)}
+        ? <p className="px-5 pb-3 text-sm text-dim">{t('clusters.node.fields.gpuQueueAsks', { queue: p.partition })}</p>
+        : <p role="alert" className="px-5 pb-3 text-sm font-semibold text-bad">
+          {t('clusters.node.fields.gpuQueueOnly', { queue: p.partition })}</p>)}
       {now && <MaintenanceNote cluster={cluster} asked={minutes(p.time) ?? 240}
         onShorten={(m) => set({ time: slurmTime(m) })} />}
       {!!p.gpus && gpus.length > 0 && <GpuPart gpus={gpus} limits={limits} value={p} onChange={change} />}
-      {su && <List><Row label="Cost" sub={su.sub} value={su.value} /></List>}
+      {su && <List><Row label={t('clusters.node.fields.cost')} sub={su.sub} value={su.value} /></List>}
       {open && <Queue cluster={cluster} limits={limits} value={p} onChange={change} extra={extra}
         only={p.gpus ? gpuQueues : undefined} hide={p.gpus ? undefined : limits?.gpu_queues}
         onClose={() => setOpen(false)} />}

@@ -1,3 +1,4 @@
+import { t } from '../../../i18n'
 import type { AgentId, AgentSettings, Cluster, SettingsInfo } from '../../../types/clusters'
 import { agentIcon } from '../../agents/AgentIcon'
 import { SelectField } from '../../e/SelectField'
@@ -14,7 +15,8 @@ export function AgentsPart({ d, agents, up }: {
     if (!s) return null
     return (
       <Section key={a.id} title={a.name} icon={agentIcon(a.id)}>
-        <ToggleRow label="Its own compute node" sub={s.new_node ? undefined : 'Runs on the node you have.'}
+        <ToggleRow label={t('clusters.settings.agents.ownNode')}
+          sub={s.new_node ? undefined : t('clusters.settings.agents.ownNodeOff')}
           checked={s.new_node} onChange={(new_node) => upAgent(a.id, { new_node })} />
         {a.remote_label && <ToggleRow label={a.remote_label} sub={a.remote_hint} checked={s.remote}
           onChange={(remote) => upAgent(a.id, { remote })} />}
@@ -25,7 +27,8 @@ export function AgentsPart({ d, agents, up }: {
           </div>
         ))}
         <div className="border-b border-line px-5 pb-2">
-          <Field label="Folder it starts in" value={s.workdir === '~' ? '' : s.workdir} placeholder="Home folder"
+          <Field label={t('clusters.settings.agents.folder')} value={s.workdir === '~' ? '' : s.workdir}
+            placeholder={t('clusters.settings.agents.homeFolder')}
             onChange={(e) => upAgent(a.id, { workdir: e.target.value || '~' })} />
         </div>
       </Section>

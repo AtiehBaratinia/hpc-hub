@@ -1,3 +1,4 @@
+import { t } from '../../../i18n'
 import type { Maintenance } from '../../../types/clusters'
 
 const MARGIN = 10  // minutes: the job still has to start, and Slurm wants it finished before maintenance
@@ -12,5 +13,6 @@ export const runsInto = (m: Maintenance, asked: number) => m.active || asked > s
 export function whenText(m: Maintenance): string {
   const d = new Date(m.start)
   const day = d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
-  return `${day} at ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} ${m.tz}`.trim()
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  return t('clusters.node.maintenance.when', { day, time, tz: m.tz }).trim()
 }

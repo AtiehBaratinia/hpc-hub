@@ -1,3 +1,4 @@
+import { t } from '../../../i18n'
 import type { Limits, Profile } from '../../../types/clusters'
 import { inRange } from '../../e/range'
 import { gpuName, isPreset, type Gpu, type GpuFit, type Preset } from '../gpus'
@@ -19,4 +20,5 @@ export const sizeOf = (p: Profile, quick: Preset[], last?: string) =>
   ?? (p.gpus ? 'gpu' : p.cpus >= 8 ? 'medium' : 'small')
 
 export const fitName = (f: GpuFit) =>
-  (f.count === 1 ? gpuName(f.gpu) : `${f.count} × ${f.gpu.label}, ${f.count * f.gpu.memory_gb} GB`)
+  (f.count === 1 ? gpuName(f.gpu)
+    : t('clusters.node.fit.many', { count: f.count, gpu: f.gpu.label, gb: f.count * f.gpu.memory_gb }))

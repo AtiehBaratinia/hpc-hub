@@ -436,5 +436,129 @@
       "space": "Space",
       "copy": "Copy"
     }
+  },
+  "settings": {
+    "username": "Username",
+    "forgetLabel": "Forget {label}",
+    "parts": {
+      "login": "Sign-in",
+      "compute": "Compute node",
+      "server": "Server and VPN",
+      "vscode": "VS Code job",
+      "agents": "Agents"
+    },
+    "dialog": {
+      "title": "{name} settings",
+      "saved": "{name} settings saved",
+      "passwordRemoved": "Saved password removed",
+      "labelForgotten": "{label} forgotten",
+      "signedIn": "Signed in as {name}. Connecting to {cluster}",
+      "leaveTitle": "Throw away your changes?",
+      "keepEditing": "Keep editing",
+      "throwAway": "Throw away",
+      "forgetTitle": "Forget your {label}?",
+      "forgetKeyBody": "You'll type it next time you connect. Your key stays on this computer."
+    },
+    "overview": {
+      "notSet": "Not set",
+      "authenticator": "Authenticator app",
+      "off": "Off",
+      "advanced": "Advanced",
+      "advancedNote": "Changes apply the next time you connect."
+    },
+    "agents": {
+      "ownNode": "Its own compute node",
+      "ownNodeOff": "Runs on the node you have.",
+      "folder": "Folder it starts in",
+      "homeFolder": "Home folder"
+    },
+    "compute": {
+      "reuse": "Reuse a node you already have",
+      "reuseSub": "One an agent or VS Code got earlier.",
+      "onConnect": "Get a compute node when I connect",
+      "onConnectSub": "Your terminals and agents run there.",
+      "askSub": "Shows the node window when you connect."
+    },
+    "server": {
+      "builtInWindow": "Built-in window",
+      "host": "Login host",
+      "sshPort": "SSH port",
+      "vpn": "VPN",
+      "useVpn": "Use VPN",
+      "gateway": "Gateway",
+      "signInWith": "Sign in with",
+      "protocol": "Protocol",
+      "splitTunnel": "Split tunnel",
+      "splitTunnelSub": "Only the domains and networks below go through this VPN.",
+      "domains": "VPN domains",
+      "networks": "VPN networks, space separated",
+      "userAgent": "User agent (optional)",
+      "group": "Group (optional)",
+      "vpnLogin": "VPN login",
+      "sameLogin": "Same login as the cluster",
+      "vpnUsername": "VPN username",
+      "vpnPassword": "VPN password",
+      "samePassword": "Same as the cluster password"
+    },
+    "vscode": {
+      "none": "No VS Code settings here.",
+      "runsFirst": "Runs first",
+      "command": "Command",
+      "folder": "Folder it opens",
+      "homeFolder": "Home folder",
+      "openIn": "Open in",
+      "app": "VS Code app",
+      "browser": "Browser",
+      "openAuto": "Open automatically",
+      "openAutoSub": "When the tunnel is ready, and the GitHub sign-in page.",
+      "ownNode": "Its own node"
+    }
+  },
+  "node": {
+    "fields": {
+      "size": "Size",
+      "cores": "Cores",
+      "coresUnit": "cores",
+      "fewestCores": "At least {n} for {gb} GB of memory here",
+      "memory": "Memory",
+      "gb": "GB",
+      "perCore": "Each core comes with up to {gb} GB here, so more memory adds cores",
+      "time": "Time",
+      "queue": "Queue and priority",
+      "refused": "{why} Pick another queue.",
+      "gpuQueueAsks": "The {queue} queue is for GPU jobs, so this asks for a GPU.",
+      "gpuQueueOnly": "The {queue} queue is for GPU jobs. Pick the GPU size, or another queue.",
+      "cost": "Cost"
+    },
+    "gpu": {
+      "title": "GPU",
+      "need": "GPU memory you need",
+      "gpus": "GPUs",
+      "youGet": "You get",
+      "none": "None",
+      "blocked": "{gpus} needs another priority, under Queue and priority"
+    },
+    "fit": {
+      "many": "{count} × {gpu}, {gb} GB"
+    },
+    "maintenance": {
+      "when": "{day} at {time} {tz}",
+      "underWay": "Maintenance is under way. New jobs wait until it is over.",
+      "shorten": "Shorten to {time}",
+      "keep": "Keep {time} and wait",
+      "starts": "Maintenance starts {when}.",
+      "wontFit": "A {time} job can't finish before then, so it would wait until maintenance is over.",
+      "canStart": "Shortened, it can start now."
+    },
+    "queue": {
+      "title": "Queue and priority",
+      "extra": "Extra options",
+      "upToTime": "up to {time}",
+      "upToCores": "up to {n} cores",
+      "upToMemory": "up to {gb} GB memory",
+      "upToMemoryPerNode": "up to {gb} GB memory per node",
+      "wholeNodes": "You always get whole nodes, even if you ask for fewer cores",
+      "canBeStopped": "Other jobs can stop yours"
+    }
   }
 }

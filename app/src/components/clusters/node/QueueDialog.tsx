@@ -1,5 +1,6 @@
 import { createContext } from 'react'
 
+import { t } from '../../../i18n'
 import type { Limits, Profile } from '../../../types/clusters'
 import { EDialog } from '../../e/EDialog'
 import { Field } from '../../e/Field'
@@ -13,13 +14,13 @@ export function QueueDialog({ cluster, limits, value: p, onChange, onClose, extr
 }) {
   const set = (change: Partial<Profile>) => onChange({ ...p, ...change })
   return (
-    <EDialog title="Queue and priority" width={440} onClose={onClose}
-      actions={<MainButton onClick={onClose}>Done</MainButton>}>
+    <EDialog title={t('clusters.node.queue.title')} width={440} onClose={onClose}
+      actions={<MainButton onClick={onClose}>{t('common.done')}</MainButton>}>
       <QueuePickers cluster={cluster} limits={limits} queue={p.partition} qos={p.qos ?? ''} onQueue={(partition) => set({ partition })}
         only={only} hide={hide}
         onQos={(qos) => set({ qos })} account={p.account ?? ''} onAccount={(account) => set({ account })} />
       <div className="px-5 pt-3">
-        {extra && <Field label="Extra options" value={p.extra_args ?? ''} placeholder="--constraint=intel"
+        {extra && <Field label={t('clusters.node.queue.extra')} value={p.extra_args ?? ''} placeholder="--constraint=intel"
           onChange={(e) => set({ extra_args: e.target.value })} />}
       </div>
     </EDialog>

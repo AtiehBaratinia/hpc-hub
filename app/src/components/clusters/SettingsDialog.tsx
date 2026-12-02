@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Cluster, SettingsInfo } from '../../types/clusters'
 import { ConfirmDialog } from '../e/ConfirmDialog'
@@ -49,7 +50,7 @@ export function SettingsDialog({ cluster, hint, onClose, start = '', advanced = 
   const changed = (!!base && JSON.stringify(d) !== JSON.stringify(base)) || login.changed || !!vpnPassword
     || (!!saved && vpnUser !== saved.vpn.username)
   const close = () => (changed ? setOpen('leave') : onClose())
-  const label = d.username_label || 'Username'
+  const label = d.username_label || t('clusters.settings.username')
 
   async function save() {
     setBusy(true)
@@ -61,7 +62,7 @@ export function SettingsDialog({ cluster, hint, onClose, start = '', advanced = 
         await call('clusters.set_login', { cluster: d.id, kind: 'vpn', username: vpnUser, password: vpnPassword,
           remember })
       }
-      toast(`${shortName(d)} settings saved`)
+      toast(t('clusters.settings.dialog.saved', { name: shortName(d) }))
       onClose()
     } catch (e) {
       setError((e as Error).message)
@@ -79,7 +80,7 @@ export function SettingsDialog({ cluster, hint, onClose, start = '', advanced = 
         login.setUser(''); setVpnUser('')
       }
       login.setPassword(''); setVpnPassword('')
-      toast(keep ? 'Saved password removed' : `${label} forgotten`)
+      toast(keep ? t('clusters.settings.dialog.passwordRemoved') : t('clusters.settings.dialog.labelForgotten', { label }))
     } catch (e) {
       toast((e as Error).message)
     }
@@ -88,7 +89,7 @@ export function SettingsDialog({ cluster, hint, onClose, start = '', advanced = 
   function keyDone(name: string) {
     setOpen(null)
     onClose()
-    toast(`Signed in as ${name}. Connecting to ${shortName(d)}`)
+    toast(t('clusters.settings.dialog.signedIn', { name, cluster: shortName(d) }))
     call('clusters.connect', { cluster: d.id }).catch((e: Error) => toast(e.message))
   }
 
@@ -106,22 +107,23 @@ export function SettingsDialog({ cluster, hint, onClose, start = '', advanced = 
   const back = () => setPart('')
   return (
     <>
-      <EDialog title={part ? TITLES[part] : `${cluster.name} settings`} width={580} onClose={close}
-        onBack={part ? back : undefined}
-        actions={part && part !== entry ? <MainButton onClick={back}>Done</MainButton>
-          : <MainButton disabled={busy || !saved || !info} onClick={save}>Save</MainButton>}>
+      <EDialog title={part ? TITLES[part] : t('clusters.settings.dialog.title', { name: cluster.name })} width={580}
+        onClose={close} onBack={part ? back : undefined}
+        actions={part && part !== entry ? <MainButton onClick={back}>{t('common.done')}</MainButton>
+          : <MainButton disabled={busy || !saved || !info} onClick={save}>{t('common.save')}</MainButton>}>
         {hint && (part === '' || part === 'login') && <DialogNote>{hint}</DialogNote>}
         {(error || login.failed) && <DialogNote error report={error || undefined}>{error || login.failed}</DialogNote>}
         <div className="pb-3">{pages[part]}</div>
       </EDialog>
-      {open === 'leave' && <ConfirmDialog title="Throw away your changes?" danger keep="Keep editing"
-        confirm="Throw away" onClose={() => setOpen(null)} onConfirm={onClose} />}
+      {open === 'leave' && <ConfirmDialog title={t('clusters.settings.dialog.leaveTitle')} danger
+        keep={t('clusters.settings.dialog.keepEditing')} confirm={t('clusters.settings.dialog.throwAway')} onClose={() => setOpen(null)} onConfirm={onClose} />}
       {open === 'key' && <KeySetupDialog cluster={d} onClose={() => setOpen(null)} onDone={keyDone} />}
       {open === 'code' && <AuthenticatorHelp cluster={d} onClose={() => setOpen(null)} />}
-      {open === 'forget' && <ConfirmDialog danger title={d.key_page ? `Forget your ${label}?` : copy.forgetTitle(d)}
-        keep={copy.keep} confirm={d.key_page ? `Forget ${label}` : copy.forget} onConfirm={forget}
-        onClose={() => setOpen(null)}
-        text={d.key_page ? "You'll type it next time you connect. Your key stays on this computer."
+      {open === 'forget' && <ConfirmDialog danger
+        title={d.key_page ? t('clusters.settings.dialog.forgetTitle', { label }) : copy.forgetTitle(d)}
+        keep={copy.keep} confirm={d.key_page ? t('clusters.settings.forgetLabel', { label }) : copy.forget}
+        onConfirm={forget} onClose={() => setOpen(null)}
+        text={d.key_page ? t('clusters.settings.dialog.forgetKeyBody')
           : copy.forgetBody(label)} />}
     </>
   )
