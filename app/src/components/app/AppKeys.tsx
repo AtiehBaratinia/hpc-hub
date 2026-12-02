@@ -1,6 +1,7 @@
-// The app menu's commands and their keys (menu/commands.ts): the ☰ menu on Windows and Linux, the Mac's menu bar, one
-// key listener for both, and the windows the commands open (Settings, Keyboard shortcuts, About, Export, Import).
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+// The app menu's commands and their keys (menu/commands.ts): the optional menu bar on Windows and Linux, the Mac's own
+// menu bar, one key listener for all, and the windows the commands open (Settings, Keyboard shortcuts, About, Export,
+// Import). The window's content goes under the menu bar (children).
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 
 import { t } from '../../i18n'
 import { call } from '../../rpc'
@@ -13,14 +14,14 @@ import { setMonitorBar, useEnabled } from '../terminals/monitorBarSetting'
 import { useToast } from '../useToast'
 import { AboutDialog, DOCS, SOURCE } from './About'
 import { ExportDialog, ImportDialog } from './BackupFileDialog'
-import { MenuLayer } from './menu/AppMenu'
 import { command, commandFor, menuRows, type Actions, type MenuContext } from './menu/commands'
 import { edit, fullScreen, restoreZoom, sendKey, zoom } from './menu/doing'
 import { OS } from './menu/keys'
 import { nativeKeys, useNativeMenu } from './menu/nativeMenu'
-import { altTap } from './menu/nav'
+import { MenuBar } from './menu/MenuBar'
+import { altTap, altTapDoes } from './menu/nav'
 import { ShortcutsDialog } from './menu/ShortcutsDialog'
-import { closeMenu, focusButton, hasMenuButton, isOpen, trackFocus } from './menu/store'
+import { closeMenu, focusBar, isOpen, menuBarShown, trackFocus, useMenuState } from './menu/store'
 import { onOpenSettings } from './openSettings'
 import { openLink } from './openLink'
 import type { Page } from './pages'
@@ -37,10 +38,11 @@ const useAppearance = () => useSyncExternalStore(onAppearance, getAppearance)
 
 type Open = '' | 'shortcuts' | 'about' | 'export' | 'import'
 
-export function AppKeys({ settings, onSettings, onClose, onExperimental, page, go, sidebar, onSidebar, experiments }: {
+export function AppKeys({ settings, onSettings, onClose, onExperimental, page, go, sidebar, onSidebar, experiments,
+  children }: {
   settings: boolean; onSettings: () => void; onClose: () => void; onExperimental: (e: Experiments) => void
   page: Page; go: (p: Page, params?: Record<string, string>) => void; sidebar: boolean; onSidebar: () => void
-  experiments: Experiments
+  experiments: Experiments; children: ReactNode
 }) {
   const quit = useQuit()
   const toast = useToast()
@@ -48,8 +50,10 @@ export function AppKeys({ settings, onSettings, onClose, onExperimental, page, g
   const [node, setNode] = useState<Cluster | null>(null)
   const { clusters, sessions, cluster } = useActiveCluster()
   const update = useUpdateState()
+  useMenuState()  // the Menu bar setting: drawn again when it changes
+  const bar = menuBarShown()
   const context: MenuContext = { os: OS, page, sidebar, monitorBar: useEnabled(), appearance: useAppearance(), update,
-    papers: experiments.papers }
+    papers: experiments.papers, menuBar: bar }
 
   useEffect(() => onOpenSettings(onSettings), [onSettings])
   useEffect(() => { restoreZoom(); return trackFocus() }, [])
@@ -117,7 +121,8 @@ export function AppKeys({ settings, onSettings, onClose, onExperimental, page, g
   // The keys: one listener for every command. Terminals keep their keys: in one, only the commands marked terminal
   // are taken before it (going to a page, a new terminal, the sidebar, zoom, full screen, help); everything else the
   // terminal gets first, and the app only what it leaves (a page's own key, like the editor's Ctrl+/, wins the same
-  // way). Only a lone Alt tap opens the menu, so Alt+B and Alt+F still move by word in a shell.
+  // way). Only a lone Alt tap goes to the menu bar, so Alt+B and Alt+F still move by word in a shell; with the bar off
+  // the tap does nothing at all (it never takes the focus).
   useEffect(() => {
     const tap = altTap()
     const handle = (e: KeyboardEvent, terminal: boolean) => {
@@ -135,10 +140,12 @@ export function AppKeys({ settings, onSettings, onClose, onExperimental, page, g
     }
     const after = (e: KeyboardEvent) => { if (e.isTrusted && !e.defaultPrevented) handle(e, false) }
     const up = (e: KeyboardEvent) => {
-      if (!tap.up(e) || !hasMenuButton) return
+      if (!tap.up(e)) return
+      const does = altTapDoes(menuBarShown(), isOpen(), windowOpen())
+      if (does === 'nothing') return
       e.preventDefault()
-      if (isOpen()) closeMenu()
-      else if (!windowOpen()) focusButton()
+      if (does === 'close') closeMenu()
+      else focusBar()
     }
     const cancel = () => tap.cancel()
     window.addEventListener('keydown', before, true)
@@ -157,7 +164,10 @@ export function AppKeys({ settings, onSettings, onClose, onExperimental, page, g
 
   return (
     <>
-      {hasMenuButton && <MenuLayer rows={menuRows(context)} onRun={run} />}
+      <div className="flex h-full flex-col">
+        {bar && <MenuBar rows={menuRows(context)} onRun={run} />}
+        {children}
+      </div>
       {settings && <PreferencesDialog onClose={onClose} onExperimental={onExperimental}
         onDisconnectAndQuit={() => { onClose(); void quit.disconnectAndQuit() }}
         onReset={(kind) => { onClose(); void quit.resetAndQuit(kind) }} />}

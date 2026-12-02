@@ -141,7 +141,10 @@
       "reset": "Reset HPC Hub",
       "resetNote": "Signs you out and erases saved logins, settings and data, as if HPC Hub were just installed.",
       "uninstall": "Uninstall HPC Hub",
-      "uninstallNote": "Removes HPC Hub from this computer."
+      "uninstallNote": "Removes HPC Hub from this computer.",
+      "window": "Window",
+      "menuBar": "Menu bar",
+      "menuBarNote": "Shows File, Edit, View, Go and Help across the top of the window."
     },
     "links": {
       "system": "System browser",
@@ -653,14 +656,13 @@
       "lockOffText": "Claude takes messages without a code again."
     },
     "menu": {
-      "button": "Menu",
-      "buttonTip": "Menu (Alt)",
       "file": "File",
       "edit": "Edit",
       "view": "View",
       "go": "Go",
       "help": "Help",
       "window": "Window",
+      "bar": "Menu bar",
       "newTerminal": "New terminal",
       "startAgent": "Start agent…",
       "newProject": "New project…",

@@ -1,15 +1,17 @@
-// The ☰ menu's state, outside React: the button may sit in the sidebar or in the page's top bar, the menu itself is
-// drawn once over the window (AppMenu.tsx), and the key listener (AppKeys.tsx) opens and closes it.
+// The menu bar's state, outside React: the bar draws it (MenuBar.tsx) and the key listener (AppKeys.tsx) opens and
+// closes it. The bar is optional (Settings > Advanced > Menu bar, off by default: 2026-12-02, the owner: "remove the
+// hamburger, just keep the second design, but it should be optional").
 import { useSyncExternalStore } from 'react'
 
 import { inTauri, isMac } from '../platform'
-import { opened, type Nav } from './nav'
+import type { Nav } from './nav'
 
-/** Windows and Linux, and the plain-browser demo on any system: the ☰ button. The Mac app has its menu bar. */
-export const hasMenuButton = !(isMac && inTauri)
+/** Windows and Linux, and the plain-browser demo on any system, can show the menu bar. The Mac app has the Mac's own
+ *  menu bar instead, always. */
+export const canShowMenuBar = !(isMac && inTauri)
 
-type State = { nav: Nav | null; ring: boolean }  // ring: the button has the focus from an Alt tap (shows its ring)
-let state: State = { nav: null, ring: false }
+type State = { nav: Nav | null; on: boolean }  // on: the Menu bar setting
+let state: State = { nav: null, on: false }
 const subs = new Set<() => void>()
 const set = (next: Partial<State>) => { state = { ...state, ...next }; subs.forEach((fn) => fn()) }
 
@@ -19,13 +21,13 @@ export const useMenuState = () =>
 export const setNav = (nav: Nav | null) => set({ nav })
 export const isOpen = () => state.nav !== null
 
-/** The buttons on screen (the last one shown is the one used). */
-const buttons: HTMLElement[] = []
-export function addButton(el: HTMLElement): () => void {
-  buttons.push(el)
-  return () => { buttons.splice(buttons.indexOf(el), 1) }
+/** Settings > Advanced > Menu bar (preferences menu_bar). Turned off, an open menu closes. */
+export function setMenuBar(on: boolean) {
+  if (on === state.on) return
+  set(on ? { on } : { on, nav: null })
 }
-export const button = (): HTMLElement | null => buttons[buttons.length - 1] ?? null
+/** The bar is on screen: the setting is on, on a system that can show it. */
+export const menuBarShown = () => state.on && canShowMenuBar
 
 /** Where the focus was before the menu took it: a command goes back there (the editor, the terminal, a text box). */
 let before: HTMLElement | null = null
@@ -48,24 +50,15 @@ export function restoreFocus() {
   else (document.activeElement as HTMLElement | null)?.blur?.()
 }
 
-export function openMenu(kbd: boolean) {
-  set({ nav: opened(kbd), ring: false })
+/** Closed; the focus goes back where it was. */
+export function closeMenu() {
+  set({ nav: null })
+  restoreFocus()
 }
 
-/** Closed. refocus: the focus goes to the button, with its ring (Esc on the first level); else back where it was. */
-export function closeMenu(refocus = false) {
-  set({ nav: null, ring: refocus })
-  if (refocus) button()?.focus({ preventScroll: true })
-  else restoreFocus()
-}
-
-/** A lone Alt tap: the focus on the menu button, ringed, as in other apps. False when there is no button. */
-export function focusButton(): boolean {
-  const b = button()
-  if (!b) return false
-  set({ ring: true })
-  b.focus({ preventScroll: true })
+/** A lone Alt tap with the bar on: File gets the focus (lit, no menu open yet), as in other apps. */
+export function focusBar(): boolean {
+  if (!menuBarShown()) return false
+  set({ nav: { trail: [0], depth: 1, level: 0, kbd: true } })
   return true
 }
-
-export const clearRing = () => { if (state.ring) set({ ring: false }) }

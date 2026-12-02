@@ -21,10 +21,11 @@ export type RowId = 'theme' | 'clusters' | 'chromeProfiles' | 'linksDefault'
   | 'selectToCopy' | 'selectEverywhere' | 'rightClickPaste' | 'monitorBar' | 'lookUp'
   | 'pairPhone'
   | 'checkUpdates' | 'beta' | 'report' | 'about'
-  | 'papers' | 'skills' | 'schedules' | 'paperAgent' | 'ownVpn' | 'export' | 'import' | 'reset' | 'uninstall'
+  | 'menuBar' | 'papers' | 'skills' | 'schedules' | 'paperAgent' | 'ownVpn' | 'export' | 'import' | 'reset'
+  | 'uninstall'
 
 export type SectionId = 'theme' | 'clusters' | 'links' | 'copyPaste' | 'terminals' | 'chats' | 'phone'
-  | 'updates' | 'help' | 'tryEarly' | 'paperAgent' | 'vpn' | 'backUp' | 'startOver'
+  | 'updates' | 'help' | 'window' | 'tryEarly' | 'paperAgent' | 'vpn' | 'backUp' | 'startOver'
 
 /** The pages' headings, in order, and the rows under each. */
 export const LAYOUT: { page: PageId; section: SectionId; title: TextKey; rows: RowId[] }[] = [
@@ -37,6 +38,7 @@ export const LAYOUT: { page: PageId; section: SectionId; title: TextKey; rows: R
   { page: 'phone', section: 'phone', title: 'app.settings.phone', rows: ['pairPhone'] },
   { page: 'updates', section: 'updates', title: 'app.settings.updates', rows: ['checkUpdates', 'beta'] },
   { page: 'help', section: 'help', title: 'app.settings.help', rows: ['report', 'about'] },
+  { page: 'advanced', section: 'window', title: 'app.settings.window', rows: ['menuBar'] },
   { page: 'advanced', section: 'tryEarly', title: 'app.settings.tryEarly', rows: ['papers', 'skills', 'schedules'] },
   { page: 'advanced', section: 'paperAgent', title: 'app.settings.papers.title', rows: ['paperAgent'] },
   { page: 'advanced', section: 'vpn', title: 'app.settings.vpn', rows: ['ownVpn'] },

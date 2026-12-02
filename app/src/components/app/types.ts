@@ -5,6 +5,7 @@ export type Profiles = { profiles: ChromeProfile[]; default: string }
 
 export type Preferences = { browser_profile: string; chrome_profiles: boolean; experimental_papers: boolean; experimental_skills: boolean
   experimental_schedules: boolean; select_to_copy: boolean; right_click_paste: boolean; select_everywhere: boolean; monitor_bar: boolean; dictionary: boolean
+  menu_bar: boolean  // Windows and Linux: File, Edit, View, Go and Help across the top (off by default)
   appearance: import('../../theme').Appearance; beta_updates: boolean; own_vpn: boolean }
 
 /** The experimental parts, each turned on by itself in Settings: the Papers page, the Skills and the Scheduled tabs

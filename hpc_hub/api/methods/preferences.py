@@ -16,7 +16,7 @@ def _json(app: config.AppSettings) -> dict:
             "select_to_copy": app.select_to_copy, "right_click_paste": app.right_click_paste,
             "select_everywhere": app.select_everywhere,
             "monitor_bar": app.monitor_bar, "dictionary": app.dictionary,
-            "appearance": app.appearance,
+            "appearance": app.appearance, "menu_bar": app.menu_bar,
             "beta_updates": app.beta_updates, "own_vpn": vpn_local.own_by_default(app.vpn_mode)}
 
 
@@ -37,7 +37,7 @@ def set_(browser_profile: str | None = None, experimental_papers: bool | None = 
          select_everywhere: bool | None = None, monitor_bar: bool | None = None,
          appearance: str | None = None, beta_updates: bool | None = None, own_vpn: bool | None = None,
          dictionary: bool | None = None,
-         chrome_profiles: bool | None = None) -> dict:
+         chrome_profiles: bool | None = None, menu_bar: bool | None = None) -> dict:
     """Change what is given and save; returns all preferences."""
     with _lock:
         app = config.load_app(config.APP_FILE)
@@ -63,6 +63,8 @@ def set_(browser_profile: str | None = None, experimental_papers: bool | None = 
             app.dictionary = bool(dictionary)
         if beta_updates is not None:
             app.beta_updates = bool(beta_updates)
+        if menu_bar is not None:
+            app.menu_bar = bool(menu_bar)
         if own_vpn is not None:
             app.vpn_mode = "own" if own_vpn else "helper"
         if appearance is not None:

@@ -20,7 +20,7 @@ describe('the pages', () => {
       lookUp: 'terminals',
       pairPhone: 'phone',
       checkUpdates: 'updates', beta: 'updates', about: 'help', report: 'help',
-      ownVpn: 'advanced', papers: 'advanced', skills: 'advanced', schedules: 'advanced', paperAgent: 'advanced',
+      menuBar: 'advanced', ownVpn: 'advanced', papers: 'advanced', skills: 'advanced', schedules: 'advanced', paperAgent: 'advanced',
       export: 'advanced', import: 'advanced', reset: 'advanced', uninstall: 'advanced',
     }
     for (const [row, page] of Object.entries(table)) expect([row, pageOf(row as RowId)]).toEqual([row, page])

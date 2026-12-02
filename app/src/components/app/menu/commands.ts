@@ -1,6 +1,6 @@
 // The app's commands, in one list: each one's name, its shortcut per system, when it is grey, what it does. The menu
-// (the ☰ button on Windows and Linux, the Mac's own menu bar), the key listener and the Keyboard shortcuts window all
-// read this list, so they never disagree (2026-12-02 mockup hpc-hub-review/mockups/app-menu.html, the owner: "please
+// (the optional menu bar on Windows and Linux, the Mac's own menu bar), the key listener and the Keyboard shortcuts
+// window all read this list, so they never disagree (2026-12-02 mockup hpc-hub-review/mockups/app-menu.html, the owner: "please
 // implement everything we talk about").
 import { t, type TextKey } from '../../../i18n'
 import { THEMES, type Appearance } from '../../../theme'
@@ -17,6 +17,7 @@ export type MenuContext = {
   appearance: Appearance
   update: UpdateState
   papers: boolean  // Papers is on in Settings (experimental): it joins Go
+  menuBar: boolean  // the menu bar is on screen (Settings > Advanced > Menu bar): a lone Alt tap goes to it
 }
 
 /** What the commands do, given by the app (AppKeys.tsx). */
@@ -203,6 +204,7 @@ export const COMMANDS: Command[] = [
 
   // Only in the Keyboard shortcuts window: keys the pages answer themselves
   { id: 'keys.openMenu', keys: 'alt', group: 'general', short: 'app.menu.short.openMenu', only: ['windows', 'linux'],
+    hidden: (c) => !c.menuBar,
     note: () => t('app.menu.short.openMenuNote') },
   { id: 'keys.goTo', keys: 'mod+digits', group: 'pagesView', short: 'app.menu.short.goTo',
     note: () => t('app.menu.short.goToNote', { pages: GO_PAGES.filter((g) => g.key).map((g) => t(g.label)).join(', ') }) },
@@ -245,7 +247,7 @@ export type Native = 'services' | 'hide' | 'hide_others' | 'show_all' | 'undo' |
 const THEME_IDS = THEMES.map((th) => `view.theme.${th.id}`)
 const GO_IDS = GO_PAGES.map((g) => `go.${g.page}`)
 
-/** Windows and Linux: the ☰ menu. */
+/** Windows and Linux: the menu bar. */
 export const WIN_MENU: Node[] = [
   { sub: 'app.menu.file', items: ['file.newTerminal', 'file.startAgent', 'file.newProject', 'file.computeNode', '-',
     'file.export', 'file.import', '-', 'app.settings', '-', 'app.disconnectQuit', 'app.quit'] },
@@ -279,14 +281,14 @@ export const MAC_MENU: Node[] = [
       items: ['help.reload', '-', 'help.reset', 'help.uninstall'] }, '-', 'help.source'] },
 ]
 
-/** A row of the ☰ menu, ready to draw. */
+/** A row of the menu bar (its menus, their items), ready to draw. */
 export type Row = { kind: 'sep' } | {
   kind: 'item'; id: string; label: string; keys: string; off: boolean; checked?: boolean; radio?: boolean
   danger?: boolean; strong?: boolean; sub?: Row[]
 }
 
 export const labelOf = (cmd: Command, c: MenuContext) =>
-  cmd.text ? cmd.text(c) : t((c.os === 'macos' ? cmd.mac ?? cmd.label : cmd.label) ?? 'app.menu.button')
+  cmd.text ? cmd.text(c) : t((c.os === 'macos' ? cmd.mac ?? cmd.label : cmd.label) ?? cmd.short!)
 
 /** Drops lines at the ends and doubled lines (left by hidden items). */
 function tidy<T extends { kind: string }>(rows: T[], line: string): T[] {
@@ -299,9 +301,9 @@ function tidy<T extends { kind: string }>(rows: T[], line: string): T[] {
   return out
 }
 
-/** The ☰ menu for this moment: names, keys, grey items and ticks. */
+/** The menu bar for this moment: names, keys, grey items and ticks. */
 export function menuRows(c: MenuContext, nodes: Node[] = WIN_MENU): Row[] {
-  // the ☰ menu's own names and ticks even on a Mac (the browser demo there); only the keys are the Mac's
+  // the bar's own names and ticks even on a Mac (the browser demo there); only the keys are the Mac's
   const w: MenuContext = c.os === 'macos' ? { ...c, os: 'linux' } : c
   const rows = nodes.flatMap((n): Row[] => {
     if (n === '-') return [{ kind: 'sep' }]
@@ -366,10 +368,10 @@ export function shortcutGroups(c: MenuContext): { group: Group; title: string; r
   return GROUP_ORDER.map((group) => ({
     group,
     title: t(`app.menu.groups.${group}`),
-    rows: COMMANDS.filter((cmd) => cmd.group === group && (!cmd.only || cmd.only.includes(c.os))
+    rows: COMMANDS.filter((cmd) => cmd.group === group && (!cmd.only || cmd.only.includes(c.os)) && !cmd.hidden?.(c)
       && specFor(cmd.keys, c.os))
       .sort((a, b) => at(a.id) - at(b.id))
-      .map((cmd) => ({ id: cmd.id, label: t(cmd.short ?? cmd.label ?? 'app.menu.button'),
+      .map((cmd) => ({ id: cmd.id, label: t((cmd.short ?? cmd.label)!),
         keys: keyParts(specFor(cmd.keys, c.os), c.os), note: cmd.note?.(c) ?? '' })),
   })).filter((g) => g.rows.length)
 }

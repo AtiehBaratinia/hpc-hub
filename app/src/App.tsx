@@ -4,8 +4,7 @@ import { Server } from 'lucide-react'
 
 import { AppKeys } from './components/app/AppKeys'
 import { LinkPicker } from './components/app/LinkPicker'
-import { MenuButton } from './components/app/menu/AppMenu'
-import { hasMenuButton } from './components/app/menu/store'
+import { setMenuBar } from './components/app/menu/store'
 import { useSessionNotifications } from './components/app/notify'
 import { Onboarding } from './components/app/Onboarding'
 import { UpdateChecker } from './components/app/UpdateDialog'
@@ -113,6 +112,7 @@ export default function App() {
     call<Preferences>('preferences.get').then((p) => {
       setExperiments(experimentsOf(p))
       setAppearance(p.appearance)
+      setMenuBar(!!p.menu_bar)
       if (off(start as Page, experimentsOf(p))) setPage('clusters')  // ?page=latex while it's off
     }).catch(() => {}).finally(() => setPrefsRead(true))
     call<{ blocked: boolean; message: string }>('app.status').then((s) => setBlocked(s.blocked ? s.message : ''))
@@ -161,14 +161,16 @@ export default function App() {
   return (
     <NavContext.Provider value={{ go, params }}>
     <ToastProvider>
-      <div className="flex h-full">
+      {/* the menu bar (when on) goes above all of this, and the menu's windows after it: AppKeys */}
+      <AppKeys settings={settings} onSettings={() => { setFloating(false); setSettings(true) }}
+        onClose={() => setSettings(false)} onExperimental={showExperimental} page={page} go={go} sidebar={sidebar}
+        onSidebar={toggle} experiments={experiments}>
+      <div className="flex min-h-0 flex-1">
         {sidebar && <Sidebar page={page} onPick={(p) => go(p)} experiments={experiments} floating={narrow}
-          onSettings={() => { setFloating(false); setSettings(true) }}
-          menu={hasMenuButton ? <MenuButton /> : undefined} />}
+          onSettings={() => { setFloating(false); setSettings(true) }} />}
         {narrow && floating && <div className="fixed inset-0 z-30 bg-scrim" onClick={() => setFloating(false)} />}
         <main className="flex min-w-0 flex-1 flex-col">
           <HeaderBar title={titleOf(page)} onSidebar={toggle} sidebar={sidebar && !narrow}
-            menu={hasMenuButton && !sidebar ? <MenuButton /> : undefined}
             chip={picksCluster(page, params.tab) ? <ClusterPicker /> : undefined} />
           <div className="min-h-0 flex-1 overflow-auto">
             <PageBoundary key={page}>
@@ -183,9 +185,7 @@ export default function App() {
           </div>
         </main>
       </div>
-      <AppKeys settings={settings} onSettings={() => { setFloating(false); setSettings(true) }}
-        onClose={() => setSettings(false)} onExperimental={showExperimental} page={page} go={go} sidebar={sidebar}
-        onSidebar={toggle} experiments={experiments} />
+      </AppKeys>
       <Questions />
       <UpdateChecker />
       <LinkPicker />

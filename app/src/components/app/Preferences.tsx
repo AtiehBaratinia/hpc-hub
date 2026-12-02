@@ -19,6 +19,7 @@ import { setDictionary } from '../chat/dictionarySetting'
 import { setMonitorBar } from '../terminals/monitorBarSetting'
 import { setRightClickPaste, setSelectToCopy } from '../terminals/xterm'
 import { setSelectEverywhere } from './selectCopy'
+import { canShowMenuBar, setMenuBar } from './menu/store'
 import { openReport } from '../report/open'
 import { Spinner } from '../ui/Spinner'
 import { useToast } from '../useToast'
@@ -74,6 +75,7 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
       setSelectEverywhere(p.select_everywhere)
       setMonitorBar(p.monitor_bar)
       setDictionary(p.dictionary)
+      setMenuBar(!!p.menu_bar)
     }).catch((e: Error) => toast(t('app.settings.couldNotSave', { error: e.message })))
   }
   const go = (p: PageId) => { setQuery(''); setPage(p); rememberPage(p) }
@@ -144,6 +146,9 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
       }),
       report: () => opens('report', t('app.about.report'), () => { onClose(); openReport({ kind: 'user' }) }),
       about: () => opens('about', t('app.settings.about'), () => setInner('about')),
+      // Windows and Linux only: a Mac always has its own menu bar at the top of the screen
+      menuBar: () => !canShowMenuBar ? [] : toggle('menuBar', t('app.settings.menuBar'), t('app.settings.menuBarNote'),
+        !!prefs.menu_bar, (on) => save({ menu_bar: on })),
       papers: () => toggle('papers', t('app.settings.papers.title'), t('app.settings.papersNote'),
         prefs.experimental_papers, (on) => save({ experimental_papers: on })),
       skills: () => toggle('skills', t('app.settings.skills'), t('app.settings.skillsNote'),

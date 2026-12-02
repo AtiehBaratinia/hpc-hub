@@ -22,6 +22,9 @@ class AppSettings:
     auto_reconnect: bool = True  # a dropped cluster connects again by itself once the network is back
     dictionary: bool = False  # click a word in a chat to see what it means (looked up online, the word only)
     appearance: str = "system"  # system (follows the computer), light, dark or a named one
+    # Windows and Linux: File, Edit, View, Go and Help across the top of the window (2026-12-02, the owner: "it
+    # should be optional"); off by default. A Mac always has its own menu bar
+    menu_bar: bool = False
     # the agent for a paper's Write message, Ask and Check my list (latex/assist/), Claude Haiku, Low at first
     paper_agent: str = "claude"
     paper_model: str = "haiku"

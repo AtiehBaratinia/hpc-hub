@@ -17,7 +17,7 @@ def test_defaults(app_file):
     assert preferences.get() == {"browser_profile": "", "chrome_profiles": False, **OFF, "select_to_copy": True,
                                  "right_click_paste": False, "select_everywhere": False,
                                  "monitor_bar": True, "dictionary": False,
-                                 "appearance": "system",
+                                 "appearance": "system", "menu_bar": False,
                                  "beta_updates": False, "own_vpn": False}
 
 
@@ -25,7 +25,7 @@ def test_set_saves_and_keeps_the_rest(app_file):
     config.save_app(config.AppSettings(globus_client_id="abc123"), app_file)
     on = {**OFF, "experimental_papers": True, "select_to_copy": True, "right_click_paste": False,
           "select_everywhere": False,
-          "monitor_bar": True, "dictionary": False, "appearance": "system",
+          "monitor_bar": True, "dictionary": False, "appearance": "system", "menu_bar": False,
           "beta_updates": False, "own_vpn": False}
     assert preferences.set_(experimental_papers=True) == {"browser_profile": "", "chrome_profiles": False, **on}
     # a Chrome profile for links only with that switch on (off by default: test_browser.py)
@@ -49,7 +49,7 @@ def test_the_old_single_switch_turns_all_three_on(app_file):
                                  "select_to_copy": True,
                                  "right_click_paste": False, "select_everywhere": False,
                                  "monitor_bar": True, "dictionary": False,
-                                 "appearance": "dark",
+                                 "appearance": "dark", "menu_bar": False,
                                  "beta_updates": False, "own_vpn": False}
     preferences.set_(experimental_skills=False)  # saved in the new keys; the old one is gone
     text = app_file.read_text()
@@ -65,7 +65,7 @@ def test_back_to_the_system_browser(app_file):
     assert preferences.get() == {"browser_profile": "", "chrome_profiles": False, **OFF, "select_to_copy": True,
                                  "right_click_paste": False, "select_everywhere": False,
                                  "monitor_bar": True, "dictionary": False,
-                                 "appearance": "system",
+                                 "appearance": "system", "menu_bar": False,
                                  "beta_updates": False, "own_vpn": False}
 
 
@@ -128,3 +128,12 @@ def test_the_dictionary_is_off_until_you_turn_it_on(app_file):
     assert config.load_app(app_file).dictionary
     assert preferences.set_(monitor_bar=False)["dictionary"] is True  # other changes keep it
     assert preferences.set_(dictionary=False)["dictionary"] is False
+
+
+def test_the_menu_bar_is_off_until_turned_on_and_then_kept(app_file):
+    assert preferences.get()["menu_bar"] is False
+    assert preferences.set_(menu_bar=True)["menu_bar"] is True
+    assert "menu_bar = true" in app_file.read_text()
+    assert preferences.get()["menu_bar"] is True
+    assert preferences.set_(monitor_bar=False)["menu_bar"] is True  # changing another keeps it
+    assert preferences.set_(menu_bar=False)["menu_bar"] is False

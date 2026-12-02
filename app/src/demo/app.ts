@@ -17,7 +17,9 @@ const trying = (name: string) => asked !== null && (asked === '' || asked.split(
 const prefs: Preferences = { browser_profile: '', chrome_profiles: false,
   experimental_papers: trying('papers'), experimental_skills: trying('skills'), experimental_schedules: trying('schedules'),
   select_to_copy: true, right_click_paste: false, select_everywhere: false, monitor_bar: true, dictionary: false, beta_updates: false, own_vpn: false,
-  appearance: demoAppearance() }
+  appearance: demoAppearance(),
+  // ?menubar shows the menu bar from the start (design work); otherwise as in the app, off until turned on
+  menu_bar: typeof location !== 'undefined' && new URLSearchParams(location.search).has('menubar') }
 
 const profiles: Profiles = {
   profiles: [

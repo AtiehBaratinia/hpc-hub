@@ -1,10 +1,15 @@
-// The app menu (2026-12-02 mockup app-menu.html): one list of commands for the ☰ menu, the Mac's menu bar, the keys
-// and the Keyboard shortcuts window; grey items; a lone Alt tap; moving through the menu with the keys.
+// The app menu (2026-12-02 mockups app-menu.html and menu-bar-option.html): one list of commands for the optional
+// menu bar, the Mac's menu bar, the keys and the Keyboard shortcuts window; grey items; a lone Alt tap; moving through
+// the bar with the mouse and the keys.
 import { describe, expect, it, vi } from 'vitest'
 
 import { en } from '../../../i18n'
 import dialogSource from './ShortcutsDialog.tsx?raw'
 import keysSource from '../AppKeys.tsx?raw'
+import appSource from '../../../App.tsx?raw'
+import prefsSource from '../Preferences.tsx?raw'
+import sidebarSource from '../../Sidebar.tsx?raw'
+import headerSource from '../../HeaderBar.tsx?raw'
 
 vi.mock('../platform', () => ({ inTauri: false, isMac: false }))
 vi.mock('../../../theme', () => ({
@@ -14,16 +19,20 @@ vi.mock('../../../theme', () => ({
 const { COMMANDS, GO_PAGES, MAC_MENU, SHORTCUT_ORDER, WIN_MENU, command, commandFor, macMenu, menuRows, searchShortcuts,
   shortcutGroups } = await import('./commands')
 const { accelerator, keyParts, keyText, matches, specFor } = await import('./keys')
-const { altTap, choose, opened, point, press, rowsAt } = await import('./nav')
+const { altTap, altTapDoes, choose, clickTop, hoverTop, openTop, point, press, rowsAt } = await import('./nav')
+const store = await import('./store')
 type MenuContext = import('./commands').MenuContext
 type Node = import('./commands').Node
 type Row = import('./commands').Row
 type NativeItem = import('./commands').NativeItem
 type Os = import('./keys').Os
+type Nav = import('./nav').Nav
 
 const OSES: Os[] = ['windows', 'linux', 'macos']
 const ctx = (more: Partial<MenuContext> = {}): MenuContext => ({ os: 'windows', page: 'clusters', sidebar: true,
-  monitorBar: true, appearance: 'system', update: { kind: 'idle' }, papers: false, ...more })
+  monitorBar: true, appearance: 'system', update: { kind: 'idle' }, papers: false, menuBar: false, ...more })
+/** The bar with File lit (a lone Alt tap), nothing open. */
+const onBar: Nav = { trail: [0], depth: 1, level: 0, kbd: true }
 
 /** Whether the words file has this key (t() would quietly show the key itself). */
 function inWords(key: string): boolean {
@@ -132,7 +141,7 @@ describe('grey items', () => {
     const edit = top(menuRows(ctx({ page: 'clusters' })), 'Edit')
     expect(item(edit, 'Find…')!.off).toBe(true)
     expect(item(top(menuRows(ctx({ page: 'agents' })), 'Edit'), 'Find…')!.off).toBe(false)
-    const n = choose(menuRows(ctx()), opened(true), 0, 1, true).nav!  // Edit, by the keys
+    const n = openTop(menuRows(ctx()), null, 1, true)  // Edit, by the keys
     const rows = menuRows(ctx())
     let at = n
     const seen: string[] = []
@@ -146,7 +155,7 @@ describe('grey items', () => {
   })
 })
 
-describe('the ☰ menu (Windows and Linux)', () => {
+describe('the menu bar (Windows and Linux)', () => {
   const rows = menuRows(ctx())
   it('File, Edit, View, Go, Help, as in the mockup', () => {
     expect(rows.map((r) => r.kind === 'item' && r.label)).toEqual(['File', 'Edit', 'View', 'Go', 'Help'])
@@ -172,7 +181,7 @@ describe('the ☰ menu (Windows and Linux)', () => {
     expect(item(help, 'Restart to update to 0.2.8')).toMatchObject({ strong: true })
     expect(item(top(rows, 'Help'), 'Check for updates')).toBeDefined()
   })
-  it("in the browser demo on a Mac: the ☰ menu's names and ticks, with the Mac's keys", () => {
+  it("in the browser demo on a Mac: the bar's names and ticks, with the Mac's keys", () => {
     const view = top(menuRows(ctx({ os: 'macos' })), 'View')
     expect(item(view, 'Sidebar')).toMatchObject({ checked: true, keys: '⌃⌘S' })
   })
@@ -272,7 +281,7 @@ describe('keys', () => {
   })
 })
 
-describe('a lone Alt tap opens the menu', () => {
+describe('a lone Alt tap', () => {
   const alt = { key: 'Alt', ctrlKey: false, shiftKey: false, metaKey: false }
   it('Alt down and up with nothing between', () => {
     const tap = altTap()
@@ -305,66 +314,128 @@ describe('a lone Alt tap opens the menu', () => {
     tap.down({ ...alt, repeat: true })
     expect(tap.up(alt)).toBe(true)
   })
+  it('with the menu bar off it does nothing: the focus stays (in the terminal, the editor)', () => {
+    expect(altTapDoes(false, false, false)).toBe('nothing')
+    expect(altTapDoes(false, true, false)).toBe('nothing')
+  })
+  it('with the bar on it puts the focus on File, closes an open menu, and waits while a window is open', () => {
+    expect(altTapDoes(true, false, false)).toBe('focus')
+    expect(altTapDoes(true, true, false)).toBe('close')
+    expect(altTapDoes(true, false, true)).toBe('nothing')
+  })
+  it('focusing the bar lights File, and only when the bar is on', () => {
+    store.setMenuBar(false)
+    expect(store.focusBar()).toBe(false)
+    expect(store.menuState().nav).toBeNull()
+    store.setMenuBar(true)
+    expect(store.focusBar()).toBe(true)
+    expect(store.menuState().nav).toEqual(onBar)
+    store.setMenuBar(false)  // turned off, an open menu closes
+    expect(store.menuState().nav).toBeNull()
+  })
 })
 
-describe('moving through the menu with the keys', () => {
+describe('the bar with the keys', () => {
   const rows = menuRows(ctx({ page: 'code' }))
-  it('opened by the keys, File is lit; Down and Up move along the menus', () => {
-    let n = opened(true)
-    expect(n.trail).toEqual([0])
-    n = press(rows, n, 'ArrowDown').nav!
-    expect(n.trail[0]).toBe(1)
-    n = press(rows, n, 'ArrowUp').nav!
-    n = press(rows, n, 'ArrowUp').nav!
-    expect(n.trail[0]).toBe(4)  // wraps to Help
-  })
-  it('Enter or Right opens a menu with its first item lit; Left or Esc go back', () => {
-    let n = press(rows, opened(true), 'Enter').nav!
-    expect(n).toMatchObject({ depth: 2, level: 1, trail: [0, 0] })
+  it('from File (an Alt tap), Left and Right move along the bar, wrapping', () => {
+    let n = press(rows, onBar, 'ArrowRight').nav!
+    expect(n).toMatchObject({ trail: [1], depth: 1, level: 0 })
     n = press(rows, n, 'ArrowLeft').nav!
-    expect(n).toMatchObject({ depth: 1, level: 0, trail: [0] })
-    n = press(rows, n, 'ArrowRight').nav!
-    expect(n.level).toBe(1)
-    n = press(rows, n, 'Escape').nav!
-    expect(n.level).toBe(0)
-    expect(press(rows, n, 'Escape')).toEqual({ nav: null, refocus: true })
+    n = press(rows, n, 'ArrowLeft').nav!
+    expect(n.trail).toEqual([4])  // Help
   })
-  it('a letter on the first level opens that menu: F, E, V, G, H', () => {
-    const labels = ['File', 'Edit', 'View', 'Go', 'Help']
+  it('Down, Enter or Space opens the lit menu with its first item lit; Up with its last', () => {
+    for (const k of ['ArrowDown', 'Enter', ' ']) {
+      expect(press(rows, onBar, k).nav).toMatchObject({ depth: 2, level: 1, trail: [0, 0] })
+    }
+    const file = rowsAt(rows, onBar, 1)
+    expect(press(rows, onBar, 'ArrowUp').nav!.trail).toEqual([0, file.length - 1])
+  })
+  it('F, E, V, G or H open that menu', () => {
     'fevgh'.split('').forEach((k, i) => {
-      const n = press(rows, opened(true), k).nav!
-      expect(n.trail[0], labels[i]).toBe(i)
-      expect(n.level).toBe(1)
+      expect(press(rows, onBar, k).nav).toMatchObject({ trail: [i, 0], depth: 2, level: 1 })
     })
   })
-  it('View > Theme opens one more level; Enter on an item runs it and closes the menu', () => {
-    let n = press(rows, opened(true), 'v').nav!
-    n = press(rows, n, 't').nav!  // Theme? no: Terminal panel comes first; T lights the first T
+  it('in an open menu, Left and Right go to the menu beside, still open', () => {
+    let n = press(rows, onBar, 'Enter').nav!
+    n = press(rows, n, 'ArrowRight').nav!
+    expect(n).toMatchObject({ trail: [1, 0], depth: 2, level: 1 })  // Edit
+    n = press(rows, n, 'ArrowLeft').nav!
+    n = press(rows, n, 'ArrowLeft').nav!
+    expect(n.trail[0]).toBe(4)  // Help
+  })
+  it('View > Theme opens one more level with Right; Left goes back; Enter runs and closes', () => {
+    let n = press(rows, onBar, 'v').nav!
+    n = press(rows, n, 't').nav!  // T lights the first T: Terminal panel, then Theme
     expect((rowsAt(rows, n, 1)[n.trail[1]] as { label: string }).label).toBe('Terminal panel')
-    const view = rowsAt(rows, n, 1)
-    const theme = view.findIndex((r) => r.kind === 'item' && r.label === 'Theme')
-    n = choose(rows, n, 1, theme, true).nav!
+    const theme = rowsAt(rows, n, 1).findIndex((r) => r.kind === 'item' && r.label === 'Theme')
+    n = { ...n, trail: [n.trail[0], theme] }
+    n = press(rows, n, 'ArrowRight').nav!
     expect(n).toMatchObject({ depth: 3, level: 2 })
+    expect(press(rows, n, 'ArrowLeft').nav).toMatchObject({ depth: 2, level: 1 })
     n = press(rows, n, 'ArrowDown').nav!
     expect(press(rows, n, 'Enter')).toEqual({ nav: null, run: 'view.theme.light' })
   })
-  it('Tab closes without running anything', () => {
-    expect(press(rows, opened(true), 'Tab')).toEqual({ nav: null })
+  it('Esc goes back a level, and closes from the first; Esc on the bar or Tab closes', () => {
+    let n = press(rows, onBar, 'v').nav!
+    const theme = rowsAt(rows, n, 1).findIndex((r) => r.kind === 'item' && r.label === 'Theme')
+    n = choose(rows, n, 1, theme, true).nav!
+    n = press(rows, n, 'Escape').nav!
+    expect(n).toMatchObject({ depth: 2, level: 1 })
+    expect(press(rows, n, 'Escape')).toEqual({ nav: null })
+    expect(press(rows, onBar, 'Escape')).toEqual({ nav: null })
+    expect(press(rows, n, 'Tab')).toEqual({ nav: null })
   })
-  it('the mouse: pointing at a menu opens it with nothing lit; a click on an item runs it', () => {
-    let n = point(rows, opened(false), 0, 4)  // Help
-    expect(n).toMatchObject({ depth: 2, level: 0, trail: [4, -1] })
-    const help = rowsAt(rows, n, 1)
-    const about = help.findIndex((r) => r.kind === 'item' && r.label === 'About HPC Hub')
+})
+
+describe('the bar with the mouse', () => {
+  const rows = menuRows(ctx())
+  it('a click opens a menu with nothing lit; a second click on it closes it', () => {
+    const n = clickTop(rows, null, 2)!
+    expect(n).toMatchObject({ trail: [2, -1], depth: 2, level: 0 })
+    expect(clickTop(rows, n, 2)).toBeNull()
+    expect(clickTop(rows, n, 3)).toMatchObject({ trail: [3, -1], depth: 2 })
+  })
+  it('while one is open, pointing at another opens that one, as in VS Code', () => {
+    const n = clickTop(rows, null, 0)!
+    expect(hoverTop(rows, n, 4)).toMatchObject({ trail: [4, -1], depth: 2 })
+  })
+  it('with none open, pointing changes nothing', () => {
+    expect(hoverTop(rows, onBar, 3)).toBe(onBar)
+  })
+  it('pointing at an item lights it; a click on it runs it', () => {
+    let n = clickTop(rows, null, 4)!  // Help
+    const about = rowsAt(rows, n, 1).findIndex((r) => r.kind === 'item' && r.label === 'About HPC Hub')
     n = point(rows, n, 1, about)
     expect(choose(rows, n, 1, about, false)).toEqual({ nav: null, run: 'help.about' })
   })
   it('a grey item does nothing when picked', () => {
     const r = menuRows(ctx({ page: 'clusters' }))
-    const n = point(r, opened(false), 0, 1)
-    const edit = rowsAt(r, n, 1)
-    const find = edit.findIndex((x) => x.kind === 'item' && x.label === 'Find…')
+    const n = clickTop(r, null, 1)!
+    const find = rowsAt(r, n, 1).findIndex((x) => x.kind === 'item' && x.label === 'Find…')
     expect(choose(r, n, 1, find, false)).toEqual({ nav: n })
+  })
+})
+
+describe('the menu bar is optional', () => {
+  it('off by default, shown only when the setting is on (and never in the Mac app)', () => {
+    store.setMenuBar(false)
+    expect(store.menuBarShown()).toBe(false)
+    store.setMenuBar(true)
+    expect(store.menuBarShown()).toBe(store.canShowMenuBar)
+    expect(store.canShowMenuBar).toBe(true)  // this test runs as Windows/Linux
+    store.setMenuBar(false)
+    expect(appSource).toContain('setMenuBar(!!p.menu_bar)')
+    expect(keysSource).toContain('{bar && <MenuBar')
+  })
+  it('the ☰ button is gone from the sidebar and the top bar', () => {
+    for (const src of [appSource, sidebarSource, headerSource, keysSource]) {
+      expect(src).not.toMatch(/MenuButton|hasMenuButton|☰/)
+    }
+  })
+  it("its switch is on Settings' Advanced page, Windows and Linux only", () => {
+    expect(prefsSource).toContain("menuBar: () => !canShowMenuBar ? [] : toggle('menuBar', t('app.settings.menuBar'), t('app.settings.menuBarNote')")
+    expect(prefsSource).toContain('save({ menu_bar: on })')
   })
 })
 
@@ -388,17 +459,22 @@ describe('the Keyboard shortcuts window reads the same list', () => {
     for (const os of OSES) {
       const shown = new Set(shortcutGroups(ctx({ os })).flatMap((g) => g.rows.map((r) => r.id)))
       for (const c of COMMANDS) {
-        const want = !!c.group && !!specFor(c.keys, os) && (!c.only || c.only.includes(os))
+        const want = !!c.group && !!specFor(c.keys, os) && (!c.only || c.only.includes(os)) && c.id !== 'keys.openMenu'
         expect(shown.has(c.id), `${os} ${c.id}`).toBe(want)
       }
     }
   })
-  it('the groups of the mockup, in its order; "Open the menu" only where there is a ☰ button', () => {
+  it('the groups of the mockup, in its order; "Open the menu" (Alt) only while the menu bar is on', () => {
     expect(shortcutGroups(ctx()).map((g) => g.title)).toEqual(['General', 'Pages and view', 'Terminals',
       'Agent chats', 'Code', 'Files', 'Readers and PDFs', 'Papers (experimental)'])
-    const general = (os: Os) => shortcutGroups(ctx({ os }))[0].rows.map((r) => r.label)
-    expect(general('windows')).toEqual(['Open the menu', 'Settings', 'Keyboard shortcuts', 'HPC Hub help', 'Quit'])
-    expect(general('macos')).not.toContain('Open the menu')
+    const general = (os: Os, menuBar: boolean) => shortcutGroups(ctx({ os, menuBar }))[0].rows.map((r) => r.label)
+    expect(general('windows', false)).toEqual(['Settings', 'Keyboard shortcuts', 'HPC Hub help', 'Quit'])
+    expect(general('windows', true)).toEqual(['Open the menu', 'Settings', 'Keyboard shortcuts', 'HPC Hub help', 'Quit'])
+    expect(general('macos', true)).not.toContain('Open the menu')
+  })
+  it('Ctrl+/ opens it with the bar off too', () => {
+    expect(commandFor({ key: '/', code: 'Slash', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false },
+      false, 'windows')?.id).toBe('help.shortcuts')
   })
   it('search keeps the rows whose name, note or group matches', () => {
     const found = searchShortcuts(shortcutGroups(ctx()), 'zoom')
