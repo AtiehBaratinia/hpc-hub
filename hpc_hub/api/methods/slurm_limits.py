@@ -49,7 +49,9 @@ def partitions(cluster: str, partition: str = "", qos: str = "", account: str = 
             "qos_note": _only(part, choices, lim.account_qos.get(account) or lim.allowed_qos),
             "needs_gpu": lim.needs_gpu(part),  # a GPU-only queue: the window adds a GPU
             "gpu_queues": [p for p in lim.gpu_only if lim.yours(p)],  # only offered with the GPU size
-            "default_qos": lim.default_qos, "default_account": billed,
+            # the priority your job gets with none picked: your group's default, else the one the request names
+            # (connect/nodes.py), so the window shows "Standard", not "Default" (2026-12-01: Wulver has no DefaultQOS)
+            "default_qos": lim.default_qos or lim.qos_to_name(part, account), "default_account": billed,
             # the groups you hid (Hide this group) stay out, unless it is the one asked about
             "accounts": [a for a in lim.account_qos if a not in hid or a == account], "hidden_accounts": hid,
             # a course group whose term is over: "Ended (spring 2026)"

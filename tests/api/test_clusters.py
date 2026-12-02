@@ -213,6 +213,17 @@ def test_partitions_and_longest_time(hub):
     assert slurm_limits.partitions("wulver")["longest"] == 1440
 
 
+def test_with_no_default_priority_the_one_a_request_names_is_shown(hub):
+    # Wulver: no DefaultQOS for your groups; a job naming none gets standard (2026-12-01, the owner: "still show
+    # Default"). The window shows the priority HPC Hub's request names (Limits.qos_to_name), not "Default".
+    hub.sessions["wulver"].limits = Limits(partitions={"general": 4320}, default_partition="general",
+                                           qos={"debug": 480, "low": 4320, "standard": 4320},
+                                           allowed_qos=["debug", "low", "standard"], default_qos="")
+    assert slurm_limits.partitions("wulver")["default_qos"] == "standard"
+    hub.sessions["wulver"].limits.default_qos = "low"  # a group's own default still wins
+    assert slurm_limits.partitions("wulver")["default_qos"] == "low"
+
+
 def test_the_priorities_offered_follow_the_partition(hub):
     hub.sessions["wulver"].limits = Limits(partitions={"general": 4320, "debug": 480}, default_partition="general",
                                            qos={"low": 1440, "debug": 480}, allowed_qos=["low", "debug"],
