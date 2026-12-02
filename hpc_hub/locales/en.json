@@ -5779,9 +5779,9 @@
         "username": "Username",
         "scanFromComputer": "Scan from your computer",
         "scan": "Scan",
-        "scanSteps": "On your computer, choose Set up the phone app from the HPC Hub menu. Enter this code there. On your phone, tap Scan and scan the QR code.",
+        "scanSteps": "On your computer, open Settings in HPC Hub, then Phone, and choose Set up the phone app. Enter this code there. On your phone, tap Scan and scan the QR code.",
         "codeLabel": "Code to type on the computer",
-        "whereOnComputer": "On the computer, open HPC Hub's menu, then Set up the phone app.",
+        "whereOnComputer": "On your computer, open Settings in HPC Hub, then Phone, and choose Set up the phone app.",
         "orTypeIt": "Or type it",
         "askedWhenConnect": "Asked when you connect",
         "keptOnPhone": "Kept on this phone."
@@ -5983,7 +5983,7 @@
       "what": "jobs"
     },
     "welcome": {
-      "intro": "Tap Scan from your computer. On your computer, choose Set up the phone app from the HPC Hub menu. Enter the phone code, then scan the QR code with your phone.",
+      "intro": "Tap Scan from your computer. On your computer, open Settings in HPC Hub, then Phone, and choose Set up the phone app. Enter the phone code, then scan the QR code with your phone.",
       "typeInstead": "Type it instead",
       "title": "Welcome to HPC Hub",
       "which": "Which clusters do you use?",
