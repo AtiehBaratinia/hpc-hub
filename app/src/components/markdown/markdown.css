@@ -1,0 +1,103 @@
+/* Markdown as a page (MarkdownView). page: a file on the Code page and in the Files window; compact: the Files
+   page's narrow preview pane; chat: agents' replies and Ask answers. Colors are the app's tokens, code colors the
+   editor's (code/colors.ts). */
+
+.md { color: var(--color-text); overflow-wrap: break-word; user-select: text; -webkit-user-select: text; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md p, .md ul, .md ol, .md blockquote, .md .md-table, .md .md-code, .md .md-math, .md hr { margin: 0 0 14px; }
+.md strong { font-weight: 600; }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { margin: 24px 0 10px; font-weight: 600; }
+.md h1 { font-size: 26px; line-height: 34px; font-weight: 700; letter-spacing: -0.01em; padding-bottom: 10px;
+  border-bottom: 1px solid var(--color-line); margin-top: 0; }
+.md h2 { font-size: 19px; line-height: 26px; padding-bottom: 6px; border-bottom: 1px solid var(--color-line); margin-top: 30px; }
+.md h3 { font-size: 16px; line-height: 24px; }
+.md h4, .md h5, .md h6 { font-size: 15px; line-height: 22px; }
+.md a { color: inherit; text-decoration: underline; text-decoration-color: var(--color-faint); text-underline-offset: 3px;
+  cursor: pointer; }
+.md a:hover { text-decoration-color: currentColor; }
+.md .md-ext { display: inline-block; vertical-align: -1px; margin-left: 2px; color: var(--color-dim); }
+.md .md-dead { text-decoration: underline dotted var(--color-faint); text-underline-offset: 3px; }
+.md code { font-family: var(--font-mono); font-size: 0.87em; background: var(--color-inset); border-radius: 4px;
+  padding: 2px 5px; }
+.md blockquote { padding: 2px 0 2px 14px; border-left: 3px solid var(--color-line-strong); color: var(--color-dim); }
+.md blockquote > :last-child { margin-bottom: 0; }
+.md hr { border: 0; border-top: 1px solid var(--color-line); }
+.md ul, .md ol { padding-left: 24px; }
+.md ul { list-style: disc; }
+.md ol { list-style: decimal; }
+.md li + li { margin-top: 2px; }
+.md li > ul, .md li > ol { margin: 2px 0 0; }
+.md li > p { margin: 0 0 6px; }
+.md ul.contains-task-list { list-style: none; padding-left: 0; }
+.md ul.contains-task-list ul.contains-task-list { padding-left: 28px; }
+.md li.task-list-item { position: relative; padding-left: 28px; }
+.md .md-check { position: absolute; left: 0; top: calc((1lh - 18px) / 2); width: 18px; height: 18px; border-radius: 5px;
+  display: grid; place-items: center; border: 1.5px solid var(--color-line-strong); color: var(--color-on-accent); }
+.md .md-check[data-on] { background: var(--color-accent); border-color: var(--color-accent); }
+.md del { color: var(--color-dim); }
+
+.md .md-table { overflow-x: auto; }
+.md table { border-collapse: collapse; font-size: 14px; line-height: 20px; font-variant-numeric: tabular-nums; }
+.md th, .md td { padding: 7px 14px 7px 0; border-bottom: 1px solid var(--color-line); text-align: left; vertical-align: top; }
+.md th { font-weight: 600; font-size: 13px; color: var(--color-dim); border-bottom-color: var(--color-line-strong); }
+.md th:last-child, .md td:last-child { padding-right: 0; }
+.md th[style*="right"], .md td[style*="right"] { padding-right: 24px; }
+
+.md .md-code { position: relative; border-radius: 8px; background: var(--color-inset); }
+.md .md-code-bar { height: 30px; display: flex; align-items: center; gap: 2px; padding: 0 4px 0 16px;
+  border-bottom: 1px solid var(--color-line); font-size: 12px; line-height: 16px; color: var(--color-dim); }
+.md .md-code-bar span { flex: 1; }
+.md .md-code-bar button { width: 26px; height: 26px; border-radius: 5px; display: grid; place-items: center; }
+.md .md-code-bar button:hover { background: var(--color-hover); color: var(--color-text); }
+.md pre { margin: 0; padding: 12px 16px; overflow-x: auto; font: 13px/20px var(--font-mono); }
+.md pre code { background: none; padding: 0; font: inherit; border-radius: 0; }
+
+.md .md-math { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
+.md .md-math .katex-display { margin: 0; }
+.md .katex { font-size: 1.1em; }
+
+.md .md-img { display: block; max-width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--color-line); }
+.md p > .md-img:only-child { margin: 4px 0; }
+.md .md-img-missing { display: inline-flex; align-items: center; gap: 6px; color: var(--color-dim); font-size: 13px;
+  border: 1px dashed var(--color-line-strong); border-radius: 6px; padding: 6px 10px; }
+
+/* Split marks the block the cursor is in */
+.md .md-here { background: var(--code-active-line, rgb(28 113 216 / 0.06));
+  box-shadow: -8px 0 0 var(--code-active-line, rgb(28 113 216 / 0.06)), 8px 0 0 var(--code-active-line, rgb(28 113 216 / 0.06));
+  border-radius: 2px; }
+
+/* the page: a file read like a document */
+.md-page { max-width: 760px; margin: 0 auto; padding: 28px 36px 120px; font-size: 15px; line-height: 1.65; }
+.md-page p, .md-page ul, .md-page ol { margin-bottom: 14px; }
+
+/* the narrow pane */
+.md-compact { padding: 14px 16px 24px; font-size: 13.5px; line-height: 1.6; }
+.md-compact h1 { font-size: 19px; line-height: 26px; padding-bottom: 8px; margin-bottom: 10px; }
+.md-compact h2 { font-size: 15.5px; line-height: 22px; margin-top: 20px; }
+.md-compact h3, .md-compact h4, .md-compact h5, .md-compact h6 { font-size: 14px; line-height: 20px; }
+.md-compact table { font-size: 12.5px; }
+.md-compact th, .md-compact td { padding: 5px 12px 5px 0; }
+.md-compact pre { font-size: 12px; line-height: 18px; padding: 10px 12px; }
+.md-compact .katex { font-size: 1em; }
+
+/* an agent's reply: the chat's own sizes, its paragraphs keep the lines the agent broke */
+.md-chat { line-height: 1.6; }
+.md-chat p, .md-chat ul, .md-chat ol, .md-chat blockquote, .md-chat .md-table, .md-chat .md-code, .md-chat .md-math,
+.md-chat hr { margin-bottom: 8px; }
+.md-chat p { white-space: pre-wrap; }
+.md-chat h1, .md-chat h2, .md-chat h3, .md-chat h4, .md-chat h5, .md-chat h6 { margin: 12px 0 6px; padding: 0; border: 0;
+  font-size: 14px; line-height: 20px; font-weight: 600; letter-spacing: 0; }
+.md-chat h1, .md-chat h2 { font-size: 15px; line-height: 22px; }
+.md-chat > :first-child { margin-top: 0; }
+.md-chat code { font-size: 13px; padding: 1px 4px; }
+.md-chat a { color: var(--color-accent-text); text-decoration-color: transparent; text-underline-offset: 2px;
+  overflow-wrap: anywhere; }
+.md-chat a:hover { text-decoration-color: currentColor; }
+.md-chat .md-table { border: 1px solid var(--color-line); border-radius: 8px; }
+.md-chat table { width: 100%; font-size: 13px; line-height: 18px; }
+.md-chat th, .md-chat td { padding: 6px 12px; }
+.md-chat th:last-child, .md-chat td:last-child { padding-right: 12px; }
+.md-chat th { background: var(--color-inset); color: var(--color-text); }
+.md-chat tr:last-child td { border-bottom: 0; }
+.md-chat .md-code pre { padding: 8px 12px; }
