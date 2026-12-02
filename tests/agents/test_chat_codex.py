@@ -447,3 +447,49 @@ def test_codex_footer_says_the_model_and_level_in_use():
     r = chat_codex.parse_screen(_screen("codex-idle-model.txt"))
     assert r["box"] and r["ask"] is None
     assert r["using"] == {"model": "GPT-6-Astra", "effort": "medium"}
+
+
+# The Model and Effort menus (2026-12-01, the owner: "why is ChatGPT not like this", Claude's two menus): the list
+# comes from Codex's own ~/.codex/models_cache.json, and one /model line changes both, no menu opens.
+CACHE = {"fetched_at": "2026-12-01T10:00:00Z", "models": [
+    {"slug": "gpt-y", "display_name": "GPT-Y", "description": "Fast.", "default_reasoning_level": "medium",
+     "visibility": "list", "priority": 2,
+     "supported_reasoning_levels": [{"effort": "low", "description": "Lighter"},
+                                    {"effort": "high", "description": "Deeper"}]},
+    {"slug": "gpt-hidden", "display_name": "Hidden", "visibility": "hide", "priority": 0,
+     "supported_reasoning_levels": []},
+    {"slug": "gpt-x", "display_name": "GPT-X", "description": "Most capable.", "default_reasoning_level": "low",
+     "visibility": "list", "priority": 1,
+     "supported_reasoning_levels": [{"effort": "low", "description": "Lighter"},
+                                    {"effort": "xhigh", "description": "Extra"}]},
+]}
+
+
+def test_models_come_from_codexs_own_list_in_its_order_without_hidden_ones():
+    import json
+    got = chat_codex.models_from(json.dumps(CACHE))
+    assert [m["slug"] for m in got] == ["gpt-x", "gpt-y"]
+    assert got[0] == {"slug": "gpt-x", "name": "GPT-X", "note": "Most capable.", "default": "low",
+                      "efforts": [{"value": "low", "note": "Lighter"}, {"value": "xhigh", "note": "Extra"}]}
+    assert chat_codex.models_from("") == chat_codex.models_from("[1]") == chat_codex.models_from("{}") == []
+
+
+def test_models_are_read_from_codex_home_on_the_cluster():
+    import json
+
+    class Ssh:
+        def run(self, cmd, timeout=0):
+            self.cmd = cmd
+            return type("R", (), {"stdout": json.dumps(CACHE), "stderr": ""})()
+    ssh = Ssh()
+    assert len(chat_codex.models(ssh)) == 2
+    assert "${CODEX_HOME:-$HOME/.codex}/models_cache.json" in ssh.cmd
+
+
+def test_one_model_line_changes_the_model_and_the_level():
+    assert chat_codex.model_command("gpt-6-luna", "high") == "/model gpt-6-luna --reasoning=high"
+    assert chat_codex.model_command(effort="low") == "/model --reasoning=low"
+    assert chat_codex.model_command("gpt-x") == "/model gpt-x"
+    for bad in [("gpt x; rm", ""), ("", "HIGH;"), ("", "")]:
+        with pytest.raises(ValueError):
+            chat_codex.model_command(*bad)

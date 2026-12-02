@@ -4,7 +4,7 @@ the module that reads it, comes from its tmux name (agents/chat_agents.py says h
 
 import time
 
-from ...agents import chat_agents, chat_view, codex_where
+from ...agents import chat_agents, chat_codex, chat_view, codex_where
 from ...terminals import tmux
 from ..hub import hub
 from ..server import method
@@ -34,6 +34,12 @@ def where(cluster: str, session: str, title: str = "") -> dict:
     if session.startswith("hpchub-codex-"):
         return codex_where.where(ssh, session, title)
     return chat_view.where(ssh, session)
+
+
+@method("chat.codex_models")
+def codex_models(cluster: str) -> list[dict]:
+    """ChatGPT's models and their reasoning levels, from Codex's own list on the cluster, for the Model menu."""
+    return chat_codex.models(hub().connected(cluster).ssh)
 
 
 @method("chat.screen")

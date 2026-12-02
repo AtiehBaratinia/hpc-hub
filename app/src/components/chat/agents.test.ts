@@ -74,7 +74,7 @@ describe("ChatGPT's chat", () => {
   it("has no Claude model, effort or mode switches, and its own / menu", () => {
     expect(chatAgentOf('hpchub-codex-1-143000')?.controls).toBe(false)
     expect(chatAgentOf('hpchub-claude-1-3f2a9c1e')?.controls).toBe(true)
-    expect(view).toContain("const controls = agent.id === 'codex' ? codexModel : agent.controls && <>")  // ChatGPT: its own picker
+    expect(view).toContain("const controls = agent.id === 'codex' ? (codexMenus || codexModel) : agent.controls && <>")  // ChatGPT: its own picker
     expect(view).toContain('{agent.commands.filter((c) => !phone || c.now).map((c) => (')  // the phone: only those it can show
     expect(view).toContain('needsTerminal(t, agent.commands)')
     expect(hook).toContain("chatAgentOf(tab.session)?.commands ?? COMMANDS")  // /new follows the new chat file

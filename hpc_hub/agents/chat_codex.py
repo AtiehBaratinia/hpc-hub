@@ -601,3 +601,46 @@ def key_command(session: str, key: str, node: str = "") -> str:
     if key not in ("escape", "enter") and not chat_view.MOVE.match(key):
         raise ValueError(f"Not a key the chat sends to ChatGPT: {key}")
     return chat_view.key_command(session, key, node)
+
+
+MODELS_FILE = '"${CODEX_HOME:-$HOME/.codex}/models_cache.json"'  # Codex's own list: names, notes, reasoning levels
+
+
+def models_from(text: str) -> list[dict]:
+    """The models Codex's /model menu lists (visibility "list"), in its order: {slug, name, note, default, efforts:
+    [{value, note}]}. [] when the file is missing or not what Codex writes."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return []
+    found = data.get("models") if isinstance(data, dict) else None
+    out = []
+    for m in found if isinstance(found, list) else []:
+        if not isinstance(m, dict) or m.get("visibility", "list") != "list" or not m.get("slug"):
+            continue
+        efforts = [{"value": str(e.get("effort")), "note": str(e.get("description") or "")}
+                   for e in m.get("supported_reasoning_levels") or [] if isinstance(e, dict) and e.get("effort")]
+        out.append({"slug": str(m["slug"]), "name": str(m.get("display_name") or m["slug"]),
+                    "note": str(m.get("description") or ""), "default": str(m.get("default_reasoning_level") or ""),
+                    "efforts": efforts, "order": m.get("priority") if isinstance(m.get("priority"), int) else 999})
+    out.sort(key=lambda m: m["order"])
+    for m in out:
+        del m["order"]
+    return out
+
+
+def models(ssh) -> list[dict]:
+    """The models for the Model menu, from Codex's file on the cluster (the login node: home is shared)."""
+    res = ssh.run(f"cat {MODELS_FILE} 2>/dev/null", timeout=30)
+    return models_from(res.stdout or "")
+
+
+def model_command(slug: str = "", effort: str = "") -> str:
+    """/model with a name and a level changes them at once, no menu (Codex 0.172: "--reasoning=<level>")."""
+    if slug and not re.fullmatch(r"[\w.:-]+", slug):
+        raise ValueError(f"Not a model name: {slug}")
+    if effort and not re.fullmatch(r"[a-z]+", effort):
+        raise ValueError(f"Not a reasoning level: {effort}")
+    if not slug and not effort:
+        raise ValueError("Pick a model or a reasoning level")
+    return " ".join(["/model"] + ([slug] if slug else []) + ([f"--reasoning={effort}"] if effort else []))

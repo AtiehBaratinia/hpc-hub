@@ -16,6 +16,8 @@ import { openLink } from '../app/openLink'
 import { splitHits } from '../reader/hits'
 import { TextFind } from '../reader/TextFind'
 import { useToast } from '../useToast'
+import { call } from '../../rpc'
+import { codexSlug, effortChoices, effortLine, effortValue, modelChoices, modelLine, type CodexModel } from './codexModels'
 import type { Tab } from '../terminals/tabs'
 import { chatAgentOf, CHAT_AGENTS } from './agents'
 import { arrive, rises, type Arrivals } from './arrivals'
@@ -489,6 +491,32 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
   if (screen?.using?.model) seenUsing.current = screen.using
   const shownUsing = seenUsing.current
   const codexBusy = wait || !!screen?.ask || !!screen?.busy
+  const [codexList, setCodexList] = useState<CodexModel[]>([])
+  useEffect(() => {
+    if (agent.id !== 'codex') return
+    call<CodexModel[]>('chat.codex_models', { cluster: tab.cluster }).then(setCodexList).catch(() => setCodexList([]))
+  }, [agent.id, tab.cluster])
+  const [codexPick, setCodexPick] = useState<{ model?: string; effort?: string }>({})  // until the footer says it
+  useEffect(() => { setCodexPick({}) }, [shownUsing.model, shownUsing.effort])
+  const codexNow = codexPick.model || codexSlug(codexList, shownUsing.model)
+  const codexEffort = codexPick.effort || effortValue(shownUsing.effort)
+  const codexGo = (line: string, pick: { model?: string; effort?: string }) => {
+    if (codexBusy) {
+      toast(screen?.busy ? 'ChatGPT is working. Change the model when it is done' : 'Answer ChatGPT first')
+      return
+    }
+    setCodexPick(pick)
+    send(line).catch((e: Error) => { setCodexPick({}); fail(e) })
+  }
+  const codexMenus = codexList.length > 0 && <>
+    <Menu label="Model" value={codexNow} choices={modelChoices(codexList)} note="Sends /model to ChatGPT."
+      onPick={(v) => {
+        const m = codexList.find((x) => x.slug === v)
+        if (m) codexGo(modelLine(m, codexEffort), { model: v })
+      }} />
+    <Menu label="Effort" value={codexEffort} choices={effortChoices(codexList.find((x) => x.slug === codexNow) ?? codexList[0])}
+      note="Sends /model to ChatGPT." onPick={(v) => codexGo(effortLine(v), { effort: v })} />
+  </>
   const codexModel = (
     <button type="button" aria-disabled={codexBusy} onClick={() => {
       if (codexBusy) toast(screen?.busy ? 'ChatGPT is working. Change the model when it is done' : 'Answer ChatGPT first')
@@ -502,7 +530,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
       <ChevronDown size={12} className="text-dim" />
     </button>
   )
-  const controls = agent.id === 'codex' ? codexModel : agent.controls && <>
+  const controls = agent.id === 'codex' ? (codexMenus || codexModel) : agent.controls && <>
         <Menu label="Model" value={model || modelFamily(used.model)} choices={MODELS} note="Sends /model to Claude."
           onPick={(v) => { setModel(v); send(`/model ${v}`).catch(fail) }} />
         <Menu label="Effort" value={effort || used.effort} choices={EFFORTS} note="Sends /effort to Claude."

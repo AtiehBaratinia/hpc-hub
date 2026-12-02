@@ -73,9 +73,17 @@ const codex = (session: string) => session.startsWith('hpchub-codex-')
 
 export const answers: Record<string, unknown> = {
   'chat.read': (a: { session: string; offset: number }) => codex(a.session) ? codexRead(a) : read(a),
+  'chat.codex_models': () => [
+    { slug: 'gpt-x', name: 'GPT-X', note: 'Most capable, for complex coding and research.', default: 'medium',
+      efforts: [{ value: 'low', note: 'Fast, lighter reasoning' }, { value: 'medium', note: 'Balanced' },
+        { value: 'high', note: 'Deeper reasoning' }, { value: 'xhigh', note: 'Extra deep, for hard problems' }] },
+    { slug: 'gpt-x-mini', name: 'GPT-X Mini', note: 'Fast and affordable, for easier tasks.', default: 'medium',
+      efforts: [{ value: 'low', note: 'Fast, lighter reasoning' }, { value: 'medium', note: 'Balanced' },
+        { value: 'high', note: 'Deeper reasoning' }] },
+  ],
   'chat.where': () => ({ chat_id: '3f2a9c1e-1111-4222-8333-444455556666', folder: '/home/jdoe/thesis' }),
   'chat.screen': ({ session }: { session: string }): Screen => codex(session)
-    ? { busy: false, mode: 'ask', ask: null, ready: true, box: true, draft: '' }
+    ? { busy: false, mode: 'ask', ask: null, ready: true, box: true, draft: '', using: { model: 'GPT-X', effort: 'medium' } }
     : { busy: Date.now() < busyUntil, mode, ask: answered ? null : ASK },
   'chat.key': ({ key }: { key: string }) => { if (/^[1-3]$/.test(key)) answered = key; return null },
   'chat.send': ({ text, session }: { text: string; session: string }) => {
