@@ -381,8 +381,10 @@ export function Code() {
   const treeBody = !active ? spinner
     : !connected(cluster) ? <NotConnected cluster={active} session={sessions[cluster]} what="files" />
     : root ? <div className="flex min-h-0 flex-1 flex-col [&_.h-7]:h-8">
-        <Tree cluster={cluster} root={root} head={switcher} current={f?.cluster === cluster ? f.path : null}
-          onOpen={openPath} onOther={(p) => go('files', { cluster, path: parentDir(p) })} /></div>
+        <Tree cluster={cluster} root={root} home={places.home} head={switcher}
+          current={f?.cluster === cluster ? f.path : null} onOpen={openPath}
+          onOther={(p) => go('files', { cluster, path: parentDir(p) })}
+          onRoot={(p) => { rememberFolder(cluster, p, false); setRootState(p) }} /></div>
     : <div className="flex h-10 shrink-0 items-center px-2">{switcher}</div>
 
   return (
