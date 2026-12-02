@@ -2,7 +2,7 @@ import {
   Bot, FileCode2, FileText, FolderOpen, Gauge, LayoutGrid, ListChecks, Server, SquareTerminal, type LucideIcon,
 } from 'lucide-react'
 
-import type { TextKey } from '../../i18n'
+import { t, type TextKey } from '../../i18n'
 import type { Experiments } from './types'
 
 /** The pages in the sidebar. The rest are older names that now open a tab of one of them (App.tsx MOVED). */
@@ -10,25 +10,32 @@ export type Page = 'clusters' | 'projects' | 'terminals' | 'code' | 'agents' | '
   'files' |
   'permissions' | 'skills' | 'schedules' | 'globus'
 
-/** title: the key of its name (looked up when drawn). experiment: shown only while that experimental part is on in
- *  Settings. */
-export type Item = { page: Page; title: TextKey; icon: LucideIcon; experiment?: keyof Experiments }
+/** title: its name, looked up in the text file each time it is read (when drawn), never kept from the start.
+ *  experiment: shown only while that experimental part is on in Settings. */
+export type Item = { page: Page; readonly title: string; icon: LucideIcon; experiment?: keyof Experiments }
 
-export const HOME: Item = { page: 'clusters', title: 'app.sidebar.pages.clusters', icon: Server }
+const item = (page: Page, name: TextKey, icon: LucideIcon, experiment?: keyof Experiments): Item =>
+  ({ page, icon, ...(experiment ? { experiment } : {}), get title() { return t(name) } })
 
-export const GROUPS: [TextKey, Item[]][] = [
-  ['app.sidebar.groups.work', [
-    { page: 'projects', title: 'app.sidebar.pages.projects', icon: LayoutGrid },
-    { page: 'terminals', title: 'app.sidebar.pages.terminals', icon: SquareTerminal },
-    { page: 'code', title: 'app.sidebar.pages.code', icon: FileCode2 },
-    { page: 'agents', title: 'app.sidebar.pages.agents', icon: Bot },
-    { page: 'latex', title: 'app.sidebar.pages.papers', icon: FileText, experiment: 'papers' },
-  ]],
-  ['app.sidebar.groups.cluster', [
-    { page: 'jobs', title: 'app.sidebar.pages.jobs', icon: ListChecks },
-    { page: 'usage', title: 'app.sidebar.pages.usage', icon: Gauge },
-  ]],
-  ['app.sidebar.groups.data', [
-    { page: 'files', title: 'app.sidebar.pages.files', icon: FolderOpen },
-  ]],
+/** [the group's name, its items]; the name too is looked up each time it is read. */
+const group = (name: TextKey, items: Item[]): [string, Item[]] =>
+  Object.defineProperty([name, items], 0, { get: () => t(name), enumerable: true }) as [string, Item[]]
+
+export const HOME: Item = item('clusters', 'app.sidebar.pages.clusters', Server)
+
+export const GROUPS: [string, Item[]][] = [
+  group('app.sidebar.groups.work', [
+    item('projects', 'app.sidebar.pages.projects', LayoutGrid),
+    item('terminals', 'app.sidebar.pages.terminals', SquareTerminal),
+    item('code', 'app.sidebar.pages.code', FileCode2),
+    item('agents', 'app.sidebar.pages.agents', Bot),
+    item('latex', 'app.sidebar.pages.papers', FileText, 'papers'),
+  ]),
+  group('app.sidebar.groups.cluster', [
+    item('jobs', 'app.sidebar.pages.jobs', ListChecks),
+    item('usage', 'app.sidebar.pages.usage', Gauge),
+  ]),
+  group('app.sidebar.groups.data', [
+    item('files', 'app.sidebar.pages.files', FolderOpen),
+  ]),
 ]

@@ -25,7 +25,7 @@ import { ToastProvider } from './components/toast'
 import { EmptyState } from './components/ui/EmptyState'
 import { Spinner } from './components/ui/Spinner'
 import { useEvent } from './hooks'
-import { t, type TextKey } from './i18n'
+import { t } from './i18n'
 import { leave, NavContext } from './nav'
 import { Clusters } from './pages/Clusters'
 import { call } from './rpc'
@@ -45,7 +45,8 @@ const ITEMS = [HOME, ...GROUPS.flatMap(([, items]) => items)]
 /** The experimental pages and the switch in Settings that shows each. */
 const EXPERIMENTAL = new Map(ITEMS.flatMap((i) => i.experiment ? [[i.page, i.experiment] as const] : []))
 const off = (p: Page, e: Experiments) => { const k = EXPERIMENTAL.get(p); return !!k && !e[k] }
-const TITLES = Object.fromEntries(ITEMS.map((i) => [i.page, i.title])) as Record<Page, TextKey>
+/** A page's name, read when drawn (the text file has it). */
+const titleOf = (p: Page) => ITEMS.find((i) => i.page === p)?.title ?? ''
 
 /** Pages that became a tab of another one: go('permissions') still works. */
 const MOVED: Partial<Record<Page, [Page, string]>> = {
@@ -84,7 +85,7 @@ export default function App() {
   const search = new URLSearchParams(location.search)
   const startAsked = search.get('page') as Page | null
   const [start, startTab] = startAsked && MOVED[startAsked] ? MOVED[startAsked]!
-    : [startAsked && startAsked in TITLES ? startAsked : 'clusters', search.get('tab') ?? '']
+    : [startAsked && ITEMS.some((i) => i.page === startAsked) ? startAsked : 'clusters', search.get('tab') ?? '']
   const [page, setPage] = useState<Page>(start as Page)
   const [params, setParams] = useState<Record<string, string>>(() => ({
     ...Object.fromEntries([...search].filter(([k]) => ['cluster', 'path', 'step'].includes(k))),
@@ -153,7 +154,7 @@ export default function App() {
     )
   }
   const Current = PAGES[page]
-  const experimental = t('app.experimentalPage', { page: t(TITLES[page]) })
+  const experimental = t('app.experimentalPage', { page: titleOf(page) })
   const toggle = () => (narrow ? setFloating(!floating) : setSidebar(!sidebarWanted))
   return (
     <NavContext.Provider value={{ go, params }}>
@@ -163,7 +164,7 @@ export default function App() {
           onSettings={() => { setFloating(false); setSettings(true) }} />}
         {narrow && floating && <div className="fixed inset-0 z-30 bg-scrim" onClick={() => setFloating(false)} />}
         <main className="flex min-w-0 flex-1 flex-col">
-          <HeaderBar title={t(TITLES[page])} onSidebar={toggle} sidebar={sidebar && !narrow}
+          <HeaderBar title={titleOf(page)} onSidebar={toggle} sidebar={sidebar && !narrow}
             chip={picksCluster(page, params.tab) ? <ClusterPicker /> : undefined} />
           <div className="min-h-0 flex-1 overflow-auto">
             <PageBoundary key={page}>

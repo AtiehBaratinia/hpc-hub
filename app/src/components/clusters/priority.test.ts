@@ -51,9 +51,13 @@ describe("the sidebar's cluster rows", () => {
   it('right click offers Release node and Disconnect, red, with the card’s confirms', async () => {
     const src = (await import('../app/FooterLine.tsx?raw')).default
     expect(src).toContain('onContextMenu=')
-    expect(src).toMatch(/'Release node' : 'Stop using this node', danger: true/)
-    expect(src).toMatch(/label: 'Disconnect', danger: true/)
-    expect(src).toContain("ConfirmDialog title={`Release node ${s.node}?`} danger")
-    expect(src).toContain('keeps running, with your terminals and agents')
+    const { t } = await import('../../i18n')  // its words are in the text file (app.footer)
+    expect(src).toMatch(/s\.owned \? t\('app\.footer\.release'\) : t\('app\.footer\.stopUsing'\), danger: true/)
+    expect(src).toMatch(/label: t\('app\.footer\.disconnect'\), danger: true/)
+    expect(src).toContain("ConfirmDialog title={t('app.footer.releaseAsk', { node: s.node ?? '' })} danger")
+    expect([t('app.footer.release'), t('app.footer.stopUsing'), t('app.footer.disconnect')])
+      .toEqual(['Release node', 'Stop using this node', 'Disconnect'])
+    expect(t('app.footer.releaseAsk', { node: 'n0042' })).toBe('Release node n0042?')
+    expect(t('app.footer.disconnectText', { node: 'n0042' })).toContain('keeps running, with your terminals and agents')
   })
 })

@@ -19,7 +19,7 @@ export function Sidebar({ page, onPick, experiments, onSettings, floating = fals
         <SidebarLink item={HOME} page={page} onPick={onPick} />
         {GROUPS.map(([group, items]) => (
           <div key={group} className="flex flex-col">
-            <div className="px-3 pt-5 pb-1.5 text-xs font-semibold tracking-wide text-dim uppercase">{t(group)}</div>
+            <div className="px-3 pt-5 pb-1.5 text-xs font-semibold tracking-wide text-dim uppercase">{group}</div>
             {items.filter((i) => !i.experiment || experiments[i.experiment]).map((i) => (
               <SidebarLink key={i.page} item={i} page={page} onPick={onPick} />
             ))}
