@@ -3,6 +3,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from ...core.text import t
 from . import env
 from .text import Word
 
@@ -21,4 +22,4 @@ def extract(data: bytes, python: Path) -> list[Word]:
             return [Word(i, w[0], w[1], tuple(w[2:6])) for i, w in enumerate(json.loads(res.stdout))]
     except (OSError, ValueError, subprocess.TimeoutExpired):
         pass
-    raise ValueError("Could not read the words of this PDF")
+    raise ValueError(t("backend.readAloud.couldNotReadWords"))

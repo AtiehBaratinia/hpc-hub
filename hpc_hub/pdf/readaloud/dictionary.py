@@ -9,6 +9,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ...core.text import t
 from .respelling import respell
 from .text import display
 
@@ -43,10 +44,10 @@ class Entry:
 
 def term(raw: str) -> str:
     """'Census,' -> 'census'. Raises NotFound for things that are not words (numbers, symbols)."""
-    t = re.sub(r"^[^\w]+|[^\w]+$", "", display(raw).strip()).strip("-'")
-    if not re.fullmatch(r"[A-Za-z][A-Za-z'\-]*", t or ""):
-        raise NotFound(f"'{raw.strip()}' is not a word to look up")
-    return t.lower()
+    w = re.sub(r"^[^\w]+|[^\w]+$", "", display(raw).strip()).strip("-'")
+    if not re.fullmatch(r"[A-Za-z][A-Za-z'\-]*", w or ""):
+        raise NotFound(t("backend.readAloud.notAWord", word=raw.strip()))
+    return w.lower()
 
 
 def base_forms(word: str) -> list[str]:
@@ -158,7 +159,7 @@ def lookup(raw: str) -> Entry:
     entry = _first(candidates, lambda w: parse_free(w, _get(FREE_DICT + urllib.parse.quote(w)))) or _first(
         candidates, lambda w: parse_wiktionary(w, _get(WIKTIONARY + urllib.parse.quote(w), tries=2)))
     if entry is None:
-        raise NotFound(f"No definition found for '{word}'")
+        raise NotFound(t("backend.readAloud.noDefinition", word=word))
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(json.dumps({"word": entry.word, "phonetic": entry.phonetic, "respelling": entry.respelling,
                              "audio": entry.audio, "source": entry.source,

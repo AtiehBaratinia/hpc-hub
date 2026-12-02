@@ -2,6 +2,7 @@ import shlex
 from dataclasses import dataclass, field
 
 from ..core.ssh import SshMaster
+from ..core.text import t
 
 ENV = "GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes'"
 LOG_FORMAT = "%h%x09%ad%x09%an%x09%s"
@@ -31,7 +32,8 @@ class RepoInfo:
 def _git(ssh: SshMaster, folder: str, args: str, timeout: float = 120) -> str:
     res = ssh.run(f"{ENV} git -C {shlex.quote(folder)} {args}", timeout=timeout)
     if res.returncode != 0:
-        raise GitError(res.stderr.strip() or res.stdout.strip() or f"git {args.split()[0]} failed")
+        raise GitError(res.stderr.strip() or res.stdout.strip()
+                       or t("backend.latex.gitCommandFailed", command=args.split()[0]))
     return res.stdout
 
 
@@ -60,7 +62,7 @@ def info(ssh: SshMaster, folder: str) -> RepoInfo:
     if res.returncode == 3:
         return RepoInfo()
     if res.returncode != 0:
-        raise GitError(res.stderr.strip() or "git failed")
+        raise GitError(res.stderr.strip() or t("backend.latex.gitFailed"))
     parts = (res.stdout.split(sep + "\n") + [""] * 5)[:5]
     return RepoInfo(root=parts[0].strip(), branch=parts[1].strip(), remotes=parse_remotes(parts[2]),
                     changes=[c for c in parts[3].splitlines() if c.strip()], history=parse_log(parts[4]))
@@ -80,7 +82,7 @@ def commit_paths(ssh: SshMaster, folder: str, message: str, paths: list[str]) ->
     """Commit only these files (paths from the repository's top), new and deleted ones too; the rest stays as it
     is. For a change split into several commits."""
     if not paths or any(p.startswith("/") or ".." in p.split("/") for p in paths):
-        raise GitError("Bad path")
+        raise GitError(t("backend.latex.badPath"))
     specs = " ".join(shlex.quote(f":(top,literal){p}") for p in paths)
     return _git(ssh, folder, f"add -A -- {specs} && {ENV} git -C {shlex.quote(folder)} commit -q "
                              f"-m {shlex.quote(message)} -- {specs}")
@@ -91,7 +93,8 @@ def _net(ssh: SshMaster, folder: str, args: str) -> str:
     res = ssh.run(github.net(folder, args), timeout=300)
     if res.returncode != 0:
         err = res.stderr.strip() or res.stdout.strip()
-        raise github.explain(ssh, folder, "", err) or GitError(err or f"git {args.split()[0]} failed")
+        raise github.explain(ssh, folder, "", err) or GitError(
+            err or t("backend.latex.gitCommandFailed", command=args.split()[0]))
     return res.stdout
 
 
@@ -105,5 +108,5 @@ def push(ssh: SshMaster, folder: str) -> str:
 
 def show(ssh: SshMaster, folder: str, commit: str) -> str:
     if not all(c in "0123456789abcdef" for c in commit):
-        raise GitError("Bad commit id")
+        raise GitError(t("backend.latex.badCommitId"))
     return _git(ssh, folder, f"show --stat --patch --no-color {commit} | head -c 400000")

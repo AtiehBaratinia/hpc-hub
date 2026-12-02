@@ -7,6 +7,7 @@ import threading
 import time
 
 from ..core.ssh import SshMaster
+from ..core.text import t
 from . import github
 from .git import BUILD_FILES, ENV, GitError
 from .git_shell import g, rev, run
@@ -131,7 +132,7 @@ def prune(ssh: SshMaster, folder: str, days: int = KEEP_DAYS, branch: str = "") 
 
 def setting(ssh: SshMaster, folder: str, mode: str) -> str:
     if mode not in SETTINGS:
-        raise ValueError(f"No setting {mode}")
+        raise ValueError(t("backend.latex.saved.noSetting", mode=mode))
     run(ssh, f"{g(folder)} config hpc-hub.saved {mode}")
     if mode == "backup":
         save(ssh, folder, "Saved", force=True)
@@ -157,7 +158,7 @@ def put_back(ssh: SshMaster, path: str, line: int, expect: list[str], lines: lis
     rows = text.split("\n")
     at = max(0, int(line) - 1)
     if rows[at:at + len(expect)] != list(expect):
-        raise GitError("The file changed there since. Open it in the Editor to change it by hand.")
+        raise GitError(t("backend.latex.saved.changedSince"))
     rows[at:at + len(expect)] = list(lines)
     remote_fs.write_bytes(ssh, path, "\n".join(rows).encode())
 

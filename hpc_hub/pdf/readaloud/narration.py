@@ -9,6 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from ...core.text import t
 from . import env
 from .align import align, fill_gaps
 from .text import chunks
@@ -117,11 +118,11 @@ def plan(pdf: bytes, voice: str, progress: Callable[[str], None] = lambda text: 
         _tidy()
     py = env.python()
     if not py:
-        progress("Setting up the voice (first time only)…")
+        progress(t("backend.readAloud.settingUp"))
         py = env.install()
     parts = chunks(extract(pdf, py))
     if not parts:
-        raise ValueError("This PDF has no text to read")
+        raise ValueError(t("backend.readAloud.noText"))
     keys = [hashlib.sha256(f"{voice}\n{c.text}".encode()).hexdigest()[:24] for c in parts]
     return Plan(_key(pdf, voice), voice, py, parts, keys)
 
@@ -193,16 +194,16 @@ def _record(py: Path, voice: str, texts: list[str], keys: list[str], store: Path
         msg = json.loads(line)
         if "error" in msg:
             proc.kill()
-            raise RuntimeError(f"Text to speech failed: {msg['error']}")
+            raise RuntimeError(t("backend.readAloud.ttsFailed", error=str(msg["error"])))
         i = msg["i"]
         (out / f"{i}.mp3").replace(store / f"{keys[i]}.mp3")
         (store / f"{keys[i]}.json").write_text(json.dumps(msg["tokens"]))  # last, so .json means complete
         done += 1
-        progress(f"Recording {done} of {len(texts)}…")
+        progress(t("backend.readAloud.recording", done=done, total=len(texts)))
     shutil.rmtree(out, ignore_errors=True)
     if proc.wait() != 0 or done != len(texts):
         err = proc.stderr.read().strip()
-        raise RuntimeError(err.splitlines()[-1] if err else "Text to speech failed")
+        raise RuntimeError(err.splitlines()[-1] if err else t("backend.readAloud.ttsFailedPlain"))
 
 
 def say(word: str, voice: str) -> Path:

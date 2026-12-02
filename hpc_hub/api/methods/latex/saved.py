@@ -1,3 +1,4 @@
+from ....core.text import t
 from ....latex import history, saved
 from ...hub import hub
 from ...server import method
@@ -24,6 +25,6 @@ def git_put_back(cluster: str, folder: str, path: str, line: int, expect: list[s
     """Lines from `line` that still read `expect` become `lines`; path is from the repository's top."""
     ssh = hub().connected(cluster).ssh
     if path.startswith("/") or ".." in path.split("/"):
-        raise ValueError("Bad path")
+        raise ValueError(t("backend.latex.badPath"))
     root = history.state(ssh, folder)["root"]
     saved.put_back(ssh, f"{root}/{path}", int(line), expect, lines)

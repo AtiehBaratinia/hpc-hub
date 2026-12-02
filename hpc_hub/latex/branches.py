@@ -5,6 +5,7 @@ import shlex
 from collections.abc import Callable
 
 from ..core.ssh import SshMaster
+from ..core.text import t, tn
 from . import github, saved
 from .git import ENV, GitError
 from .git_shell import SEP, g, parts, rev, run
@@ -27,14 +28,14 @@ def _target(ssh: SshMaster, folder: str, name: str) -> dict:
     for r in ([name.split("/", 1)[0]] if local != name else []) + remotes:
         if ssh.run(f"{G} rev-parse -q --verify refs/remotes/{r}/{shlex.quote(local)}", timeout=30).returncode == 0:
             return {"name": local, "ref": f"refs/remotes/{r}/{local}", "remote_only": True, "remote": r}
-    raise GitError(f"No branch {name}")
+    raise GitError(t("backend.latex.branches.noBranch", name=name))
 
 
 def check(ssh: SshMaster, folder: str, target: str) -> dict:
     """The dry run before a switch: your changes, how many files differ on the target, and the spots that would
     clash ([{path, line}]); bring is True when your changes can come along."""
-    t = _target(ssh, folder, target)
-    G, ref = g(folder), shlex.quote(t["ref"])
+    tg = _target(ssh, folder, target)
+    G, ref = g(folder), shlex.quote(tg["ref"])
     p = parts(run(ssh, f"{G} branch --show-current; echo {SEP}; {G} diff HEAD --numstat --no-color -- . {saved.SKIP}; "
                        f"echo {SEP}; cd {shlex.quote(folder)} && {ENV} git ls-files --full-name -o --exclude-standard "
                        f"-- . {saved.SKIP} | head -n 300; echo {SEP}; {G} diff --name-only HEAD {ref} -- :/"), 4)
@@ -58,7 +59,7 @@ def check(ssh: SshMaster, folder: str, target: str) -> dict:
         d = ssh.run(f"{G} diff -U0 --no-color HEAD {ref} -- :/{shlex.quote(path)} | head -c 20000", timeout=30).stdout
         m = HUNK_RE.search(d)
         spots.append({"path": path, "line": int(m.group(1)) if m else 0})
-    return {"from": p[0].strip(), "target": t["name"], "remote_only": t["remote_only"], "files": len(differs),
+    return {"from": p[0].strip(), "target": tg["name"], "remote_only": tg["remote_only"], "files": len(differs),
             "changes": changes + [{"path": n, "added": 0, "removed": 0, "new": True} for n in new],
             "clash": spots, "bring": not spots}
 
@@ -67,43 +68,43 @@ def switch(ssh: SshMaster, folder: str, target: str, mode: str, step: Callable[[
     """mode bring: your changes come along; keep: they stay with the branch you leave (and come back when you
     return to it). A safe copy is kept first either way."""
     if mode not in ("bring", "keep"):
-        raise ValueError(f"No mode {mode}")
+        raise ValueError(t("backend.latex.branches.noMode", mode=mode))
     c = check(ssh, folder, target)
-    t = _target(ssh, folder, target)
+    tg = _target(ssh, folder, target)
     G, here = g(folder), c["from"]
     if not here:
         here = "detached"
     tracked = [x for x in c["changes"] if not x["new"]]
     if mode == "bring" and c["clash"]:
-        raise GitError(f"Your changes clash with {t['name']} in {c['clash'][0]['path']}. Keep them on {here} instead.")
+        raise GitError(t("backend.latex.branches.clash", branch=tg["name"], path=c["clash"][0]["path"], here=here))
     if c["changes"]:
         n = len(c["changes"])
-        step(f"Made a safe copy of your {n} {'change' if n == 1 else 'changes'}")
-        saved.save(ssh, folder, f"Before switching to {t['name']}", force=True)
+        step(tn("backend.latex.branches.madeSafeCopy", n))
+        saved.save(ssh, folder, f"Before switching to {tg['name']}", force=True)
     remotes = run(ssh, f"{G} remote").split()
     if remotes:
-        step("Got the latest from origin")
-        remote = t["remote"] or ("origin" if "origin" in remotes else remotes[0])
+        step(t("backend.latex.branches.gotLatest"))
+        remote = tg["remote"] or ("origin" if "origin" in remotes else remotes[0])
         ssh.run(github.net(folder, f"fetch -q {shlex.quote(remote)}"), timeout=300)
-    step(f"Updating {c['files']} {'file' if c['files'] == 1 else 'files'}")
+    step(tn("backend.latex.branches.updating", c["files"]))
     if mode == "keep" and tracked:
         aside = saved.snapshot(ssh, folder, f"Kept on {here}", new_files=False)["commit"]
         run(ssh, f"{G} update-ref {ASIDE}{here} {aside} && {G} reset -q && {G} reset -q --hard")
         tracked = []
     merge = "-m" if tracked else ""
-    if t["remote_only"]:
-        cmd = f"{G} checkout -q {merge} -b {shlex.quote(t['name'])} --track {shlex.quote(t['ref'][13:])}"
+    if tg["remote_only"]:
+        cmd = f"{G} checkout -q {merge} -b {shlex.quote(tg['name'])} --track {shlex.quote(tg['ref'][13:])}"
     else:
-        cmd = f"{G} checkout -q {merge} {shlex.quote(t['name'])}"
+        cmd = f"{G} checkout -q {merge} {shlex.quote(tg['name'])}"
     res = ssh.run(cmd, timeout=300)
     if res.returncode != 0:
         if mode == "keep" and c["changes"]:
             restore_aside(ssh, folder, here)
-        raise GitError(res.stderr.strip() or "Could not switch")
+        raise GitError(res.stderr.strip() or t("backend.latex.branches.couldNotSwitch"))
     if not tracked:
         ssh.run(f"{G} merge -q --ff-only '@{{u}}'", timeout=120)  # the latest from origin, when it is just newer
-    back = restore_aside(ssh, folder, t["name"])
-    return {"branch": t["name"], "from": here, "brought": len(c["changes"]) if mode == "bring" else 0,
+    back = restore_aside(ssh, folder, tg["name"])
+    return {"branch": tg["name"], "from": here, "brought": len(c["changes"]) if mode == "bring" else 0,
             "kept": len(c["changes"]) if mode == "keep" else 0, "back": back}
 
 
@@ -128,6 +129,6 @@ def new_branch(ssh: SshMaster, folder: str, name: str, start: str = "") -> str:
     G = g(folder)
     if ssh.run(f"{G} check-ref-format --branch {shlex.quote(name)}", timeout=30).returncode != 0 or \
             name.startswith("-"):
-        raise GitError(f"{name} can't be a branch name")
+        raise GitError(t("backend.latex.branches.notABranchName", name=name))
     run(ssh, f"{G} checkout -q -b {shlex.quote(name)} {shlex.quote(rev(start)) if start else ''}")
     return name

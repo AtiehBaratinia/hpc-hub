@@ -2,6 +2,7 @@
 
 import json
 
+from ...core.text import t
 from .reply import json_object
 
 VERDICTS = ("done", "not_yet", "unsure")
@@ -47,7 +48,7 @@ def parse_check(text: str, notes: list[dict]) -> list[dict]:
         verdict = str(r.get("verdict", "")).lower().replace(" ", "_").replace("-", "_")
         line = r.get("line")
         out.append({"id": n["id"], "verdict": verdict if verdict in VERDICTS else "unsure",
-                    "reason": " ".join(str(r.get("reason") or "").split()) or "The agent did not say.",
+                    "reason": " ".join(str(r.get("reason") or "").split()) or t("backend.latex.assist.didNotSay"),
                     "path": str(r.get("path") or "").strip(),
                     "line": line if isinstance(line, int) and line > 0 else 0})
     return out

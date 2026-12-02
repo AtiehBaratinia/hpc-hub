@@ -6,6 +6,7 @@ import pytest
 
 from hpc_hub.api import hub as hub_module
 from hpc_hub.api.methods import readaloud as api
+from hpc_hub.core.text import lookup
 from hpc_hub.pdf.readaloud import dictionary, narration, text
 from hpc_hub.pdf.readaloud.text import Word
 
@@ -99,7 +100,7 @@ def test_offline_says_so_in_plain_words(h, monkeypatch):
     monkeypatch.setattr(api, "online", lambda host: False)
     api.start("wulver", "/home/jdoe/paper.pdf")
     err = said(h, "error")
-    assert err["error"] == api.OFFLINE and err["offline"] and err["narration"] is None
+    assert err["error"] == lookup("backend.readAloud.offline") and err["offline"] and err["narration"] is None
 
 
 def test_a_pdf_without_text_and_a_device_without_python(h, monkeypatch):
@@ -113,7 +114,7 @@ def test_a_pdf_without_text_and_a_device_without_python(h, monkeypatch):
     monkeypatch.setattr(narration.env, "python", lambda: None)
     monkeypatch.setattr(narration.env, "install", no_python)
     api.start("wulver", "/home/jdoe/paper.pdf")
-    assert said(h, "error")["error"] == api.NO_VOICE
+    assert said(h, "error")["error"] == lookup("backend.readAloud.noVoice")
 
 
 def test_stop_drops_the_events(h, monkeypatch):
@@ -157,7 +158,7 @@ def test_lookup_offline_and_not_found(h, monkeypatch):
     monkeypatch.setattr(dictionary, "_get", down)
     monkeypatch.setattr(api, "online", lambda host: False)
     e = api.lookup("census")
-    assert e["error"] == api.DICTIONARY_OFFLINE and e["offline"]
+    assert e["error"] == lookup("backend.readAloud.dictionaryOffline") and e["offline"]
     monkeypatch.setattr(api, "online", lambda host: True)
     monkeypatch.setattr(dictionary, "_get", lambda url, tries=3: (_ for _ in ()).throw(dictionary.NotFound(url)))
     assert api.lookup("zzxq")["error"] == "No definition found for 'zzxq'"

@@ -5,6 +5,7 @@ import shlex
 from collections.abc import Callable
 
 from ...core.ssh import SshMaster
+from ...core.text import t, tn
 from ...files import remote_fs
 from .. import github, saved
 from ..git import ENV, GitError
@@ -32,19 +33,19 @@ def start(ssh: SshMaster, folder: str, push: bool, step: Step) -> dict:
                        f"{G} status --porcelain --untracked-files=no -- . {saved.SKIP}; true"), 6)
     branch, upstream, remotes, head = p[0].strip(), p[1].strip(), p[2].split(), p[3].strip()
     if not branch:
-        raise GitError("You are not on a branch. Pick one first.")
+        raise GitError(t("backend.latex.sync.notOnBranch"))
     if p[4].strip():
-        raise GitError("git is in the middle of a merge or rebase here. Finish it in a terminal first.")
+        raise GitError(t("backend.latex.sync.midMerge"))
     remote = upstream.split("/", 1)[0] if upstream else ("origin" if "origin" in remotes else "")
     if not remote:
-        raise GitError("This paper has no remote to pull from or push to.")
+        raise GitError(t("backend.latex.sync.noRemote"))
     changed = [x for x in p[5].splitlines() if x.strip()]
     st = {"push": push, "root": root, "git_dir": gitdir, "branch": branch, "remote": remote,
           "upstream": upstream or f"{remote}/{branch}", "tracking": bool(upstream), "orig": head, "aside": "",
           "stage": "aside", "changes": len(changed), "pulled": 0, "pulled_by": "", "pulled_at": 0, "pushed": 0,
           "files": []}
     if changed:
-        step(f"Put your {len(changed)} {'change' if len(changed) == 1 else 'changes'} not committed yet aside")
+        step(tn("backend.latex.sync.putAside", len(changed)))
         saved.save(ssh, root, "Before push" if push else "Before getting the latest", force=True)
         aside = saved.snapshot(ssh, root, "Put aside", new_files=False)["commit"]
         st["aside"] = aside
@@ -66,13 +67,15 @@ def _marked(ssh: SshMaster, root: str, files: list[str]) -> list[str]:
 
 def _pull(ssh: SshMaster, st: dict, step: Step) -> dict:
     G, up = g(st["root"]), shlex.quote(st["upstream"])
-    step("Get the latest from origin")
+    step(t("backend.latex.sync.getLatest"))
     res = ssh.run(github.net(st["root"], f"fetch -q {shlex.quote(st['remote'])}"), timeout=300)
     if res.returncode != 0:
         stop(ssh, st["root"])
-        why = res.stderr.strip().splitlines()[-1] if res.stderr.strip() else "no answer"
-        raise (github.explain(ssh, st["root"], st["remote"], res.stderr, f"Could not reach {st['remote']}: ")
-               or GitError(f"Could not reach {st['remote']}: {why}"))
+        why = res.stderr.strip().splitlines()[-1] if res.stderr.strip() else t("backend.latex.sync.noAnswer")
+
+        def reach(error):
+            return t("backend.latex.sync.couldNotReach", remote=st["remote"], error=error)
+        raise github.explain(ssh, st["root"], st["remote"], res.stderr, reach) or GitError(reach(why))
     if ssh.run(f"{G} rev-parse -q --verify {up}", timeout=30).returncode != 0:  # a new branch: nothing to pull
         return _push(ssh, st, step)
     p = parts(run(ssh, f"{G} rev-list --count HEAD..{up}; echo {SEP}; {G} rev-list --count {up}..HEAD; echo {SEP}; "
@@ -92,7 +95,7 @@ def _pull(ssh: SshMaster, st: dict, step: Step) -> dict:
                 save(ssh, st)
                 return status(ssh, st["root"]) or {}
             stop(ssh, st["root"])
-            raise GitError(res.stderr.strip() or "Could not put your commits on top of the latest")
+            raise GitError(res.stderr.strip() or t("backend.latex.sync.notOnTop"))
     return _push(ssh, st, step)
 
 
@@ -103,16 +106,21 @@ def _push(ssh: SshMaster, st: dict, step: Step) -> dict:
         ahead = int(run(ssh, f"{G} rev-list --count {up}..HEAD" if known else f"{G} rev-list --count HEAD").strip()
                     or 0)
         if ahead:
-            step(f"Push your {ahead} {'commit' if ahead == 1 else 'commits'}")
+            step(tn("backend.latex.sync.pushYour", ahead))
             track = "" if st["tracking"] else "-u"
             res = ssh.run(github.net(st["root"], f"push -q {track} {shlex.quote(st['remote'])} "
                                                  f"HEAD:refs/heads/{shlex.quote(st['branch'])}"), timeout=300)
             if res.returncode != 0:
                 end = _back(ssh, st, step)
-                why = res.stderr.strip().splitlines()[-1] if res.stderr.strip() else "the push failed"
-                back = " Your changes are back." if st["aside"] and end.get("done") else ""
-                raise (github.explain(ssh, st["root"], st["remote"], res.stderr, "Nothing was pushed: ", back)
-                       or GitError(f"Nothing was pushed: {why}.{back}"))
+                back = bool(st["aside"] and end.get("done"))
+                said = github.explain(ssh, st["root"], st["remote"], res.stderr, lambda error: t(
+                    "backend.latex.sync.nothingPushedSaidBack" if back else "backend.latex.sync.nothingPushedSaid",
+                    error=error))
+                if said:
+                    raise said
+                why = res.stderr.strip().splitlines()[-1] if res.stderr.strip() else t("backend.latex.sync.pushFailed")
+                raise GitError(t("backend.latex.sync.nothingPushedBack", error=why) if back
+                               else t("backend.latex.sync.nothingPushed", error=why))
             st["pushed"] = ahead
     return _back(ssh, st, step)
 
@@ -120,7 +128,7 @@ def _push(ssh: SshMaster, st: dict, step: Step) -> dict:
 def _back(ssh: SshMaster, st: dict, step: Step) -> dict:
     G, root = g(st["root"]), shlex.quote(st["root"])
     if st["aside"]:
-        step("Bring your changes back")
+        step(t("backend.latex.sync.bringBack"))
         files = [f for f in run(ssh, f"{G} diff --name-only {st['orig']} {st['aside']}").splitlines() if f]
         patch = f"{G} diff --binary --no-color {st['orig']} {st['aside']}"
         res = ssh.run(f"cd {root} && {patch} | {ENV} git apply --binary -", timeout=120)
@@ -142,9 +150,9 @@ def settle(ssh: SshMaster, folder: str, path: str, picks: list[dict]) -> dict | 
     """Settle every spot of one file; in the pull it is then marked settled for git."""
     st = load(ssh, folder)
     if not st:
-        raise GitError("Nothing to settle")
+        raise GitError(t("backend.latex.sync.nothingToSettle"))
     if path.startswith("/") or ".." in path.split("/"):
-        raise GitError("Bad path")
+        raise GitError(t("backend.latex.badPath"))
     full = posixpath.join(st["root"], path)
     text = remote_fs.read_bytes(ssh, full).decode("utf-8", "replace")
     remote_fs.write_bytes(ssh, full, resolve(text, picks).encode())
@@ -157,21 +165,21 @@ def go_on(ssh: SshMaster, folder: str, step: Step) -> dict:
     """After the spots are settled: finish the pull, push, bring your changes back."""
     st = load(ssh, folder)
     if not st:
-        raise GitError("Nothing to continue")
+        raise GitError(t("backend.latex.sync.nothingToContinue"))
     G = g(st["root"])
     if st["stage"] == "pull":
         if run(ssh, f"{G} diff --name-only --diff-filter=U").strip():
-            raise GitError("Settle every spot first")
+            raise GitError(t("backend.latex.sync.settleFirst"))
         res = ssh.run(f"cd {shlex.quote(st['root'])} && {ENV} GIT_EDITOR=true GIT_REFLOG_ACTION='pull (HPC Hub)' "
                       f"git -c merge.conflictStyle=diff3 rebase --continue", timeout=300)
         if res.returncode != 0:
             if run(ssh, f"{G} diff --name-only --diff-filter=U").strip():
                 return status(ssh, folder) or {}
             if "No changes" not in res.stdout + res.stderr and "nothing to commit" not in res.stdout + res.stderr:
-                raise GitError(res.stderr.strip() or "Could not go on")
+                raise GitError(res.stderr.strip() or t("backend.latex.sync.couldNotGoOn"))
             run(ssh, f"cd {shlex.quote(st['root'])} && {ENV} git rebase --skip")  # your commit became empty
         return _push(ssh, st, step)
     left = _marked(ssh, st["root"], st["files"])
     if left:
-        raise GitError("Settle every spot first")
+        raise GitError(t("backend.latex.sync.settleFirst"))
     return _back(ssh, {**st, "aside": ""}, step) | {"back": st["changes"]}

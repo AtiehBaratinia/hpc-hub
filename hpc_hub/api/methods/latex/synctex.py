@@ -1,5 +1,6 @@
 import posixpath
 
+from ....core.text import t
 from ....files import remote_fs
 from ....latex.synctex import SyncTex
 from ...hub import hub
@@ -15,7 +16,7 @@ def _parsed(cluster: str, main: str) -> SyncTex:
     path = posixpath.splitext(main)[0] + ".synctex.gz"
     st = stat(ssh, path)
     if not st:
-        raise RuntimeError("Build once to link the PDF and the source")
+        raise RuntimeError(t("backend.latex.build.buildOnce"))
     key = (cluster, path)
     cached = _syncs.get(key)
     if cached and cached[0] == st[1]:

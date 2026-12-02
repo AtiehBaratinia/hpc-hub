@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from ....agents import catalog
 from ....core import config
+from ....core.text import Text, message, t
 from ....files import remote_fs
 from ....latex import assist, history
 from ....terminals import tmux
@@ -74,23 +75,23 @@ def _choice(override: dict | None) -> assist.Choice:
     return c
 
 
-def _why(code: int, err: str, agent: catalog.Agent, cluster: str) -> str:
+def _why(code: int, err: str, agent: catalog.Agent, cluster: str) -> str | Text:
     if code == 127 or "command not found" in err:
-        return f"{agent.name} isn't installed on {cluster}, or not on the PATH of a login shell there"
+        return t("backend.latex.assist.notInstalled", agent=agent.name, cluster=cluster)
     if code == 124:
-        return f"{agent.name} took more than {assist.TIMEOUT // 60} minutes, so it was stopped"
+        return t("backend.latex.assist.tookTooLong", agent=agent.name, minutes=assist.TIMEOUT // 60)
     lines = [x for x in err.strip().splitlines() if x.strip() and "terminal process group" not in x
              and "no job control" not in x]
-    return lines[-1] if lines else f"{agent.name} stopped (exit {code})"
+    return lines[-1] if lines else t("backend.latex.assist.stopped", agent=agent.name, code=code)
 
 
 def uncommitted(ssh, folder: str) -> tuple[dict, dict]:
     """The state and the changes not committed yet; a paper with none has nothing for the agent."""
     st = history.state(ssh, folder)
     if not st.get("root"):
-        raise RuntimeError("This paper is not in git yet")
+        raise RuntimeError(t("backend.latex.assist.notInGit"))
     if not st["changes"]:
-        raise RuntimeError("Nothing changed since your last commit")
+        raise RuntimeError(t("backend.latex.assist.nothingChanged"))
     return st, history.changes(ssh, folder, "", "", 3)
 
 
@@ -100,7 +101,7 @@ def start(kind: str, cluster: str, folder: str, override: dict | None, build: Ca
     s = hub().connected(cluster)
     a = _with_node(s, s.allocation)
     if not (a and a.node):
-        raise RuntimeError(f"The agent runs on a compute node. Get one on {s.cfg.name} first.")
+        raise RuntimeError(t("backend.latex.assist.needsNode", cluster=s.cfg.name))
     c = _choice(override)
     agent = catalog.BY_ID[c.agent]
     command = getattr(getattr(s.cfg, agent.id, None), "command", "") or ""
@@ -132,7 +133,7 @@ def start(kind: str, cluster: str, folder: str, override: dict | None, build: Ca
                 raise RuntimeError(_why(res.returncode, res.stderr, agent, s.cfg.name))
             emit(done=True, ok=True, result=finish(assist.answer(res.stdout)))
         except Exception as e:  # noqa: BLE001 (it goes to the app as the job's end)
-            emit(done=True, ok=False, cancelled=job.cancelled, error=str(e) or type(e).__name__)
+            emit(done=True, ok=False, cancelled=job.cancelled, error=message(e))
         finally:
             with _lock:
                 _jobs.pop(job.id, None)

@@ -1,3 +1,4 @@
+from ....core.text import t
 from ....latex import assist, notes
 from ...hub import hub
 from ...server import method
@@ -31,7 +32,7 @@ def agent_check(cluster: str, folder: str, choice: dict | None = None) -> dict:
     def build(ssh):
         open_ = [n for n in notes.load(ssh, folder)["notes"] if not n.get("done")]
         if not open_:
-            raise RuntimeError("No open notes to check")
+            raise RuntimeError(t("backend.latex.assist.noOpenNotes"))
         _, ch = uncommitted(ssh, folder)
         prompt = assist.check_prompt(open_, assist.diff_text(ch))
         return prompt, lambda text: {"checked": len(open_), "results": assist.parse_check(text, open_)}, \

@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 
 from ...agents.catalog import AGENTS, BY_ID, CLAUDE, Agent
+from ...core.text import t
 
 
 @dataclass(frozen=True)
@@ -31,7 +32,7 @@ def check(agent: str, model: str = "", effort: str = "") -> Choice:
     """A choice the agent understands; a model or effort it has no setting for is dropped."""
     a = BY_ID.get(agent)
     if not a:
-        raise ValueError(f"No agent {agent}")
+        raise ValueError(t("backend.latex.assist.noAgent", agent=agent))
     out = {}
     for key, value in (("model", model or ""), ("effort", effort or "")):
         o = option(a, key)
@@ -39,7 +40,7 @@ def check(agent: str, model: str = "", effort: str = "") -> Choice:
             out[key] = ""
             continue
         if value not in {v for v, _ in o.choices}:
-            raise ValueError(f"{a.name} has no {o.label.lower()} {value}")
+            raise ValueError(t("backend.latex.assist.noOption", agent=a.name, option=o.label.lower(), value=value))
         out[key] = value
     return Choice(a.id, out["model"], out["effort"])
 
@@ -52,7 +53,7 @@ def switch(c: Choice, agent: str) -> Choice:
     Low again, the others at their default model and Low effort where they have effort."""
     a = BY_ID.get(agent)
     if not a:
-        raise ValueError(f"No agent {agent}")
+        raise ValueError(t("backend.latex.assist.noAgent", agent=agent))
     if a.id == c.agent:
         return c
     start = DEFAULT if a is CLAUDE else Choice(a.id, "", "low")

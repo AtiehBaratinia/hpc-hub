@@ -8,6 +8,7 @@ import shlex
 import time
 
 from ..core.ssh import SshMaster
+from ..core.text import t
 from ..files import remote_fs
 from .git_shell import SEP, g, parts, run
 
@@ -74,7 +75,7 @@ def _change(ssh: SshMaster, folder: str, fn) -> dict:
         if _write(ssh, path, notes, expect):
             return out
         time.sleep(0.2)
-    raise RuntimeError("The notes kept changing while saving. Try again.")
+    raise RuntimeError(t("backend.latex.notes.keptChanging"))
 
 
 def clean_place(place: dict | None) -> dict | None:
@@ -84,23 +85,23 @@ def clean_place(place: dict | None) -> dict | None:
     if isinstance(place.get("path"), str) and place["path"].strip():
         p = place["path"].strip()
         if p.startswith("/") or ".." in p.split("/"):
-            raise ValueError("Bad path")
+            raise ValueError(t("backend.latex.badPath"))
         return {"path": p, "line": max(1, int(place.get("line") or 1))}
     if place.get("page"):
         return {"page": max(1, int(place["page"])), "x": float(place.get("x") or 0), "y": float(place.get("y") or 0)}
     if isinstance(place.get("hash"), str) and place["hash"].strip():
         h = place["hash"].strip()
         if not all(c in "0123456789abcdef" for c in h):
-            raise ValueError("Bad commit id")
+            raise ValueError(t("backend.latex.badCommitId"))
         return {"hash": h}
     return None
 
 
 def _text(text: str) -> str:
-    t = (text or "").strip()
-    if not t:
-        raise ValueError("Write something first")
-    return t[:MAX_TEXT]
+    s = (text or "").strip()
+    if not s:
+        raise ValueError(t("backend.latex.notes.writeSomething"))
+    return s[:MAX_TEXT]
 
 
 def add(ssh: SshMaster, folder: str, text: str, place: dict | None = None) -> dict:
@@ -109,7 +110,7 @@ def add(ssh: SshMaster, folder: str, text: str, place: dict | None = None) -> di
 
     def fn(notes, user):
         if len(notes) >= MAX_NOTES:
-            raise RuntimeError("This paper has too many notes. Remove some done ones first.")
+            raise RuntimeError(t("backend.latex.notes.tooMany"))
         note["author"] = user
         note["n"] = max((int(n.get("n") or 0) for n in notes), default=0) + 1  # its pin's number
         notes.append(note)
@@ -121,7 +122,7 @@ def update(ssh: SshMaster, folder: str, note_id: str, text: str | None = None, d
     def fn(notes, user):
         n = next((x for x in notes if x["id"] == note_id), None)
         if not n:
-            raise ValueError("That note is gone")
+            raise ValueError(t("backend.latex.notes.gone"))
         if text is not None:
             n["text"] = _text(text)
         if done is not None and bool(done) != bool(n.get("done")):

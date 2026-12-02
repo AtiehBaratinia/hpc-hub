@@ -4,6 +4,7 @@ import shlex
 import threading
 import time
 
+from ....core.text import t
 from ....files import remote_fs
 from ....projects import papers as tex_papers
 from ....projects import store
@@ -96,7 +97,7 @@ def _main_of(ssh, cluster: str, folder: str, main: str) -> str | list[str]:
         return main or known.main_tex
     found = tex_papers.find_main_tex(ssh, folder)
     if not found:
-        raise FileNotFoundError(f"No .tex file with \\documentclass in {folder}")
+        raise FileNotFoundError(t("backend.latex.files.noMainTex", folder=folder))
     return found[0] if len(found) == 1 else found
 
 
@@ -106,11 +107,11 @@ def open_project(cluster: str, path: str, main: str = "") -> dict:
     ssh = hub().connected(cluster).ssh
     path = remote_fs.expand(ssh, path.strip())
     if not path:
-        raise ValueError("Give a path")
+        raise ValueError(t("backend.latex.files.givePath"))
     if path.endswith(".tex"):
         folder, rel = posixpath.dirname(path), posixpath.basename(path)
         if ssh.run(f"test -f {shlex.quote(path)}", timeout=30).returncode != 0:
-            raise FileNotFoundError(f"No file {path}")
+            raise FileNotFoundError(t("backend.latex.files.noFile", path=path))
     else:
         folder = path.rstrip("/") or "/"
         rel = _main_of(ssh, cluster, folder, main)

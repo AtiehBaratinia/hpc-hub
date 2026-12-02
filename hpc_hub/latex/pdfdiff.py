@@ -5,6 +5,7 @@ import shlex
 
 from ..core.config import LatexSettings
 from ..core.ssh import SshMaster
+from ..core.text import Text, t
 from . import build as latex
 from . import saved
 from .git import ENV
@@ -69,13 +70,14 @@ def plan(ssh: SshMaster, folder: str, main: str, version: str, against: str | No
     return {"pdf": pdf, "cached": False, "script": latex.with_setup(body, s.setup)}
 
 
-def explain(code: int, output: str, cluster: str, diff: bool) -> str:
+def explain(code: int, output: str, cluster: str, diff: bool) -> Text:
     if code == NO_LATEXDIFF:
-        return (f"latexdiff is not on {cluster}. Add it to the build setup (for example module load texlive) "
-                "or ask your cluster's admins for it.")
+        return t("backend.latex.versionPdf.noLatexdiff", cluster=cluster)
     issues = latex.parse_issues(output)
-    first = f" First error: {issues[0].file} line {issues[0].line}, {issues[0].message}" if issues else ""
-    if diff:
-        return f"The red and blue version did not compile. latexdiff sometimes trips on custom macros.{first}"
-    return f"That version did not compile.{first}"
+    if issues:
+        i = issues[0]
+        if diff:
+            return t("backend.latex.versionPdf.diffFailedAt", file=i.file, line=i.line, error=i.message)
+        return t("backend.latex.versionPdf.versionFailedAt", file=i.file, line=i.line, error=i.message)
+    return t("backend.latex.versionPdf.diffFailed") if diff else t("backend.latex.versionPdf.versionFailed")
 

@@ -5,8 +5,10 @@ turns a sign-in down, explain() says why in plain words, with what to do (kind "
 
 import re
 import shlex
+from collections.abc import Callable
 
 from ..core.ssh import SshMaster
+from ..core.text import Text, t
 from .git import ENV, GitError
 
 # gh on PATH, or in ~/.local/bin where its release goes: HPC Hub's shells start without ~/.bashrc, so its PATH may
@@ -60,18 +62,16 @@ class GitHubAuth(GitError):
         self.details = {"gh": gh, "account": account, "repo": repo}
 
 
-def message(gh: str, repo: str, account: str = "", said: str = "") -> str:
+def message(gh: str, repo: str, account: str = "", said: str = "") -> Text:
     """One line, as the app shows the last line of an error."""
-    what = repo or "this repository"
+    what = repo or t("backend.latex.github.thisRepository")
     if gh == "missing":
-        return (f"GitHub turned down git's sign-in for {what}. Sign in with gh, GitHub's own tool: HPC Hub can "
-                "install it in your home folder, no root needed, and then uses it for github.com.")
+        return t("backend.latex.github.missing", repo=what)
     if gh == "signed-out":
-        return (f"GitHub turned down git's sign-in for {what}. gh is installed but not signed in (or its sign-in "
-                "ran out): sign in with it, and HPC Hub uses it for github.com.")
-    told = f" (GitHub said: {said})" if said else ""
-    return (f"gh is signed in to GitHub as {account}, and that account has no access to {what}{told}. Ask the "
-            f"owner to add {account}, or sign in with gh as the account that has access.")
+        return t("backend.latex.github.signedOut", repo=what)
+    if said:
+        return t("backend.latex.github.noAccessSaid", account=account, repo=what, said=said)
+    return t("backend.latex.github.noAccess", account=account, repo=what)
 
 
 def _look(folder: str, remote: str) -> str:
@@ -88,9 +88,10 @@ def _look(folder: str, remote: str) -> str:
             "| head -n 1)\"; fi; true")
 
 
-def explain(ssh: SshMaster, folder: str, remote: str, err: str, before: str = "", after: str = "") -> GitHubAuth | None:
+def explain(ssh: SshMaster, folder: str, remote: str, err: str,
+            around: Callable[[Text], Text] | None = None) -> GitHubAuth | None:
     """The GitHubAuth to raise for git's error err, or None when it isn't GitHub turning down the sign-in.
-    before and after go around the message ("Nothing was pushed: ")."""
+    around puts the message into a longer one ("Nothing was pushed: {error}")."""
     if not auth_failed(err):
         return None
     try:
@@ -109,4 +110,5 @@ def explain(ssh: SshMaster, folder: str, remote: str, err: str, before: str = ""
     else:
         gh, account = "no-access", who.group(1)
     said = next((s for s in _SAID.findall(err) if auth_failed(s) or "denied" in s.lower()), "")
-    return GitHubAuth(before + message(gh, repo, account, said) + after, gh, account, repo)
+    why = message(gh, repo, account, said)
+    return GitHubAuth(around(why) if around else why, gh, account, repo)

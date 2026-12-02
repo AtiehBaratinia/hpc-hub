@@ -3,6 +3,7 @@
 import shlex
 
 from ...core.ssh import SshMaster
+from ...core.text import t
 from ..git import ENV, GitError
 from ..git_shell import g, rev, run
 from .commits import commit
@@ -46,7 +47,7 @@ def relpath(folder: str, path: str) -> str:
     if path.startswith(folder.rstrip("/") + "/"):
         return path[len(folder.rstrip("/")) + 1:]
     if path.startswith("/") or ".." in path.split("/"):
-        raise GitError("That file is outside the project")
+        raise GitError(t("backend.latex.history.outsideProject"))
     return path
 
 
@@ -56,7 +57,7 @@ def blame(ssh: SshMaster, folder: str, path: str, at: str = "", lines: tuple[int
     span = f"-L {int(lines[0])},{int(lines[1])}" if lines else ""
     if at:  # a path from the repository's top
         if path.startswith("/") or ".." in path.split("/"):
-            raise GitError("Bad path")
+            raise GitError(t("backend.latex.badPath"))
         cmd = (f"cd {shlex.quote(folder)} && cd \"$(git rev-parse --show-toplevel)\" && {ENV} git blame --porcelain -w "
                f"{span} {shlex.quote(rev(at))} -- {shlex.quote(path)}")
     else:
@@ -69,7 +70,7 @@ def line_story(ssh: SshMaster, folder: str, path: str, line: int, at: str = "") 
     commit changed, and where the line came from before that (to follow it further back)."""
     b = blame(ssh, folder, path, at, (line, line))
     if not b["lines"]:
-        raise GitError("No such line")
+        raise GitError(t("backend.latex.history.noSuchLine"))
     h, orig = b["lines"][0]
     c = b["commits"][h]
     if c["uncommitted"]:

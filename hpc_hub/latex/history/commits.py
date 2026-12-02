@@ -4,6 +4,7 @@ import re
 import shlex
 
 from ...core.ssh import SshMaster
+from ...core.text import t
 from ..git import GitError
 from ..git_shell import SEP, g, parts, rev, run
 
@@ -53,7 +54,7 @@ def log(ssh: SshMaster, folder: str, ref: str = "HEAD", limit: int = 300, stats:
     if res.returncode != 0:
         if "does not have any commits" in res.stderr or "unknown revision" in res.stderr:
             return []
-        raise GitError(res.stderr.strip() or "git log failed")
+        raise GitError(res.stderr.strip() or t("backend.latex.gitCommandFailed", command="log"))
     return parse_log(res.stdout)
 
 
@@ -61,7 +62,7 @@ def commit(ssh: SshMaster, folder: str, ref: str) -> dict:
     found = parse_log(run(ssh, f"{g(folder)} log -1 --numstat --no-color --format={shlex.quote(FMT)} "
                                f"{shlex.quote(rev(ref))} --"))
     if not found:
-        raise GitError(f"No commit {ref}")
+        raise GitError(t("backend.latex.noCommit", ref=ref))
     return found[0]
 
 
@@ -76,5 +77,5 @@ def lanes(ssh: SshMaster, folder: str, a: str, b: str) -> dict:
 
 def file_at(ssh: SshMaster, folder: str, at: str, path: str) -> str:
     if path.startswith("/") or ".." in path.split("/"):
-        raise GitError("Bad path")
+        raise GitError(t("backend.latex.badPath"))
     return run(ssh, f"{g(folder)} show {shlex.quote(rev(at) + ':' + path)} | head -c 8000000")

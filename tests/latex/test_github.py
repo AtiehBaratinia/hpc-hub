@@ -8,6 +8,7 @@ import subprocess
 
 import pytest
 
+from hpc_hub.core.text import t
 from hpc_hub.latex import github, sync
 from hpc_hub.latex.git import GitError
 from tests.helpers import GNU_PATH, LocalShell, on_linux_cluster
@@ -173,7 +174,8 @@ def _repo(tmp_path, url):
 def test_explain_says_which_of_the_three_it_is(home, tmp_path):
     r, sh, err = _repo(tmp_path, "https://jdoe:ghp_not_real@github.com/example/paper.git"), LocalShell(), \
         GITHUB_SAID["403"]
-    e = github.explain(sh, str(r), "origin", err, "Could not reach origin: ")
+    e = github.explain(sh, str(r), "origin", err, lambda why: t("backend.latex.sync.couldNotReach", remote="origin",
+                                                                 error=why))
     assert e.kind == "github-auth" and e.details == {"gh": "missing", "account": "", "repo": "example/paper"}
     assert str(e).startswith("Could not reach origin: GitHub turned down") and "install" in str(e)
     _bin(tmp_path / "bin/gh", FAKE_GH)

@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from ...core.text import t
+
 PACKAGES = ["edge-tts==7.3.1",  # 7.2.8 now gets 403 from the service
             "pymupdf==1.28.2"]  # reading order of two-column papers
 
@@ -44,7 +46,7 @@ def _system_python() -> list[str]:
     for cmd in ((["py", "-3"], ["python"]) if sys.platform == "win32" else (["python3"],)):
         if shutil.which(cmd[0]):
             return cmd
-    raise RuntimeError("Read aloud needs Python 3 on this computer")
+    raise RuntimeError(t("backend.readAloud.needsPython"))
 
 
 def _marker() -> str:
@@ -58,6 +60,7 @@ def install() -> Path:
     res = subprocess.run([str(_program("pip")), "install", "-q", *PACKAGES], capture_output=True, text=True,
                          env=clean(), timeout=600)
     if res.returncode != 0:
-        raise RuntimeError(res.stderr.strip().splitlines()[-1] if res.stderr.strip() else "pip failed")
+        raise RuntimeError(res.stderr.strip().splitlines()[-1] if res.stderr.strip()
+                           else t("backend.readAloud.pipFailed"))
     (d / _marker()).touch()
     return _program("python")

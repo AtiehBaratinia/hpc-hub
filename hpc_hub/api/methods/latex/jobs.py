@@ -3,9 +3,11 @@ import threading
 import time
 from collections.abc import Callable
 
+from ....core.text import message, t
 from ...hub import hub
 
-NAMES = {"pull": "update"}  # what the app calls a job in "Wait for the ... to finish"
+WAIT = {"switch": lambda: t("backend.latex.jobs.waitSwitch"), "push": lambda: t("backend.latex.jobs.waitPush"),
+        "pull": lambda: t("backend.latex.jobs.waitUpdate")}  # a pull is an update in the app
 
 _lock = threading.Lock()
 _busy: dict[tuple[str, str], str] = {}  # (cluster, folder) -> the job running there
@@ -16,8 +18,9 @@ def run(kind: str, cluster: str, folder: str, work: Callable[[Callable[[str], No
     key = (cluster, folder.rstrip("/"))
     with _lock:
         if key in _busy:
-            raise RuntimeError(f"Wait for the {_busy[key]} to finish")
-        _busy[key] = NAMES.get(kind, kind)
+            busy = _busy[key]
+            raise RuntimeError(WAIT[busy]() if busy in WAIT else t("backend.latex.jobs.waitFor", what=busy))
+        _busy[key] = kind
     jid, h = secrets.token_hex(6), hub()
     steps: list[dict] = []
     clock = [time.monotonic()]
@@ -33,7 +36,8 @@ def run(kind: str, cluster: str, folder: str, work: Callable[[Callable[[str], No
 
     def step(label: str):
         finish_step()
-        steps.append({"label": label, "seconds": 0, "done": False})
+        # key: which step it is, for the app to know it in any language ("" for a label with no key)
+        steps.append({"label": label, "key": getattr(label, "key", ""), "seconds": 0, "done": False})
         emit()
 
     def go():
@@ -44,7 +48,7 @@ def run(kind: str, cluster: str, folder: str, work: Callable[[Callable[[str], No
         except Exception as e:  # noqa: BLE001 (it goes to the app as the job's end)
             # error_kind and details: what kind of failure, for the app to act on (github-auth: sign in with gh)
             kind, details = getattr(e, "kind", ""), getattr(e, "details", None)
-            emit(done=True, ok=False, error=str(e) or type(e).__name__, error_kind=kind if isinstance(kind, str)
+            emit(done=True, ok=False, error=message(e), error_kind=kind if isinstance(kind, str)
                  else "", details=details if isinstance(details, dict) else None)
         finally:
             with _lock:

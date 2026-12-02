@@ -7,6 +7,7 @@ import { Button } from '../../../ui/Button'
 import { Steps } from '../branches/Steps'
 import { pickLabel, spotKey } from './picks'
 import { SpotView } from './SpotView'
+import { pausedSteps } from './steps'
 
 type Props = {
   push: boolean
@@ -36,8 +37,7 @@ export function PushView({ push, steps, running, paused, error, guide, busy, onS
       ...(paused.changes ? [t('latex.history.pushView.bringBack')] : [])] : []) : []
   const pulledLabel = paused?.pulled ? (paused.pulled_by ? tn('latex.history.pushView.pulledBy', paused.pulled, { by: paused.pulled_by })
     : tn('latex.history.pushView.pulled', paused.pulled)) : ''
-  const shownSteps = paused ? steps.map((s) => ({ ...s, done: true,
-    label: s.label === 'Get the latest from origin' && pulledLabel ? pulledLabel : s.label })) : steps
+  const shownSteps = paused ? pausedSteps(steps, pulledLabel) : steps
   const stopLabel = paused ? tn('latex.history.pushView.bothChanged', spots.length, { theirs }) : undefined
   const continueAll = () => {
     const byFile: Record<string, Pick[]> = {}

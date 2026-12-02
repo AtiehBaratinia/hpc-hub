@@ -4,6 +4,7 @@ import re
 import shlex
 
 from ..core.ssh import SshMaster
+from ..core.text import t
 from .git import BUILD_FILES, ENV, GitError
 
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # git's tree with nothing in it: the root commit's parent
@@ -15,7 +16,7 @@ SEP = "@@hpchub@@"
 def rev(name: str) -> str:
     """A branch, tag or commit as the app may pass it on to git."""
     if not REV_RE.match(name or "") or ".." in name:
-        raise GitError(f"No version {name!r}")
+        raise GitError(t("backend.latex.noVersion", name=repr(name)))
     return name
 
 
@@ -26,7 +27,7 @@ def g(folder: str) -> str:
 def run(ssh: SshMaster, script: str, timeout: float = 120) -> str:
     res = ssh.run(script, timeout=timeout)
     if res.returncode != 0:
-        raise GitError(res.stderr.strip() or res.stdout.strip() or "git failed")
+        raise GitError(res.stderr.strip() or res.stdout.strip() or t("backend.latex.gitFailed"))
     return res.stdout
 
 

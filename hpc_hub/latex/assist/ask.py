@@ -2,6 +2,8 @@
 
 import re
 
+from ...core.text import t
+
 CITE_RE = re.compile(r"\[\[\s*(?:(?:page|p\.)\s*(\d+)|([^\[\]\n:]+?):(\d+)(?:\s*[-–]\s*(\d+))?)\s*\]\]", re.I)
 ASK_RULES = ("Answer in a few short sentences, plainly, for a researcher. When you point at a line, write it as "
              "[[path:line]] or [[path:first-last]], with the path exactly as given below; a page of the PDF as "
@@ -16,12 +18,12 @@ def ask_prompt(question: str, about: str, material: str) -> str:
 
 def parse_answer(text: str) -> dict:
     """{text, cites: [{ref, path, line, end, page}]}; ref is the [[...]] as it stands in text."""
-    t = "\n".join(r for r in text.strip().split("\n") if not r.strip().startswith("```")).strip()
-    if not t:
-        raise ValueError("The agent answered nothing")
+    s = "\n".join(r for r in text.strip().split("\n") if not r.strip().startswith("```")).strip()
+    if not s:
+        raise ValueError(t("backend.latex.assist.answeredNothing"))
     cites = []
-    for m in CITE_RE.finditer(t):
+    for m in CITE_RE.finditer(s):
         page, path, line, end = m.group(1), m.group(2), m.group(3), m.group(4)
         cites.append({"ref": m.group(0), "path": (path or "").strip(), "line": int(line or 0),
                       "end": int(end or line or 0), "page": int(page or 0)})
-    return {"text": t, "cites": cites}
+    return {"text": s, "cites": cites}

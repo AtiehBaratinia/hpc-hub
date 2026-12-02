@@ -1,6 +1,7 @@
 // Loaded after latex.ts, so its answers for latex.git_commit and latex.chunk take over (and lean on it).
 import type { Blame, Changes, FileDiff, GitJob, GitState, HCommit, Lanes, LineStory, Move, Refs, Row,
   SavedVersion, Spot, SwitchCheck, SyncState } from '../types/history'
+import { GET_LATEST } from '../components/latex/history/push/steps'
 import { demoEmit } from './events'
 import { demoCall } from './index'
 import { answers as latex } from './latex'
@@ -312,16 +313,17 @@ async function state(): Promise<GitState> {
 }
 let savedSetting: GitState['saved'] = 'cluster'
 
-function job(kind: GitJob['kind'], labels: [string, number][], end: () => Promise<{ ok: boolean; result?: unknown; error?: string }>) {
+// labels: [label, ms, key]; key as the backend gives it, for a step the app knows (GET_LATEST)
+function job(kind: GitJob['kind'], labels: [string, number, string?][], end: () => Promise<{ ok: boolean; result?: unknown; error?: string }>) {
   const id = `demo-${Math.random().toString(16).slice(2, 8)}`
   void (async () => {
     const steps: GitJob['steps'] = []
     const emit = (extra: Partial<GitJob> = {}) => demoEmit('latex-git', { id, cluster: 'wulver', folder: FOLDER, kind,
       steps: steps.map((s) => ({ ...s })), done: false, ...extra })
     await wait(150)
-    for (const [label, ms] of labels) {
+    for (const [label, ms, key] of labels) {
       if (steps.length) steps[steps.length - 1].done = true
-      steps.push({ label, seconds: Math.round(ms / 100) / 10, done: false })
+      steps.push({ label, ...(key ? { key } : {}), seconds: Math.round(ms / 100) / 10, done: false })
       emit()
       await wait(ms)
     }
@@ -495,13 +497,13 @@ export const answers: Record<string, unknown> = {
     const n = st.changes.length
     const aside: [string, number][] = n ? [[`Put your ${n} ${n === 1 ? 'change' : 'changes'} not committed yet aside`, 250]] : []
     if (push && ahead && pushTries++ === 0) {
-      return job('push', [...aside, ['Get the latest from origin', 1300]], async () => {
+      return job('push', [...aside, ['Get the latest from origin', 1300, GET_LATEST]], async () => {
         paused = { push: true, stage: 'pull', branch, upstream: `origin/${branch}`, remote: 'origin', pulled: 1,
           pulled_by: 'asmith', pulled_at: now() - 600, changes: n, pushed: 0, spots: [spot()] }
         return { ok: true, result: paused }
       })
     }
-    return job(push ? 'push' : 'pull', [...aside, ['Get the latest from origin', 1100],
+    return job(push ? 'push' : 'pull', [...aside, ['Get the latest from origin', 1100, GET_LATEST],
       ...(push && ahead ? [[`Push your ${ahead} ${ahead === 1 ? 'commit' : 'commits'}`, 900]] as [string, number][] : []),
       ...(n ? [['Bring your changes back', 200]] as [string, number][] : [])], async () => {
       const pushed = push ? ahead : 0

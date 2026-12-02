@@ -3,6 +3,7 @@
 import shlex
 
 from ...core.ssh import SshMaster
+from ...core.text import t
 from ..git import ENV, GitError
 from ..git_shell import SEP, SKIP, g, parts
 from .commits import numstat
@@ -35,7 +36,7 @@ def state(ssh: SshMaster, folder: str) -> dict:
     if res.returncode == 3:
         return {"root": ""}
     if res.returncode != 0:
-        raise GitError(res.stderr.strip() or "git failed")
+        raise GitError(res.stderr.strip() or t("backend.latex.gitFailed"))
     p = parts(res.stdout, 15)
     root, prefix = p[0].strip(), p[2].strip()
     ahead_behind = p[6].split()

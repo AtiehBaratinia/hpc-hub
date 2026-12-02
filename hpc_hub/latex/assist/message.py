@@ -2,6 +2,7 @@
 
 import re
 
+from ...core.text import t
 from .reply import json_object
 
 SUBJECTS = 12  # recent commit subjects, for the style
@@ -82,7 +83,7 @@ def parse_message(text: str, paths: list[str]) -> dict:
     while rows and not _subject(rows[0]):
         rows.pop(0)
     if not rows:
-        raise ValueError("The agent answered without a message")
+        raise ValueError(t("backend.latex.assist.noMessage"))
     body = "\n".join(rows[1:])
     return {"subject": _subject(rows[0]), "body": _body(re.sub(r"^\s*body\s*:\s*", "", body, flags=re.I)),
             "commits": []}

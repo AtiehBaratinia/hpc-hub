@@ -3,6 +3,7 @@
 import shlex
 
 from ...core.ssh import SshMaster
+from ...core.text import t
 from ..git import ENV, GitError
 from ..git_shell import EMPTY_TREE, SEP, SKIP, g, parts, rev, run
 from .diff_moves import mark
@@ -34,7 +35,7 @@ def changes(ssh: SshMaster, folder: str, frm: str = "", to: str = "", context: i
                   f"| head -c {DIFF_LIMIT}; echo {SEP}; {new} | head -c {DIFF_LIMIT}")
     res = ssh.run(script, timeout=180)
     if res.returncode != 0 and not res.stdout:
-        raise GitError(res.stderr.strip() or "git diff failed")
+        raise GitError(res.stderr.strip() or t("backend.latex.gitCommandFailed", command="diff"))
     if to:
         files = parse_diff(res.stdout)
         size = len(res.stdout)

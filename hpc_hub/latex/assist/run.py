@@ -5,6 +5,7 @@ import re
 import shlex
 
 from ...agents.catalog import AGY, CLAUDE, CODEX, CURSOR, Agent
+from ...core.text import t
 from .choice import Choice, option
 from .reply import MARK
 
@@ -15,7 +16,7 @@ ID_RE = re.compile(r"^[0-9a-f]{6,32}$")
 
 def check_id(job_id: str) -> str:
     if not ID_RE.match(job_id or ""):
-        raise ValueError("That job id looks wrong")
+        raise ValueError(t("backend.latex.assist.badJobId"))
     return job_id
 
 

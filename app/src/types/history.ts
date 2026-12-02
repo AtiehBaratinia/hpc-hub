@@ -81,7 +81,8 @@ export type Lanes = { base: string; a: string; b: string; only_a: HCommit[]; onl
 export type SwitchCheck = { from: string; target: string; remote_only: boolean; files: number; changes: Change[]
   clash: { path: string; line: number }[]; bring: boolean }
 
-export type Step = { label: string; seconds: number; done: boolean }
+// key: the backend's text key of the label, to know a step in any language
+export type Step = { label: string; key?: string; seconds: number; done: boolean }
 export type GitJob = { id: string; cluster: string; folder: string; kind: 'switch' | 'push' | 'pull'
   steps: Step[]; done: boolean; ok?: boolean; error?: string; result?: unknown
   error_kind?: string; details?: Record<string, unknown> | null }  // github-auth: sign in with gh

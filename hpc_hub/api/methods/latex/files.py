@@ -1,6 +1,7 @@
 import posixpath
 import shlex
 
+from ....core.text import t
 from ....files import remote_fs
 from ....latex import build as latexmk
 from ....latex import saved
@@ -21,14 +22,14 @@ def inside(folder: str, path: str) -> str:
     """path, if it is in the project folder (never the folder itself)."""
     folder, path = posixpath.normpath(folder), posixpath.normpath(path)
     if not path.startswith(folder.rstrip("/") + "/"):
-        raise ValueError("That is outside the project")
+        raise ValueError(t("backend.latex.files.outsideProject"))
     return path
 
 
 def _name(name: str) -> str:
     name = name.strip()
     if not name or "/" in name or name in (".", ".."):
-        raise ValueError("Pick a name without /")
+        raise ValueError(t("backend.latex.files.nameWithoutSlash"))
     return name
 
 
@@ -43,7 +44,7 @@ def stat(ssh, path: str) -> tuple[int, str] | None:
 def tree(cluster: str, folder: str) -> list[dict]:
     res = hub().connected(cluster).ssh.run(f"cd {shlex.quote(folder)} && {TREE}", timeout=60)
     if res.returncode != 0:
-        raise remote_fs.FsError(res.stderr.strip() or f"Could not list {folder}")
+        raise remote_fs.FsError(res.stderr.strip() or t("backend.latex.files.couldNotList", folder=folder))
     return [{"kind": line[0], "path": line[2:]} for line in res.stdout.splitlines()
             if len(line) > 2 and line[1] == " " and line[0] in "df"]
 
@@ -52,7 +53,7 @@ def tree(cluster: str, folder: str) -> list[dict]:
 def read(cluster: str, path: str) -> dict:
     data = remote_fs.read_bytes(hub().connected(cluster).ssh, path, EDIT_LIMIT)
     if b"\0" in data[:8192]:
-        raise ValueError("This is not a text file")
+        raise ValueError(t("backend.latex.files.notText"))
     return {"text": data.decode("utf-8", "replace")}
 
 
@@ -68,7 +69,7 @@ def new_file(cluster: str, folder: str, into: str, name: str) -> str:
     target = inside(folder, posixpath.join(into or folder, _name(name)))
     q = shlex.quote(target)
     if hub().connected(cluster).ssh.run(f"test ! -e {q} && : > {q}", timeout=30).returncode != 0:
-        raise FileExistsError(f"{name} is there already")
+        raise FileExistsError(t("backend.latex.files.exists", name=name))
     return target
 
 
@@ -87,7 +88,7 @@ def move(cluster: str, folder: str, path: str, into: str) -> str:
     if into != posixpath.normpath(folder):
         inside(folder, into)
     if into == src or into.startswith(src + "/"):
-        raise ValueError("A folder can't go inside itself")
+        raise ValueError(t("backend.latex.files.insideItself"))
     dst = posixpath.join(into, posixpath.basename(src))
     if dst != src:
         remote_fs.rename(hub().connected(cluster).ssh, src, dst)
@@ -125,6 +126,7 @@ def chunk(cluster: str, path: str, offset: int = 0, length: int = CHUNK) -> dict
                             f"{{ tail -c +{offset + 1} -- {q} || [ $? -eq 141 ]; }} "
                             f"| head -c {length} | base64 -w0", timeout=300, fast=True)
     if res.returncode != 0:
-        raise remote_fs.FsError(res.stderr.strip().splitlines()[-1] if res.stderr.strip() else "Could not read file")
+        raise remote_fs.FsError(res.stderr.strip().splitlines()[-1] if res.stderr.strip()
+                                else t("backend.latex.files.couldNotRead"))
     total, _, data = res.stdout.partition("\n")
     return {"data": data.strip(), "total": int(total)}

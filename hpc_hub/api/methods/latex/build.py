@@ -6,6 +6,7 @@ import time
 from dataclasses import asdict, dataclass, field
 
 from ....core.config import LATEX_ENGINES
+from ....core.text import t
 from ....latex import build as latexmk
 from ....latex import saved
 from ...hub import hub
@@ -37,7 +38,7 @@ def settings(cluster: str) -> dict:
 @method("latex.save_settings")
 def save_settings(cluster: str, setup: str = "", engine: str = "pdf", on_node: bool = True) -> dict:
     if engine not in LATEX_ENGINES:
-        raise ValueError(f"No engine {engine}")
+        raise ValueError(t("backend.latex.build.noEngine", engine=engine))
     s = hub().session(cluster).cfg.latex
     s.setup, s.engine, s.on_node = setup.strip(), engine, bool(on_node)
     hub().save_clusters()
@@ -61,7 +62,7 @@ def build(cluster: str, main: str) -> dict:
     b = Build(secrets.token_hex(6), cluster, main)
     with _lock:
         if any(x.cluster == cluster and x.main == main for x in _builds.values()):
-            raise RuntimeError("It is building already")
+            raise RuntimeError(t("backend.latex.build.buildingAlready"))
         _builds[b.id] = b
     b.proc = subprocess.Popen(s.ssh.argv(command), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                               stderr=subprocess.STDOUT, text=True, errors="replace", bufsize=1)

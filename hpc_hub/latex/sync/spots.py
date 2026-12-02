@@ -1,5 +1,6 @@
 """The spots git could not settle in a file, and the file with each one settled."""
 
+from ...core.text import t
 from ..git import GitError
 
 
@@ -31,7 +32,7 @@ def resolve(text: str, picks: list[dict]) -> str:
     rows, out, i, n = text.split("\n"), [], 0, 0
     found = blocks(text)
     if len(picks) != len(found):
-        raise GitError("Pick something for every spot first")
+        raise GitError(t("backend.latex.sync.pickEverySpot"))
     while i < len(rows):
         if rows[i].startswith("<<<<<<<"):
             b, p = found[n], picks[n]

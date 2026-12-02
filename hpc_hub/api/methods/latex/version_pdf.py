@@ -2,6 +2,7 @@ import secrets
 import threading
 import time
 
+from ....core.text import message
 from ....latex import pdfdiff
 from ...hub import hub
 from ...server import method
@@ -26,7 +27,7 @@ def git_pdf(cluster: str, folder: str, main: str, version: str = "", against: st
             error = "" if ok else pdfdiff.explain(res.returncode, res.stdout + res.stderr, s.cfg.name,
                                                   against is not None)
         except Exception as e:  # noqa: BLE001 (it goes to the app as the build's end)
-            ok, error = False, str(e)
+            ok, error = False, message(e)
         hub().emit("latex-git-pdf", {"id": jid, "cluster": cluster, "folder": folder, "ok": ok,
                                      "path": p["pdf"] if ok else "", "error": error,
                                      "seconds": round(time.monotonic() - started, 1)})

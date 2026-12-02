@@ -10,6 +10,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+from ...core.text import Text, message, t
 from ...files import remote_fs
 from ...pdf.readaloud import dictionary, narration, stream
 from ..hub import hub
@@ -18,9 +19,6 @@ from ..server import method
 FIRST_CHUNKS = 3  # recorded before reading starts (about a minute of speech)
 CHUNK = 4 * 1024 * 1024
 SOUND_LIMIT = 2 * 1024 * 1024
-OFFLINE = "Read aloud needs the internet. Check your connection and try again."
-DICTIONARY_OFFLINE = "The dictionary needs the internet. Check your connection and try again."
-NO_VOICE = "Read aloud can't run on this device yet."
 SPEECH_HOST = ("speech.platform.bing.com", 443)
 DICTIONARY_HOST = ("api.dictionaryapi.dev", 443)
 
@@ -39,7 +37,7 @@ class Job:
     voice: str
     state: str = "starting"  # starting, part, full, error
     text: str = ""
-    error: str = ""
+    error: str = ""  # a Text when it is HPC Hub's own words
     offline: bool = False
     narration: dict | None = None
     offset: float = 0.0
@@ -99,15 +97,15 @@ def _send(job: Job, **changes) -> None:
     hub().emit("readaloud", data)
 
 
-def _trouble(e: Exception) -> tuple[str, bool]:
+def _trouble(e: Exception) -> tuple[str | Text, bool]:
     """What to tell you when making the narration failed, and whether it is the internet."""
     if isinstance(e, (ValueError, remote_fs.FsError)) or str(e).startswith("Connect to "):
-        return str(e), False
+        return message(e), False
     if not online(SPEECH_HOST):
-        return OFFLINE, True
+        return t("backend.readAloud.offline"), True
     if isinstance(e, FileNotFoundError):  # no Python to set the voice up with (the phone)
-        return NO_VOICE, False
-    return str(e) or "Read aloud stopped", False
+        return t("backend.readAloud.noVoice"), False
+    return (message(e) if str(e) else t("backend.readAloud.stopped")), False
 
 
 def log(text: str) -> None:
@@ -202,7 +200,7 @@ def stop(id: str) -> None:
 def audio(token: str, offset: int = 0, length: int = CHUNK) -> dict:
     path = _audio.get(token)
     if path is None:
-        raise ValueError("That recording is gone, press Read aloud again")
+        raise ValueError(t("backend.readAloud.recordingGone"))
     offset, length = max(0, int(offset)), max(1, min(int(length), CHUNK))
     with open(path, "rb") as f:
         f.seek(offset)
@@ -224,8 +222,8 @@ def lookup(word: str) -> dict:
         e = dictionary.lookup(word)
     except dictionary.NotFound as x:
         if not online(DICTIONARY_HOST):
-            return {"word": word.strip(), "error": DICTIONARY_OFFLINE, "offline": True}
-        return {"word": word.strip(), "error": str(x), "offline": False}
+            return {"word": word.strip(), "error": t("backend.readAloud.dictionaryOffline"), "offline": True}
+        return {"word": word.strip(), "error": message(x), "offline": False}
     if e.audio.startswith("https://"):
         with _lock:
             _sounds[e.word.lower()] = e.audio

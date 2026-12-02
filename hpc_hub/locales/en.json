@@ -6179,6 +6179,159 @@
       "verifying": "Checking every file against the one in scratch",
       "resubmitted": "The copy needed more time, so it goes on in a new job",
       "copyStopped": "Stopped. Files copied so far stay in project."
+    },
+    "latex": {
+      "badPath": "Bad path",
+      "badCommitId": "Bad commit id",
+      "gitFailed": "git failed",
+      "gitCommandFailed": "git {command} failed",
+      "noVersion": "No version {name}",
+      "noCommit": "No commit {ref}",
+      "branches": {
+        "noBranch": "No branch {name}",
+        "noMode": "No mode {mode}",
+        "clash": "Your changes clash with {branch} in {path}. Keep them on {here} instead.",
+        "madeSafeCopy": {
+          "one": "Made a safe copy of your {n} change",
+          "other": "Made a safe copy of your {n} changes"
+        },
+        "gotLatest": "Got the latest from origin",
+        "updating": {
+          "one": "Updating {n} file",
+          "other": "Updating {n} files"
+        },
+        "couldNotSwitch": "Could not switch",
+        "notABranchName": "{name} can't be a branch name"
+      },
+      "notes": {
+        "keptChanging": "The notes kept changing while saving. Try again.",
+        "writeSomething": "Write something first",
+        "tooMany": "This paper has too many notes. Remove some done ones first.",
+        "gone": "That note is gone"
+      },
+      "versionPdf": {
+        "noLatexdiff": "latexdiff is not on {cluster}. Add it to the build setup (for example module load texlive) or ask your cluster's admins for it.",
+        "diffFailed": "The red and blue version did not compile. latexdiff sometimes trips on custom macros.",
+        "diffFailedAt": "The red and blue version did not compile. latexdiff sometimes trips on custom macros. First error: {file} line {line}, {error}",
+        "versionFailed": "That version did not compile.",
+        "versionFailedAt": "That version did not compile. First error: {file} line {line}, {error}"
+      },
+      "saved": {
+        "noSetting": "No setting {mode}",
+        "changedSince": "The file changed there since. Open it in the Editor to change it by hand."
+      },
+      "github": {
+        "thisRepository": "this repository",
+        "missing": "GitHub turned down git's sign-in for {repo}. Sign in with gh, GitHub's own tool: HPC Hub can install it in your home folder, no root needed, and then uses it for github.com.",
+        "signedOut": "GitHub turned down git's sign-in for {repo}. gh is installed but not signed in (or its sign-in ran out): sign in with it, and HPC Hub uses it for github.com.",
+        "noAccess": "gh is signed in to GitHub as {account}, and that account has no access to {repo}. Ask the owner to add {account}, or sign in with gh as the account that has access.",
+        "noAccessSaid": "gh is signed in to GitHub as {account}, and that account has no access to {repo} (GitHub said: {said}). Ask the owner to add {account}, or sign in with gh as the account that has access."
+      },
+      "assist": {
+        "answeredNothing": "The agent answered nothing",
+        "noMessage": "The agent answered without a message",
+        "didNotSay": "The agent did not say.",
+        "badJobId": "That job id looks wrong",
+        "noAgent": "No agent {agent}",
+        "noOption": "{agent} has no {option} {value}",
+        "notInstalled": "{agent} isn't installed on {cluster}, or not on the PATH of a login shell there",
+        "tookTooLong": "{agent} took more than {minutes} minutes, so it was stopped",
+        "stopped": "{agent} stopped (exit {code})",
+        "notInGit": "This paper is not in git yet",
+        "nothingChanged": "Nothing changed since your last commit",
+        "needsNode": "The agent runs on a compute node. Get one on {cluster} first.",
+        "noOpenNotes": "No open notes to check",
+        "askAbout": "Ask about a commit, a change, some lines or a spot in the PDF",
+        "writeQuestion": "Write a question first",
+        "aboutCommit": "commit {hash} \"{subject}\"",
+        "aboutRange": "what changed from {start} to {end}",
+        "theStart": "the start",
+        "theFilesNow": "the files now",
+        "aboutLine": "{path}, line {line}",
+        "aboutLines": "{path}, lines {line} to {end}",
+        "aboutSelectedLine": "the selected text in {path}, line {line}",
+        "aboutSelectedLines": "the selected text in {path}, lines {line} to {end}",
+        "aboutPdfSpot": "a spot on page {page} of the PDF",
+        "aboutNow": "the changes not committed yet"
+      },
+      "sync": {
+        "notOnBranch": "You are not on a branch. Pick one first.",
+        "midMerge": "git is in the middle of a merge or rebase here. Finish it in a terminal first.",
+        "noRemote": "This paper has no remote to pull from or push to.",
+        "putAside": {
+          "one": "Put your {n} change not committed yet aside",
+          "other": "Put your {n} changes not committed yet aside"
+        },
+        "getLatest": "Get the latest from origin",
+        "couldNotReach": "Could not reach {remote}: {error}",
+        "noAnswer": "no answer",
+        "notOnTop": "Could not put your commits on top of the latest",
+        "pushYour": {
+          "one": "Push your {n} commit",
+          "other": "Push your {n} commits"
+        },
+        "pushFailed": "the push failed",
+        "nothingPushed": "Nothing was pushed: {error}.",
+        "nothingPushedBack": "Nothing was pushed: {error}. Your changes are back.",
+        "nothingPushedSaid": "Nothing was pushed: {error}",
+        "nothingPushedSaidBack": "Nothing was pushed: {error} Your changes are back.",
+        "bringBack": "Bring your changes back",
+        "nothingToSettle": "Nothing to settle",
+        "nothingToContinue": "Nothing to continue",
+        "settleFirst": "Settle every spot first",
+        "couldNotGoOn": "Could not go on",
+        "pickEverySpot": "Pick something for every spot first"
+      },
+      "history": {
+        "outsideProject": "That file is outside the project",
+        "noSuchLine": "No such line"
+      },
+      "build": {
+        "noEngine": "No engine {engine}",
+        "buildingAlready": "It is building already",
+        "buildOnce": "Build once to link the PDF and the source"
+      },
+      "files": {
+        "outsideProject": "That is outside the project",
+        "nameWithoutSlash": "Pick a name without /",
+        "couldNotList": "Could not list {folder}",
+        "notText": "This is not a text file",
+        "exists": "{name} is there already",
+        "insideItself": "A folder can't go inside itself",
+        "couldNotRead": "Could not read file",
+        "noMainTex": "No .tex file with \\documentclass in {folder}",
+        "givePath": "Give a path",
+        "noFile": "No file {path}"
+      },
+      "git": {
+        "writeMessage": "Write a message first",
+        "twoCommits": "Give at least two commits",
+        "needsMessage": "Every commit needs a message",
+        "partlyCommitted": "{done} of {total} committed, then: {error}"
+      },
+      "jobs": {
+        "waitSwitch": "Wait for the switch to finish",
+        "waitPush": "Wait for the push to finish",
+        "waitUpdate": "Wait for the update to finish",
+        "waitFor": "Wait for the {what} to finish"
+      }
+    },
+    "readAloud": {
+      "offline": "Read aloud needs the internet. Check your connection and try again.",
+      "dictionaryOffline": "The dictionary needs the internet. Check your connection and try again.",
+      "noVoice": "Read aloud can't run on this device yet.",
+      "stopped": "Read aloud stopped",
+      "recordingGone": "That recording is gone, press Read aloud again",
+      "settingUp": "Setting up the voice (first time only)…",
+      "recording": "Recording {done} of {total}…",
+      "noText": "This PDF has no text to read",
+      "ttsFailed": "Text to speech failed: {error}",
+      "ttsFailedPlain": "Text to speech failed",
+      "needsPython": "Read aloud needs Python 3 on this computer",
+      "pipFailed": "pip failed",
+      "couldNotReadWords": "Could not read the words of this PDF",
+      "notAWord": "'{word}' is not a word to look up",
+      "noDefinition": "No definition found for '{word}'"
     }
   }
 }

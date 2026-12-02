@@ -1,5 +1,7 @@
 from dataclasses import asdict
 
+from ....core import text
+from ....core.text import t
 from ....latex import git
 from ...hub import hub
 from ...server import method
@@ -17,7 +19,7 @@ def git_info(cluster: str, folder: str) -> dict:
 @method("latex.git_commit")
 def git_commit(cluster: str, folder: str, message: str) -> str:
     if not message.strip():
-        raise ValueError("Write a message first")
+        raise ValueError(t("backend.latex.git.writeMessage"))
     return git.commit_all(hub().connected(cluster).ssh, folder, message.strip())
 
 
@@ -25,19 +27,20 @@ def git_commit(cluster: str, folder: str, message: str) -> str:
 def git_commit_split(cluster: str, folder: str, commits: list[dict]) -> dict:
     """[{message, files}] in order; the last one takes everything left, so nothing stays behind."""
     if len(commits) < 2:
-        raise ValueError("Give at least two commits")
+        raise ValueError(t("backend.latex.git.twoCommits"))
     ssh = hub().connected(cluster).ssh
     for done, c in enumerate(commits):
         message = str(c.get("message", "")).strip()
         if not message:
-            raise ValueError("Every commit needs a message")
+            raise ValueError(t("backend.latex.git.needsMessage"))
         try:
             if done == len(commits) - 1:
                 git.commit_all(ssh, folder, message)
             else:
                 git.commit_paths(ssh, folder, message, [str(p) for p in c.get("files") or []])
         except git.GitError as e:
-            raise git.GitError(f"{done} of {len(commits)} committed, then: {e}") from e
+            raise git.GitError(t("backend.latex.git.partlyCommitted", done=done, total=len(commits),
+                                   error=text.message(e))) from e
     return {"commits": len(commits)}
 
 
