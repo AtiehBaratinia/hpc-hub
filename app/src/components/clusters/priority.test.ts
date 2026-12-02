@@ -24,3 +24,11 @@ describe('queueText', () => {
   it('skips a priority named like its queue', () => expect(queueText('debug', 'debug')).toBe('debug'))
   it('says Default for neither', () => expect(queueText()).toBe('Default'))
 })
+
+describe('the node window names the priority Slurm gives you', () => {
+  it('shows the default queue and priority by name, not "Default"', async () => {
+    const src = (await import('./node/NodeFields.tsx?raw')).default
+    expect(src).toContain('queueText(p.partition || limits?.default_partition, p.qos || limits?.default_qos)')
+    expect(queueText('general', 'standard')).toBe('general, Standard')
+  })
+})

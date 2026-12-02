@@ -53,7 +53,8 @@ export function NodeFields({ cluster, value: p, onChange, onValid, extra = true,
   useEffect(() => {
     if (gpuOnly && !p.gpus && queueGpu) onChange(withGpu(p, queueGpu))
   }, [gpuOnly, p, queueGpu, onChange])
-  const queue = queueText(p.partition, p.qos)
+  // none picked: what Slurm gives you, by name ("general, Standard"), not "Default" (2026-12-01, the owner)
+  const queue = queueText(p.partition || limits?.default_partition, p.qos || limits?.default_qos)
   const su = limits?.billing ? suText(limits.billing, p, minutes(p.time) ?? 240, p.qos || limits.default_qos) : null
   // a CPU size leaves a GPU-only queue for the usual one
   const gpuQueue = (q: Profile) => gpus.some((x) => x.partitions.includes(q.partition))
