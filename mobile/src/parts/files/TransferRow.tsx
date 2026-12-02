@@ -15,7 +15,7 @@ export function TransferRow({ t: copy, onX, flush = false }: { t: Transfer; onX:
   const failed = copy.finished && !!copy.error
   const Icon = copy.finished ? (failed ? CircleX : CircleCheck) : copy.how === 'globus' ? Globe
     : copy.how === 'laptop' ? Smartphone : ArrowRightLeft
-  const cancelling = copy.status === 'Cancelling…'
+  const cancelling = !!copy.cancelling
   return (
     <div className={`flex items-center gap-3 py-2.5 ${flush ? '' : 'pr-1 pl-4'}`}>
       <Icon size={18} className={`shrink-0 ${failed ? 'text-bad' : 'text-dim'}`} />

@@ -6,6 +6,7 @@ import shlex
 from ..agents import schedules
 from ..compute import slurm_args
 from ..core.config import ComputeProfile
+from ..core.text import Text, t, tn
 from . import scan
 from .model import Purge
 
@@ -87,10 +88,11 @@ def alert(summary: dict, now: float, warn_days: int = WARN_DAYS, copied: int = 0
     return {"files": files, "bytes": size, "soonest_days": max(soonest or 0, 0), "top_folder": top}
 
 
-def message(cluster_name: str, a: dict) -> tuple[str, str]:
+def message(cluster_name: str, a: dict) -> tuple[Text, Text]:
     """The notification: title and text."""
     gb = a["bytes"] / 1024 ** 3
-    when = "any day now" if a["soonest_days"] <= 0 else \
-        "tomorrow" if a["soonest_days"] == 1 else f"in {a['soonest_days']} days"
-    return (f"Scratch on {cluster_name}",
-            f"{a['files']:,} files in scratch will be deleted {when}. {gb:.0f} GB.")
+    days = a["soonest_days"]
+    when = t("backend.backup.anyDayNow") if days <= 0 else \
+        t("backend.backup.tomorrow") if days == 1 else tn("backend.backup.inDays", days)
+    return (t("backend.backup.alertTitle", cluster=cluster_name),
+            tn("backend.backup.alertText", a["files"], when=when, gb=f"{gb:.0f}"))

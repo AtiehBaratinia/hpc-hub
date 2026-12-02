@@ -4,6 +4,7 @@ import hashlib
 import json
 from dataclasses import asdict
 
+from ..core.text import t, tn
 from .model import KEEP_BY_DEFAULT, Destination, Item, Plan, Space
 
 GB = 1024 ** 3
@@ -11,20 +12,20 @@ SMALL_UNSURE = 1 * GB  # unknown kinds below this per folder are kept
 BIG_LOGS = 50 * 1024 ** 2
 WARN_PCT = 90
 FROM_SCRATCH = "from-scratch"
-DEST_ONLY = "Copies only go to a from-scratch folder in your project or home space."
 
-# what a row says under its kind; nothing when the kind says it all
-WHY = {
-    "regen": "Packages, caches and builds",
-    "checkpoint": "Old checkpoints. The newest one is kept.",
-}
+
+def _why(cls: str) -> str:
+    """What a row says under its kind; nothing when the kind says it all."""
+    if cls == "regen":
+        return t("backend.backup.why.regen")
+    return t("backend.backup.why.checkpoint") if cls == "checkpoint" else ""
 
 
 def dest_path(base: str) -> str:
     """Where copies go: <project or home folder>/from-scratch."""
     base = base.rstrip("/")
     if not base.startswith("/") or ".." in base.split("/"):
-        raise ValueError(DEST_ONLY)
+        raise ValueError(t("backend.backup.destOnly"))
     return f"{base}/{FROM_SCRATCH}"
 
 
@@ -33,7 +34,7 @@ def check_dest(dest: str, allowed: list[Destination], scratch: str) -> str:
     bases = {dest_path(d.path) for d in allowed}
     s = scratch.rstrip("/")
     if dest not in bases or dest == s or dest.startswith(s + "/"):
-        raise ValueError(DEST_ONLY)
+        raise ValueError(t("backend.backup.destOnly"))
     return dest
 
 
@@ -45,16 +46,16 @@ def _numbers(c: dict, scope: str) -> tuple[int, int]:
 def _default(folder: dict, cls: str, files: int, size: int, whole: bool) -> tuple[bool, str, int]:
     """keep, why, how many of the newest to keep anyway"""
     if whole and folder.get("git") and cls not in ("regen",):
-        return True, "Git repo, copied whole", 0
+        return True, t("backend.backup.why.gitRepo"), 0
     if cls == "checkpoint":
-        return False, WHY["checkpoint"], 1
+        return False, _why(cls), 1
     if cls == "logs" and size > BIG_LOGS:
-        return False, "Big logs. Turn on to keep.", 0
+        return False, t("backend.backup.why.bigLogs"), 0
     if cls == "unsure":
         if size <= SMALL_UNSURE:
-            return True, "Kind not known. Small, so it is kept.", 0
-        return False, "Big files of unknown kind. Turn on to keep.", 0
-    return cls in KEEP_BY_DEFAULT, WHY.get(cls, ""), 0
+            return True, t("backend.backup.why.smallUnknown"), 0
+        return False, t("backend.backup.why.bigUnknown"), 0
+    return cls in KEEP_BY_DEFAULT, _why(cls), 0
 
 
 def build(summary: dict, dest: Destination, *, horizon: int | None = None, scope: str = "at_risk",
@@ -111,12 +112,11 @@ def space(dest: Destination, size: int, files: int) -> Space:
     fits = fits and not (dest.file_limit and files_after > dest.file_limit)
     warn = ""
     if dest.quota_gb and not fits and after > dest.quota_gb:
-        warn = (f"This does not fit. Project has {max(dest.quota_gb - dest.used_gb, 0):.0f} GB free and the copy "
-                f"needs {gb:.0f} GB.")
+        warn = t("backend.backup.noRoom", free=f"{max(dest.quota_gb - dest.used_gb, 0):.0f}", need=f"{gb:.0f}")
     elif dest.file_limit and files_after > dest.file_limit:
-        warn = (f"This adds {files:,} files. Project allows {dest.file_limit:,} and has {dest.files:,}.")
+        warn = tn("backend.backup.tooManyFiles", files, limit=f"{dest.file_limit:,}", have=f"{dest.files:,}")
     elif pct >= WARN_PCT:
-        warn = f"This fills project to {pct}%. Jobs that write to project can fail when it is full."
+        warn = t("backend.backup.fillsProject", pct=pct)
     return Space(dest=dest_path(dest.path), before_gb=round(dest.used_gb, 1), after_gb=round(after, 1),
                  quota_gb=round(dest.quota_gb, 1), pct_after=pct, files_after=files_after,
                  file_limit=dest.file_limit, fits=fits, warn=warn)

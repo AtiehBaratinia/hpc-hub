@@ -21,7 +21,7 @@ const failed = (e: unknown) => String((e as Error)?.message ?? e)
 
 async function landed(x: Transfer, w: { path: string; name: string; then: Then }) {
   if (x.error) {
-    notify(x.error === 'Cancelled' ? t('phone.files.local.cancelled') : t('phone.files.local.failed', { error: x.error }))
+    notify(x.cancelled ? t('phone.files.local.cancelled') : t('phone.files.local.failed', { error: x.error }))
     return
   }
   try {

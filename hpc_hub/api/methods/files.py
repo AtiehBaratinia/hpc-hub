@@ -4,6 +4,7 @@ import base64
 import posixpath
 from dataclasses import asdict
 
+from ...core.text import t
 from ...files import remote_fs
 from ..hub import hub
 from ..server import method
@@ -17,7 +18,7 @@ MEDIA = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif
 def _name(name: str) -> str:
     name = name.strip()
     if not name or "/" in name or name in (".", ".."):
-        raise ValueError("Pick a name without /")
+        raise ValueError(t("backend.files.pickNameNoSlash"))
     return name
 
 

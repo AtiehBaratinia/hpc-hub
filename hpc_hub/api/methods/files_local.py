@@ -9,7 +9,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from ...core import downloads
+from ...core import downloads, text
 from ...files import local_clipboard, remote_fs, transfer
 from ...files.status import size_text
 from ..hub import hub
@@ -19,7 +19,6 @@ from .files_copy import Transfer, emit, start
 POLL = 0.2
 LOCAL_EVERY = 0.5  # seconds between reads of a download's size on disk
 REMOTE_EVERY = 2.0  # seconds between asks for an upload's size on the cluster
-HERE = "this computer"
 
 
 def local_size(path: Path) -> int:
@@ -83,7 +82,7 @@ def _scp(t: Transfer, argv: list[str], measure, every: float, base: int = 0) -> 
         if p.cancelled.is_set():
             proc.terminate()
             proc.wait()
-            raise RuntimeError("Cancelled")
+            raise RuntimeError(text.t("backend.files.cancelled"))
         if time.monotonic() - last >= every:
             last = time.monotonic()
             try:
@@ -93,7 +92,7 @@ def _scp(t: Transfer, argv: list[str], measure, every: float, base: int = 0) -> 
             emit(t)
     err = proc.stderr.read() if proc.stderr else ""
     if proc.returncode:
-        raise remote_fs.FsError(err.strip() or "Copy failed")
+        raise remote_fs.FsError(err.strip() or text.t("backend.files.copyFailed"))
 
 
 @method("files.here_folder")
@@ -132,12 +131,12 @@ def upload(cluster: str, local_paths: list[str], remote_dir: str) -> dict:
     s = hub().connected(cluster)
     paths = [Path(p) for p in local_paths]
     if not paths:
-        raise ValueError("Pick something to upload")
+        raise ValueError(text.t("backend.files.pickSomethingToUpload"))
     missing = next((p for p in paths if not p.exists()), None)
     if missing:
-        raise FileNotFoundError(f"{missing} is not there")
+        raise FileNotFoundError(text.t("backend.files.notThere", path=str(missing)))
     sizes = [local_size(p) for p in paths]
-    what = paths[0].name if len(paths) == 1 else f"{len(paths)} items"
+    what = paths[0].name if len(paths) == 1 else text.tn("backend.files.items", len(paths))
     ssh = s.ssh
 
     def work(t: Transfer) -> None:
@@ -146,14 +145,15 @@ def upload(cluster: str, local_paths: list[str], remote_dir: str) -> dict:
         t.status = ""
         for i, path in enumerate(paths):
             if p.cancelled.is_set():
-                raise RuntimeError("Cancelled")
+                raise RuntimeError(text.t("backend.files.cancelled"))
             target = posixpath.join(remote_dir, path.name)
             _scp(t, ssh.copy_argv(str(path), ":" + remote_dir.rstrip("/") + "/"),
                  lambda target=target: transfer.total_size(ssh, target), REMOTE_EVERY, sum(sizes[:i]))
             p.done = sum(sizes[:i + 1])
-        t.status = f"Done · {size_text(p.total)}"
+        t.status = text.t("backend.files.doneSize", size=size_text(p.total))
 
-    return {"id": start(f"{what}: {HERE} → {s.cfg.short_name}:{remote_dir}", "laptop", work).id}
+    title = text.t("backend.files.uploadTitle", what=what, cluster=s.cfg.short_name, folder=remote_dir)
+    return {"id": start(title, "laptop", work).id}
 
 
 @method("files.download")
@@ -165,7 +165,7 @@ def download(cluster: str, remote_path: str, local_dir: str, name: str = "") -> 
     folder.mkdir(parents=True, exist_ok=True)
     name = safe_name(name) or posixpath.basename(remote_path.rstrip("/"))
     if not name:
-        raise ValueError("Pick a file or folder to download")
+        raise ValueError(text.t("backend.files.pickToDownload"))
     target = free_name(folder, name)
     ssh = s.ssh
 
@@ -180,7 +180,7 @@ def download(cluster: str, remote_path: str, local_dir: str, name: str = "") -> 
                 _remove(target)
             raise
         t.progress.done = local_size(target)
-        t.status = f"Done · {size_text(t.progress.done)} · {target}"
+        t.status = text.t("backend.files.doneSizeWhere", size=size_text(t.progress.done), path=str(target))
 
-    t = start(f"{name}: {s.cfg.short_name} → {HERE}", "laptop", work)
+    t = start(text.t("backend.files.downloadTitle", name=name, cluster=s.cfg.short_name), "laptop", work)
     return {"id": t.id, "path": str(target)}

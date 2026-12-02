@@ -8,6 +8,7 @@ import weakref
 from dataclasses import dataclass
 
 from ..core.ssh import SshMaster
+from ..core.text import t
 
 LIST_FORMAT = r"%Y\t%s\t%T@\t%f\n"
 MAX_READ = 64 * 1024 * 1024
@@ -59,7 +60,8 @@ def parse_listing(text: str) -> list[Entry]:
 def _run(ssh: SshMaster, command: str, timeout: float = 120) -> str:
     res = ssh.run(command, timeout=timeout)
     if res.returncode != 0:
-        raise FsError(res.stderr.strip().splitlines()[-1] if res.stderr.strip() else f"Failed: {command}")
+        err = res.stderr.strip()
+        raise FsError(err.splitlines()[-1] if err else t("backend.files.failed", error=command))
     return res.stdout
 
 
@@ -67,7 +69,7 @@ def _long(ssh: SshMaster, command: str, timeout: float) -> None:
     """On the login node, so it doesn't end with the job."""
     res = ssh.on_login(command, timeout=timeout)
     if res.returncode != 0:
-        raise FsError(res.stderr.strip() or "Command failed")
+        raise FsError(res.stderr.strip() or t("backend.files.commandFailed"))
 
 
 _homes: "weakref.WeakKeyDictionary[SshMaster, str]" = weakref.WeakKeyDictionary()  # login -> its $HOME
@@ -158,14 +160,14 @@ def head_bytes(ssh: SshMaster, path: str, n: int) -> bytes:
     """Up to the first n bytes (plus one, so callers can tell it was cut)."""
     res = ssh.run(f"set -o pipefail; head -c {int(n) + 1} -- {q(path)} | base64 -w0", timeout=300, fast=True)
     if res.returncode != 0:
-        raise FsError(res.stderr.strip() or "Could not read file")
+        raise FsError(res.stderr.strip() or t("backend.files.couldNotReadFile"))
     return base64.b64decode(res.stdout)
 
 
 def read_bytes(ssh: SshMaster, path: str, limit: int = MAX_READ) -> bytes:
     data = head_bytes(ssh, path, limit)
     if len(data) > limit:
-        raise FsError(f"File is larger than {limit // (1024 * 1024)} MB")
+        raise FsError(t("backend.files.fileTooLarge", mb=limit // (1024 * 1024)))
     return data
 
 
@@ -193,7 +195,7 @@ def pipe(ssh: SshMaster, script: str, args: list[str], data: bytes, timeout: flo
     res = subprocess.run(ssh.node_argv(cmd), input=data, capture_output=True, timeout=timeout)
     if res.returncode != 0:
         err = res.stderr.decode(errors="replace").strip().splitlines()
-        raise FsError(err[-1] if err else "Could not save file")
+        raise FsError(err[-1] if err else t("backend.files.couldNotSaveFile"))
     return res.stdout.decode(errors="replace")
 
 
@@ -231,14 +233,14 @@ def move(ssh: SshMaster, paths: list[str], folder: str) -> list[str]:
     if not paths:
         return []
     out = _run(ssh, f"bash -c {q(MOVE_SH)} move {q(folder)} {' '.join(q(p) for p in paths)}", timeout=600)
-    why = {"taken": "is already there", "inside": "can't go inside itself"}
-    return [f"{line.split(' ', 1)[1]} {why[line.split(' ', 1)[0]]}" for line in out.splitlines()
+    why = {"taken": "backend.files.alreadyThere", "inside": "backend.files.cantGoInside"}
+    return [t(why[line.split(" ", 1)[0]], name=line.split(" ", 1)[1]) for line in out.splitlines()
             if line.split(" ", 1)[0] in why and " " in line]
 
 
 def remove(ssh: SshMaster, path: str) -> None:
     if len([part for part in path.split("/") if part not in ("", ".", "~")]) < 2:
-        raise FsError("Refusing to delete that")
+        raise FsError(t("backend.files.refuseDelete"))
     _long(ssh, f"rm -rf -- {q(path)}", timeout=600)
 
 
@@ -253,10 +255,10 @@ def zip_many_command(paths: list[str], name: str) -> str:
     """Several files or folders of one folder into one archive, name.zip there (name.tar.gz without zip)."""
     folders = {posixpath.split(p.rstrip("/"))[0] or "/" for p in paths}
     if not paths or len(folders) != 1:
-        raise FsError("Pick files and folders from one folder")
+        raise FsError(t("backend.files.pickFromOneFolder"))
     name = name.strip().removesuffix(".zip").removesuffix(".tar.gz")
     if not name or "/" in name or name in (".", ".."):
-        raise FsError("Name the zip without slashes")
+        raise FsError(t("backend.files.zipNameNoSlashes"))
     items = " ".join(q("./" + posixpath.basename(p.rstrip("/"))) for p in paths)  # never read as options
     out = "./" + name
     return (f"cd {q(folders.pop())} && if command -v zip >/dev/null; then zip -qry {q(out + '.zip')} {items}; "
@@ -271,7 +273,7 @@ def unzip_command(path: str) -> str:
     elif name.endswith((".tar.gz", ".tgz", ".tar", ".tar.bz2", ".tar.xz")):
         extract = f"tar xf {q(name)}"
     else:
-        raise FsError("Not a zip or tar archive")
+        raise FsError(t("backend.files.notArchive"))
     return f"cd {q(parent or '/')} && {extract}"
 
 
@@ -290,4 +292,4 @@ def extract(ssh: SshMaster, path: str) -> None:
 def upload(ssh: SshMaster, local_path: str, remote_dir: str) -> None:
     res = subprocess.run(ssh.copy_argv(local_path, ":" + remote_dir.rstrip("/") + "/"), capture_output=True, text=True)
     if res.returncode != 0:
-        raise FsError(res.stderr.strip() or "Upload failed")
+        raise FsError(res.stderr.strip() or t("backend.files.uploadFailed"))

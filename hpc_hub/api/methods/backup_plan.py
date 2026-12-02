@@ -7,6 +7,7 @@ import threading
 from ...backup import agent as backup_agent
 from ...backup import plan, scan
 from ...backup.model import Destination
+from ...core.text import t
 from ..hub import hub
 from ..server import method
 from .backup import _fetch, _fetch_json, _run, _summary
@@ -57,7 +58,7 @@ def make_plan(cluster: str, id: str, horizon_days: int | None = None, scope: str
     data = _summary(cluster, id)
     dests = [Destination(**d) for d in data.get("destinations", [])]
     if not dests:
-        raise RuntimeError("No project folder found to copy into")
+        raise RuntimeError(t("backend.backup.noProjectFolder"))
     target = _target(dests, dest, data.get("scratch", ""))
     home = next((d for d in dests if d.label == "Home"), None)
     choices = _choices(cluster)
@@ -84,5 +85,5 @@ def made_plan(cluster: str, scan_id: str) -> plan.Plan:
     with _lock:
         p = _plans.get((cluster, scan.check_id(scan_id)))
     if p is None:
-        raise RuntimeError("Make the plan first")
+        raise RuntimeError(t("backend.backup.makePlanFirst"))
     return p

@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from ...agents import chat_copy
 from ...agents import chats as chat_list
-from ...core import config
+from ...core import config, text
 from ...files import remote_fs, transfer
 from ...files.status import size_text, task_line
 from ...globus import api as globus
@@ -30,13 +30,24 @@ def _globus_client() -> globus.Globus | None:
     return globus.Globus(cid) if cid else None
 
 
+def listed(items: list) -> str:
+    """"a, b, c" as one text (each comma from the words file), "" for none."""
+    if not items:
+        return ""
+    out = items[-1]
+    for item in reversed(items[:-1]):
+        out = text.t("backend.projects.list", first=item, rest=out)
+    return out
+
+
 def _globus_missing(src: config.ClusterConfig, dst: config.ClusterConfig) -> str:
     client = _globus_client()
-    missing = [] if client else ["your Globus app id"]
+    missing = [] if client else [text.t("backend.projects.globusAppId")]
     if client and not client.logged_in:
-        missing.append("signing in")
-    missing += [f"a Globus collection for {c.name}" for c in (src, dst) if not c.globus.collection_id]
-    return ", ".join(missing)
+        missing.append(text.t("backend.projects.signingIn"))
+    missing += [text.t("backend.projects.globusCollectionFor", cluster=c.name) for c in (src, dst)
+                if not c.globus.collection_id]
+    return listed(missing)
 
 
 @method("projects.copy_targets")
@@ -61,7 +72,7 @@ def _project_chats(ssh, path: str) -> list[chat_list.Chat]:
 
 
 def _error(e: Exception) -> str:
-    return str(e) or type(e).__name__
+    return text.message(e)
 
 
 @method("projects.copy_plan", slow=True)
@@ -91,12 +102,16 @@ class _Report:
         self.tid, self.title, self.p, self.last = tid, title, p, 0.0
 
     def __call__(self, status: str, error: str = "", now: bool = True) -> None:
+        """cancelling and cancelled as on the Files page's copies (files_copy.Transfer.json)."""
         t = time.monotonic()
         if not now and t - self.last < REPORT_EVERY:
             return
         self.last = t
+        asked = self.p.cancelled.is_set()
         hub().emit("transfer", {"id": self.tid, "title": self.title, "done": self.p.done, "total": self.p.total,
-                                "status": status, "finished": self.p.finished, "error": error})
+                                "status": status, "finished": self.p.finished, "error": error,
+                                "cancelling": asked and not self.p.finished,
+                                "cancelled": bool(asked and self.p.finished and error)})
 
 
 def _start(title: str, work) -> str:
@@ -104,15 +119,19 @@ def _start(title: str, work) -> str:
     p = transfer.Progress()
     _running[tid] = p
     report = _Report(tid, title, p)
-    report("Starting")
+    report(text.t("backend.projects.starting"))
 
     def run():
         try:
             work(p, report)
         except Exception as e:  # noqa: BLE001 - the UI shows it
             p.finished = True
-            msg = "Cancelled" if p.cancelled.is_set() else _error(e)
-            report(msg if msg == "Cancelled" else f"Failed: {msg}", error=msg)
+            if p.cancelled.is_set():
+                msg = text.t("backend.files.cancelled")
+                report(msg, error=msg)
+            else:
+                msg = _error(e)
+                report(text.t("backend.files.failed", error=msg), error=msg)
         finally:
             _running.pop(tid, None)
     threading.Thread(target=run, daemon=True, name=tid).start()
@@ -120,27 +139,27 @@ def _start(title: str, work) -> str:
 
 
 def _copying(report: _Report):
-    return lambda pr: pr.finished or report("Copying", now=False)
+    return lambda pr: pr.finished or report(text.t("backend.projects.copying"), now=False)
 
 
 def _laptop(src, path: str, dst, parent: str, skip: list[str], size: int):
     def work(p: transfer.Progress, report: _Report):
         transfer.copy(src.ssh, path, dst.ssh, parent, p, _copying(report), skip, size)
-        report(f"Done · {size_text(p.done)}")
+        report(text.t("backend.files.doneSize", size=size_text(p.done)))
     return work
 
 
 def _here(s, path: str, parent: str, skip: list[str], size: int, job: str):
     def work(p: transfer.Progress, report: _Report):
         transfer.copy_here(s.ssh, path, parent, p, _copying(report), skip, size, job)
-        report(f"Done · {size_text(p.done)}")
+        report(text.t("backend.files.doneSize", size=size_text(p.done)))
     return work
 
 
 def _globus(client: globus.Globus, src: config.ClusterConfig, path: str, dst: config.ClusterConfig, dest: str,
             skip: list[str]):
     def work(p: transfer.Progress, report: _Report):
-        report("Sending to Globus")
+        report(text.t("backend.projects.sendingToGlobus"))
         a, b = src.globus.collection_id, dst.globus.collection_id
         task = client.submit(a, client.path_for(a, path), b, client.path_for(b, dest),
                              f"{posixpath.basename(path.rstrip('/'))} to {dst.name}", True, sync_level=2, skip=skip)
@@ -155,11 +174,11 @@ def _globus(client: globus.Globus, src: config.ClusterConfig, path: str, dst: co
                 fails += 1
                 if fails >= GLOBUS_TRIES:
                     raise
-                report(f"Globus: {e}")
+                report(text.t("backend.files.globusSays", error=text.message(e)))
             else:
                 fails = 0
                 p.done, p.total, p.finished = info.files_done, info.files, info.finished
-                line = "Cancelling" if asked and not p.finished else task_line(info)
+                line = text.t("backend.projects.cancelling") if asked and not p.finished else task_line(info)
                 report(line, error=line if info.status == "FAILED" else "")
             if not p.finished:
                 p.cancelled.wait(GLOBUS_POLL)  # wakes at once on cancel
@@ -176,11 +195,11 @@ def _chats(src, picked: list[str], dst, dest: str):
 
             def update(pr, base=base):
                 p.done = base + pr.done
-                report("Copying", now=False)
+                report(text.t("backend.projects.copying"), now=False)
             chat_copy.copy(src.ssh, c, dst.ssh, dest, part, update)
             p.done = base + part.done
         p.finished = True
-        report(f"Copied {len(found)} chats. Continue them from Claude on {dst.cfg.name}")
+        report(text.tn("backend.projects.copiedChats", len(found), cluster=dst.cfg.name))
     return work
 
 
@@ -189,12 +208,12 @@ def _same_cluster_work(src, path: str, parent: str, skip: list[str], size: int):
     real = src.ssh.run(f"readlink -f {remote_fs.q(path)} {remote_fs.q(parent)}", timeout=30).stdout.split()
     here, there = real if len(real) == 2 else (path, parent)
     if there == here or there.startswith(here.rstrip("/") + "/"):
-        raise ValueError("Pick a folder outside the project")
+        raise ValueError(text.t("backend.projects.pickOutside"))
     if posixpath.dirname(here.rstrip("/")) == there.rstrip("/"):
-        raise ValueError("That is where it is now. Pick another folder")
+        raise ValueError(text.t("backend.projects.whereItIs"))
     alloc = getattr(src, "allocation", None)
     if not alloc:  # real work never runs on the login node
-        raise RuntimeError(f"The copy runs on a compute node. Get one on {src.cfg.short_name} first")
+        raise RuntimeError(text.t("backend.projects.needsComputeNode", cluster=src.cfg.short_name))
     return _here(src, path, parent, skip, size, alloc.job_id)
 
 
@@ -213,7 +232,7 @@ def copy(id: str, to: str, into: str = "~", how: str = "laptop", skip: list[str]
         client = None
         if how == "globus":
             if missing := _globus_missing(src.cfg, dst.cfg):
-                raise RuntimeError(f"Globus needs {missing}. Set it up on the Globus page")
+                raise RuntimeError(text.t("backend.projects.globusNeeds", missing=missing))
             client = _globus_client()
         p.copy_to, p.copy_into = to, into
         _save(items)
@@ -223,10 +242,11 @@ def copy(id: str, to: str, into: str = "~", how: str = "laptop", skip: list[str]
     if how == "here":
         files = _start(f"{p.name} → {dest}", _same_cluster_work(src, p.path, parent, skip, size))
     elif client:
-        files = _start(f"{title} · Globus", _globus(client, src.cfg, p.path, dst.cfg, dest, skip))
+        files = _start(text.t("backend.files.globusTitle", title=title),
+                       _globus(client, src.cfg, p.path, dst.cfg, dest, skip))
     else:
         files = _start(title, _laptop(src, p.path, dst, parent, skip, size))
-    talk = _start(f"{len(chats)} Claude chats of {p.name} → {dst.cfg.short_name}",
+    talk = _start(text.tn("backend.projects.chatsTitle", len(chats), name=p.name, cluster=dst.cfg.short_name),
                   _chats(src, chats, dst, dest)) if chats else ""
     return {"id": files, "chats": talk}
 

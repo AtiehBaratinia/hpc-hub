@@ -8,7 +8,7 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 
-from ..core import credentials
+from ..core import credentials, text
 from .signin import AUTH, REDIRECT
 
 TRANSFER = "https://transfer.api.globus.org/v0.10"
@@ -25,7 +25,7 @@ class NeedsSignIn(GlobusError):
 
 class ConsentRequired(NeedsSignIn):
     def __init__(self, scopes: list[str]):
-        super().__init__("Globus needs extra permission for this collection")
+        super().__init__(text.t("backend.globus.needsPermission"))
         self.scopes = scopes
 
 
@@ -33,7 +33,8 @@ class SessionRequired(NeedsSignIn):
     """The collection only lets in accounts from these domains (Yale: yale.edu)."""
 
     def __init__(self, domains: list[str]):
-        super().__init__(f"Sign in with your {' or '.join(domains)} account")
+        super().__init__(text.t("backend.globus.signInWith", domain=domains[0]) if len(domains) == 1 else
+                         text.t("backend.globus.signInWithEither", domains=", ".join(domains[:-1]), last=domains[-1]))
         self.domains = domains
 
 
@@ -131,8 +132,7 @@ def collection_path(real: str, top: set[str]) -> str:
     for k in range(len(parts)):
         if parts[k] in top:
             return "/" + "/".join(parts[k:]) + ("/" if real.endswith("/") and len(parts) > k else "")
-    raise GlobusError(f"{real} is not in this Globus collection. It only has {', '.join(sorted(top))}. "
-                      "Pick a folder in one of those")
+    raise GlobusError(text.t("backend.globus.notInCollection", path=real, top=", ".join(sorted(top))))
 
 
 def parse_ls(resp: dict) -> tuple[str, list[Item]]:
@@ -177,7 +177,7 @@ def _http(method: str, url: str, token: str = "", body: dict | None = None, form
             raise SessionRequired(domains) from e
         raise GlobusError(message) from e
     except urllib.error.URLError as e:
-        raise GlobusError(f"Cannot reach Globus: {e.reason}") from e
+        raise GlobusError(text.t("backend.globus.cannotReach", reason=str(e.reason))) from e
 
 
 def transfer_tokens(resp: dict) -> dict:
@@ -186,7 +186,7 @@ def transfer_tokens(resp: dict) -> dict:
         if t.get("resource_server") == "transfer.api.globus.org":
             return {"access_token": t["access_token"], "refresh_token": t.get("refresh_token", ""),
                     "expires_at": time.time() + int(t.get("expires_in", 0)) - 60}
-    raise GlobusError("Globus did not return a transfer token")
+    raise GlobusError(text.t("backend.globus.noToken"))
 
 
 def check_collections(client: "Globus", clusters) -> dict[str, Collection | None]:
@@ -234,7 +234,7 @@ class Globus:
 
     def _token(self) -> str:
         if not self.logged_in:
-            raise GlobusError("Sign in to Globus first")
+            raise GlobusError(text.t("backend.globus.signInFirst"))
         if time.time() > self.tokens.get("expires_at", 0) and self.tokens.get("refresh_token"):
             resp = _http("POST", f"{AUTH}/token", form={
                 "grant_type": "refresh_token", "refresh_token": self.tokens["refresh_token"],

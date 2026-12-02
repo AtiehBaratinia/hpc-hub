@@ -9,7 +9,7 @@ export function TransferRow({ t: x, onX }: { t: Transfer; onX: () => void }) {
   const failed = x.finished && !!x.error
   const Icon = x.finished ? (failed ? CircleX : CircleCheck) : x.how === 'globus' ? Globe
     : x.how === 'laptop' ? Laptop : ArrowRightLeft
-  const cancelling = x.status === 'Cancelling…'
+  const cancelling = !!x.cancelling
   return (
     <div className="flex items-center gap-3 px-4 py-2.5">
       <Icon size={18} className={`shrink-0 ${failed ? 'text-bad' : 'text-dim'}`} />

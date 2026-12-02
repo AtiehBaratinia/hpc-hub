@@ -20,7 +20,7 @@ export function useHere() {
 
   const report = useCallback((x: Transfer, path: string) => {
     if (x.error) {
-      toast(x.error === 'Cancelled' ? t('code.here.cancelled')
+      toast(x.cancelled ? t('code.here.cancelled')
         : t('code.here.couldNotDownload', { file: fileOf(path), error: x.error }))
       return
     }

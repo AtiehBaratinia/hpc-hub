@@ -8,8 +8,8 @@ from dataclasses import replace
 from .. import clusters
 from .model import Purge
 
-# Wulver forbids changing dates to dodge the timer; Yale forbids it without their OK. HPC Hub never does.
-NO_TRICKS = "HPC Hub never touches files to keep them longer. Clusters do not allow that."
+# Wulver forbids changing dates to dodge the timer; Yale forbids it without their OK. HPC Hub never does (the
+# backup page says so: backend.backup.noTricks in the words file).
 
 PURGED = re.compile(r"^\s*scratch\b.*?\b(\d+)\s+days?\s*$", re.I | re.M)
 

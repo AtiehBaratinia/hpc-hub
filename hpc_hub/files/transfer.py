@@ -9,6 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from ..core.ssh import SshMaster
+from ..core.text import message, t
 
 CHUNK = 1024 * 1024
 
@@ -107,14 +108,14 @@ def copy_here(ssh: SshMaster, src: str, dest_dir: str, progress: Progress,
                 progress.done = int(m.group(1).replace(b",", b""))
                 on_update(progress)
         if progress.cancelled.is_set():
-            raise TransferError("Cancelled")
+            raise TransferError(t("backend.files.cancelled"))
         if proc.wait() != 0:
-            raise TransferError(proc.stderr.read().decode(errors="replace").strip() or "Copy failed")
+            raise TransferError(proc.stderr.read().decode(errors="replace").strip() or t("backend.files.copyFailed"))
         progress.done = max(progress.done, progress.total)
     except (TransferError, OSError) as e:
         if proc.poll() is None:
             proc.kill()
-        progress.error = str(e)
+        progress.error = message(e)
         raise TransferError(progress.error) from e
     finally:
         ended.set()
@@ -134,20 +135,22 @@ def copy(src_ssh: SshMaster, src: str, dst_ssh: SshMaster, dest_dir: str, progre
     try:
         while chunk := reader.stdout.read(CHUNK):
             if progress.cancelled.is_set():
-                raise TransferError("Cancelled")
+                raise TransferError(t("backend.files.cancelled"))
             writer.stdin.write(chunk)
             progress.done += len(chunk)
             on_update(progress)
         writer.stdin.close()
         if reader.wait() != 0:
-            raise TransferError(reader.stderr.read().decode(errors="replace").strip() or "Reading source failed")
+            err = reader.stderr.read().decode(errors="replace").strip()
+            raise TransferError(err or t("backend.files.readingSourceFailed"))
         if writer.wait() != 0:
-            raise TransferError(writer.stderr.read().decode(errors="replace").strip() or "Writing destination failed")
+            err = writer.stderr.read().decode(errors="replace").strip()
+            raise TransferError(err or t("backend.files.writingDestinationFailed"))
     except (TransferError, OSError) as e:
         for p in (reader, writer):
             if p.poll() is None:
                 p.kill()
-        progress.error = str(e) if not isinstance(e, BrokenPipeError) else "Destination closed the connection"
+        progress.error = message(e) if not isinstance(e, BrokenPipeError) else t("backend.files.destinationClosed")
         raise TransferError(progress.error) from e
     finally:
         progress.finished = True

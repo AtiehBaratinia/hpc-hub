@@ -20,7 +20,7 @@ export function usePdfDownload(cluster: string, folder: string, main: string, pd
 
   const report = useCallback((tr: Transfer, path: string) => {
     if (tr.error) {
-      toast(tr.error === 'Cancelled' ? t('latex.pdfDownload.cancelled')
+      toast(tr.cancelled ? t('latex.pdfDownload.cancelled')
         : t('latex.pdfDownload.failed', { error: tr.error }))
       return
     }

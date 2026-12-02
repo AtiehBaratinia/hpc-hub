@@ -7,6 +7,7 @@ import threading
 import time
 
 from ...core import config
+from ...core.text import message, t
 from ...files import remote_fs
 from ...globus import api as globus
 from ...globus import personal, signin
@@ -32,7 +33,7 @@ def client() -> globus.Globus:
     global _client
     cid = _app().globus_client_id
     if not cid:
-        raise globus.GlobusError("Set up Globus first")
+        raise globus.GlobusError(t("backend.globus.setUpFirst"))
     with _lock:
         if _client is None or _client.client_id != cid:
             _client = globus.Globus(cid)
@@ -43,13 +44,13 @@ def _cluster(cid: str) -> config.ClusterConfig:
     for c in hub().clusters:
         if c.id == cid:
             return c
-    raise ValueError(f"No cluster {cid}")
+    raise ValueError(t("backend.globus.noCluster", id=cid))
 
 
 def _collection_of(cid: str) -> str:
     c = _cluster(cid)
     if not c.globus.collection_id:
-        raise globus.GlobusError(f"Pick a Globus collection for {c.name} first")
+        raise globus.GlobusError(t("backend.globus.pickCollectionFor", cluster=c.name))
     return c.globus.collection_id
 
 
@@ -57,7 +58,7 @@ def _want_json(cid: str, w: globus.NeedsSignIn) -> dict:
     c = _cluster(cid)
     domains = w.domains if isinstance(w, globus.SessionRequired) else []
     return {"cluster": cid, "name": c.name, "collection": c.globus.collection_name,
-            "kind": "domain" if domains else "consent", "domains": domains, "message": str(w)}
+            "kind": "domain" if domains else "consent", "domains": domains, "message": message(w)}
 
 
 _kinds: dict[str, str] = {}  # collection id -> kind, asked once per run
@@ -101,7 +102,7 @@ def set_client(id: str) -> dict:
 
 def _start_login(scope: str, fresh: bool, domain: str = "", what: str = "") -> dict:
     now = time.time()
-    for k in [k for k, (_v, t) in list(_logins.items()) if now - t > LOGIN_SECONDS]:
+    for k in [k for k, (_v, at) in list(_logins.items()) if now - at > LOGIN_SECONDS]:
         _logins.pop(k, None)
     verifier, challenge = signin.pkce()
     lid = secrets.token_hex(8)
@@ -126,22 +127,31 @@ def consent_url() -> dict:
     names = [_cluster(k).name for k, w in wants if isinstance(w, kind)]
     scope = signin.merge_scopes([s for _k, w in wants if isinstance(w, globus.ConsentRequired)
                                  for s in w.scopes])
-    return _start_login(scope, not client().logged_in, domain, " and ".join(names))
+    return _start_login(scope, not client().logged_in, domain, _and(names))
+
+
+def _and(names: list[str]) -> str:
+    """"Wulver and Expanse" (the and from the words file); "" for none."""
+    if not names:
+        return ""
+    out = names[-1]
+    for name in reversed(names[:-1]):
+        out = t("backend.globus.and", first=name, rest=out)
+    return out
 
 
 @method("globus.finish_login")
 def finish_login(login_id: str, code: str) -> dict:
     """code: what Globus showed, or the whole page address it was on."""
     if login_id not in _logins:
-        raise globus.GlobusError("This sign-in expired. Open the Globus page again")
+        raise globus.GlobusError(t("backend.globus.signInExpired"))
     clean = signin.pasted_code(code)
     if not clean:
-        raise globus.GlobusError("That does not look like a Globus code")
+        raise globus.GlobusError(t("backend.globus.notACode"))
     try:
         client().finish_login(clean, _logins[login_id][0])
     except globus.GlobusError as e:
-        raise globus.GlobusError(f"Globus did not accept it: {e}. Codes work once; open the page again for a "
-                                 "new one") from e
+        raise globus.GlobusError(t("backend.globus.notAccepted", error=message(e))) from e
     _logins.pop(login_id, None)
     _wants.clear()  # check() asks again; anything left (a second domain) shows again
     return _status(True)
@@ -280,4 +290,4 @@ def start_personal(cluster: str, restart: bool = False) -> None:
     folders = [p.path for p in remote_fs.storage(remote_fs.places(s.ssh)) if p.label != "Home"]
     res = s.ssh.on_login(personal.start_command(folders, restart), timeout=90)  # outlasts any job
     if res.returncode != 0:
-        raise RuntimeError(res.stderr.strip() or "Could not start it")
+        raise RuntimeError(res.stderr.strip() or t("backend.globus.couldNotStart"))

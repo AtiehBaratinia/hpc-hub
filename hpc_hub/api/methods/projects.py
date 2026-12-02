@@ -8,6 +8,7 @@ import threading
 import time
 
 from ...core import config
+from ...core.text import t
 from ...files import remote_fs
 from ...projects import papers, store, templates
 from ...projects import sync as shared
@@ -40,7 +41,8 @@ def _find(items: list[Project], id: str) -> Project:
     """By id (cluster:path), or by name when only one project has it."""
     found = [p for p in items if _id(p) == id] or [p for p in items if p.name == id]
     if len(found) != 1:
-        raise ValueError(f"No project {id}" if not found else f"More than one project is called {id}")
+        raise ValueError(t("backend.projects.noProject", id=id) if not found
+                         else t("backend.projects.moreThanOne", name=id))
     return found[0]
 
 
@@ -142,7 +144,7 @@ def _checked(cluster: str, name: str, path: str) -> Project:
         return Project(name, cluster, path)
     target = remote_fs.expand(s.ssh, path)
     if s.ssh.run(f"test -d {remote_fs.q(target)}", timeout=30).returncode != 0:
-        raise RuntimeError(f"No folder {target} on {s.cfg.name}")
+        raise RuntimeError(t("backend.projects.noFolderOn", path=target, cluster=s.cfg.name))
     mains = papers.find_main_tex(s.ssh, target)
     latex = bool(mains) and "/" not in mains[0]
     return Project(name, cluster, target, main_tex=mains[0] if mains else "", kind="latex" if latex else "code")
@@ -151,9 +153,9 @@ def _checked(cluster: str, name: str, path: str) -> Project:
 def _valid(name: str, path: str) -> tuple[str, str]:
     name, path = name.strip(), path.strip()
     if not name:
-        raise ValueError("Give the project a name")
+        raise ValueError(t("backend.projects.giveName"))
     if not path:
-        raise ValueError("Choose a folder")
+        raise ValueError(t("backend.projects.chooseFolder"))
     return name, path
 
 
@@ -161,7 +163,7 @@ def _add(p: Project) -> dict:
     with _lock:
         items = _load()
         if any(_id(x) == _id(p) for x in items):
-            raise ValueError(f"{p.path} is already in your projects")
+            raise ValueError(t("backend.projects.alreadyIn", path=p.path))
         items.append(p)
         _save(items)
     return _json(p)
@@ -182,7 +184,7 @@ def update(id: str, name: str, cluster: str, path: str) -> dict:
         items = _load()
         p = _find(items, id)
         if _id(fresh) != _id(p) and any(_id(x) == _id(fresh) for x in items):
-            raise ValueError(f"{fresh.path} is already in your projects")
+            raise ValueError(t("backend.projects.alreadyIn", path=fresh.path))
         same = _id(fresh) == _id(p)
         p.main_tex = fresh.main_tex or (p.main_tex if same else "")
         p.kind = fresh.kind or (p.kind if same else "")
@@ -219,16 +221,16 @@ def create(cluster: str, parent: str, name: str, template: str = "Empty", git: b
     """A new folder from a template inside parent, added to the list."""
     name = name.strip()
     if not name:
-        raise ValueError("Give the project a name")
+        raise ValueError(t("backend.projects.giveName"))
     if template not in templates.TEMPLATES:
-        raise ValueError(f"No template {template}")
+        raise ValueError(t("backend.projects.noTemplate", template=template))
     s = hub().session(cluster)
     if not s.connected:
-        raise RuntimeError(f"Connect to {s.cfg.name} first to create the folder")
+        raise RuntimeError(t("backend.projects.connectFirst", cluster=s.cfg.name))
     target = posixpath.join(remote_fs.expand(s.ssh, parent.strip() or "~"), slug(name))
     res = s.ssh.run(templates.create_command(target, template, name, git), timeout=60)
     if res.returncode != 0:
-        raise RuntimeError(res.stderr.strip() or "Could not create the folder (does it exist already?)")
+        raise RuntimeError(res.stderr.strip() or t("backend.projects.couldNotCreate"))
     mains = papers.find_main_tex(s.ssh, target)
     return _add(Project(name, cluster, target, main_tex=mains[0] if mains else "",
                         kind="latex" if template == "LaTeX paper" else "code"))

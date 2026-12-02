@@ -4,6 +4,7 @@ does not fit is refused."""
 from dataclasses import asdict
 
 from ...backup import copy, plan, scan
+from ...core.text import t
 from ..hub import hub
 from ..server import method
 from .backup import _cached_summary, _fetch, _fetch_json, _job_id, _run
@@ -35,11 +36,11 @@ def start(cluster: str, id: str, confirm: str) -> dict:
     hub().connected(cluster)
     p = made_plan(cluster, id)
     if confirm != p.hash:
-        raise RuntimeError("The plan changed. Try it first again.")
+        raise RuntimeError(t("backend.backup.planChanged"))
     if p.space and not p.space.fits:
-        raise RuntimeError(p.space.warn or "This does not fit in project.")
+        raise RuntimeError(p.space.warn or t("backend.backup.doesNotFit"))
     if _fetch_json(cluster, id, "dry.json").get("hash") != p.hash:
-        raise RuntimeError("Try it first.")
+        raise RuntimeError(t("backend.backup.tryFirst"))
     out = _run(hub().connected(cluster).ssh, copy.start_command(id, "copy", _job("copy", cluster, id, p)))
     return {"copy_id": id, "job_id": _job_id(out)}
 

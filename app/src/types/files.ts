@@ -29,6 +29,8 @@ export type Transfer = {
   status: string  // "" while a copy through the laptop runs: show done of total
   finished: boolean
   error: string
+  cancelling?: boolean  // a cancel is asked and the copy still runs (status and error come in the app's language)
+  cancelled?: boolean  // it ended by a cancel
 }
 
 /** What Copy put aside, to paste on any cluster. */

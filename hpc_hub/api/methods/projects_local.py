@@ -8,6 +8,7 @@ import shlex
 import subprocess
 
 from ...agents import chat_copy
+from ...core import text
 from ...files import remote_fs, transfer
 from ...files.status import size_text
 from ...projects import from_laptop
@@ -22,10 +23,10 @@ def _folder(folder: str) -> str:
     """The folder you picked, checked: a real folder, and not your whole home folder or the disk."""
     path = os.path.abspath(os.path.expanduser(folder.strip())) if folder.strip() else ""
     if not path or not os.path.isdir(path):
-        raise ValueError("Pick a folder on this computer")
+        raise ValueError(text.t("backend.projects.pickLocalFolder"))
     home = os.path.realpath(os.path.expanduser("~"))
     if os.path.realpath(path) == home or os.path.dirname(path) == path:
-        raise ValueError("Pick a project folder, not your whole home folder")
+        raise ValueError(text.t("backend.projects.notWholeHome"))
     return path
 
 
@@ -58,11 +59,11 @@ def _stream(dst, command: str, write) -> None:
         proc.kill()
         proc.wait()
         if isinstance(e, InterruptedError):
-            raise transfer.TransferError("Cancelled") from e
+            raise transfer.TransferError(text.t("backend.files.cancelled")) from e
         raise transfer.TransferError(proc.stderr.read().decode(errors="replace").strip() or str(e)) from e
     if proc.wait() != 0:
         err = proc.stderr.read().decode(errors="replace").strip()
-        raise transfer.TransferError(err or "Writing on the cluster failed")
+        raise transfer.TransferError(err or text.t("backend.projects.writingFailed"))
 
 
 def _files(path: str, dst, parent: str, dest: str, skip: list[str], size: int):
@@ -78,9 +79,9 @@ def _files(path: str, dst, parent: str, dest: str, skip: list[str], size: int):
         p.finished = True
         try:
             _add(Project(os.path.basename(path), dst.cfg.id, dest, kind="code"))
-            report(f"Done · {size_text(p.done)} · now in your projects")
+            report(text.t("backend.projects.doneInProjects", size=size_text(p.done)))
         except ValueError:  # already in the list (copied before)
-            report(f"Done · {size_text(p.done)}")
+            report(text.t("backend.files.doneSize", size=size_text(p.done)))
     return work
 
 
@@ -93,7 +94,7 @@ def _chats(path: str, picked: list[str], dst, dest: str):
         there = chat_copy.real_path(dst.ssh, dest).rstrip("/")
         for c in found:
             if p.cancelled.is_set():
-                raise transfer.TransferError("Cancelled")
+                raise transfer.TransferError(text.t("backend.files.cancelled"))
             old = next((r for r in roots if c.cwd == r or c.cwd.startswith((r + "/", r + "\\"))), path)
             below = c.cwd[len(old):].replace("\\", "/").strip("/")
             cwd = posixpath.join(there, below) if below else there
@@ -104,7 +105,7 @@ def _chats(path: str, picked: list[str], dst, dest: str):
             _stream(dst, f"mkdir -p {shlex.quote(chat_dir)} && cat > {target}.new && mv {target}.new {target}",
                     lambda out, data=data: out.write(data))
             p.done += len(data)
-            report("Copying", now=False)
+            report(text.t("backend.projects.copying"), now=False)
             # its subagents and saved tool output, and its edit history, as a copy between clusters takes them
             rel = posixpath.relpath(chat_dir, home)
             extras = [(str(local.with_suffix("")), f"{rel}/{c.id}"),
@@ -112,11 +113,11 @@ def _chats(path: str, picked: list[str], dst, dest: str):
             if any(os.path.exists(x) for x, _ in extras):
                 def counted(n: int):
                     p.done += n
-                    report("Copying", now=False)
+                    report(text.t("backend.projects.copying"), now=False)
                 _stream(dst, transfer.unpack_command(home),
                         lambda out, extras=extras: from_laptop.pack_paths(extras, out, counted, p.cancelled.is_set))
         p.finished = True
-        report(f"Copied {len(found)} chats. Continue them from Claude on {dst.cfg.name}")
+        report(text.tn("backend.projects.copiedChats", len(found), cluster=dst.cfg.name))
     return work
 
 
@@ -132,9 +133,10 @@ def local_copy(folder: str, to: str, into: str = "~", skip: list[str] | None = N
     name = os.path.basename(path)
     dest = posixpath.join(parent, name)
     if dst.ssh.run(f"test -e {shlex.quote(dest)}", timeout=30).returncode == 0:
-        raise ValueError(f"{dest} already exists on {dst.cfg.short_name}. Pick another folder")
+        raise ValueError(text.t("backend.projects.alreadyExistsOn", path=dest, cluster=dst.cfg.short_name))
     size = sum(n for part, n in from_laptop.parts(path) if part not in skip)
-    files = _start(f"{name}: this computer → {dst.cfg.short_name}:{dest}", _files(path, dst, parent, dest, skip, size))
-    talk = _start(f"{len(chats)} Claude chats of {name} → {dst.cfg.short_name}",
+    files = _start(text.t("backend.files.uploadTitle", what=name, cluster=dst.cfg.short_name, folder=dest),
+                   _files(path, dst, parent, dest, skip, size))
+    talk = _start(text.tn("backend.projects.chatsTitle", len(chats), name=name, cluster=dst.cfg.short_name),
                   _chats(path, chats, dst, dest)) if chats else ""
     return {"id": files, "chats": talk}

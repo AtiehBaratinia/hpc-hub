@@ -9,6 +9,7 @@ import shlex
 from ..compute import slurm_args
 from ..compute.job_text import duration_text
 from ..core.config import ComputeProfile
+from ..core.text import t
 from .model import Progress, Result
 from .plan import FROM_SCRATCH
 from .scan import _b64, folder, job_profile, remote_source
@@ -256,20 +257,22 @@ def parse_progress(text: str) -> Progress:
 def detail(p: Progress) -> str:
     gb = 1024 ** 3
     if p.state in ("filtering", "trying"):
-        return "Making the list of files"
+        return t("backend.backup.makingList")
     if p.state == "tried":
-        return "Ready"
+        return t("backend.backup.ready")
     if p.state == "copying":
-        left = f", about {duration_text(max(p.eta_s, 60))} left" if p.eta_s else ""
-        return f"{p.done_bytes / gb:.1f} GB done{left}"
+        done = f"{p.done_bytes / gb:.1f}"
+        if p.eta_s:
+            return t("backend.backup.gbDoneLeft", gb=done, left=duration_text(max(p.eta_s, 60)))
+        return t("backend.backup.gbDone", gb=done)
     if p.state == "verifying":
-        return "Checking every file against the one in scratch"
+        return t("backend.backup.verifying")
     if p.state == "resubmitted":
-        return "The copy needed more time, so it goes on in a new job"
+        return t("backend.backup.resubmitted")
     if p.state == "done":
-        return "Done"
+        return t("backend.backup.done")
     if p.state == "cancelled":
-        return "Stopped. Files copied so far stay in project."
+        return t("backend.backup.copyStopped")
     return ""
 
 

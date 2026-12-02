@@ -12,6 +12,7 @@ from pathlib import Path
 from .. import clusters
 from ..compute import limits, slurm_args
 from ..core.config import ComputeProfile
+from ..core.text import t, tn
 from .model import Purge
 
 ROOT = ".hpc-hub/backup"  # under $HOME
@@ -172,17 +173,17 @@ def parse_list(text: str) -> list[dict]:
 
 def detail(state: str, progress: dict) -> str:
     if state == "starting":
-        return "Waiting for a node"
+        return t("backend.backup.waitingForNode")
     if state == "scanning":
         n, e = progress.get("checked", 0), progress.get("expected", 0)
-        return f"Checked {n:,} of about {e:,} files" if e else f"Checked {n:,} files"
+        return tn("backend.backup.checkedOfAbout", e, checked=f"{n:,}") if e else tn("backend.backup.checked", n)
     if state == "thinking":
-        return "The agent is reading your folders"
+        return t("backend.backup.agentReading")
     if state == "done":
-        return "Done"
+        return t("backend.backup.done")
     if state == "cancelled":
-        return "Stopped"
-    return "The scan didn't finish"
+        return t("backend.backup.stopped")
+    return t("backend.backup.scanDidNotFinish")
 
 
 def fetch_command(scan_id: str, name: str) -> str:

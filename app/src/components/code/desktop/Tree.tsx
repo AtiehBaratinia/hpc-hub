@@ -90,7 +90,7 @@ export function Tree({ cluster, root, home, head, current, onOpen, onOther, onBr
     if (s === undefined) return
     sent.current.delete(x.id)
     if (x.error) {
-      toast(x.error === 'Cancelled' ? t(s.copy ? 'code.tree.copyCancelled' : 'code.tree.uploadCancelled')
+      toast(x.cancelled ? t(s.copy ? 'code.tree.copyCancelled' : 'code.tree.uploadCancelled')
         : t(s.copy ? 'code.tree.copyFailed' : 'code.tree.uploadFailed', { error: x.error }))
     } else { toast(t(s.copy ? 'code.tree.copiedTo' : 'code.tree.uploadedTo', { dir: basename(s.dir) })); load(s.dir) }
   })

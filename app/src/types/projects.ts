@@ -42,6 +42,8 @@ export type Transfer = {
   status: string
   finished: boolean
   error: string
+  cancelling?: boolean  // a cancel is asked and the copy still runs
+  cancelled?: boolean  // it ended by a cancel
 }
 
 /** projects.status: by project path, for git folders only. changed -1: git took too long to count. */

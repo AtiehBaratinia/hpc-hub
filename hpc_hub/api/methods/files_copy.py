@@ -9,7 +9,7 @@ import time
 from dataclasses import dataclass, field
 from functools import partial
 
-from ...core import config
+from ...core import config, text
 from ...files import remote_fs, transfer
 from ...files.status import size_text, task_line
 from ...globus import api as globus
@@ -18,6 +18,7 @@ from ..server import method
 
 GLOBUS_POLL = 3.0
 UPDATE_EVERY = 0.3
+CANCELLED = "backend.files.cancelled"
 
 
 @dataclass
@@ -25,14 +26,19 @@ class Transfer:
     id: str
     title: str
     how: str  # laptop, globus, cluster (both ends on one cluster)
-    status: str = "Starting…"
+    status: str = field(default_factory=lambda: text.t("backend.files.starting"))
     task: str = ""  # Globus task id
     progress: transfer.Progress = field(default_factory=transfer.Progress)
 
     def json(self) -> dict:
+        """cancelling: a cancel is asked and the copy still runs; cancelled: it ended by a cancel. The app goes by
+        these, not by the words, which come in your language."""
         p = self.progress
+        stopped = p.cancelled.is_set() or getattr(p.error, "key", "") == CANCELLED
         return {"id": self.id, "title": self.title, "how": self.how, "done": p.done, "total": p.total,
-                "status": self.status, "finished": p.finished, "error": p.error}
+                "status": self.status, "finished": p.finished, "error": p.error,
+                "cancelling": p.cancelled.is_set() and not p.finished,
+                "cancelled": bool(p.finished and p.error and stopped)}
 
 
 _transfers: dict[str, Transfer] = {}
@@ -44,9 +50,9 @@ def emit(t: Transfer) -> None:
     hub().emit("transfer", t.json())
 
 
-def start(title: str, how: str, work, task: str = "", status: str = "Starting…") -> Transfer:
+def start(title: str, how: str, work, task: str = "", status: str = "") -> Transfer:
     """Add a transfer to the list and run work(t) in a thread; a raised error ends up on its row."""
-    t = Transfer(secrets.token_hex(6), title, how, status=status, task=task)
+    t = Transfer(secrets.token_hex(6), title, how, status=status or text.t("backend.files.starting"), task=task)
     with _lock:
         _transfers[t.id] = t
     emit(t)
@@ -58,8 +64,9 @@ def _run(t: Transfer, work) -> None:
     try:
         work(t)
     except Exception as e:  # noqa: BLE001 - shows on the transfer's row
-        t.progress.error = t.progress.error or str(e) or type(e).__name__
-        t.status = "Cancelled" if t.progress.cancelled.is_set() else f"Failed: {t.progress.error}"
+        t.progress.error = t.progress.error or text.message(e)
+        t.status = (text.t(CANCELLED) if t.progress.cancelled.is_set()
+                    else text.t("backend.files.failed", error=t.progress.error))
     t.progress.finished = True
     emit(t)
 
@@ -73,7 +80,7 @@ def _signed_in_globus() -> globus.Globus | None:
 def _globus_client() -> globus.Globus:
     client = _signed_in_globus()
     if not client:
-        raise RuntimeError("Sign in to Globus first, on the Globus page")
+        raise RuntimeError(text.t("backend.globus.signInFirstOnPage"))
     return client
 
 
@@ -96,8 +103,8 @@ def _resume_globus() -> None:
         with _lock:
             if any(x.task == task["task_id"] for x in _transfers.values()):
                 continue
-        start(f"{task.get('label') or task['task_id']} · Globus", "globus", partial(_watch, client=client),
-              task=task["task_id"], status="Asking Globus…")
+        start(text.t("backend.files.globusTitle", title=task.get("label") or task["task_id"]), "globus",
+              partial(_watch, client=client), task=task["task_id"], status=text.t("backend.files.askingGlobus"))
 
 
 @method("files.copy_plan", slow=True)
@@ -129,8 +136,8 @@ def copy(src_cluster: str, src_path: str, dst_cluster: str, dst_dir: str, skip: 
     elif how == "globus":
         for c in (src, dst):
             if not c.cfg.globus.collection_id:
-                raise RuntimeError(f"Pick the Globus collection of {c.cfg.name} on the Globus page first")
-        title += " · Globus"
+                raise RuntimeError(text.t("backend.globus.pickCollectionOf", cluster=c.cfg.name))
+        title = text.t("backend.files.globusTitle", title=title)
         work = partial(_globus, client=_globus_client(), a=src.cfg.globus.collection_id, src_path=src_path,
                        b=dst.cfg.globus.collection_id, dst_path=posixpath.join(dst_dir, name),
                        label=f"{name} to {dst.cfg.name}", folder=folder, skip=skip)
@@ -148,7 +155,7 @@ def _cp_command(src_path: str, dst_dir: str) -> str:
 
 
 def _on_cluster(t: Transfer, ssh, src_path: str, dst_dir: str) -> None:
-    t.status = "Copying on the cluster…"
+    t.status = text.t("backend.files.copyingOnCluster")
     emit(t)
     proc = ssh.popen(_cp_command(src_path, dst_dir), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     pid = (proc.stdout.readline() or "").strip()
@@ -156,12 +163,12 @@ def _on_cluster(t: Transfer, ssh, src_path: str, dst_dir: str) -> None:
         if t.progress.cancelled.is_set() and pid.isdigit():
             ssh.on_login(f"kill {int(pid)}", timeout=30)
             proc.wait(timeout=30)
-            raise RuntimeError("Cancelled")
+            raise RuntimeError(text.t(CANCELLED))
         time.sleep(0.5)
     if proc.returncode != 0:
         err = proc.stderr.read().strip()
-        raise RuntimeError(err.splitlines()[-1] if err else "Copy failed")
-    t.status = "Done"
+        raise RuntimeError(err.splitlines()[-1] if err else text.t("backend.files.copyFailed"))
+    t.status = text.t("backend.files.done")
 
 
 def _laptop(t: Transfer, src, src_path: str, dst, dst_dir: str, skip, total: int) -> None:
@@ -175,12 +182,12 @@ def _laptop(t: Transfer, src, src_path: str, dst, dst_dir: str, skip, total: int
             t.status = ""  # the UI shows "x of y"
             emit(t)
     transfer.copy(src, src_path, dst, dst_dir, t.progress, update, skip, total)
-    t.status = f"Done · {size_text(t.progress.done)}"
+    t.status = text.t("backend.files.doneSize", size=size_text(t.progress.done))
 
 
 def _globus(t: Transfer, client: globus.Globus, a: str, src_path: str, b: str, dst_path: str, label: str,
             folder: bool, skip) -> None:
-    t.status = "Sending to Globus…"
+    t.status = text.t("backend.files.sendingToGlobus")
     emit(t)
     t.task = client.submit(a, client.path_for(a, src_path), b, client.path_for(b, dst_path), label, folder,
                            sync_level=2, skip=skip)
@@ -195,14 +202,15 @@ def _watch(t: Transfer, client: globus.Globus) -> None:
         try:
             info = client.task(t.task)
         except globus.GlobusError as e:
-            t.status = f"Globus: {e}"
+            t.status = text.t("backend.files.globusSays", error=text.message(e))
         else:
             p.done, p.total = info.files_done, info.files
             if info.finished:
-                p.error = "" if info.status == "SUCCEEDED" else "Cancelled" if info.cancelled else "Failed"
+                p.error = ("" if info.status == "SUCCEEDED" else text.t(CANCELLED) if info.cancelled
+                           else text.t("backend.files.failedPlain"))
                 t.status = task_line(info)
                 return
-            t.status = "Cancelling…" if p.cancelled.is_set() else task_line(info)
+            t.status = text.t("backend.files.cancelling") if p.cancelled.is_set() else task_line(info)
         emit(t)
         time.sleep(GLOBUS_POLL)
 
@@ -218,7 +226,7 @@ def cancel_transfer(id: str) -> None:
     if not t or t.progress.cancelled.is_set():
         return
     t.progress.cancelled.set()
-    t.status = "Cancelling…"
+    t.status = text.t("backend.files.cancelling")
     emit(t)
     if t.how == "globus" and t.task:
         try:

@@ -11,6 +11,7 @@ from ...backup import policy, scan
 from ...backup.model import Destination
 from ...compute import limits
 from ...compute.usage import storage as quotas
+from ...core.text import t
 from ...files import remote_fs
 from ..hub import hub
 from ..server import method
@@ -22,7 +23,8 @@ _lock = threading.Lock()
 def _run(ssh, command: str, timeout: int = 120) -> str:
     res = ssh.run(command, timeout=timeout)
     if res.returncode != 0:
-        raise RuntimeError((res.stderr or res.stdout or "The cluster said no").strip().splitlines()[-1])
+        said = (res.stderr or res.stdout).strip()
+        raise RuntimeError(said.splitlines()[-1] if said else t("backend.backup.clusterSaidNo"))
     return res.stdout
 
 
@@ -77,13 +79,13 @@ def _policy(cluster: str) -> dict:
     fill = int(100 * scratch_row.used / scratch_row.quota) if scratch_row and scratch_row.quota else 0
     return {"scratch": scratch, "destinations": [asdict(d) for d in dests], "purge": asdict(purge),
             "scratch_fill_pct": fill, "files_in_scratch": scratch_row.files if scratch_row else 0,
-            "no_tricks": policy.NO_TRICKS}
+            "no_tricks": t("backend.backup.noTricks")}
 
 
 def _scratch_policy(cluster: str) -> tuple[dict, policy.Purge]:
     pol = _policy(cluster)
     if not pol["scratch"]:
-        raise RuntimeError(f"No scratch folder found on {hub().connected(cluster).cfg.name}")
+        raise RuntimeError(t("backend.backup.noScratch", cluster=hub().connected(cluster).cfg.name))
     return pol, policy.Purge(**pol["purge"])
 
 
@@ -111,7 +113,7 @@ def start_scan(cluster: str, horizon_days: int = 14, group: bool = False, agent:
     cmd = ""
     if agent:
         if agent not in catalog.BY_ID:
-            raise ValueError(f"No agent {agent}")
+            raise ValueError(t("backend.backup.noAgent", agent=agent))
         cmd = backup_agent.agent_command(catalog.BY_ID[agent], getattr(s.cfg, agent))
     scan_id = scan.new_id()
     job = scan.script(scan_id, pol["scratch"], purge, int(horizon_days), scan.job_profile(s.cfg.profile, s.cfg.id),
@@ -135,7 +137,7 @@ def scans(cluster: str, limit: int = 10) -> list[dict]:
 def _summary(cluster: str, scan_id: str) -> dict:
     text = _fetch(cluster, scan_id, "summary.json")
     if not text.strip():
-        raise RuntimeError("The scan has no results yet")
+        raise RuntimeError(t("backend.backup.noResultsYet"))
     data = json.loads(text)
     meta = next((m for m in scans(cluster, 50) if m.get("id") == scan_id), {})
     pol = meta.get("policy") or _policy(cluster)  # a scheduled check saved no policy: ask the cluster now

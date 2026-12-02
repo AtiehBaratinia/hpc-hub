@@ -7,6 +7,8 @@ import subprocess
 import sys
 from urllib.parse import unquote, urlsplit
 
+from ..core.text import t
+
 URI_TYPES = ("text/uri-list", "x-special/gnome-copied-files")  # what Files, Dolphin, Thunar... put there
 
 # Finder's copied files are file URLs on the pasteboard
@@ -58,7 +60,7 @@ def _linux() -> list[str]:
         types = _run(["xclip", "-selection", "clipboard", "-t", "TARGETS", "-o"]).split()
         kind = next((t for t in URI_TYPES if t in types), "")
         return from_uris(_run(["xclip", "-selection", "clipboard", "-t", kind, "-o"])) if kind else []
-    raise Unreadable("To paste files copied on this computer, install wl-clipboard (or xclip on X11)")
+    raise Unreadable(t("backend.files.installClipboardForFiles"))
 
 
 MAX_TEXT = 4 * 1024 * 1024
@@ -81,7 +83,7 @@ def copied_text(platform: str = sys.platform) -> str:
         return _run(["xclip", "-selection", "clipboard", "-o"])[:MAX_TEXT]
     if os.environ.get("DISPLAY") and shutil.which("xsel"):
         return _run(["xsel", "--clipboard", "--output"])[:MAX_TEXT]
-    raise Unreadable("No way to read the clipboard here: install wl-clipboard (or xclip)")
+    raise Unreadable(t("backend.files.installClipboardForText"))
 
 
 def copied_files(platform: str = sys.platform) -> list[str]:

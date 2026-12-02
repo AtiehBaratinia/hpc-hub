@@ -43,7 +43,7 @@ export function useLocalFiles(cluster: string, clusterName: string) {
   const report = useCallback((x: Transfer, m: Mine) => {
     const up = m.kind === 'upload'
     if (x.error) {
-      toast(x.error === 'Cancelled' ? t(up ? 'code.files.local.uploadCancelled' : 'code.files.local.downloadCancelled')
+      toast(x.cancelled ? t(up ? 'code.files.local.uploadCancelled' : 'code.files.local.downloadCancelled')
         : t(up ? 'code.files.local.uploadFailed' : 'code.files.local.downloadFailed', { error: x.error }))
     } else if (up) {
       toast(t('code.files.local.uploaded', { name: x.title.split(':')[0] }))

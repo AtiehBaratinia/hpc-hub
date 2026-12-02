@@ -3,12 +3,14 @@ import { describe, expect, it } from 'vitest'
 import type { Transfer } from '../../types/files'
 import { finishedMessage, startedMessage } from './messages'
 
-const transfer = (error = ''): Transfer => ({ id: '1', title: 'data.csv: alpha to beta', how: 'laptop', done: 1,
-  total: 1, status: '', finished: true, error })
+const transfer = (error = '', cancelled = false): Transfer => ({ id: '1', title: 'data.csv: alpha to beta',
+  how: 'laptop', done: 1, total: 1, status: '', finished: true, error, cancelled })
 
 describe('finishedMessage', () => {
   it('names the copied file before the colon', () => expect(finishedMessage(transfer())).toBe('Copied data.csv'))
-  it('says a cancel plainly', () => expect(finishedMessage(transfer('Cancelled'))).toBe('Copy cancelled'))
+  it('says a cancel plainly', () => expect(finishedMessage(transfer('Cancelled', true))).toBe('Copy cancelled'))
+  it('knows a cancel by its flag, not its words (they come in the app\'s language)', () =>
+    expect(finishedMessage(transfer('Abgebrochen', true))).toBe('Copy cancelled'))
   it('passes other errors on', () => expect(finishedMessage(transfer('disk full'))).toBe('Copy failed: disk full'))
 })
 
