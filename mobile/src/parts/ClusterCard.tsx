@@ -68,13 +68,13 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
   }
 
   const a = s.node ? s : null
+  // Release node sits with Disconnect, both red (2026-12-01, the owner); the node's size is in the card's settings
   const more: MenuItem[][] = [
-    [...(connected && a ? [{ label: a.owned ? 'Release node' : 'Stop using this node', icon: Power,
-      onClick: () => (a.owned ? setOpen('release') : run('clusters.release_node')) }] : []),
-    { label: 'Compute node', icon: Cpu, onClick: () => { setHint(''); setOpen('compute') } },
-    { label: 'Sign in', icon: ScanQrCode, onClick: () => { setHint(''); setOpen('login') } }],
+    [{ label: 'Sign in', icon: ScanQrCode, onClick: () => { setHint(''); setOpen('login') } }],
     [{ label: 'Connect phone', icon: Smartphone, onClick: () => setOpen('phone') }],
     [...(idle && c.vpn.enabled ? [{ label: 'Connect VPN only', icon: Plug, onClick: () => connect(true) }] : []),
+      ...(connected && a ? [{ label: a.owned ? 'Release node' : 'Stop using this node', icon: Power, danger: true,
+        onClick: () => (a.owned ? setOpen('release') : run('clusters.release_node')) }] : []),
       ...(s.state === 'Connected' ? [{ label: 'Disconnect', icon: Power, danger: true,
         onClick: () => (a?.owned ? setOpen('disconnect') : run('clusters.disconnect')) }] : [])],
   ]

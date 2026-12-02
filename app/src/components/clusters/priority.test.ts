@@ -32,3 +32,24 @@ describe('the node window names the priority Slurm gives you', () => {
     expect(queueText('general', 'standard')).toBe('general, Standard')
   })
 })
+
+describe("the cluster card's ⋮ menu", () => {
+  it('has Release node beside Disconnect, both red, and no Compute node item', async () => {
+    for (const src of [(await import('../ClusterCard.tsx?raw')).default,
+      (await import('../../../../mobile/src/parts/ClusterCard.tsx?raw')).default]) {
+      expect(src).not.toContain("label: 'Compute node'")
+      expect(src).toMatch(/'Release node' : 'Stop using this node', icon: Power, danger: true,[\s\S]{0,200}label: 'Disconnect'/)
+    }
+  })
+})
+
+describe("the sidebar's cluster rows", () => {
+  it('right click offers Release node and Disconnect, red, with the card’s confirms', async () => {
+    const src = (await import('../app/FooterLine.tsx?raw')).default
+    expect(src).toContain('onContextMenu=')
+    expect(src).toMatch(/'Release node' : 'Stop using this node', danger: true/)
+    expect(src).toMatch(/label: 'Disconnect', danger: true/)
+    expect(src).toContain("ConfirmDialog title={`Release node ${s.node}?`} danger")
+    expect(src).toContain('keeps running, with your terminals and agents')
+  })
+})
