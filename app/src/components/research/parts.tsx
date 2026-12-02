@@ -2,6 +2,7 @@
 import { Shield, type LucideIcon, type LucideProps } from 'lucide-react'
 import { forwardRef, type ReactNode } from 'react'
 
+import { t, type TextKey } from '../../i18n'
 import type { Line } from './words'
 
 /** GitHub's mark, drawn like the other line icons (lucide has no brand icons). */
@@ -15,13 +16,13 @@ export const GithubIcon = forwardRef<SVGSVGElement, Omit<LucideProps, 'ref'>>(({
 GithubIcon.displayName = 'GithubIcon'
 
 const DOT = { ok: 'bg-ok-dot', warn: 'bg-warn-dot', off: 'border-[1.5px] border-dim' }
-const SAID = { ok: 'Ready', warn: 'Needs a step', off: 'Not there' }
+const SAID: Record<Line['dot'], TextKey> = { ok: 'terminals.research.ready', warn: 'terminals.research.needsStep', off: 'terminals.research.notThere' }
 
 export function StatusLine({ line }: { line: Line }) {
   return (
     <span className="block text-sm break-words text-dim [overflow-wrap:anywhere]">
       <span aria-hidden className={`mr-1.5 inline-block size-2 rounded-full ${DOT[line.dot]}`} />
-      <span className="sr-only">{SAID[line.dot]}: </span>
+      <span className="sr-only">{t('terminals.research.said', { state: t(SAID[line.dot]) })} </span>
       {line.text}{line.strong && <b className="font-semibold text-text">{line.strong}</b>}{line.after}
     </span>
   )
@@ -50,15 +51,15 @@ export function Group({ title, children }: { title: string; children: ReactNode 
   )
 }
 
-export type Item = [string, string[]]  // what it is, its paths
+export type Item = [string, string[], boolean?]  // what it is, its paths, whether it is your chats (shown bold)
 
 /** "Goes" in red and "Stays" (the chats first): what an action does to your files. */
 export function GoesStays({ goes, stays, goesIcon: GoesIcon }: { goes: Item[]; stays: Item[]; goesIcon: LucideIcon }) {
   const list = (items: Item[]) => (
     <ul className="flex flex-col gap-1.5">
-      {items.map(([what, paths]) => (
+      {items.map(([what, paths, chats]) => (
         <li key={what} className="text-sm">
-          <span className={what.startsWith('Your chats') ? 'font-semibold' : ''}>{what}</span>
+          <span className={chats ? 'font-semibold' : ''}>{what}</span>
           {paths.map((p) => <span key={p} className="block font-mono text-xs text-dim [overflow-wrap:anywhere]">{p}</span>)}
         </li>
       ))}
@@ -67,10 +68,10 @@ export function GoesStays({ goes, stays, goesIcon: GoesIcon }: { goes: Item[]; s
   return (
     <div className="flex flex-col gap-2.5">
       {goes.length > 0 && <div className="rounded-lg bg-inset px-3.5 py-2.5">
-        <h4 className="mb-1.5 flex items-center gap-1.5 text-sm font-bold text-bad"><GoesIcon size={14} />Goes</h4>
+        <h4 className="mb-1.5 flex items-center gap-1.5 text-sm font-bold text-bad"><GoesIcon size={14} />{t('terminals.research.goes')}</h4>
         {list(goes)}</div>}
       <div className="rounded-lg bg-inset px-3.5 py-2.5">
-        <h4 className="mb-1.5 flex items-center gap-1.5 text-sm font-bold"><Shield size={14} />Stays</h4>
+        <h4 className="mb-1.5 flex items-center gap-1.5 text-sm font-bold"><Shield size={14} />{t('terminals.research.stays')}</h4>
         {list(stays)}</div>
     </div>
   )

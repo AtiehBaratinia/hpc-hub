@@ -3,6 +3,7 @@
 import { Check, Copy, ExternalLink, LogOut, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { t, tx } from '../../i18n'
 import { call } from '../../rpc'
 import type { AgentTool, DeviceCode, GhPoll, GitSuggest, Removed, Research } from '../../types/research'
 import { copyText } from '../app/clipboard'
@@ -20,6 +21,7 @@ const Lead = ({ children }: { children: ReactNode }) => <p className="mb-3 text-
 const Fine = ({ children }: { children: ReactNode }) => <p className="mt-3 text-sm text-dim">{children}</p>
 const Mono = ({ children }: { children: ReactNode }) => <span className="font-mono text-[13px]">{children}</span>
 const errorOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
+const yourChats = (n: number) => (n ? t('terminals.research.yourChatsAll', { n }) : t('terminals.research.yourChats'))
 
 function Steps({ steps, busy = false }: { steps: ReactNode[]; busy?: boolean }) {
   return (
@@ -55,12 +57,13 @@ function Choice({ on, title, text, onPick, onArrow }:
 export function GhInstallDialog({ data, onClose, onDone }: { data: Research; onClose: () => void; onDone: () => void }) {
   const toast = useToast()
   const [busy, setBusy] = useState(false)
-  const arch = data.arch || 'this computer'
+  const arch = data.arch || t('terminals.research.ghInstall.thisComputer')
   async function install() {
     setBusy(true)
     try {
       const r = await call<{ version: string; path_added: boolean }>('tools.gh_install', { cluster: data.cluster })
-      toast(`gh ${r.version} is installed on ${data.name}${r.path_added ? '. ~/.local/bin is now on your PATH' : ''}`)
+      toast(r.path_added ? t('terminals.research.ghInstall.donePath', { version: r.version, cluster: data.name, path: '~/.local/bin' })
+        : t('terminals.research.ghInstall.done', { version: r.version, cluster: data.name }))
       onDone()
     } catch (e) {
       toast(errorOf(e), { kind: 'error' })
@@ -68,17 +71,17 @@ export function GhInstallDialog({ data, onClose, onDone }: { data: Research; onC
     }
   }
   return (
-    <EDialog title={busy ? 'Installing GitHub CLI' : `Install GitHub CLI on ${data.name}?`} width={460} onClose={onClose}
+    <EDialog title={busy ? t('terminals.research.ghInstall.installing') : t('terminals.research.ghInstall.title', { cluster: data.name })} width={460} onClose={onClose}
       actions={<>
-        <EButton className="flex-1" onClick={onClose}>{busy ? 'Hide' : 'Cancel'}</EButton>
-        {!busy && <EButton kind="primary" className="flex-1" autoFocus onClick={install}>Install</EButton>}
+        <EButton className="flex-1" onClick={onClose}>{busy ? t('common.hide') : t('common.cancel')}</EButton>
+        {!busy && <EButton kind="primary" className="flex-1" autoFocus onClick={install}>{t('terminals.research.sheet.install')}</EButton>}
       </>}>
       <div className="px-5">
-        <Lead>gh lets you and your agents work with GitHub: clone, push, open pull requests.</Lead>
+        <Lead>{t('terminals.research.ghInstall.lead')}</Lead>
         <Steps busy={busy} steps={[
-          <>HPC Hub downloads the newest gh for Linux ({arch}) from GitHub&apos;s own releases page.</>,
-          <>It checks the download against the checksum file GitHub publishes, and stops if they differ.</>,
-          <>gh goes in <Mono>~/.local/bin</Mono>. Then you sign in to GitHub.</>,
+          t('terminals.research.ghInstall.step1', { arch }),
+          t('terminals.research.ghInstall.step2'),
+          tx('terminals.research.ghInstall.step3', { path: <Mono>~/.local/bin</Mono> }),
         ]} />
       </div>
     </EDialog>
@@ -95,19 +98,19 @@ export function GhSignInDialog({ data, onClose, onDone }:
   if (step === 'code') return <GhCodeDialog data={data} onClose={onClose} onDone={onDone} />
   const flip = () => setHow(how === 'token' ? 'code' : 'token')
   return (
-    <EDialog title={`Sign in to GitHub on ${data.name}`} width={460} onClose={onClose} actions={<>
-      <EButton className="flex-1" onClick={onClose}>Cancel</EButton>
-      <EButton kind="primary" className="flex-1" autoFocus onClick={() => setStep(how)}>Continue</EButton>
+    <EDialog title={t('terminals.research.ghSignIn.title', { cluster: data.name })} width={460} onClose={onClose} actions={<>
+      <EButton className="flex-1" onClick={onClose}>{t('common.cancel')}</EButton>
+      <EButton kind="primary" className="flex-1" autoFocus onClick={() => setStep(how)}>{t('common.continue')}</EButton>
     </>}>
       <div className="px-5">
-        <Lead>What may gh use on {data.name}?</Lead>
-        <div role="radiogroup" aria-label="What gh may use">
-          <Choice on={how === 'token'} onPick={() => setHow('token')} onArrow={flip} title="Only what you choose"
-            text="You make a token on GitHub: which repositories, what gh may do with them, and when it expires." />
-          <Choice on={how === 'code'} onPick={() => setHow('code')} onArrow={flip} title="Everything gh asks for"
-            text="Sign in with a code. gh gets all your repositories, read access to your organizations, and gists." />
+        <Lead>{t('terminals.research.ghSignIn.lead', { cluster: data.name })}</Lead>
+        <div role="radiogroup" aria-label={t('terminals.research.ghSignIn.what')}>
+          <Choice on={how === 'token'} onPick={() => setHow('token')} onArrow={flip} title={t('terminals.research.ghSignIn.tokenTitle')}
+            text={t('terminals.research.ghSignIn.tokenText')} />
+          <Choice on={how === 'code'} onPick={() => setHow('code')} onArrow={flip} title={t('terminals.research.ghSignIn.codeTitle')}
+            text={t('terminals.research.ghSignIn.codeText')} />
         </div>
-        <Fine>You can change this later: sign out of GitHub and sign in again.</Fine>
+        <Fine>{t('terminals.research.ghSignIn.later')}</Fine>
       </div>
     </EDialog>
   )
@@ -136,32 +139,30 @@ function GhTokenDialog({ data, onClose, onDone }:
     <div className="flex justify-between gap-3 text-sm"><span className="text-dim">{what}</span><span>{value}</span></div>
   )
   return (
-    <EDialog title="Sign in with your own token" width={460} onClose={onClose} actions={<>
-      <EButton className="flex-1" onClick={onClose}>Cancel</EButton>
+    <EDialog title={t('terminals.research.token.title')} width={460} onClose={onClose} actions={<>
+      <EButton className="flex-1" onClick={onClose}>{t('common.cancel')}</EButton>
       <EButton kind="primary" className="flex-1" disabled={!ok || busy} onClick={go}>
-        {busy ? 'Signing in…' : 'Sign in'}</EButton>
+        {busy ? t('terminals.research.token.signingIn') : t('terminals.research.sheet.signIn')}</EButton>
     </>}>
       <div className="px-5">
         <Steps steps={[
           <div key="make" className="w-full">
-            <p className="mb-2 font-semibold">Make a token on GitHub</p>
+            <p className="mb-2 font-semibold">{t('terminals.research.token.make')}</p>
             <EButton className="w-full" icon={ExternalLink} onClick={() => openLink(NEW_TOKEN_URL)}>
-              Open github.com: new token</EButton>
+              {t('terminals.research.token.openNew')}</EButton>
             <div className="mt-2.5 flex flex-col gap-1 rounded-lg bg-inset px-3 py-2.5">
-              {pick('Repository access', 'Only select repositories')}
-              {pick('Contents', 'Read and write')}
-              {pick('Pull requests, Issues', 'Read and write, if you want them')}
-              {pick('Expires', 'Your choice')}
+              {pick(t('terminals.research.token.repoAccess'), t('terminals.research.token.repoAccessPick'))}
+              {pick(t('terminals.research.token.contents'), t('terminals.research.token.readWrite'))}
+              {pick(t('terminals.research.token.pullsIssues'), t('terminals.research.token.readWriteIf'))}
+              {pick(t('terminals.research.token.expires'), t('terminals.research.token.yourChoice'))}
             </div>
-            <p className="mt-1.5 text-sm text-dim">Pick the repositories gh may use, and only the permissions you want.
-              A repository in an organization: set Resource owner to it.</p>
+            <p className="mt-1.5 text-sm text-dim">{t('terminals.research.token.pickNote')}</p>
           </div>,
           <div key="paste" className="w-full">
-            <Field label="Paste the token" type="password" placeholder="github_pat_..." value={token} autoFocus
+            <Field label={t('terminals.research.token.paste')} type="password" placeholder="github_pat_..." value={token} autoFocus
               onChange={(e) => { setToken(e.target.value); setError('') }}
               onKeyDown={(e) => { if (e.key === 'Enter' && ok && !busy) go() }} />
-            <p className="text-sm text-dim">It goes straight to gh on {data.name} and is kept there, in{' '}
-              <Mono>~/.config/gh</Mono>. HPC Hub doesn&apos;t save it.</p>
+            <p className="text-sm text-dim">{tx('terminals.research.token.kept', { cluster: data.name, path: <Mono>~/.config/gh</Mono> })}</p>
           </div>,
         ]} />
         {error && <p role="alert" className="mt-3 text-bad">{error}</p>}
@@ -186,7 +187,7 @@ function GhCodeDialog({ data, onClose, onDone }:
         const r = await call<GhPoll>('tools.gh_login_poll', { cluster: data.cluster })
         if (stop) return
         if (r.state === 'done') { waiting.current = false; onDone(r.user ?? ''); return }
-        if (r.state === 'failed') { waiting.current = false; setError(r.message || 'The sign-in did not finish'); return }
+        if (r.state === 'failed') { waiting.current = false; setError(r.message || t('terminals.research.code.notFinished')); return }
       } catch { /* the next poll tries again */ }
       timer = window.setTimeout(poll, 3000)
     }
@@ -205,27 +206,26 @@ function GhCodeDialog({ data, onClose, onDone }:
     }
   }, [data.cluster, onDone])
   return (
-    <EDialog title="Sign in to GitHub" width={460} onClose={onClose}
-      actions={<EButton className="flex-1" onClick={onClose}>{error ? 'Close' : 'Cancel'}</EButton>}>
+    <EDialog title={t('terminals.research.code.title')} width={460} onClose={onClose}
+      actions={<EButton className="flex-1" onClick={onClose}>{error ? t('common.close') : t('common.cancel')}</EButton>}>
       <div className="px-5">
         {error ? <p role="alert" className="text-bad">{error}</p> : !code
-          ? <p className="flex items-center gap-2.5 text-dim"><Spinner />Asking GitHub for a code…</p>
+          ? <p className="flex items-center gap-2.5 text-dim"><Spinner />{t('terminals.research.code.asking')}</p>
           : <>
-              <Lead>Open GitHub&apos;s sign-in page and enter this code.</Lead>
+              <Lead>{t('terminals.research.code.lead')}</Lead>
               <div className="mb-3.5 flex items-center justify-between gap-3 rounded-lg bg-inset px-4 py-3.5">
-                <span aria-label={`Code ${code.code.split('').join(' ')}`}
+                <span aria-label={t('terminals.research.code.spoken', { code: code.code.split('').join(' ') })}
                   className="font-mono text-[28px] leading-[34px] font-semibold tracking-[.08em] select-all">{code.code}</span>
                 <EButton small icon={Copy}
-                  onClick={() => copyText(code.code).then(() => toast('Code copied'), () => toast('Could not copy'))}>
-                  Copy</EButton>
+                  onClick={() => copyText(code.code).then(() => toast(t('terminals.research.code.copied')), () => toast(t('common.couldNotCopy')))}>
+                  {t('common.copy')}</EButton>
               </div>
               <EButton kind="primary" className="w-full" icon={ExternalLink} autoFocus onClick={() => openLink(code.url)}>
-                Open {code.url.replace(/^https:\/\//, '')}</EButton>
+                {t('terminals.research.code.open', { url: code.url.replace(/^https:\/\//, '') })}</EButton>
               <p role="status" className="mt-3.5 flex items-center gap-2.5 text-dim"><Spinner />
-                Waiting for you to finish in the browser.</p>
+                {t('terminals.research.code.waiting')}</p>
             </>}
-        <Fine>gh keeps your sign-in on {data.name}, in <Mono>~/.config/gh</Mono>. HPC Hub never sees your password or
-          token. The code works for 15 minutes.</Fine>
+        <Fine>{tx('terminals.research.code.kept', { cluster: data.name, path: <Mono>~/.config/gh</Mono> })}</Fine>
       </div>
     </EDialog>
   )
@@ -254,7 +254,7 @@ export function GitDialog({ data, after, onClose, onDone }:
     setError('')
     try {
       await call('tools.git_identity', { cluster: data.cluster, name, email })
-      toast(`Git name and email saved on ${data.name}`)
+      toast(t('terminals.research.git.saved', { cluster: data.name }))
       onDone()
     } catch (e) {
       setError(errorOf(e))
@@ -262,27 +262,25 @@ export function GitDialog({ data, after, onClose, onDone }:
     }
   }
   return (
-    <EDialog title={after ? 'Signed in to GitHub' : 'Git name and email'} width={460} onClose={onClose}
+    <EDialog title={after ? t('terminals.research.git.signedIn') : t('terminals.research.gitName')} width={460} onClose={onClose}
       actions={<>
-        <EButton className="flex-1" onClick={onClose}>{after ? 'Skip' : 'Cancel'}</EButton>
+        <EButton className="flex-1" onClick={onClose}>{after ? t('terminals.research.git.skip') : t('common.cancel')}</EButton>
         <EButton kind="primary" className="flex-1" disabled={busy || !name.trim() || !email.trim()} onClick={save}>
-          Save</EButton>
+          {t('common.save')}</EButton>
       </>}>
       <div className="px-5">
         {after && <p className="mb-4 flex items-center gap-2.5 font-semibold">
           <span className="grid size-6 place-items-center rounded-full bg-ok-dot text-white"><Check size={14} /></span>
-          Signed in to GitHub on {data.name}</p>}
-        <Lead>{after ? 'Now your Git name and email, so your commits show as yours.'
-          : `Git puts these on every commit you and your agents make on ${data.name}.`}</Lead>
+          {t('terminals.research.git.signedInOn', { cluster: data.name })}</p>}
+        <Lead>{after ? t('terminals.research.git.now') : t('terminals.research.git.everyCommit', { cluster: data.name })}</Lead>
         <label className="mb-3.5 flex flex-col gap-1.5">
-          <span className="font-semibold">Name</span>
+          <span className="font-semibold">{t('terminals.research.git.name')}</span>
           <input className={`${BOX} h-10`} value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className="mb-1 flex flex-col gap-1.5">
-          <span className="font-semibold">Email</span>
+          <span className="font-semibold">{t('terminals.research.git.email')}</span>
           <input className={`${BOX} h-10`} value={email} onChange={(e) => { setEmail(e.target.value); setFromGh(false) }} />
-          {fromGh && <span className="text-sm text-dim">GitHub&apos;s private address for you. Commits link to your
-            account without showing your real email. Type another if you like.</span>}
+          {fromGh && <span className="text-sm text-dim">{t('terminals.research.git.private')}</span>}
         </label>
         {error && <p role="alert" className="mt-2 text-sm text-bad">{error}</p>}
       </div>
@@ -290,22 +288,22 @@ export function GitDialog({ data, after, onClose, onDone }:
   )
 }
 
-const INSTALLS = {
-  lean: { name: 'Lean', lines: [<>HPC Hub runs elan, Lean&apos;s official installer, in a terminal tab so you can
-    watch it.</>, <>elan and Lean go in <Mono>~/.elan</Mono>. elan adds <Mono>~/.elan/bin</Mono> to your PATH.</>] },
-  uv: { name: 'uv', lines: [<>HPC Hub runs Astral&apos;s official uv installer in a terminal tab so you can watch
-    it.</>, <>uv goes in <Mono>~/.local/bin</Mono>.</>] },
-}
+// a function, so the words are read when the window shows, not once when this file loads
+const installs = () => ({
+  lean: { name: 'Lean', lines: [t('terminals.research.toolInstall.leanRuns'),
+    tx('terminals.research.toolInstall.leanGoes', { path: <Mono>~/.elan</Mono>, bin: <Mono>~/.elan/bin</Mono> })] },
+  uv: { name: 'uv', lines: [t('terminals.research.toolInstall.uvRuns'), tx('terminals.research.toolInstall.uvGoes', { path: <Mono>~/.local/bin</Mono> })] },
+})
 
 export function ToolInstallDialog({ data, tool, onClose, onInstall }:
   { data: Research; tool: 'lean' | 'uv'; onClose: () => void; onInstall: () => void }) {
-  const t = INSTALLS[tool]
+  const it = installs()[tool]
   return (
-    <EDialog title={`Install ${t.name} on ${data.name}?`} width={460} onClose={onClose} actions={<>
-      <EButton className="flex-1" onClick={onClose}>Cancel</EButton>
-      <EButton kind="primary" className="flex-1" autoFocus onClick={() => { onClose(); onInstall() }}>Install</EButton>
+    <EDialog title={t('terminals.research.toolInstall.title', { name: it.name, cluster: data.name })} width={460} onClose={onClose} actions={<>
+      <EButton className="flex-1" onClick={onClose}>{t('common.cancel')}</EButton>
+      <EButton kind="primary" className="flex-1" autoFocus onClick={() => { onClose(); onInstall() }}>{t('terminals.research.sheet.install')}</EButton>
     </>}>
-      <div className="flex flex-col gap-2 px-5">{t.lines.map((l, i) => <p key={i}>{l}</p>)}</div>
+      <div className="flex flex-col gap-2 px-5">{it.lines.map((l, i) => <p key={i}>{l}</p>)}</div>
     </EDialog>
   )
 }
@@ -316,38 +314,37 @@ export function SignOutDialog({ data, agent, onClose, onDone }:
   const toast = useToast()
   const [busy, setBusy] = useState(false)
   const name = agent ? agent.name : 'GitHub'
-  const how = !agent ? <>HPC Hub runs <Mono>gh auth logout</Mono>, GitHub CLI&apos;s own sign-out.</>
-    : agent.layout.logout ? <>HPC Hub runs <Mono>{agent.layout.logout}</Mono>, {agent.name}&apos;s own sign-out.</>
-      : <>HPC Hub deletes {agent.name}&apos;s sign-in file.</>
-  const goes: Item[] = agent ? [['Your sign-in', agent.layout.signin]]
-    : [['Your sign-in', ['your github.com sign-in in ~/.config/gh/hosts.yml']]]
+  const how = !agent ? tx('terminals.research.signOut.runs', { command: <Mono>gh auth logout</Mono>, name: 'GitHub CLI' })
+    : agent.layout.logout ? tx('terminals.research.signOut.runs', { command: <Mono>{agent.layout.logout}</Mono>, name: agent.name })
+      : t('terminals.research.signOut.deletes', { name: agent.name })
+  const goes: Item[] = agent ? [[t('terminals.research.yourSignIn'), agent.layout.signin]]
+    : [[t('terminals.research.yourSignIn'), [t('terminals.research.signOut.ghSignInAt', { path: '~/.config/gh/hosts.yml' })]]]
   const stays: Item[] = agent
-    ? [['The program', agent.layout.program.slice(0, 1)],
-       [`Your chats${agent.chats ? `: all ${agent.chats}` : ''}`, [agent.layout.chats]],
-       ['Settings and history', [agent.layout.stays]]]
-    : [['The gh program', [data.gh.path || '~/.local/bin/gh']], ['Your Git name and email', ['~/.gitconfig']],
-       ['Your repositories', ['nothing in them changes']]]
+    ? [[t('terminals.research.program'), agent.layout.program.slice(0, 1)],
+       [yourChats(agent.chats), [agent.layout.chats], true],
+       [t('terminals.research.settings'), [agent.layout.stays]]]
+    : [[t('terminals.research.signOut.ghProgram'), [data.gh.path || '~/.local/bin/gh']], [t('terminals.research.gitName'), ['~/.gitconfig']],
+       [t('terminals.research.signOut.repos'), [t('terminals.research.signOut.reposStay')]]]
   async function go() {
     setBusy(true)
     try {
       if (agent) await call<Removed>('tools.agent_signout', { cluster: data.cluster, agent: agent.id })
       else await call('tools.gh_signout', { cluster: data.cluster })
-      onDone(`Signed out of ${name} on ${data.name}. ${agent ? 'The program and your chats are still there.'
-        : 'gh stays installed.'}`)
+      onDone(agent ? t('terminals.research.signOut.doneAgent', { name, cluster: data.name }) : t('terminals.research.signOut.doneGh', { name, cluster: data.name }))
     } catch (e) {
       toast(errorOf(e), { kind: 'error' })
       setBusy(false)
     }
   }
   return (
-    <EDialog title={`Sign out of ${name} on ${data.name}?`} width={460} onClose={onClose} actions={<>
-      <EButton className="flex-1" autoFocus onClick={onClose}>Stay signed in</EButton>
-      <EButton kind="danger" className="flex-1" disabled={busy} onClick={go}>{busy ? 'Signing out…' : 'Sign out'}</EButton>
+    <EDialog title={t('terminals.research.signOut.title', { name, cluster: data.name })} width={460} onClose={onClose} actions={<>
+      <EButton className="flex-1" autoFocus onClick={onClose}>{t('terminals.research.signOut.stay')}</EButton>
+      <EButton kind="danger" className="flex-1" disabled={busy} onClick={go}>{busy ? t('terminals.research.signOut.signingOut') : t('terminals.research.signOut.signOut')}</EButton>
     </>}>
       <div className="px-5">
-        <Lead>{how} Only the sign-in goes. Next time, {agent ? agent.name : 'gh'} asks you to sign in again.</Lead>
+        <Lead>{tx('terminals.research.signOut.lead', { how, who: agent ? agent.name : 'gh' })}</Lead>
         <GoesStays goes={goes} stays={stays} goesIcon={LogOut} />
-        {agent && <Fine>{agent.name} tabs already open keep working until you close them.</Fine>}
+        {agent && <Fine>{t('terminals.research.signOut.tabs', { name: agent.name })}</Fine>}
       </div>
     </EDialog>
   )
@@ -360,15 +357,15 @@ export function UninstallDialog({ data, agent, onClose, onDone }:
   const [signin, setSignin] = useState(false)
   const [busy, setBusy] = useState(false)
   const L = agent.layout
-  const goes: Item[] = [['The program', L.program], ...(signin ? [[`Your ${agent.name} sign-in`, L.signin] as Item] : [])]
-  const stays: Item[] = [[`Your chats${agent.chats ? `: all ${agent.chats}` : ''}`, [L.chats]],
-    ...(signin ? [] : [[`Your ${agent.name} sign-in`, L.signin] as Item]), ['Settings and history', [L.stays]]]
+  const signIn: Item = [t('terminals.research.agentSignIn', { name: agent.name }), L.signin]
+  const goes: Item[] = [[t('terminals.research.program'), L.program], ...(signin ? [signIn] : [])]
+  const stays: Item[] = [[yourChats(agent.chats), [L.chats], true], ...(signin ? [] : [signIn]), [t('terminals.research.settings'), [L.stays]]]
   async function go() {
     setBusy(true)
     try {
       const r = await call<Removed>('tools.agent_uninstall', { cluster: data.cluster, agent: agent.id, signin })
-      const kept = r.kept.length ? ` ${r.kept.join(', ')} is not ${agent.name}'s own copy, so it stays.` : ''
-      onDone(`${agent.name} is uninstalled from ${data.name}${signin ? ' and signed out' : ''}. Your chats are still there.${kept}`)
+      const done = t(signin ? 'terminals.research.uninstall.doneSignedOut' : 'terminals.research.uninstall.done', { name: agent.name, cluster: data.name })
+      onDone(r.kept.length ? `${done} ${t('terminals.research.uninstall.kept', { paths: r.kept.join(', '), name: agent.name })}` : done)
     } catch (e) {
       toast(errorOf(e), { kind: 'error' })
       setBusy(false)
@@ -379,19 +376,17 @@ export function UninstallDialog({ data, agent, onClose, onDone }:
       onArrow={() => setSignin(!signin)} />
   )
   return (
-    <EDialog title={`Uninstall ${agent.name} from ${data.name}?`} width={560} onClose={onClose} actions={<>
-      <EButton className="flex-1" autoFocus onClick={onClose}>Keep {agent.name}</EButton>
-      <EButton kind="danger" className="flex-1" disabled={busy} onClick={go}>{busy ? 'Uninstalling…' : 'Uninstall'}</EButton>
+    <EDialog title={t('terminals.research.uninstall.title', { name: agent.name, cluster: data.name })} width={560} onClose={onClose} actions={<>
+      <EButton className="flex-1" autoFocus onClick={onClose}>{t('terminals.research.uninstall.keep', { name: agent.name })}</EButton>
+      <EButton kind="danger" className="flex-1" disabled={busy} onClick={go}>{busy ? t('terminals.research.uninstall.uninstalling') : t('terminals.research.uninstall.uninstall')}</EButton>
     </>}>
       <div className="px-5">
-        <div role="radiogroup" aria-label="What to remove">
-          {choice(false, 'Remove the program', 'You stay signed in. Install it again any time and it just works.')}
-          {choice(true, 'Remove the program and its sign-in',
-            `${agent.name} on ${data.name} forgets your account. Next time it asks you to sign in.`)}
+        <div role="radiogroup" aria-label={t('terminals.research.uninstall.what')}>
+          {choice(false, t('terminals.research.uninstall.programOnly'), t('terminals.research.uninstall.programOnlyText'))}
+          {choice(true, t('terminals.research.uninstall.andSignIn'), t('terminals.research.uninstall.andSignInText', { name: agent.name, cluster: data.name }))}
         </div>
         <div className="mt-3"><GoesStays goes={goes} stays={stays} goesIcon={Trash2} /></div>
-        <Fine>HPC Hub first stops {agent.name}&apos;s background server, if it has one. Tabs already open keep working
-          until you close them. Your chats still show in HPC Hub&apos;s chat list.</Fine>
+        <Fine>{t('terminals.research.uninstall.fine', { name: agent.name })}</Fine>
       </div>
     </EDialog>
   )

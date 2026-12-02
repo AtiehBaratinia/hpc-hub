@@ -3,6 +3,7 @@
 import { Ellipsis, GitCommitHorizontal, Layers, LogOut, Package, RefreshCw, Sigma, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
+import { t } from '../../i18n'
 import { useGo } from '../../nav'
 import { call } from '../../rpc'
 import type { AgentTool, Research } from '../../types/research'
@@ -65,16 +66,16 @@ export function ResearchSheet({ cluster, name, onClose, onAgent }:
 
   function agentRow(a: AgentTool) {
     const items: MenuItem[] = [
-      ...(a.signed_in && a.can_sign_out ? [{ label: `Sign out of ${a.name}`, icon: LogOut,
+      ...(a.signed_in && a.can_sign_out ? [{ label: t('terminals.research.sheet.signOutOf', { name: a.name }), icon: LogOut,
         onClick: () => setOpen({ signout: a }) }] : []),
-      ...(a.can_uninstall ? [{ label: `Uninstall ${a.name}…`, icon: Trash2, danger: true,
+      ...(a.can_uninstall ? [{ label: t('terminals.research.sheet.uninstall', { name: a.name }), icon: Trash2, danger: true,
         onClick: () => setOpen({ uninstall: a }) }] : []),
     ]
     return (
       <ToolRow key={a.id} icon={agentIcon(a.id)} name={a.name} line={agentLine(a)}>
-        {!a.installed && btn('Install', () => terminal('tools.agent_install', { agent: a.id }))}
-        {a.installed && !a.signed_in && btn('Sign in', () => { onClose(); onAgent(a.id) })}
-        {more(`More for ${a.name}`, items)}
+        {!a.installed && btn(t('terminals.research.sheet.install'), () => terminal('tools.agent_install', { agent: a.id }))}
+        {a.installed && !a.signed_in && btn(t('terminals.research.sheet.signIn'), () => { onClose(); onAgent(a.id) })}
+        {more(t('terminals.research.sheet.moreFor', { name: a.name }), items)}
       </ToolRow>
     )
   }
@@ -82,40 +83,40 @@ export function ResearchSheet({ cluster, name, onClose, onAgent }:
   const d = data && { ...data, name }  // the card's name for it
   return (
     <>
-      <EDialog title={`Tools on ${name}`} width={560} onClose={onClose}>
+      <EDialog title={t('terminals.research.sheet.title', { name })} width={560} onClose={onClose}>
         <div className="flex items-center gap-1.5 px-4 pb-2 text-sm text-dim sm:px-5" role="status">
-          {busy ? <><Spinner />Checking {name}. This takes a few seconds.</>
+          {busy ? <><Spinner />{t('terminals.research.sheet.checking', { name })}</>
             : d ? checkedWords(d.checked) : ''}
-          {!busy && <EButton small kind="quiet" icon={RefreshCw} className="ml-auto" onClick={load}>Check again</EButton>}
+          {!busy && <EButton small kind="quiet" icon={RefreshCw} className="ml-auto" onClick={load}>{t('terminals.research.sheet.checkAgain')}</EButton>}
         </div>
-        {error && !busy && <p role="alert" className="px-5 pb-3 text-bad">Couldn&apos;t check {name}: {error}</p>}
+        {error && !busy && <p role="alert" className="px-5 pb-3 text-bad">{t('terminals.research.sheet.couldNotCheck', { name, error })}</p>}
         {!d && busy && <Skeleton />}
         {d && (
           <div className={busy ? 'opacity-60' : ''}>
             <Group title="GitHub">
               <ToolRow icon={GithubIcon} name="GitHub CLI (gh)" line={ghLine(d.gh)}>
-                {!d.gh.installed && btn('Install', () => setOpen('gh-install'))}
-                {d.gh.installed && !d.gh.signed_in && btn('Sign in', () => setOpen('gh-signin'))}
-                {d.gh.signed_in && more('More for GitHub CLI',
-                  [{ label: 'Sign out of GitHub', icon: LogOut, onClick: () => setOpen('gh-signout') }])}
+                {!d.gh.installed && btn(t('terminals.research.sheet.install'), () => setOpen('gh-install'))}
+                {d.gh.installed && !d.gh.signed_in && btn(t('terminals.research.sheet.signIn'), () => setOpen('gh-signin'))}
+                {d.gh.signed_in && more(t('terminals.research.sheet.moreFor', { name: 'GitHub CLI' }),
+                  [{ label: t('terminals.research.sheet.signOutOf', { name: 'GitHub' }), icon: LogOut, onClick: () => setOpen('gh-signout') }])}
               </ToolRow>
-              <ToolRow icon={GitCommitHorizontal} name="Git name and email" line={gitLine(d.git)}>
-                {d.git.installed && (d.git.name && d.git.email ? btn('Change', () => setOpen({ git: false }), true)
-                  : btn(d.gh.signed_in ? 'Set from GitHub' : 'Set', () => setOpen({ git: false })))}
+              <ToolRow icon={GitCommitHorizontal} name={t('terminals.research.gitName')} line={gitLine(d.git)}>
+                {d.git.installed && (d.git.name && d.git.email ? btn(t('terminals.research.sheet.change'), () => setOpen({ git: false }), true)
+                  : btn(d.gh.signed_in ? t('terminals.research.sheet.setFromGitHub') : t('terminals.research.sheet.set'), () => setOpen({ git: false })))}
               </ToolRow>
             </Group>
-            <Group title="Languages and environments">
+            <Group title={t('terminals.research.sheet.languages')}>
               <ToolRow icon={Sigma} name="Lean" line={leanLine(d.lean)}>
-                {!d.lean.installed && btn('Install', () => setOpen({ install: 'lean' }))}
+                {!d.lean.installed && btn(t('terminals.research.sheet.install'), () => setOpen({ install: 'lean' }))}
               </ToolRow>
               <ToolRow icon={Package} name="uv" line={uvLine(d.uv)}>
-                {!d.uv.installed && btn('Install', () => setOpen({ install: 'uv' }))}
+                {!d.uv.installed && btn(t('terminals.research.sheet.install'), () => setOpen({ install: 'uv' }))}
               </ToolRow>
               <ToolRow icon={Layers} name="Conda" line={condaLine(d.conda)} />
             </Group>
-            <Group title="AI agents">{d.agents.map(agentRow)}</Group>
+            <Group title={t('terminals.research.sheet.aiAgents')}>{d.agents.map(agentRow)}</Group>
             <p className="px-4 pt-3 pb-2 text-sm text-dim sm:px-5">
-              Everything installs in your home folder. Nothing needs admin rights.</p>
+              {t('terminals.research.sheet.inHome')}</p>
           </div>
         )}
       </EDialog>
@@ -148,7 +149,7 @@ function Skeleton() {
   return (
     <div aria-hidden>
       <Group title="GitHub">{row(30)}{row(40)}</Group>
-      <Group title="AI agents">{row(25)}{row(35)}</Group>
+      <Group title={t('terminals.research.sheet.aiAgents')}>{row(25)}{row(35)}</Group>
     </div>
   )
 }
