@@ -11,7 +11,7 @@ import pytest
 
 from hpc_hub.api import hub as hub_module
 from hpc_hub.api.methods import app, report, reset, updates
-from hpc_hub.api.server import Server, method
+from hpc_hub.api.server import METHODS, Server
 from hpc_hub.clusters import sdsc
 from hpc_hub.core import quickfix, scrub, text
 from hpc_hub.core.text import Text
@@ -69,8 +69,10 @@ def test_an_offline_report_reaches_the_app_as_a_key(monkeypatch):
     monkeypatch.setattr(report, "URL", f"http://127.0.0.1:{closed}/report")
     monkeypatch.setattr(report, "known", lambda: scrub.Known())
     out = io.StringIO()
-    method("test.report_offline")(lambda: report.send({"kind": "user", "text": "hi"}))
-    Server(out=out).serve(iter(['{"jsonrpc":"2.0","id":1,"method":"test.report_offline"}\n']))
+    # called directly, not through serve(): that gives a call only a moment once its input ends, and on Windows
+    # an offline connection takes longer to fail than that (CI, 2026-12-02)
+    monkeypatch.setitem(METHODS, "test.report_offline", lambda: report.send({"kind": "user", "text": "hi"}))
+    Server(out=out)._call({"id": 1, "method": "test.report_offline"})
     message = json.loads(out.getvalue())["error"]["message"]
     assert message == {"$t": "backend.report.unreachable",
                        "en": "Could not reach the report server. Check that you are online and try again."}
