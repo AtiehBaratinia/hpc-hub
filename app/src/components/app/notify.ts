@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 
 import { useEvent } from '../../hooks'
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Cluster, Session } from '../../types'
 import { inTauri } from './platform'
@@ -41,10 +42,11 @@ export function useSessionNotifications() {
     if (was === s.state) return
     const name = names.current[s.id] ?? s.id
     if (s.state === 'Approve Duo on your phone') {
-      notify(`${name}: approve Duo`, s.detail ?? '', { kind: 'duo', page: 'clusters', params: { cluster: s.id } })
+      notify(t('app.notify.approveDuo', { name }), s.detail ?? '', { kind: 'duo', page: 'clusters', params: { cluster: s.id } })
         .catch(() => {})
     } else if (s.state === 'Connected' && was) {
-      notify(`${name} connected`, s.node ? `Node ${s.node}, job ${s.job}` : s.detail || 'Signed in',
+      notify(t('app.notify.connected', { name }),
+        s.node ? t('app.notify.nodeJob', { node: s.node, job: s.job ?? '' }) : s.detail || t('app.notify.signedIn'),
         { kind: 'connected', page: 'clusters', params: { cluster: s.id } }).catch(() => {})
     }
   })

@@ -5,14 +5,14 @@ const asked: unknown[] = []
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (name: string) => { asked.push(name); return answer() } }))
 vi.mock('./platform', () => ({ inTauri: true }))
 
-import { RESTARTED, restartNote } from './windowRestart'
+import { restarted, restartNote } from './windowRestart'
 
 describe('the note after the window comes back', () => {
   it('says so after a crash, and that work went on', async () => {
     answer = async () => true
-    expect(await restartNote()).toBe(RESTARTED)
+    expect(await restartNote()).toBe(restarted())
     expect(asked).toEqual(['window_restarted'])
-    expect(RESTARTED).toMatch(/kept running/)
+    expect(restarted()).toMatch(/kept running/)
   })
 
   it('says nothing on a normal start or an older window shell', async () => {

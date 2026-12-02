@@ -7,6 +7,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { useSyncExternalStore } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import { inTauri } from './platform'
 import { quietChecks, SHOWN_EVERY_MS } from './quietChecks'
@@ -74,7 +75,7 @@ export async function checkUpdates(): Promise<UpdateState> {
     else found = await newest()
     set(found ? { kind: 'available', version: found.version, notes: found.body ?? '' } : { kind: 'none' })
   } catch (e) {
-    set({ kind: 'error', text: `Could not check for updates: ${message(e)}` })
+    set({ kind: 'error', text: t('app.update.couldNotCheck', { error: message(e) }) })
   }
   return state
 }
@@ -155,15 +156,15 @@ export async function installUpdate(): Promise<void> {
       await relaunch()
     }
   } catch (e) {
-    const again = stopped ? ' HPC Hub restarts in a few seconds.' : ''
-    set({ kind: 'error', version, notes: body, text: `The update didn't install: ${message(e)}.${again}` })
+    const text = t(stopped ? 'app.update.notInstalledRestarts' : 'app.update.notInstalled', { error: message(e) })
+    set({ kind: 'error', version, notes: body, text })
     if (stopped) setTimeout(() => { void import('@tauri-apps/plugin-process').then((p) => p.relaunch()) }, 5000)
   }
 }
 
 function message(e: unknown) {
   const text = e instanceof Error ? e.message : String(e)
-  return text || 'no answer from GitHub'
+  return text || t('app.update.noAnswer')
 }
 
 let started = false

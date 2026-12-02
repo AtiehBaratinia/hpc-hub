@@ -1,3 +1,4 @@
+import { t } from '../i18n'
 import type { Item, Page } from './app/pages'
 
 export function SidebarLink({ item, page, onPick }: { item: Item; page: Page; onPick: (p: Page) => void }) {
@@ -8,7 +9,7 @@ export function SidebarLink({ item, page, onPick }: { item: Item; page: Page; on
       className={`flex h-9 items-center gap-3 rounded-md px-3 text-left transition-colors ${
         on ? 'bg-selected font-semibold' : 'hover:bg-hover active:bg-pressed'}`}>
       <Icon size={16} className={on ? '' : 'text-dim'} />
-      <span>{item.title}</span>
+      <span>{t(item.title)}</span>
     </button>
   )
 }

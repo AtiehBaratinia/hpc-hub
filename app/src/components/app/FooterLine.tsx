@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Cluster, Session } from '../../types/clusters'
 import { setActiveCluster } from '../clusters/active'
@@ -16,20 +17,20 @@ export function FooterLine({ c, s, onPick }: { c: Cluster; s: Session; onPick: (
   const toast = useToast()
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const [ask, setAsk] = useState<'' | 'release' | 'disconnect'>('')
-  const what = !s.connected ? (s.state === 'Connected' ? 'VPN only' : s.state)
-    : s.node ? [s.node, left !== null && leftText(left)].filter(Boolean).join(' · ') : 'no node'
+  const what = !s.connected ? (s.state === 'Connected' ? t('app.footer.vpnOnly') : s.state)
+    : s.node ? [s.node, left !== null && leftText(left)].filter(Boolean).join(' · ') : t('app.footer.noNode')
   const run = (method: string) => { call(method, { cluster: c.id }).catch((e: Error) => toast(e.message)) }
   // right click: Release node and Disconnect, red, as in the card's ⋮ menu (2026-12-01, the owner)
   const items: MenuItem[] = [
-    ...(s.connected && s.node ? [{ label: s.owned ? 'Release node' : 'Stop using this node', danger: true,
+    ...(s.connected && s.node ? [{ label: s.owned ? t('app.footer.release') : t('app.footer.stopUsing'), danger: true,
       onClick: () => (s.owned ? setAsk('release') : run('clusters.release_node')) }] : []),
-    ...(s.state === 'Connected' ? [{ label: 'Disconnect', danger: true,
+    ...(s.state === 'Connected' ? [{ label: t('app.footer.disconnect'), danger: true,
       onClick: () => (s.node && s.owned ? setAsk('disconnect') : run('clusters.disconnect')) }] : []),
   ]
   const short = shortName(c)
   return (
     <>
-      <button onClick={() => { setActiveCluster(c.id); onPick('clusters') }} title={`${c.name}: ${what}`}
+      <button onClick={() => { setActiveCluster(c.id); onPick('clusters') }} title={t('app.footer.tip', { name: c.name, what })}
         onContextMenu={(e) => {
           if (!items.length) return
           e.preventDefault()
@@ -44,11 +45,11 @@ export function FooterLine({ c, s, onPick }: { c: Cluster; s: Session; onPick: (
         </span>
       </button>
       {menuAt && <ContextMenu x={menuAt.x} y={menuAt.y} sections={[items]} onClose={() => setMenuAt(null)} />}
-      {ask === 'release' && <ConfirmDialog title={`Release node ${s.node}?`} danger keep="Keep it"
-        confirm="Release node" onConfirm={() => run('clusters.release_node')} onClose={() => setAsk('')}
-        text={<><p>Anything running on it stops.</p><p>You stay connected, and your files stay where they are.</p></>} />}
-      {ask === 'disconnect' && <ConfirmDialog title={`Disconnect ${short}?`} keep="Stay connected" confirm="Disconnect"
-        text={`Node ${s.node} keeps running, with your terminals and agents. Connect again to use it. To end it, use Release node.`}
+      {ask === 'release' && <ConfirmDialog title={t('app.footer.releaseAsk', { node: s.node ?? '' })} danger
+        keep={t('app.footer.keepIt')} confirm={t('app.footer.release')} onConfirm={() => run('clusters.release_node')} onClose={() => setAsk('')}
+        text={<><p>{t('app.footer.releaseStops')}</p><p>{t('app.footer.releaseStay')}</p></>} />}
+      {ask === 'disconnect' && <ConfirmDialog title={t('app.footer.disconnectAsk', { name: short })} keep={t('app.footer.stay')}
+        confirm={t('app.footer.disconnect')} text={t('app.footer.disconnectText', { node: s.node ?? '' })}
         onConfirm={() => run('clusters.disconnect')} onClose={() => setAsk('')} />}
     </>
   )

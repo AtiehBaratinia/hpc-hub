@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import { EDialog } from '../e/EDialog'
 import { Row } from '../e/Row'
@@ -38,7 +39,7 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
   const [setup, setSetup] = useState<SetupStatus | null>(null)
   useEffect(() => {
     call<SetupStatus>('setup.status').then(setSetup).catch(() => {})
-    call<Preferences>('preferences.get').then(setPrefs).catch((e: Error) => toast(`Could not load: ${e.message}`))
+    call<Preferences>('preferences.get').then(setPrefs).catch((e: Error) => toast(t('app.settings.couldNotLoad', { error: e.message })))
     getProfiles().then(setFound)
   }, [toast])
 
@@ -53,25 +54,25 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
       setSelectEverywhere(p.select_everywhere)
       setMonitorBar(p.monitor_bar)
       setDictionary(p.dictionary)
-    }).catch((e: Error) => toast(`Could not save: ${e.message}`))
+    }).catch((e: Error) => toast(t('app.settings.couldNotSave', { error: e.message })))
   }
 
   const profiles = found?.profiles ?? []
   const current = profiles.find((p) => p.name.toLowerCase() === prefs?.browser_profile.toLowerCase())?.name ?? ''
-  const options: [string, string][] = [['', 'System browser'],
-    ...profiles.map((p): [string, string] => [p.name, `Chrome: ${p.name}`])]
+  const options: [string, string][] = [['', t('app.links.system')],
+    ...profiles.map((p): [string, string] => [p.name, t('app.links.chrome', { profile: p.name })])]
   return (
-    <EDialog title="Settings" onClose={onClose} width={560}>
+    <EDialog title={t('app.settings.title')} onClose={onClose} width={560}>
       {!prefs || !found ? <div className="grid h-40 place-items-center"><Spinner size={24} /></div> : <>
         <AppearanceGroup value={prefs.appearance} onChange={(appearance) => save({ appearance })} />
-        <Section title="Links" note="Links open in this browser. You can still pick a different one each time.">
-          <Row label={<span className="whitespace-nowrap">Default for links</span>}>
-            <Select label="Default for links" value={current} options={options}
+        <Section title={t('app.settings.links')} note={t('app.settings.linksNote')}>
+          <Row label={<span className="whitespace-nowrap">{t('app.settings.linksDefault')}</span>}>
+            <Select label={t('app.settings.linksDefault')} value={current} options={options}
               onChange={(v) => save({ browser_profile: v })} disabled={!profiles.length} />
           </Row>
-          {!profiles.length && <Row label="No Chrome profiles found" sub="Install Google Chrome to pick a profile." />}
+          {!profiles.length && <Row label={t('app.settings.noProfiles')} sub={t('app.settings.noProfilesNote')} />}
         </Section>
-        {setup && <Section title="Clusters" note="Turn on the clusters you use. Hidden ones keep their settings.">
+        {setup && <Section title={t('app.settings.clusters')} note={t('app.settings.clustersNote')}>
           {setup.choices.map((c) => (
             <ToggleRow key={c.id} label={c.name} sub={university(c) && !c.name.includes(university(c)) ? university(c) : undefined} checked={setup.chosen.includes(c.id)}
               onChange={(on) => {
@@ -88,72 +89,72 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
               }} />
           ))}
         </Section>}
-        <Section title="Copy and paste">
-          <ToggleRow label="Select to copy in terminals"
-            sub="Highlighting text in a terminal copies it."
+        <Section title={t('app.settings.copyPaste')}>
+          <ToggleRow label={t('app.settings.selectToCopy')}
+            sub={t('app.settings.selectToCopyNote')}
             checked={prefs.select_to_copy} onChange={(on) => save({ select_to_copy: on })} />
-          <ToggleRow label="Select to copy everywhere"
-            sub="Highlighting text anywhere in HPC Hub copies it, except in text boxes."
+          <ToggleRow label={t('app.settings.selectEverywhere')}
+            sub={t('app.settings.selectEverywhereNote')}
             checked={prefs.select_everywhere} onChange={(on) => save({ select_everywhere: on })} />
-          <ToggleRow label="Right-click to paste"
-            sub="A right-click pastes right away. Ctrl+right-click still opens the menu."
+          <ToggleRow label={t('app.settings.rightClickPaste')}
+            sub={t('app.settings.rightClickPasteNote')}
             checked={prefs.right_click_paste} onChange={(on) => save({ right_click_paste: on })} />
         </Section>
-        {(isWindows || isMac) && <Section title="VPN">
-          <ToggleRow label="VPN without administrator"
-            sub="Uses HPC Hub's own VPN, so nothing is installed and nothing asks for permission. Only HPC Hub's connections go through it."
+        {(isWindows || isMac) && <Section title={t('app.settings.vpn')}>
+          <ToggleRow label={t('app.settings.ownVpn')}
+            sub={t('app.settings.ownVpnNote')}
             checked={prefs.own_vpn} onChange={(on) => save({ own_vpn: on })} />
         </Section>}
-        {isLinux && <Section title="VPN">
-          <ToggleRow label="HPC Hub's own VPN"
-            sub="Stays signed in while your laptop sleeps, so you approve Duo less often. Only HPC Hub's connections go through it."
+        {isLinux && <Section title={t('app.settings.vpn')}>
+          <ToggleRow label={t('app.settings.ownVpnLinux')}
+            sub={t('app.settings.ownVpnLinuxNote')}
             checked={prefs.own_vpn} onChange={(on) => save({ own_vpn: on })} />
         </Section>}
-        <Section title="Connections">
-          <ToggleRow label="Connect again by itself"
-            sub="When your laptop wakes up or the network comes back, HPC Hub reconnects on its own and keeps your job. You may need to approve Duo once."
+        <Section title={t('app.settings.connections')}>
+          <ToggleRow label={t('app.settings.reconnect')}
+            sub={t('app.settings.reconnectNote')}
             checked={prefs.auto_reconnect !== false} onChange={(on) => save({ auto_reconnect: on })} />
         </Section>
-        <Section title="Terminals">
-          <ToggleRow label="Monitoring bar"
-            sub="Shows the CPU, memory and network use of the machine under each terminal."
+        <Section title={t('app.settings.terminals')}>
+          <ToggleRow label={t('app.settings.monitorBar')}
+            sub={t('app.settings.monitorBarNote')}
             checked={prefs.monitor_bar} onChange={(on) => save({ monitor_bar: on })} />
         </Section>
-        <Section title="Dictionary">
-          <ToggleRow label="Look up words in chats"
-            sub="Double-click a word in a chat to see its meaning and hear it. Only that word is sent to dictionaryapi.dev."
+        <Section title={t('app.settings.dictionary')}>
+          <ToggleRow label={t('app.settings.lookUp')}
+            sub={t('app.settings.lookUpNote')}
             checked={prefs.dictionary} onChange={(on) => save({ dictionary: on })} />
         </Section>
-        <Section title="Experimental" note="These are still being built and may change or break.">
-          <ToggleRow label="Papers" sub="Write LaTeX papers with version history, notes and help from an agent."
+        <Section title={t('app.settings.experimental')} note={t('app.settings.experimentalNote')}>
+          <ToggleRow label={t('app.settings.papers.title')} sub={t('app.settings.papersNote')}
             checked={prefs.experimental_papers} onChange={(on) => save({ experimental_papers: on })} />
-          <ToggleRow label="Skills" sub="Adds a Skills tab to Agents, showing what each agent knows on a cluster."
+          <ToggleRow label={t('app.settings.skills')} sub={t('app.settings.skillsNote')}
             checked={prefs.experimental_skills} onChange={(on) => save({ experimental_skills: on })} />
-          <ToggleRow label="Scheduled agents" sub="Adds a Scheduled tab to Agents, where an agent can run a task on its own at set times."
+          <ToggleRow label={t('app.settings.schedules')} sub={t('app.settings.schedulesNote')}
             checked={prefs.experimental_schedules} onChange={(on) => save({ experimental_schedules: on })} />
         </Section>
         {prefs.experimental_papers && <PaperAgent />}
-        <Section title="HPC Hub">
-          <Row label="Set up the phone app" opens onPress={() => setInner('phone')} />
+        <Section title={t('app.settings.hub')}>
+          <Row label={t('app.pairPhone.setUpTitle')} opens onPress={() => setInner('phone')} />
           <UpdateRow onOpen={onClose} />
-          <ToggleRow label="Beta updates"
-            sub="Get fixes as soon as they're ready, before the next release. They're less tested, so turn this off if you'd rather wait."
+          <ToggleRow label={t('app.settings.beta')}
+            sub={t('app.settings.betaNote')}
             checked={!!prefs.beta_updates} onChange={(on) => {
               save({ beta_updates: on })
               setTimeout(() => void checkUpdates(), 500)  // look now, on the new channel
             }} />
-          <Row label="About HPC Hub" opens onPress={() => setInner('about')} />
-          <Row label="Report a problem" opens onPress={() => { onClose(); openReport({ kind: 'user' }) }} />
-          <Row label="Disconnect all and quit" danger onPress={onDisconnectAndQuit} />
+          <Row label={t('app.settings.about')} opens onPress={() => setInner('about')} />
+          <Row label={t('app.about.report')} opens onPress={() => { onClose(); openReport({ kind: 'user' }) }} />
+          <Row label={t('app.settings.disconnectQuit')} danger onPress={onDisconnectAndQuit} />
         </Section>
-        <Section title="Back up" note="Save your settings and logins in one password-protected file.">
-          <Row label="Export settings and logins" opens onPress={() => setInner('export')} />
-          <Row label="Import from a backup" opens onPress={() => setInner('import')} />
+        <Section title={t('app.settings.backUp')} note={t('app.settings.backUpNote')}>
+          <Row label={t('app.backupFile.exportTitle')} opens onPress={() => setInner('export')} />
+          <Row label={t('app.backupFile.importTitle')} opens onPress={() => setInner('import')} />
         </Section>
-        {onReset && <Section title="Start over">
-          <Row label="Reset HPC Hub" sub="Signs you out and erases saved logins, settings and data, as if HPC Hub were just installed."
+        {onReset && <Section title={t('app.settings.startOver')}>
+          <Row label={t('app.settings.reset')} sub={t('app.settings.resetNote')}
             opens danger onPress={() => onReset('reset')} />
-          <Row label="Uninstall HPC Hub" sub="Removes HPC Hub from this computer." opens danger
+          <Row label={t('app.settings.uninstall')} sub={t('app.settings.uninstallNote')} opens danger
             onPress={() => onReset('uninstall')} />
         </Section>}
         <div className="h-3" />

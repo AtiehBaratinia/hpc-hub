@@ -1,6 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 
 import { useEvent } from '../../hooks'
+import { t as tr } from '../../i18n'
 import { call } from '../../rpc'
 import type { Transfer } from '../../types/files'
 import type { JobList } from '../../types/jobs'
@@ -29,9 +30,9 @@ export function useTimeLeft(cluster: string, job: string): number | null {
 
 export function leftText(seconds: number): string {
   const m = Math.floor(seconds / 60)
-  if (m < 60) return `${m} min left`
+  if (m < 60) return tr('app.watch.minLeft', { m })
   const h = Math.floor(m / 60)
-  return h < 48 ? `${h} h ${m % 60} min left` : `${Math.floor(h / 24)} days left`
+  return h < 48 ? tr('app.watch.hoursLeft', { h, m: m % 60 }) : tr('app.watch.daysLeft', { d: Math.floor(h / 24) })
 }
 
 /** How often to look while the page is hidden: the phone app makes it 5 minutes, for the battery (each look wakes
@@ -59,7 +60,7 @@ export function useWatch() {
           if (before) {
             for (const [jid, jname] of before) {
               if (!now.has(jid)) {
-                notify(`${name}: job ${jid} ended`, jname, { kind: 'job', page: 'jobs', params: { cluster: id } })
+                notify(tr('app.watch.jobEnded', { name, job: jid }), jname, { kind: 'job', page: 'jobs', params: { cluster: id } })
                   .catch(() => {})
               }
             }
@@ -72,8 +73,8 @@ export function useWatch() {
             next[id] = { job, seconds, at: Date.now() }
             if (seconds <= WARN_SECONDS && !warned.current.has(`${id}:${job}`)) {
               warned.current.add(`${id}:${job}`)
-              notify(`${name}: ${leftText(seconds)} on ${mine.where || 'your node'}`,
-                'Save your work. The node ends when its time is up.',
+              notify(tr('app.watch.nodeEnding', { name, left: leftText(seconds), where: mine.where || tr('app.watch.yourNode') }),
+                tr('app.watch.saveWork'),
                 { kind: 'node', page: 'clusters', params: { cluster: id } }).catch(() => {})
             }
           } else {
@@ -98,7 +99,7 @@ export function useWatch() {
     const was = copies.current.get(t.id)
     copies.current.set(t.id, t.finished)
     if (t.finished && was === false) {
-      notify(t.error ? 'Copy failed' : 'Copy done', t.error || t.title,
+      notify(t.error ? tr('app.watch.copyFailed') : tr('app.watch.copyDone'), t.error || t.title,
         { kind: 'copy', page: 'files', params: { tab: 'transfers' } }).catch(() => {})
     }
   })

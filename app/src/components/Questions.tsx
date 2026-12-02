@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event'
 import { useEffect, useRef, useState } from 'react'
 
 import { useEvent } from '../hooks'
+import { t } from '../i18n'
 import { call } from '../rpc'
 import { DEMO_CLUSTER, demoQuestions } from '../demo/questions'
 import { DUO, type Question, type Session } from '../types/clusters'
@@ -59,9 +60,10 @@ export function Questions() {
   const again = useRef('')
   useEvent<Session>('session', (s) => {
     if (s.state === 'Error' && s.wrong_password && again.current !== s.id) {
-      setWrong({ id: s.id, detail: s.detail ?? 'The password was not accepted.' })  // a window, not a passing note
+      setWrong({ id: s.id, detail: s.detail ?? t('app.questions.wrongPassword') })  // a window, not a passing note
     } else if (s.state === 'Error' && s.detail && again.current !== s.id) {
-      toast(`${clusters?.find((c) => c.id === s.id)?.name ?? s.id}: ${s.detail}`, { kind: 'error' })
+      toast(t('app.questions.error', { name: clusters?.find((c) => c.id === s.id)?.name ?? s.id, detail: s.detail }),
+        { kind: 'error' })
     }
     if (again.current === s.id && (s.state === 'Disconnected' || s.state === 'Error')) {
       again.current = ''

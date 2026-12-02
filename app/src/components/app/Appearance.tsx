@@ -1,10 +1,11 @@
+import { t } from '../../i18n'
 import type { Appearance } from '../../theme'
 import { ThemePicker } from './ThemePicker'
 
 export function AppearanceGroup({ value, onChange }: { value: Appearance; onChange: (a: Appearance) => void }) {
   return (
     <section className="pb-6">
-      <h3 className="px-5 pb-3 text-xs font-semibold tracking-wide text-dim uppercase">Appearance</h3>
+      <h3 className="px-5 pb-3 text-xs font-semibold tracking-wide text-dim uppercase">{t('app.settings.appearance')}</h3>
       <div className="px-5"><ThemePicker value={value} onChange={onChange} /></div>
     </section>
   )

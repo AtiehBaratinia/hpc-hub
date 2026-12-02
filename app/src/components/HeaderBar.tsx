@@ -1,5 +1,6 @@
 import { Minus, PanelLeft, Square, X } from 'lucide-react'
 
+import { t } from '../i18n'
 import { inTauri, isMac } from './app/platform'
 import { HeaderRound } from './HeaderRound'
 import { useDrag } from './useDrag'
@@ -19,7 +20,7 @@ export function HeaderBar({ title, onSidebar, sidebar = false, chip }: {
     <header {...drag}
       className={`flex h-12 shrink-0 items-center gap-2 border-b border-line bg-header px-2 ${
         isMac && !sidebar ? 'pl-[78px]' : ''}`}>
-      {onSidebar ? <button onClick={onSidebar} aria-label="Show or hide the sidebar"
+      {onSidebar ? <button onClick={onSidebar} aria-label={t('app.header.sidebar')}
         className="grid size-8 place-items-center rounded-md text-dim hover:bg-hover hover:text-text">
         <PanelLeft size={16} /></button>
         : <span className="size-8" />}
@@ -29,9 +30,9 @@ export function HeaderBar({ title, onSidebar, sidebar = false, chip }: {
       </div>
       {!isMac && (
         <div className="ml-1 flex gap-1 pr-1">
-          <HeaderRound label="Minimize" onClick={() => win('minimize')}><Minus size={14} strokeWidth={2.5} /></HeaderRound>
-          <HeaderRound label="Maximize" onClick={() => win('toggleMaximize')}><Square size={14} strokeWidth={2.5} /></HeaderRound>
-          <HeaderRound label="Close" onClick={() => win('close')}><X size={14} strokeWidth={2.5} /></HeaderRound>
+          <HeaderRound label={t('app.header.minimize')} onClick={() => win('minimize')}><Minus size={14} strokeWidth={2.5} /></HeaderRound>
+          <HeaderRound label={t('app.header.maximize')} onClick={() => win('toggleMaximize')}><Square size={14} strokeWidth={2.5} /></HeaderRound>
+          <HeaderRound label={t('common.close')} onClick={() => win('close')}><X size={14} strokeWidth={2.5} /></HeaderRound>
         </div>
       )}
     </header>

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { t } from '../../../i18n'
 import { call } from '../../../rpc'
 import type { Cluster } from '../../../types/clusters'
 import { keyHeading } from '../../clusters/keyHeading'
@@ -65,7 +66,8 @@ export function LoginStep({ cluster: c, onNext }: { cluster: Cluster; onNext: ()
       {error && <p role="alert" className="px-5 font-semibold text-bad">{error}</p>}
       {waiting && !error && <p role="status" className="px-5 text-dim">{waiting}</p>}
       <Footer onSkip={ready || (!keys && login.saved?.ssh.password) ? undefined : skip}>
-        <MainButton type="submit" disabled={!ready || busy}>{busy ? 'Checking…' : waiting ? 'Continue without checking' : copy.continue}</MainButton>
+        <MainButton type="submit" disabled={!ready || busy}>{busy ? t('app.update.checking')
+          : waiting ? t('app.onboarding.withoutChecking') : copy.continue}</MainButton>
       </Footer>
       {portal && <KeySetupDialog cluster={c} onClose={() => setPortal(false)}
         onDone={() => { setPortal(false); onNext() }} />}

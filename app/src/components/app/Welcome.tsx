@@ -1,6 +1,7 @@
 import { Check, Server } from 'lucide-react'
 import { useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import { shortName } from '../clusters/loginCopy'
 import { ReportLink } from '../report/ReportLink'
@@ -17,8 +18,8 @@ export function Welcome({ status, onDone }: { status: SetupStatus; onDone: (chos
   return (
     <div className="flex h-full flex-col items-center justify-center gap-8 overflow-auto p-8">
       <div className="text-center">
-        <h1 className="text-2xl font-bold">Welcome to HPC Hub</h1>
-        <p className="mt-2 text-dim">Which clusters do you use?</p>
+        <h1 className="text-2xl font-bold">{t('app.welcome.title')}</h1>
+        <p className="mt-2 text-dim">{t('app.welcome.which')}</p>
       </div>
       <div className="grid w-full max-w-[640px] grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-4">
         {status.choices.map((c) => {
@@ -43,8 +44,8 @@ export function Welcome({ status, onDone }: { status: SetupStatus; onDone: (chos
       </div>
       {error && <p className="text-bad">{error} <ReportLink className="ml-1" error={error} /></p>}
       <div className="flex w-full max-w-[640px] items-center justify-between gap-4">
-        <p className="text-sm text-dim">You can change this later in Settings.</p>
-        <Button kind="primary" pill disabled={!picked.length} onClick={go}>Continue</Button>
+        <p className="text-sm text-dim">{t('app.welcome.later')}</p>
+        <Button kind="primary" pill disabled={!picked.length} onClick={go}>{t('common.continue')}</Button>
       </div>
     </div>
   )

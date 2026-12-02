@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Cluster, Session } from '../../types'
 import type { State } from '../../types/clusters'
@@ -23,7 +24,8 @@ const within = <T,>(p: Promise<T>, ms: number, what: string) =>
   Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error(what)), ms))])
 
 type Named = { id: string; name: string }
-const KEPT = ['Your SSH keys and known hosts (~/.ssh)', 'Your files and jobs on the clusters']
+/** What a reset keeps, when the backend doesn't say. */
+const kept = () => [t('app.quit.keptKeys', { path: '~/.ssh' }), t('app.quit.keptFiles')]
 type ResetInfo = { folders: string[]; clusters: string[]; kept: string[] }
 const isWindows = navigator.userAgent.includes('Windows')
 const isMac = navigator.userAgent.includes('Mac')
@@ -48,20 +50,19 @@ export function useQuit() {
 
   const end = useCallback(async () => {
     quitting = true
-    if (!inTauri) { setDialog(null); toast('Quitting works in the app'); quitting = false; return }
+    if (!inTauri) { setDialog(null); toast(t('app.quit.onlyInApp')); quitting = false; return }
     const { getCurrentWindow } = await import('@tauri-apps/api/window')
     await getCurrentWindow().destroy()
   }, [toast])
 
   const askBusy = useCallback((list: Named[]) => setDialog(
-    <Dialog title="Still connecting" onClose={close} width={420} actions={<>
-      <Button onClick={close}>Keep it open</Button>
+    <Dialog title={t('app.quit.stillConnecting')} onClose={close} width={420} actions={<>
+      <Button onClick={close}>{t('app.quit.keepOpen')}</Button>
       <Button kind="primary" onClick={() => {
         Promise.all(list.map((s) => call('clusters.cancel', { cluster: s.id }).catch(() => {}))).finally(end)
-      }}>Quit</Button>
+      }}>{t('app.quit.quit')}</Button>
     </>}>
-      <p>{names(list)} {list.length > 1 ? 'are' : 'is'} still signing in. Quit anyway? Everything already connected
-        keeps running.</p>
+      <p>{t(list.length > 1 ? 'app.quit.signingInMany' : 'app.quit.signingInOne', { names: names(list) })}</p>
     </Dialog>), [close, end])
 
   const quit = useCallback(async () => {
@@ -74,8 +75,8 @@ export function useQuit() {
     const list = await active()
     if (!list.length) { await end(); return }
     const go = async () => {
-      setDialog(<Dialog title="Disconnecting" onClose={() => {}} width={420}
-        actions={<Button onClick={end}>Quit now</Button>}>
+      setDialog(<Dialog title={t('app.quit.disconnecting')} onClose={() => {}} width={420}
+        actions={<Button onClick={end}>{t('app.quit.quitNow')}</Button>}>
         <div className="flex items-center gap-3"><Spinner size={20} /><p>{names(list)}</p></div>
       </Dialog>)
       await Promise.all(list.map((s) => call('clusters.disconnect', { cluster: s.id }).catch(() => {})))
@@ -84,12 +85,11 @@ export function useQuit() {
       await end()
     }
     setDialog(
-      <Dialog title="Disconnect everything and quit?" onClose={close} width={460} actions={<>
-        <Button onClick={close}>Keep running</Button>
-        <Button kind="danger-solid" onClick={go}>Disconnect and quit</Button>
+      <Dialog title={t('app.quit.disconnectAsk')} onClose={close} width={460} actions={<>
+        <Button onClick={close}>{t('app.quit.keepRunning')}</Button>
+        <Button kind="danger-solid" onClick={go}>{t('app.quit.disconnectQuit')}</Button>
       </>}>
-        <p>{names(list)}: the VPN goes down and the nodes HPC Hub got for you are released. Anything running on
-          them stops. Jobs you started yourself and VS Code jobs keep running.</p>
+        <p>{t('app.quit.disconnectText', { names: names(list) })}</p>
       </Dialog>)
   }, [close, end])
 
@@ -102,8 +102,8 @@ export function useQuit() {
     let open = true  // the question is still up
     const run = async () => {
       open = false
-      setDialog(<Dialog title={kind === 'reset' ? 'Resetting' : 'Uninstalling'} onClose={() => {}} width={420}>
-        <div className="flex items-center gap-3"><Spinner size={20} /><p>Disconnecting and removing…</p></div>
+      setDialog(<Dialog title={kind === 'reset' ? t('app.quit.resetting') : t('app.quit.uninstalling')} onClose={() => {}} width={420}>
+        <div className="flex items-center gap-3"><Spinner size={20} /><p>{t('app.quit.removing')}</p></div>
       </Dialog>)
       const list = await active()
       await Promise.all(list.map((s) => call('clusters.disconnect', { cluster: s.id }).catch(() => {})))
@@ -111,10 +111,10 @@ export function useQuit() {
       while (list.length && Date.now() < until && (await active()).length) await new Promise((ok) => setTimeout(ok, 500))
       try {
         await within(call(kind === 'reset' ? 'app.reset' : 'app.uninstall', kind === 'reset' ? {} : { erase }), RESET_MS,
-          "HPC Hub's background part didn't answer. Quit HPC Hub, start it again and try once more.")
+          t('app.quit.noAnswer'))
       } catch (e) {
-        setDialog(<Dialog title={kind === 'reset' ? 'Could not reset' : 'Could not uninstall'} onClose={close}
-          width={440} actions={<Button kind="primary" onClick={close}>OK</Button>}>
+        setDialog(<Dialog title={kind === 'reset' ? t('app.quit.couldNotReset') : t('app.quit.couldNotUninstall')} onClose={close}
+          width={440} actions={<Button kind="primary" onClick={close}>{t('common.ok')}</Button>}>
           <p>{(e as Error).message}</p></Dialog>)
         return
       }
@@ -123,29 +123,29 @@ export function useQuit() {
     const shut = () => { open = false; close() }
     const ask = (info: ResetInfo | null) => {
       const what = <>
-        <p className="pt-1 text-sm">Removed from this computer:</p>
+        <p className="pt-1 text-sm">{t('app.quit.removed')}</p>
         <ul className="list-disc pl-5 text-sm">
-          <li>Saved logins: passwords{info?.clusters.length ? ` for ${info.clusters.join(', ')}` : ''}, VPN and
-            Globus</li>
-          <li>Settings, projects list, logs and sign-in cookies
+          <li>{info?.clusters.length ? t('app.quit.loginsFor', { clusters: info.clusters.join(', ') })
+            : t('app.quit.logins')}</li>
+          <li>{t('app.quit.settings')}
             {info?.folders.length ? <span className="block font-mono text-xs text-dim">{info.folders.join('  ')}</span>
               : null}</li>
         </ul>
-        <p className="pt-3 text-sm text-dim">Kept: {(info?.kept ?? KEPT).join('; ')}.</p>
+        <p className="pt-3 text-sm text-dim">{t('app.quit.kept', { list: (info?.kept ?? kept()).join('; ') })}</p>
       </>
       setDialog(kind === 'reset'
-        ? <AlertDialog title="Reset HPC Hub?" keep="Keep everything" act="Reset and quit" onAct={run} onClose={shut}>
-            <p>HPC Hub signs out of every cluster and forgets everything it saved, as if newly installed. Start it
-              again to set it up.</p>
+        ? <AlertDialog title={t('app.quit.resetAsk')} keep={t('app.quit.keepAll')} act={t('app.quit.resetQuit')} onAct={run}
+            onClose={shut}>
+            <p>{t('app.quit.resetText')}</p>
             {what}
           </AlertDialog>
-        : <AlertDialog title="Uninstall HPC Hub?" keep="Keep HPC Hub" act="Uninstall" onAct={run} onClose={shut}>
-            <p>HPC Hub disconnects, quits and removes itself
-              {isWindows ? ' (Windows then shows its uninstaller)' : isMac ? ' (it goes to the Trash)' : ''}.
-              {needsHelper ? ' Its VPN helper is removed too, which asks for your permission.' : ''}</p>
+        : <AlertDialog title={t('app.quit.uninstallAsk')} keep={t('app.quit.keepHub')} act={t('app.quit.uninstall')}
+            onAct={run} onClose={shut}>
+            <p>{t(isWindows ? 'app.quit.uninstallWindows' : isMac ? 'app.quit.uninstallMac' : 'app.quit.uninstallText')}
+              {needsHelper ? ` ${t('app.quit.helperToo')}` : ''}</p>
             <label className="mt-1 flex items-start gap-2 text-text">
               <input type="checkbox" defaultChecked className="mt-1" onChange={(e) => { erase = e.target.checked }} />
-              <span>Also remove my saved logins and data</span>
+              <span>{t('app.quit.erase')}</span>
             </label>
             {what}
           </AlertDialog>)

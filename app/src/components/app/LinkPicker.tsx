@@ -1,6 +1,7 @@
 import { Check, Copy, ExternalLink } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
+import { t } from '../../i18n'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { List } from '../ui/List'
@@ -27,20 +28,20 @@ export function LinkPicker() {
   const close = () => setShown(null)
   const go = (profile = picked) => {
     close()
-    openIn(shown.url, profile).catch((e: Error) => toast(`Could not open the link: ${e.message}`))
+    openIn(shown.url, profile).catch((e: Error) => toast(t('app.linkPicker.couldNotOpen', { error: e.message })))
   }
   const copy = () => {
     close()
-    copyText(shown.url).then(() => toast('Link copied'), () => toast('Could not copy'))
+    copyText(shown.url).then(() => toast(t('app.linkPicker.copied')), () => toast(t('common.couldNotCopy')))
   }
-  const options: [string, string][] = [['', 'System browser'],
-    ...shown.found.profiles.map((p): [string, string] => [p.name, `Chrome: ${p.name}`])]
+  const options: [string, string][] = [['', t('app.links.system')],
+    ...shown.found.profiles.map((p): [string, string] => [p.name, t('app.links.chrome', { profile: p.name })])]
   return (
-    <Dialog title="Open link" onClose={close} width={460}
+    <Dialog title={t('app.linkPicker.title')} onClose={close} width={460}
       actions={<>
-        <Button onClick={close}>Cancel</Button>
-        <Button onClick={copy}><Copy size={16} />Copy link</Button>
-        <Button kind="primary" onClick={() => go()} autoFocus><ExternalLink size={16} />Open</Button>
+        <Button onClick={close}>{t('common.cancel')}</Button>
+        <Button onClick={copy}><Copy size={16} />{t('app.linkPicker.copy')}</Button>
+        <Button kind="primary" onClick={() => go()} autoFocus><ExternalLink size={16} />{t('common.open')}</Button>
       </>}>
       <p className="mb-4 break-all text-center text-sm text-dim" title={shown.url}>{short(shown.url)}</p>
       <List>

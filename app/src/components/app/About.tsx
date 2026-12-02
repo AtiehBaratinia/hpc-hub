@@ -1,6 +1,7 @@
 import { BookOpen, Bug, Code, Server } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import { EButton } from '../e/EButton'
 import { openReport } from '../report/open'
@@ -15,7 +16,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
   const [version, setVersion] = useState('')
   useEffect(() => {
     call<{ version: string; fix?: number | null }>('app.version')
-      .then((v) => setVersion(v.fix ? `${v.version}, quick fix ${v.fix}` : v.version)).catch(() => {})
+      .then((v) => setVersion(v.fix ? t('app.about.versionFix', { version: v.version, fix: v.fix }) : v.version)).catch(() => {})
   }, [])
   const link = (label: string, icon: typeof BookOpen, run: () => void) => (
     <EButton kind="plain" small icon={icon} onClick={run}>{label}</EButton>
@@ -27,17 +28,16 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           <Server size={40} strokeWidth={1.5} />
         </div>
         <h2 className="mt-2 text-xl font-semibold">HPC Hub</h2>
-        {version && <span className="text-sm text-dim tabular-nums">Version {version}</span>}
-        <p className="font-semibold">Focus on your research, not on the cluster.</p>
-        <p className="text-dim">Every HPC cluster you use, in one app: connect, get a compute node, and open VS Code,
-          Claude or a terminal on it.</p>
+        {version && <span className="text-sm text-dim tabular-nums">{t('app.about.version', { version })}</span>}
+        <p className="font-semibold">{t('app.about.motto')}</p>
+        <p className="text-dim">{t('app.about.what')}</p>
         <UpdateLine onUpdate={() => { onClose(); openUpdateDialog() }} />
         <div className="mt-2 flex flex-wrap justify-center gap-2">
-          {link('Docs', BookOpen, () => { void openLink(DOCS) })}
-          {link('Source code', Code, () => { void openLink(SOURCE) })}
-          {link('Report a problem', Bug, () => { onClose(); openReport({ kind: 'user' }) })}
+          {link(t('app.about.docs'), BookOpen, () => { void openLink(DOCS) })}
+          {link(t('app.about.source'), Code, () => { void openLink(SOURCE) })}
+          {link(t('app.about.report'), Bug, () => { onClose(); openReport({ kind: 'user' }) })}
         </div>
-        <p className="text-sm text-dim">Free and open source, under the MIT license.</p>
+        <p className="text-sm text-dim">{t('app.about.license')}</p>
       </div>
     </Dialog>
   )
@@ -46,13 +46,13 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
 function UpdateLine({ onUpdate }: { onUpdate: () => void }) {
   const s = useUpdateState()
   if (s.kind === 'available' || ((s.kind === 'downloading' || s.kind === 'installing') && s.version)) {
-    return <EButton kind="primary" onClick={onUpdate}>Update to {s.version}</EButton>
+    return <EButton kind="primary" onClick={onUpdate}>{t('app.about.updateTo', { version: s.version })}</EButton>
   }
   return (
     <div className="flex flex-col items-center gap-1.5">
       <EButton kind="plain" small disabled={s.kind === 'checking'} onClick={() => { void checkUpdates() }}>
-        {s.kind === 'checking' ? 'Checking…' : 'Check for updates'}</EButton>
-      {s.kind === 'none' && <span className="text-sm text-dim">You have the newest version.</span>}
+        {s.kind === 'checking' ? t('app.update.checking') : t('app.update.check')}</EButton>
+      {s.kind === 'none' && <span className="text-sm text-dim">{t('app.about.newest')}</span>}
       {s.kind === 'error' && <span role="alert" className="text-sm text-bad">{s.text}</span>}
     </div>
   )

@@ -22,7 +22,7 @@ describe('the desktop asks for the phone code before it makes the QR code', () =
     expect(show).toMatch(/'pairing\.make', \{ code: checked\.code,/)
   })
   it('shows the code field above the clusters, and makes no QR code by itself', () => {
-    before(dialog, 'aria-label="Code on the phone"', 'picks.map(')
+    before(dialog, "aria-label={t('app.pairPhone.code')}", 'picks.map(')
     expect(dialog).not.toMatch(/void show\(ready\)/)
     expect(dialog).toMatch(/disabled=\{busy \|\| !on\.size \|\| !typed\.trim\(\)\}/)
   })

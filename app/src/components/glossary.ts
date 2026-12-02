@@ -1,14 +1,17 @@
+import type { TextKey } from '../i18n'
+
+/** Each word: the key of the word as shown, and of its explanation. */
 export const GLOSSARY = {
-  node: 'One computer in the cluster. A compute node runs your work; you borrow it for a set time.',
-  'login node': "The shared entry computer. Fine for editing and submitting jobs; don't run heavy work here.",
-  queue: 'Which group of nodes and time limits your job uses (Slurm calls it a partition).',
-  priority: 'How your job is billed and how soon it starts (Slurm calls it QoS).',
-  group: 'The account your hours are billed to. Empty: your default group.',
-  su: "Service units, the cluster's currency. 1 SU is roughly 1 core for 1 hour.",
-  'core hours': 'Cores times hours used. Free queues count here but cost 0 SU.',
-  job: 'One request for cluster time. Your node, VS Code and agents each run as a job.',
-  session: 'A terminal or agent that keeps running on the cluster.',
-  globus: 'Copies big folders between clusters, even with the app closed.',
-} as const
+  node: ['app.glossary.node', 'app.glossary.nodeTip'],
+  'login node': ['app.glossary.loginNode', 'app.glossary.loginNodeTip'],
+  queue: ['app.glossary.queue', 'app.glossary.queueTip'],
+  priority: ['app.glossary.priority', 'app.glossary.priorityTip'],
+  group: ['app.glossary.group', 'app.glossary.groupTip'],
+  su: ['app.glossary.su', 'app.glossary.suTip'],
+  'core hours': ['app.glossary.coreHours', 'app.glossary.coreHoursTip'],
+  job: ['app.glossary.job', 'app.glossary.jobTip'],
+  session: ['app.glossary.session', 'app.glossary.sessionTip'],
+  globus: ['app.glossary.globus', 'app.glossary.globusTip'],
+} as const satisfies Record<string, readonly [TextKey, TextKey]>
 
 export type TermName = keyof typeof GLOSSARY
