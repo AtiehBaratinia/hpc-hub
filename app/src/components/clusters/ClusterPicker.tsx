@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { t } from '../../i18n'
 import type { Session } from '../../types'
+import { stateLabel } from '../../types/clusters'
 import { useActiveCluster } from './active'
 import { useAllClusters } from './allClusters'
 import { SessionDot } from './SessionDot'
@@ -10,7 +11,7 @@ import { SessionDot } from './SessionDot'
 function stateText(s?: Session): string {
   if (s?.connected) return s.node ? t('clusters.picker.connectedOnNode', { node: s.node }) : t('clusters.picker.connected')
   if (!s || s.state === 'Disconnected') return t('clusters.picker.notConnected')
-  return s.state === 'Connected' ? t('clusters.picker.vpnOnly') : s.state
+  return s.state === 'Connected' ? t('clusters.picker.vpnOnly') : stateLabel(s.state)
 }
 
 export function ClusterPicker() {

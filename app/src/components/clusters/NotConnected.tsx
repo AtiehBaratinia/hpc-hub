@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { t } from '../../i18n'
 import { useGo } from '../../nav'
 import { call } from '../../rpc'
-import { BUSY, type Cluster, type Session } from '../../types/clusters'
+import { BUSY, stateLabel, type Cluster, type Session } from '../../types/clusters'
 import { AlertDialog } from '../ui/AlertDialog'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
@@ -49,7 +49,7 @@ export function NotConnected({ cluster, session, what, compact }:
       </div>
     )
   } else if (busy) {
-    body = <EmptyState icon={Unplug} title={t('clusters.notConnected.connectingTitle', { name: shortName(cluster) })} text={session?.detail || session?.state}
+    body = <EmptyState icon={Unplug} title={t('clusters.notConnected.connectingTitle', { name: shortName(cluster) })} text={session?.detail || (session && stateLabel(session.state))}
       action={<Button onClick={() => call('clusters.cancel', { cluster: cluster.id }).catch(() => {})}>
         <Spinner size={14} />{t('clusters.signIn.stop')}</Button>} />
   } else if (dropped) {

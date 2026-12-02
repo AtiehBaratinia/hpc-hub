@@ -17,12 +17,10 @@ import { Spinner } from '@shared/components/ui/Spinner'
 import { t, tx } from '@shared/i18n'
 import { useGo } from '@shared/nav'
 import { call } from '@shared/rpc'
-import { BUSY, DUO, type Cluster, type Session } from '@shared/types/clusters'
+import { BUSY, DUO, stateLabel, WAITING, type Cluster, type Session } from '@shared/types/clusters'
 import { BackLayer, Button, ConfirmDialog, IconBtn, Menu, StatusDot, useToast, type MenuItem, type Tone } from '../ui'
 import { SettingsWindow } from './clusters/SettingsWindow'
 import { NodeSheet } from './NodeSheet'
-
-const WAITING = 'Requesting compute node'
 
 type Open = '' | 'settings' | 'login' | 'compute' | 'request' | 'phone' | 'release' | 'disconnect'
 
@@ -37,7 +35,7 @@ function status(s: Session, vpnOnly: boolean): [string, Tone] {
   if (s.state === 'Error') return [t('phone.clusters.card.status.didntConnect'), 'error']
   if (s.state === 'Disconnected') return [t('phone.clusters.card.status.notConnected'), 'off']
   return [s.state === DUO ? t('phone.clusters.card.status.approveDuo')
-    : s.state === WAITING ? t('phone.clusters.card.status.gettingNode') : s.state, 'busy']
+    : s.state === WAITING ? t('phone.clusters.card.status.gettingNode') : stateLabel(s.state), 'busy']
 }
 
 /** primary: this card's Connect is the screen's main button (one per screen); the others are plain. */

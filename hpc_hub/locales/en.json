@@ -2049,6 +2049,16 @@
         "unfinished": "That didn't finish: {last}",
         "noSsh": "This computer has no ssh program, so HPC Hub can't test the key."
       }
+    },
+    "state": {
+      "disconnected": "Disconnected",
+      "connectingVpn": "Connecting VPN",
+      "signingIn": "Signing in",
+      "duo": "Approve Duo on your phone",
+      "requestingNode": "Requesting compute node",
+      "connected": "Connected",
+      "disconnecting": "Disconnecting",
+      "error": "Error"
     }
   },
   "code": {

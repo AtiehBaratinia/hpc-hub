@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { t, tx } from '../i18n'
 import { useGo } from '../nav'
 import { call } from '../rpc'
-import { BUSY, DUO, type Cluster, type Session } from '../types/clusters'
+import { BUSY, DUO, stateLabel, WAITING, type Cluster, type Session } from '../types/clusters'
 import { agentIcon } from './agents/AgentIcon'
 import { PairPhoneDialog } from './app/PairPhoneDialog'
 import { leftText, useTimeLeft } from './app/watch'
@@ -30,8 +30,6 @@ import { useToast } from './useToast'
 type Open = null | 'settings' | 'login' | 'compute' | 'request' | 'phone' | 'release' | 'disconnect' | 'tools'
   | { switch: { id: string; name: string }; vpnOnly: boolean }
 
-const WAITING = 'Requesting compute node'
-
 const AGENTS = (): [string, string, LucideIcon][] => [['agent:claude', 'Claude', agentIcon('claude')],
   ['agent:codex', 'ChatGPT', agentIcon('codex')],
   ['agent:agy', 'Antigravity', agentIcon('agy')], ['agent:cursor', 'Cursor', agentIcon('cursor')],
@@ -46,7 +44,7 @@ function status(s: Session, vpnOnly: boolean): [string, Tone] {
   if (s.state === 'Error') return [t('clusters.card.status.didNotConnect'), 'error']
   if (s.state === 'Disconnected') return [t('clusters.card.status.notConnected'), 'off']
   return [s.state === DUO ? t('clusters.card.status.approveDuo') : s.state === WAITING
-    ? t('clusters.card.status.gettingNode') : s.state, 'busy']
+    ? t('clusters.card.status.gettingNode') : stateLabel(s.state), 'busy']
 }
 
 /** The job after the node: its number, whether it was started elsewhere, and the time left once known. */

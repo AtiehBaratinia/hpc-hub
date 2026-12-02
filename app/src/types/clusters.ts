@@ -1,4 +1,4 @@
-import { t } from '../i18n'
+import { t, type TextKey } from '../i18n'
 
 export type Profile = {
   cpus: number
@@ -172,6 +172,18 @@ export type Question = {
 export const BUSY: State[] = ['Connecting VPN', 'Signing in', 'Approve Duo on your phone', 'Requesting compute node',
   'Disconnecting']
 export const DUO: State = 'Approve Duo on your phone'
+export const WAITING: State = 'Requesting compute node'
+
+// A session's state is the backend's identifier (hpc_hub/connect/state.py), compared as it is; these are its words.
+const STATE_WORDS: Record<State, TextKey> = {
+  'Disconnected': 'clusters.state.disconnected', 'Connecting VPN': 'clusters.state.connectingVpn',
+  'Signing in': 'clusters.state.signingIn', 'Approve Duo on your phone': 'clusters.state.duo',
+  'Requesting compute node': 'clusters.state.requestingNode', 'Connected': 'clusters.state.connected',
+  'Disconnecting': 'clusters.state.disconnecting', 'Error': 'clusters.state.error',
+}
+
+/** A session's state as shown, in the app's language (a state this app doesn't know: as the backend says it). */
+export const stateLabel = (state: string) => Object.hasOwn(STATE_WORDS, state) ? t(STATE_WORDS[state as State]) : state
 
 /** What the second step asks for: a code says so; Duo needs no words, its push explains itself. */
 export function secondStep(c: Pick<Cluster, 'second_factor'>) {

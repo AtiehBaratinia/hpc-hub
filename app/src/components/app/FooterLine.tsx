@@ -2,7 +2,7 @@ import { useState } from 'react'
 
 import { t } from '../../i18n'
 import { call } from '../../rpc'
-import type { Cluster, Session } from '../../types/clusters'
+import { stateLabel, type Cluster, type Session } from '../../types/clusters'
 import { setActiveCluster } from '../clusters/active'
 import { shortName } from '../clusters/loginCopy'
 import { SessionDot } from '../clusters/SessionDot'
@@ -17,7 +17,7 @@ export function FooterLine({ c, s, onPick }: { c: Cluster; s: Session; onPick: (
   const toast = useToast()
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const [ask, setAsk] = useState<'' | 'release' | 'disconnect'>('')
-  const what = !s.connected ? (s.state === 'Connected' ? t('app.footer.vpnOnly') : s.state)
+  const what = !s.connected ? (s.state === 'Connected' ? t('app.footer.vpnOnly') : stateLabel(s.state))
     : s.node ? [s.node, left !== null && leftText(left)].filter(Boolean).join(' · ') : t('app.footer.noNode')
   const run = (method: string) => { call(method, { cluster: c.id }).catch((e: Error) => toast(e.message)) }
   // right click: Release node and Disconnect, red, as in the card's ⋮ menu (2026-12-01, the owner)
