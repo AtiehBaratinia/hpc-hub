@@ -1,3 +1,4 @@
+import { PanelLeftOpen } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { setActiveCluster, useActiveCluster } from '../components/clusters/active'
@@ -48,14 +49,19 @@ import { isMarkdown, isPreviewKey, lastMdMode, MD_MODES, rememberMdMode, toggled
   from '../components/markdown/viewMode'
 import { FolderPicker } from '../components/projects/FolderPicker'
 import { AlertDialog } from '../components/ui/AlertDialog'
+import { IconButton } from '../components/ui/IconButton'
 import { useToast } from '../components/useToast'
 import { useGo, usePageParams } from '../nav'
 import { call } from '../rpc'
 import type { AskKind } from '../types/code'
 
+let treeShown = true  // the files on the left, shown or hidden; kept while you visit other pages
+
 /** A light editor for files on the clusters: tree, tabs, editor, terminals and the Ask panel. */
 export function Code() {
   const toast = useToast()
+  const [tree, setTreeState] = useState(treeShown)
+  const setTree = (on: boolean) => { treeShown = on; setTreeState(on) }
   const go = useGo()
   const params = usePageParams()
   const { clusters, sessions, cluster: active } = useActiveCluster()
@@ -238,11 +244,14 @@ export function Code() {
 
   return (
     <div className="flex h-full min-h-0 bg-window">
-      <TreePane cluster={cluster} active={active} session={sessions[cluster]} root={root} home={places.home}
-        switcher={switcher} onRoot={moveRoot}
+      {tree ? <TreePane cluster={cluster} active={active} session={sessions[cluster]} root={root} home={places.home}
+        switcher={switcher} onRoot={moveRoot} onHide={() => setTree(false)}
         current={file?.cluster === cluster ? file.path : null} onGoTo={() => setGoTo(true)} onOpen={openPath}
         onOther={(p) => go('files', { cluster, path: parentDir(p) })}
         onBrowse={(p) => void toHere('browse', cluster, p)} onDownload={(p) => void toHere('download', cluster, p)} />
+        : <div className="flex shrink-0 flex-col items-center border-r border-line px-1 py-2">
+            <IconButton icon={PanelLeftOpen} label="Show files" onClick={() => setTree(true)} />
+          </div>}
 
       <section className="flex min-w-0 flex-1 flex-col">
         {files.length > 0 && <Tabs files={files} current={current} clusterName={name} onPick={selectFile}
