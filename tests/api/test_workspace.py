@@ -4,12 +4,14 @@ chat in its folder, here with "continue"), a shell opened again in its folder.""
 
 import pytest
 
-from hpc_hub.agents import catalog
+from hpc_hub.agents import catalog, notes
 from hpc_hub.api.methods import workspace as methods
 from hpc_hub.compute.slurm import Allocation
 from hpc_hub.core.cluster_settings import AgentSettings
 from hpc_hub.terminals import tmux
 from hpc_hub.terminals import workspace as ws
+from tests.agents.test_hub_note import _args, _home, _sh
+from tests.helpers import on_linux_cluster
 
 CHAT = "3f2a9c1e-1111-4222-8333-444455556666"
 CLAUDE = "hpchub-claude-812345-3f2a9c1e"
@@ -121,16 +123,36 @@ def test_a_tab_the_cluster_does_not_keep_is_refused(cluster, started):
 
 # the resume commands tools.agent_start builds for each agent, with the first message
 
-def test_claude_resumes_the_chat_and_is_told_to_continue():
-    line = catalog.command(catalog.CLAUDE, AgentSettings(), CHAT, "continue")
-    assert line.endswith(f"--resume {CHAT} continue") and "--session-id" not in line
+# Run as the cluster would, with stand-in agents that note each argument (tests/agents/test_hub_note.py): what they
+# get, not the shape of the line, which HPC Hub's note to the agents changes (it sits between the chat and the task)
+
+@on_linux_cluster
+@pytest.mark.parametrize("with_note", [False, True])
+def test_claude_resumes_the_chat_and_is_told_to_continue(tmp_path, with_note):
+    home, env = _home(tmp_path)
+    if with_note:
+        _sh(notes.launch_command(), env)
+    _sh(catalog.command(catalog.CLAUDE, AgentSettings(command="claude"), CHAT, "continue"), env)
+    args = _args(home)
+    assert args[args.index("--resume") + 1] == CHAT and args[-1] == "continue" and "--session-id" not in args
+    assert ("--append-system-prompt" in args) == with_note
 
 
-def test_chatgpt_resumes_the_chat_and_is_told_to_continue():
-    line = catalog.command(catalog.CODEX, AgentSettings(), "019a2b3c-4d5e-7f00-8111-222233334444", "continue")
-    assert "resume --no-daemon 019a2b3c-4d5e-7f00-8111-222233334444 continue" in line
+@on_linux_cluster
+@pytest.mark.parametrize("with_note", [False, True])
+def test_chatgpt_resumes_the_chat_and_is_told_to_continue(tmp_path, with_note):
+    home, env = _home(tmp_path)
+    if with_note:
+        _sh(notes.launch_command(), env)
+    _sh(catalog.command(catalog.CODEX, AgentSettings(command="codex"), "019a2b3c-4d5e-7f00-8111-222233334444",
+                        "continue"), env)
+    args = _args(home)
+    assert args[:3] == ["resume", "--no-daemon", "019a2b3c-4d5e-7f00-8111-222233334444"] and args[-1] == "continue"
 
 
-def test_a_message_is_one_quoted_argument():
-    line = catalog.command(catalog.CLAUDE, AgentSettings(), CHAT, "don't stop; rm -rf ~")
-    assert line.endswith(f"--resume {CHAT} 'don'\"'\"'t stop; rm -rf ~'")
+@on_linux_cluster
+def test_a_message_is_one_quoted_argument(tmp_path):
+    home, env = _home(tmp_path)
+    _sh(notes.launch_command(), env)
+    _sh(catalog.command(catalog.CLAUDE, AgentSettings(command="claude"), CHAT, "don't stop; rm -rf ~"), env)
+    assert _args(home)[-1] == "don't stop; rm -rf ~"  # one argument, run by nothing
