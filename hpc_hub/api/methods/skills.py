@@ -2,6 +2,7 @@ from pathlib import Path
 
 from ...agents import skills
 from ...agents.skills import TARGETS, Skill
+from ...core.text import t
 from ..hub import hub
 from ..server import method
 
@@ -16,9 +17,9 @@ def _json(sk: Skill) -> dict:
 def _targets(picked: list[str]) -> list[str]:
     unknown = [t for t in picked if t not in TARGETS]
     if unknown:
-        raise ValueError(f"No agent {', '.join(unknown)}")
+        raise ValueError(t("backend.agents.noAgent", agent=", ".join(unknown)))
     if not picked:
-        raise ValueError("Pick at least one agent")
+        raise ValueError(t("backend.skills.pickAgent"))
     return list(dict.fromkeys(picked))
 
 
@@ -44,7 +45,7 @@ def add(cluster: str, folder: str, targets: list[str]) -> None:
     picked = _targets(targets)
     sk = next((k for k in skills.catalog() if Path(k.path).name == folder), None)
     if not sk:
-        raise ValueError(f"HPC Hub has no skill {folder}")
+        raise ValueError(t("backend.skills.noSkill", folder=folder))
     skills.install_local(hub().connected(cluster).ssh, [sk], picked)
 
 
@@ -63,10 +64,10 @@ def install(cluster: str, paths: list[str], targets: list[str]) -> None:
     known = _found.get(cluster, {})
     chosen = [known[p] for p in dict.fromkeys(paths) if p in known]
     if not chosen or len(chosen) != len(set(paths)):
-        raise ValueError("Load the repository again, then tick the skills")
+        raise ValueError(t("backend.skills.loadAgain"))
     res = hub().connected(cluster).ssh.run(skills.install_command(chosen, picked), timeout=60)
     if res.returncode != 0:
-        raise ValueError(res.stderr.strip() or "Could not copy the skills")
+        raise ValueError(res.stderr.strip() or t("backend.skills.copyFailed"))
 
 
 @method("skills.remove")
@@ -75,7 +76,7 @@ def remove(cluster: str, path: str, target: str) -> None:
     s = hub().connected(cluster)
     sk = next((k for k in skills.installed(s.ssh) if k.path == path and k.target == target), None)
     if not sk:
-        raise ValueError("That skill is not there any more")
+        raise ValueError(t("backend.skills.gone"))
     res = s.ssh.run(skills.remove_command(sk), timeout=30)
     if res.returncode != 0:
-        raise ValueError(res.stderr.strip() or f"Could not remove {sk.name}")
+        raise ValueError(res.stderr.strip() or t("backend.skills.removeFailed", name=sk.name))

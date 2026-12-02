@@ -10,6 +10,7 @@ import re
 import shlex
 from dataclasses import dataclass
 
+from ..core.text import t
 from . import catalog
 
 
@@ -19,7 +20,7 @@ class Layout:
     program: tuple[str, ...]  # files and folders only the program uses
     signin: tuple[str, ...]  # its sign-in
     chats: str  # where its chats are: always kept
-    stays: str  # what else is kept, in words
+    stays: str  # what else is kept: its words' key
     count: str  # finds its chats, one line each
     version: str  # prints its version, cheaply
     plain: str = ""  # a command in ~/.local/bin that is the program itself (no link): removed when it's a program
@@ -38,7 +39,7 @@ LAYOUTS = {
         program=("~/.local/share/claude", "~/.cache/claude", "~/.local/state/claude", "~/.claude/downloads"),
         signin=("~/.claude/.credentials.json",),
         chats="~/.claude/projects",
-        stays="Settings, memory, skills, plugins and prompt history: the rest of ~/.claude, and ~/.claude.json",
+        stays="backend.research.stays.claude",
         count="find \"$HOME/.claude/projects\" -mindepth 2 -maxdepth 2 -name '*.jsonl' 2>/dev/null",
         version=f"basename {_target('claude')}"),
     "codex": Layout(
@@ -46,7 +47,7 @@ LAYOUTS = {
         program=("~/.codex/packages",),
         signin=("~/.codex/auth.json",),
         chats="~/.codex/sessions",
-        stays="Settings, memories, skills and prompt history: the rest of ~/.codex",
+        stays="backend.research.stays.codex",
         count="find \"$CODEX/sessions\" \"$CODEX/archived_sessions\" -name 'rollout-*.jsonl' 2>/dev/null",
         version="basename \"$(readlink \"$CODEX/packages/standalone/current\" 2>/dev/null)\" | cut -d- -f1",
         logout="logout", stop="remote-control stop"),
@@ -56,8 +57,7 @@ LAYOUTS = {
         program=("~/.gemini/antigravity-cli/bin", "~/.gemini/antigravity-cli/updater", "~/.cache/antigravity"),
         signin=("~/.gemini/antigravity-cli/antigravity-oauth-token",),
         chats="~/.gemini/antigravity-cli/conversations",
-        stays="Settings, knowledge and prompt history: the rest of ~/.gemini/antigravity-cli. And the Antigravity "
-              "editor's own files: ~/.gemini/antigravity, ~/.antigravity-server",
+        stays="backend.research.stays.agy",
         count="find \"$HOME/.gemini/antigravity-cli/conversations\" -maxdepth 1 -name '*.db' 2>/dev/null",
         version="t 15 \"$p\" --version 2>/dev/null | head -n1",
         stop="remote-control stop"),
@@ -66,7 +66,7 @@ LAYOUTS = {
         program=("~/.local/share/cursor-agent",),
         signin=("~/.config/cursor/auth.json",),
         chats="~/.cursor",
-        stays="Settings and skills: the rest of ~/.cursor",
+        stays="backend.research.stays.cursor",
         count="find \"$HOME/.cursor/projects\" -mindepth 3 -maxdepth 3 -type d -path '*/agent-transcripts/*' "
               "2>/dev/null",
         version=f"basename \"$(dirname {_target('cursor-agent')})\" | cut -d- -f1",
@@ -91,7 +91,7 @@ def sh(path: str) -> str:
     for start, var in (("~/.codex/", '"$CODEX"/'), ("~/.config/", '"$CONF"/'), ("~/", '"$HOME"/')):
         if path.startswith(start):
             return var + shlex.quote(path[len(start):])
-    raise ValueError(f"Not in the home folder: {path}")
+    raise ValueError(t("backend.research.notInHome", path=path))
 
 
 # Every script starts with these. t: timeout where the system has it (macOS has none).
@@ -214,7 +214,7 @@ def layout_json(agent: str) -> dict:
     lay = LAYOUTS[agent]
     program = [f"~/.local/bin/{n}" for n, _ in lay.links] + ([f"~/.local/bin/{lay.plain}"] if lay.plain else [])
     return {"program": program + list(lay.program), "signin": list(lay.signin), "chats": lay.chats,
-            "stays": lay.stays, "logout": f"{agent_bin(agent)} {lay.logout}" if lay.logout else ""}
+            "stays": t(lay.stays), "logout": f"{agent_bin(agent)} {lay.logout}" if lay.logout else ""}
 
 
 def agent_bin(agent: str) -> str:
@@ -225,7 +225,7 @@ def agent_bin(agent: str) -> str:
 def _guard(paths) -> None:
     for p in paths:
         if protected(p):
-            raise ValueError(f"HPC Hub never removes {p}: chats and history stay")
+            raise ValueError(t("backend.research.neverRemoves", path=p))
 
 
 def _remove(path: str) -> str:
@@ -335,10 +335,9 @@ def token_error(line: str) -> str:
     """gh's words when GitHub refused a token, said plainly (and never with a token in them)."""
     low = line.lower()
     if "401" in low or "bad credentials" in low:
-        return "GitHub did not accept this token. Check that you copied all of it and that it hasn't expired"
+        return t("backend.research.tokenRefused")
     if "missing required scope" in low:
-        return ("This classic token lacks what gh needs (repo, read:org). Make a fine-grained token instead: it starts "
-                "with github_pat_")
+        return t("backend.research.tokenScope")
     return clean(line)
 
 
@@ -384,9 +383,9 @@ def noreply(login: str, user_id: str) -> str:
 def git_identity_script(name: str, email: str) -> str:
     name, email = name.strip(), email.strip()
     if not name or "\n" in name or len(name) > 200:
-        raise ValueError("Type a name")
+        raise ValueError(t("backend.research.typeName"))
     if not re.fullmatch(r"[^\s@]+@[^\s@]+", email) or len(email) > 254:
-        raise ValueError("That email looks wrong")
+        raise ValueError(t("backend.research.badEmail"))
     return (f"git config --global user.name {shlex.quote(name)} && "
             f"git config --global user.email {shlex.quote(email)} && echo saved=yes")
 

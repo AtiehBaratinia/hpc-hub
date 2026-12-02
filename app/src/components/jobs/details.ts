@@ -1,14 +1,21 @@
 import { t } from '../../i18n'
 import type { DetailGroup, Job } from '../../types/jobs'
 
-const SHOWN_ON_TOP = new Set(['State', 'Run time'])
+const SHOWN_ON_TOP = new Set(['state', 'runTime'])
+
+/** Which group or row it is: its id (job_text.py), or its English words from a backend before ids. */
+export const isGroup = (g: DetailGroup, id: string, english: string) => g.id ? g.id === id : g.title === english
+const BEFORE_IDS: Record<string, string> = { State: 'state', 'Run time': 'runTime', 'Work folder': 'workFolder' }
+const rowId = (r: DetailGroup['rows'][number]) => r.id ?? BEFORE_IDS[r.label]
+export const isWorkFolder = (r: DetailGroup['rows'][number]) => rowId(r) === 'workFolder'
 
 /** The groups as the details window lists them: the job's id first (alone while the details load), the SU cost
  * with the resources, and without what the top of the window already says. */
 export function detailGroups(groups: DetailGroup[], j: Job): DetailGroup[] {
   const found = groups.map((g) => ({
-    ...g, title: g.title === 'Status' ? '' : g.title, rows: [...g.rows.filter((r) => !SHOWN_ON_TOP.has(r.label)),
-      ...(g.title === 'Resources' && j.su ? [{ label: t('clusters.jobs.details.su'), value: j.su }] : [])],
+    ...g, title: isGroup(g, 'status', 'Status') ? '' : g.title,
+    rows: [...g.rows.filter((r) => !SHOWN_ON_TOP.has(rowId(r) ?? '')),
+      ...(isGroup(g, 'resources', 'Resources') && j.su ? [{ label: t('clusters.jobs.details.su'), value: j.su }] : [])],
   }))
   const id = { label: t('clusters.jobs.details.jobId'), value: j.job_id }
   return found.length ? [{ ...found[0], rows: [id, ...found[0].rows] }, ...found.slice(1)] : [{ title: '', rows: [id] }]

@@ -4,7 +4,9 @@ from dataclasses import asdict
 
 from ...compute import gpus as gpu_list
 from ...compute import groups, guide, limits, maintenance
+from ...compute.job_text import joined
 from ...core import config
+from ...core.text import t
 from ..hub import hub
 from ..server import method
 
@@ -55,7 +57,8 @@ def partitions(cluster: str, partition: str = "", qos: str = "", account: str = 
             # the groups you hid (Hide this group) stay out, unless it is the one asked about
             "accounts": [a for a in lim.account_qos if a not in hid or a == account], "hidden_accounts": hid,
             # a course group whose term is over: "Ended (spring 2026)"
-            "account_notes": {a: f"Ended ({groups.ended(a)})" for a in lim.account_qos if groups.ended(a)},
+            "account_notes": {a: t("backend.compute.groupEnded", term=groups.ended(a))
+                              for a in lim.account_qos if groups.ended(a)},
             "longest": longest, "why": why, "cores": cores, "memory_gb": memory_gb,
             "mem_per_core_gb": round(per_core / 1024, 2) if per_core else None, "gpu_caps": lim.gpu_caps(qos),
             "billing": _billing(s.cfg, lim.billing_for(part, qos), part)}
@@ -74,7 +77,7 @@ def _only(partition: str, choices: list[str], yours: list[str]) -> str:
     """A partition that takes only some of your priorities says which, so the window can show why it switched."""
     if not choices or set(choices) == set(yours):
         return ""
-    return f"The {partition} queue takes priority {' or '.join(choices)} only."
+    return t("backend.compute.queueTakesOnly", queue=partition, choices=joined("backend.compute.joinOr", choices))
 
 
 @method("clusters.limits")

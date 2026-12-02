@@ -9,6 +9,7 @@ from collections.abc import Callable
 
 from ..core.config import ComputeProfile
 from ..core.ssh import SshMaster
+from ..core.text import t
 from .slurm import MAIN_JOB, Allocation, SlurmError, cancel, node_of
 from .slurm_args import checked, resource_args
 
@@ -77,6 +78,6 @@ def allocate(
         if job_id and not stopped.is_set():
             cancel(ssh, job_id)
         if cancelled():
-            raise SlurmError("Cancelled")
-        raise SlurmError(last or "salloc failed")
+            raise SlurmError(t("backend.compute.cancelled"))
+        raise SlurmError(last or t("backend.compute.commandFailed", command="salloc"))
     return Allocation(job_id, node_of(ssh, job_id))

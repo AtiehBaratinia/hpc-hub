@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Job } from '../../types/jobs'
 import type { Account } from '../../types/usage'
-import { detailGroups } from './details'
+import { detailGroups, isWorkFolder } from './details'
 import {
   filterJobs, memText, nameList, queue, ranFor, reasonText, sortJobs, stateName, timeShare, usageText,
 } from './format'
@@ -94,5 +94,15 @@ describe('detailGroups', () => {
       { title: '', rows: [{ label: 'Job ID', value: '100' }, { label: 'Node', value: 'n0101' }] },
       { title: 'Resources', rows: [{ label: 'CPUs', value: '8' }, { label: 'Hours (SU)', value: '8.0 / 32' }] },
     ])
+  })
+  it('goes by the ids, so it works in any language the backend\'s words came in', () => {
+    const got = detailGroups([
+      { id: 'status', title: 'Estado', rows: [{ id: 'state', label: 'Estado', value: 'x' }, { id: 'node', label: 'Nodo', value: 'n0101' }] },
+      { id: 'resources', title: 'Recursos', rows: [{ id: 'cores', label: 'Núcleos', value: '8' }] },
+    ], job())
+    expect(got[0].title).toBe('')
+    expect(got[0].rows.map((r) => r.value)).toEqual(['100', 'n0101'])
+    expect(got[1].rows.map((r) => r.value)).toEqual(['8', '8.0 / 32'])
+    expect(isWorkFolder({ id: 'workFolder', label: 'Carpeta', value: '/home/jdoe' })).toBe(true)
   })
 })

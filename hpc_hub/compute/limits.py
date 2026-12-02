@@ -6,7 +6,9 @@ from dataclasses import asdict, dataclass, field, replace
 
 from ..core.config import ComputeProfile
 from ..core.paths import log_dir
+from ..core.text import t
 from . import gpus
+from .job_text import duration_parts, joined
 
 FETCH = ("sinfo -h -o '%P|%l|%c|%m'; echo @QOS; "
          "sacctmgr -nP show qos format=name,maxwall,maxtres,maxtrespu,usagefactor 2>/dev/null; "
@@ -48,9 +50,7 @@ def human(total: int) -> str:
     """4320 -> '3 days', 1830 -> '1 day 6 h 30 min'."""
     days, rest = divmod(int(total), 1440)
     h, m = divmod(rest, 60)
-    parts = ([f"{days} day{'s' if days != 1 else ''}"] if days else []) + ([f"{h} h"] if h else []) + (
-        [f"{m} min"] if m else [])
-    return " ".join(parts) or "0 min"
+    return duration_parts(days, h, m)
 
 
 @dataclass
@@ -112,8 +112,9 @@ class Limits:
         if q in choices:
             return ""
         if choices:
-            return f"The {part} queue takes priority {' or '.join(choices)}, not {q}."
-        return f"Your account can't use the {part} queue."
+            return t("backend.compute.queueTakesPriority", queue=part,
+                     choices=joined("backend.compute.joinOr", choices), qos=q)
+        return t("backend.compute.accountCantUseQueue", queue=part)
 
     def qos_to_name(self, partition: str, account: str = "") -> str:
         """The priority to name for a job that names none, when your group has no default this queue takes: Slurm
@@ -190,7 +191,8 @@ class Limits:
         top, why = self.longest(p.partition, p.qos)
         asked = minutes(p.time)
         if top and asked and asked > top:
-            return replace(p, time=slurm_time(top)), f"Time cut from {human(asked)} to {human(top)} ({why} limit)"
+            return replace(p, time=slurm_time(top)), t("backend.compute.timeCut", asked=human(asked), top=human(top),
+                                                         why=why)
         return p, ""
 
 

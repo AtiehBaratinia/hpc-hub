@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..core.ssh import SshMaster
+from ..core.text import t
 
 FILES = Path(__file__).parent / "guard_files"
 SETTINGS = ".claude/settings.json"
@@ -127,7 +128,7 @@ def set_key_command(key: str, value) -> str:
 def set_key(ssh: SshMaster, key: str, value) -> None:
     res = ssh.run(set_key_command(key, value))
     if res.returncode != 0:
-        raise OSError(res.stderr.strip() or f"could not set {key}")
+        raise OSError(res.stderr.strip() or t("backend.agents.couldNotSet", setting=key))
 
 
 def set_remote(ssh: SshMaster, startup_key: str, on: bool) -> None:
@@ -140,7 +141,7 @@ def set_remote(ssh: SshMaster, startup_key: str, on: bool) -> None:
 def read(ssh: SshMaster) -> Permissions:
     res = ssh.run(f"cat ~/{SETTINGS} 2>/dev/null; echo; echo @@HPCHUB@@; cat ~/{GUARD_CONF} 2>/dev/null; true")
     if res.returncode != 0:
-        raise OSError(res.stderr.strip() or "could not read the settings")
+        raise OSError(res.stderr.strip() or t("backend.agents.settingsUnread"))
     settings_text, _, guard_text = res.stdout.partition("@@HPCHUB@@")
     return parse(settings_text, guard_text)
 
@@ -174,4 +175,4 @@ def save(ssh: SshMaster, p: Permissions) -> None:
     res = subprocess.run(ssh.node_argv(save_command(p)), input=json.dumps(apply(p), indent=2) + "\n",
                          capture_output=True, text=True, timeout=60)
     if res.returncode != 0:
-        raise OSError(res.stderr.strip() or "could not save the settings")
+        raise OSError(res.stderr.strip() or t("backend.agents.settingsNotSaved"))

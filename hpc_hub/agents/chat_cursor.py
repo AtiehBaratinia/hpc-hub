@@ -20,6 +20,7 @@ import re
 import shlex
 
 from ..core.ssh import SshMaster
+from ..core.text import t
 from ..terminals import tmux
 from . import chat_view
 
@@ -121,7 +122,7 @@ def read(ssh: SshMaster, session: str, file: str = "", offset: int = -1, since: 
     try:
         data = json.loads(res.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
-        raise RuntimeError(res.stderr.strip().splitlines()[-1] if res.stderr.strip() else "Could not read the chat")
+        raise RuntimeError(res.stderr.strip().splitlines()[-1] if res.stderr.strip() else t("backend.chat.unread"))
     if data.get("waiting"):
         return {"waiting": True}
     lines = data.get("lines") or []
@@ -197,10 +198,11 @@ def events(lines: list[dict]) -> list[dict]:
         at = str(d.get("_at", len(out)))
         if d.get("type") == "turn_ended":
             if d.get("status") == "aborted":  # you stopped it (Esc): your message went back into its box, unsaved
-                out.append({"kind": "note", "id": at, "text": "Stopped", "line": at})
+                out.append({"kind": "note", "id": at, "text": t("backend.chat.stopped"), "line": at})
             elif d.get("status") == "error":
                 why = str(d.get("error") or "").strip()
-                out.append({"kind": "note", "id": at, "text": f"Cursor stopped: {why}" if why else "Cursor stopped",
+                out.append({"kind": "note", "id": at, "text": t("backend.chat.cursorStoppedWhy", why=why) if why
+                            else t("backend.chat.cursorStopped"),
                             "line": at})
             continue
         role = d.get("role")
@@ -356,7 +358,8 @@ def parse_screen(text: str) -> dict:
         above = [ln.strip(FRAME) for ln in near[rule + 1:]]
         above = [ln for ln in above if ln]
         q = next((k for k in range(len(above) - 1, -1, -1) if above[k].endswith("?")), None)
-        question = above[q] if q is not None else (above[-1] if above else "Cursor is waiting for a choice")
+        fallback = t("backend.chat.waitingChoice", agent="Cursor")
+        question = above[q] if q is not None else (above[-1] if above else fallback)
         rest = above[:q] + above[q + 1:] if q is not None else above[:-1]
         detail = "\n".join(rest[-8:])[-1500:]
         ask = {"question": question, "detail": detail, "options": options,
@@ -422,5 +425,5 @@ def key_command(session: str, key: str, node: str = "") -> str:
     elif key in KEYS:
         keys = [KEYS[key]]
     else:
-        raise ValueError(f"Not a key the chat sends: {key}")
+        raise ValueError(t("backend.chat.notAKey", pressed=key))
     return tmux.on(node, _keys(session, keys))

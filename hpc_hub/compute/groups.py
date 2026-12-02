@@ -6,6 +6,8 @@ being taken. Hidden groups (Hide this group) are kept in app.toml as "cluster/gr
 import re
 from datetime import date
 
+from ..core.text import t
+
 TERM = re.compile(r"^(\d{4})[-_](spring|summer|fall|winter)(?![a-z])", re.I)
 TERM_END = {"winter": (1, 31), "spring": (5, 31), "summer": (8, 31), "fall": (12, 31)}
 COURSE_QOS = "course"
@@ -28,9 +30,8 @@ def ended(account: str, today: date | None = None) -> str:
 def refused_text(account: str, today: date | None = None) -> str:
     """What to add when Slurm refuses a job billed to a course group."""
     term = ended(account, today)
-    why = f"its term ({term}) is over" if term else "it may have ended"
-    return (f"Your course group {account} can't run jobs: {why}. Pick another group, or hide this one under "
-            "Group to bill in Get one.")
+    why = t("backend.compute.course.termOver", term=term) if term else t("backend.compute.course.mayHaveEnded")
+    return t("backend.compute.course.refused", account=account, why=why)
 
 
 def hidden(setting: str, cluster: str) -> list[str]:

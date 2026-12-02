@@ -26,6 +26,7 @@ import shlex
 import time
 
 from ..core.ssh import SshMaster
+from ..core.text import t
 from . import chat_view, codex_where
 
 NAME = "ChatGPT"
@@ -202,7 +203,7 @@ def read(ssh: SshMaster, session: str, file: str = "", offset: int = -1, since: 
     try:
         data = json.loads(res.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
-        raise RuntimeError(res.stderr.strip().splitlines()[-1] if res.stderr.strip() else "Could not read the chat")
+        raise RuntimeError(res.stderr.strip().splitlines()[-1] if res.stderr.strip() else t("backend.chat.unread"))
     if data.get("waiting"):
         return {"waiting": True}
     if isinstance(data.get("working"), bool):
@@ -409,27 +410,27 @@ def _event(d: dict, out: list[dict]) -> None:
     p = d.get("payload") if isinstance(d.get("payload"), dict) else {}
     uid = f"c{d.get('at', len(out))}"
     if kind == "compacted":
-        out.append({"kind": "note", "id": uid, "text": "The conversation was compacted"})
+        out.append({"kind": "note", "id": uid, "text": t("backend.chat.compacted")})
     elif kind == "event_msg":
-        t = p.get("type")
-        if t == "item_completed" and isinstance(p.get("item"), dict):
+        typ = p.get("type")
+        if typ == "item_completed" and isinstance(p.get("item"), dict):
             _item(p["item"], str(p["item"].get("id") or uid), out)
-        elif t == "user_message":
+        elif typ == "user_message":
             text = str(p.get("message") or "").strip()
             if text and not text.startswith(CONTEXT):
                 out.append({"kind": "user", "id": uid, "text": text})
-        elif t == "agent_message" and str(p.get("message") or "").strip():
+        elif typ == "agent_message" and str(p.get("message") or "").strip():
             out.append({"kind": "text", "id": uid, "text": str(p["message"]).strip()})
-        elif t == "agent_reasoning" and str(p.get("text") or "").strip():
+        elif typ == "agent_reasoning" and str(p.get("text") or "").strip():
             out.append({"kind": "tool", "id": uid, "name": "Thinking", "input": {"text": str(p["text"]).strip()}})
             _done(out, uid)
-        elif t == "turn_aborted":
-            out.append({"kind": "note", "id": uid, "text": "Stopped"})
-        elif t == "error" and str(p.get("message") or "").strip():
+        elif typ == "turn_aborted":
+            out.append({"kind": "note", "id": uid, "text": t("backend.chat.stopped")})
+        elif typ == "error" and str(p.get("message") or "").strip():
             out.append({"kind": "note", "id": uid, "text": str(p["message"]).strip()})
     elif kind == "response_item":
-        t = p.get("type")
-        if t in ("function_call_output", "custom_tool_call_output"):
+        typ = p.get("type")
+        if typ in ("function_call_output", "custom_tool_call_output"):
             text, error = _output(p)
             tool = str(p.get("call_id") or "")
             out.append({"kind": "result", "id": f"{uid}-r", "tool": tool, "text": ANSI.sub("", text), "error": error})
@@ -548,7 +549,8 @@ def parse_screen(text: str, working: bool = False) -> dict:
         above = [ln.strip() for ln in lines[max(0, first - 15):first]]
         above = [ln for ln in above if ln]
         q = next((k for k in range(len(above) - 1, -1, -1) if above[k].endswith("?")), None)
-        question = above[q] if q is not None else (above[-1] if above else "ChatGPT is waiting for a choice")
+        fallback = t("backend.chat.waitingChoice", agent="ChatGPT")
+        question = above[q] if q is not None else (above[-1] if above else fallback)
         detail = "\n".join(above[q + 1:] if q is not None else above[:-1])[-1500:]
         low = question.lower()
         ask = {"question": question, "detail": detail, "options": options,
@@ -556,7 +558,7 @@ def parse_screen(text: str, working: bool = False) -> dict:
     up, draft = _box(lines, raw) if not ask else (False, "")
     if not ask and not up and not busy and any(h in "\n".join(lines[-4:]).lower() for h in MENU_HINTS):
         # a menu or a screen of Codex's this view can't read: say so, and the terminal answers it
-        ask = {"question": "ChatGPT is waiting for you in the terminal", "detail": "", "options": [],
+        ask = {"question": t("backend.chat.waitingInTerminal", agent="ChatGPT"), "detail": "", "options": [],
                "permission": False}
     return {"busy": busy and not ask, "background": False, "mode": "ask", "ask": ask, "ready": up or bool(ask),
             "box": up and not ask, "draft": draft if up and not ask else "", "using": _using(lines)}
@@ -599,7 +601,7 @@ def clear_command(session: str, draft: str, node: str = "") -> str:
 def key_command(session: str, key: str, node: str = "") -> str:
     """An answer's keys: move:+N (down N choices, then Enter), escape (stop Codex, or say no), enter."""
     if key not in ("escape", "enter") and not chat_view.MOVE.match(key):
-        raise ValueError(f"Not a key the chat sends to ChatGPT: {key}")
+        raise ValueError(t("backend.chat.notAKeyFor", agent="ChatGPT", pressed=key))
     return chat_view.key_command(session, key, node)
 
 
@@ -638,9 +640,9 @@ def models(ssh) -> list[dict]:
 def model_command(slug: str = "", effort: str = "") -> str:
     """/model with a name and a level changes them at once, no menu (Codex 0.172: "--reasoning=<level>")."""
     if slug and not re.fullmatch(r"[\w.:-]+", slug):
-        raise ValueError(f"Not a model name: {slug}")
+        raise ValueError(t("backend.chat.notAModel", name=slug))
     if effort and not re.fullmatch(r"[a-z]+", effort):
-        raise ValueError(f"Not a reasoning level: {effort}")
+        raise ValueError(t("backend.chat.notALevel", level=effort))
     if not slug and not effort:
-        raise ValueError("Pick a model or a reasoning level")
+        raise ValueError(t("backend.chat.pickModel"))
     return " ".join(["/model"] + ([slug] if slug else []) + ([f"--reasoning={effort}"] if effort else []))

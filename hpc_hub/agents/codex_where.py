@@ -17,11 +17,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, tzinfo
 
 from ..core.ssh import SshMaster
+from ..core.text import t
 
 TAB = re.compile(r"^hpchub-codex-(?:(\d+)-)?([0-9a-f]{8}|\d{6})$")
 SKEW = 120  # seconds this computer's clock and the cluster's may differ
 STARTUP = 300  # Codex starts its chat within this long of the tab (a cold start, an update and a restart)
-NONE = "Codex saved no chat for this tab: it may have ended before you sent a message. Start a new one"
+NONE = "backend.chat.codexSavedNone"
 
 # Runs on the cluster (python3 3.6+). argv: tag, job id ("" for none). Prints one JSON object: the job's start and
 # end (epoch seconds, from sacct; 0 when unknown), the cluster's clock, and the rollouts that may be the tab's.
@@ -93,7 +94,7 @@ def parse_tab(session: str) -> tuple[str, str]:
     """(job id, tag) of a ChatGPT tab HPC Hub started; ValueError for any other tab."""
     m = TAB.match(session)
     if not m:
-        raise ValueError("Not a ChatGPT chat started by HPC Hub")
+        raise ValueError(t("backend.chat.notOurCodexChat"))
     return m.group(1) or "", m.group(2)
 
 
@@ -156,7 +157,7 @@ def find(ssh: SshMaster, session: str, title: str = "", tz: tzinfo | None = None
     try:
         data = json.loads(res.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
-        raise RuntimeError(res.stderr.strip().splitlines()[-1] if res.stderr.strip() else "Could not find the chat")
+        raise RuntimeError(res.stderr.strip().splitlines()[-1] if res.stderr.strip() else t("backend.chat.notFound"))
     now = int(data.get("now") or 0)
     start, end = int(data.get("start") or 0), int(data.get("end") or 0)
     if not start:  # no job, or sacct no longer knows it: the days before now
@@ -174,5 +175,5 @@ def where(ssh: SshMaster, session: str, title: str = "", tz: tzinfo | None = Non
     names its folder."""
     found = find(ssh, session, title, tz)
     if not found:
-        raise RuntimeError(NONE)
+        raise RuntimeError(t(NONE))
     return {"chat_id": found.id, "folder": found.cwd}

@@ -7,6 +7,7 @@ import sys
 from dataclasses import dataclass
 
 from ..core.ssh import SshMaster
+from ..core.text import t
 from ..files import remote_fs
 from ..files.remote_fs import FsError, q
 
@@ -85,18 +86,18 @@ def decode(data: bytes, size: int, limit: int, can_write: bool) -> tuple[str, st
     """(text, eol, lossy, readonly_reason) for the bytes read; text keeps only \n (eol says what to write back)."""
     lossy, reason = False, ""
     if b"\0" in data[:8192]:
-        return "", "lf", True, "Not a text file"
+        return "", "lf", True, t("backend.code.notText")
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         if size <= limit:
-            return "", "lf", True, "Not UTF-8 text"
+            return "", "lf", True, t("backend.code.notUtf8")
         text = data.decode("utf-8", "replace")  # the end of a big file may start mid character
     if size > limit:
         text = text.split("\n", 1)[1] if "\n" in text else text  # drop the cut first line
-        reason = f"Bigger than {_mb(limit)}, showing the end"
+        reason = t("backend.code.tooBig", size=_mb(limit))
     elif not can_write:
-        reason = "No write permission"
+        reason = t("backend.code.noWrite")
     eol = "crlf" if "\r\n" in text else "lf"
     return text.replace("\r\n", "\n"), eol, lossy, reason
 
@@ -110,15 +111,15 @@ def open_file(ssh: SshMaster, path: str, limit: int = LIMIT) -> Opened:
     res = ssh.run(f"bash -c {q(OPEN_SH)} _ {q(path)} {int(limit)}", timeout=300, fast=True)
     if res.returncode != 0:
         err = res.stderr.strip().splitlines()
-        raise FsError(err[-1] if err else "Could not open the file")
+        raise FsError(err[-1] if err else t("backend.code.openFailed"))
     meta, _, body = res.stdout.partition("\n")
     parts = meta.split()
     if len(parts) != 5 or parts[0] != "META":
-        raise FsError("Could not open the file")
+        raise FsError(t("backend.code.openFailed"))
     size, mtime, can_write, sha = int(parts[1]), float(parts[2]), parts[3] == "1", parts[4]
     data = base64.b64decode(body.strip())
     if size <= limit and hashlib.sha256(data).hexdigest() != sha:
-        raise FsError("The file changed while it was read. Open it again")
+        raise FsError(t("backend.code.changedWhileRead"))
     text, eol, lossy, reason = decode(data, size, limit, can_write)
     return Opened(path, text, sha, mtime, size, eol, not reason and not lossy, reason, lossy)
 
@@ -132,7 +133,7 @@ def save(ssh: SshMaster, path: str, text: str, base_sha: str, eol: str = "lf", f
     """{saved: True, sha, mtime}, or {saved: False, conflict: True, sha, mtime} (sha "" = the file is gone)."""
     out = remote_fs.pipe(ssh, SAVE_SH, [path, base_sha, "1" if force else "0"], encode(text, eol)).split()
     if len(out) != 3 or out[0] not in ("SAVED", "CONFLICT"):
-        raise FsError("Could not save the file")
+        raise FsError(t("backend.code.saveFailed"))
     sha, mtime = _state(out[1:])
     if out[0] == "CONFLICT":
         return {"saved": False, "conflict": True, "sha": sha, "mtime": mtime}

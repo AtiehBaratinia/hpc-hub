@@ -3,56 +3,81 @@
 import re
 from datetime import datetime
 
+from ..core.text import Text, t, tn
 from . import gpus
 from .jobs import JobInfo, seconds
 
-# (prefix of the pending reason, what it means)
+# (prefix of the pending reason, what it means: its text in hpc_hub/locales/en.json, backend.jobs.reason.*)
 REASONS = [
-    ("Priority", "Waiting: higher-priority jobs go first"),
-    ("Resources", "Waiting: not enough free nodes yet"),
-    ("DependencyNeverSatisfied", "Won't start: the job it waits for failed"),
-    ("Dependency", "Waiting for another job to finish"),
-    ("BeginTime", "Waiting for its start time"),
-    ("JobHeldUser", "On hold by you"),
-    ("JobHeldAdmin", "On hold by the admins"),
-    ("launch failed requeued held", "Held after a failed start"),
-    ("ReqNodeNotAvail, Reserved for maintenance", "Waiting: maintenance has to finish first"),
-    ("ReqNodeNotAvail", "Waiting: its nodes are down or reserved"),
-    ("Reservation", "Waiting for its reservation"),
-    ("PartitionTimeLimit", "Won't start: longer than this queue allows"),
-    ("PartitionNodeLimit", "Won't start: more nodes than this queue allows"),
-    ("PartitionDown", "Waiting: this queue is down"),
-    ("PartitionInactive", "Waiting: this queue is closed"),
-    ("QOSMaxJobsPerUser", "Waiting: one of your jobs must end first"),
-    ("QOSMaxSubmitJobPerUser", "Waiting: one of your jobs must end first"),
-    ("AssocMaxJobs", "Waiting: one of your jobs must end first"),
-    ("QOSMaxCpuPerUser", "Waiting: at your core limit"),
-    ("QOSMaxGRESPerUser", "Waiting: at your GPU limit"),
-    ("AssocGrpBilling", "Waiting: your group is out of SUs"),
-    ("QOSGrpBilling", "Waiting: your group is out of SUs"),
-    ("AssocGrp", "Waiting: your group is at its limit"),
-    ("QOSGrp", "Waiting: this queue is at its limit"),
-    ("Nodes required for job are DOWN", "Waiting: its nodes are down"),
+    ("Priority", "priority"),
+    ("Resources", "resources"),
+    ("DependencyNeverSatisfied", "dependencyFailed"),
+    ("Dependency", "dependency"),
+    ("BeginTime", "beginTime"),
+    ("JobHeldUser", "heldByYou"),
+    ("JobHeldAdmin", "heldByAdmins"),
+    ("launch failed requeued held", "heldAfterFailedStart"),
+    ("ReqNodeNotAvail, Reserved for maintenance", "maintenance"),
+    ("ReqNodeNotAvail", "nodesNotAvailable"),
+    ("Reservation", "reservation"),
+    ("PartitionTimeLimit", "tooLong"),
+    ("PartitionNodeLimit", "tooManyNodes"),
+    ("PartitionDown", "queueDown"),
+    ("PartitionInactive", "queueClosed"),
+    ("QOSMaxJobsPerUser", "jobLimit"),
+    ("QOSMaxSubmitJobPerUser", "jobLimit"),
+    ("AssocMaxJobs", "jobLimit"),
+    ("QOSMaxCpuPerUser", "coreLimit"),
+    ("QOSMaxGRESPerUser", "gpuLimit"),
+    ("AssocGrpBilling", "groupOutOfSu"),
+    ("QOSGrpBilling", "groupOutOfSu"),
+    ("AssocGrp", "groupAtLimit"),
+    ("QOSGrp", "queueAtLimit"),
+    ("Nodes required for job are DOWN", "nodesDown"),
 ]
 
-STATES = {"RUNNING": "Running", "COMPLETED": "Finished", "COMPLETING": "Finishing", "FAILED": "Failed",
-          "CANCELLED": "Cancelled", "TIMEOUT": "Ran out of time", "OUT_OF_MEMORY": "Ran out of memory",
-          "NODE_FAIL": "The node failed", "PREEMPTED": "Stopped for a higher-priority job", "SUSPENDED": "Paused",
-          "REQUEUED": "Back in the queue", "BOOT_FAIL": "The node didn't start", "DEADLINE": "Missed its deadline"}
+# Slurm's state -> its text, backend.jobs.state.*
+STATES = {"RUNNING": "running", "COMPLETED": "completed", "COMPLETING": "completing", "FAILED": "failed",
+          "CANCELLED": "cancelled", "TIMEOUT": "timeout", "OUT_OF_MEMORY": "outOfMemory", "NODE_FAIL": "nodeFail",
+          "PREEMPTED": "preempted", "SUSPENDED": "suspended", "REQUEUED": "requeued", "BOOT_FAIL": "bootFail",
+          "DEADLINE": "deadline"}
 
 EMPTY = ("(null)", "None", "N/A", "Unknown")
 
 
-def duration_text(total: int) -> str:
+def joined(key: str, items: list) -> str:
+    """Several texts as one, each kept a value (so each stays translatable): key's text is "{first}<between>{rest}",
+    as backend.compute.joinSemicolon is "{first}; {rest}". One item is itself."""
+    out = items[-1]
+    for item in reversed(items[:-1]):
+        out = t(key, first=item, rest=out)
+    return out
+
+
+def duration_parts(days: int, h: int, m: int) -> Text:
+    """"1 day 6 h 30 min" from its parts (those that are 0 left out); "0 min" when all are."""
+    parts = (([tn("backend.compute.duration.days", days)] if days else [])
+             + ([t("backend.compute.duration.hours", h=h)] if h else [])
+             + ([t("backend.compute.duration.minutes", m=m)] if m else []))
+    if not parts:
+        return t("backend.compute.duration.minutes", m=0)
+    if len(parts) == 1:
+        return parts[0]
+    if len(parts) == 2:
+        return t("backend.compute.duration.two", a=parts[0], b=parts[1])
+    return t("backend.compute.duration.three", a=parts[0], b=parts[1], c=parts[2])
+
+
+def duration_text(total: int) -> Text:
     """"3 days", "1 day 2 h", "4 h", "1 h 12 min", "12 min", "under 1 min"."""
     days, rest = divmod(max(0, int(total)), 86400)
     h, rest = divmod(rest, 3600)
     m = rest // 60
     if days:
-        return f"{days} day{'s' if days > 1 else ''}" + (f" {h} h" if h else "")
+        return duration_parts(days, h, 0)
     if h:
-        return f"{h} h" + (f" {m} min" if m else "")
-    return f"{m} min" if m else "under 1 min"
+        return duration_parts(0, h, m)
+    return duration_parts(0, 0, m) if m else t("backend.compute.duration.underMinute")
 
 
 def reason_text(where: str) -> str:
@@ -62,18 +87,18 @@ def reason_text(where: str) -> str:
         return ""
     raw = raw[1:-1].strip()
     if raw in ("", "None", "null"):
-        return "Waiting to start"
-    for prefix, text in REASONS:
+        return t("backend.jobs.reason.start")
+    for prefix, key in REASONS:
         if raw.startswith(prefix):
-            return text
-    return f"Waiting: {raw}"
+            return t(f"backend.jobs.reason.{key}")
+    return t("backend.jobs.reason.slurm", reason=raw)
 
 
 def state_text(state: str, reason: str = "") -> str:
     if state == "PENDING":
-        return reason_text(f"({reason})") if reason else "Waiting to start"
+        return reason_text(f"({reason})") if reason else t("backend.jobs.reason.start")
     word = state.split()[0] if state else ""  # "CANCELLED by 123"
-    return STATES.get(word, word.capitalize())
+    return t(f"backend.jobs.state.{STATES[word]}") if word in STATES else word.capitalize()
 
 
 def shown_qos(j: JobInfo) -> str:
@@ -84,7 +109,7 @@ def shown_qos(j: JobInfo) -> str:
 def priority_name(qos: str) -> str:
     """low, standard, high_mygroup -> "Low", "Standard", "High (mygroup)", as clusters/priority.ts does."""
     if qos.startswith("high_"):
-        return f"High ({qos[5:]})"
+        return t("backend.jobs.priorityHigh", group=qos[5:])
     return qos[:1].upper() + qos[1:].replace("_", " ")
 
 
@@ -94,10 +119,10 @@ def exit_text(code: str) -> str:
         return ""
     main, _, signal = code.partition(":")
     if signal not in ("", "0"):
-        return f"Stopped by signal {signal}"
+        return t("backend.jobs.exit.signal", signal=signal)
     if main == "0":
-        return "0, finished without errors"
-    return f"{main}, the program reported an error"
+        return t("backend.jobs.exit.ok")
+    return t("backend.jobs.exit.error", code=main)
 
 
 def date_text(v: str) -> str:
@@ -136,32 +161,36 @@ def detail_groups(d: dict[str, str], cluster_id: str = "") -> list[dict]:
     active = state in ("RUNNING", "PENDING")
     ran, limit = seconds(get("RunTime", "Elapsed")), seconds(get("TimeLimit", "Timelimit"))
     if state == "PENDING":
-        run_time = f"{duration_text(limit)} asked" if limit else ""
+        run_time = t("backend.jobs.details.asked", time=duration_text(limit)) if limit else ""
     else:
-        run_time = " of ".join([duration_text(ran)] + ([duration_text(limit)] if limit else []))
+        run_time = (t("backend.jobs.details.ranOf", ran=duration_text(ran), limit=duration_text(limit)) if limit
+                    else duration_text(ran))
     queue, qos = get("Partition"), get("QOS")
+    # each group and row has an id the app goes by: their words come in the language the app is in
     groups = [
-        ("Status", [
-            ("State", state_text(state, reason)),
-            ("Run time", run_time),
-            ("Started", when("StartTime", "Start")),
-            ("Ends" if active else "Ended", when("EndTime", "End")),
-            ("Submitted", when("SubmitTime", "Submit")),
-            ("Exit code", "" if active else exit_text(get("ExitCode"))),
+        ("status", [
+            ("state", state_text(state, reason)),
+            ("runTime", run_time),
+            ("started", when("StartTime", "Start")),
+            ("ends" if active else "ended", when("EndTime", "End")),
+            ("submitted", when("SubmitTime", "Submit")),
+            ("exitCode", "" if active else exit_text(get("ExitCode"))),
         ]),
-        ("Resources", [
-            ("Node", get("NodeList")),
-            ("Cores", get("NumCPUs", "AllocCPUS")),
-            ("Memory", mem_text(mem.group(1) if mem else get("ReqMem"))),
-            ("GPU", gpus.amount(tres, cluster_id)),
-            ("Queue", queue),
-            ("Priority", "" if qos in ("", "normal", queue) else priority_name(qos)),
-            ("Charged to", get("Account")),
+        ("resources", [
+            ("node", get("NodeList")),
+            ("cores", get("NumCPUs", "AllocCPUS")),
+            ("memory", mem_text(mem.group(1) if mem else get("ReqMem"))),
+            ("gpu", gpus.amount(tres, cluster_id)),
+            ("queue", queue),
+            ("priority", "" if qos in ("", "normal", queue) else priority_name(qos)),
+            ("chargedTo", get("Account")),
         ]),
-        ("Files", [
-            ("Work folder", get("WorkDir")),
-            ("Output", get("StdOut")),
-            ("Errors", get("StdErr") if get("StdErr") != get("StdOut") else ""),
+        ("files", [
+            ("workFolder", get("WorkDir")),
+            ("output", get("StdOut")),
+            ("errors", get("StdErr") if get("StdErr") != get("StdOut") else ""),
         ]),
     ]
-    return [{"title": title, "rows": [{"label": k, "value": v} for k, v in rows if v]} for title, rows in groups]
+    return [{"id": g, "title": t(f"backend.jobs.details.group.{g}"),
+             "rows": [{"id": k, "label": t(f"backend.jobs.details.row.{k}"), "value": v} for k, v in rows if v]}
+            for g, rows in groups]

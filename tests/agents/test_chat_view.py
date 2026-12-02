@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from hpc_hub.agents import chat_view
+from hpc_hub.core.text import t
 
 SID = "3f2a9c1e-0000-4000-8000-000000000001"
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="the reader runs on the cluster's Linux")
@@ -276,9 +277,12 @@ HOOK_LINE = {"type": "system", "subtype": "informational", "level": "warning", "
 
 def test_a_hook_that_refused_your_message_says_why():
     got = chat_view.events([HOOK_LINE])
-    assert got == [{"kind": "note", "id": "s1", "line": "s1", "text": chat_view.BLOCKED +
+    assert got == [{"kind": "note", "id": "s1", "line": "s1", "hook": "message", "text": t(chat_view.BLOCKED) +
                     "\nLocked. Start your message with the code from your authenticator app."}]
     assert "write the proposal" not in got[0]["text"]  # your message is back in the box, not repeated here
+    # the app knows it by "hook", in any language, and says it in its own: the key, with Claude's words as a value
+    assert got[0]["text"].wire()["$t"] == "backend.chat.hookWhy"
+    assert got[0]["text"].values["head"].key == chat_view.BLOCKED
 
 
 def test_a_hook_that_refused_something_else_names_it_and_other_system_lines_stay_out():
@@ -286,6 +290,7 @@ def test_a_hook_that_refused_something_else_names_it_and_other_system_lines_stay
     other = dict(HOOK_LINE, uuid="s3", content="Remote Control disconnected")
     got = chat_view.events([tool, other])
     assert [e["text"] for e in got] == ["A hook in your Claude setup blocked Stop.\nTests must pass first."]
+    assert got[0]["hook"] == "other"
 
 
 # 2026-12-01 report: Claude's first start asked for a text style with no numbers and no "Enter to confirm" under it,

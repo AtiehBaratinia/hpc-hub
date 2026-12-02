@@ -9,14 +9,17 @@ import shlex
 from dataclasses import asdict, dataclass, field, fields, replace
 
 from ..compute import limits, slurm_args
+from ..compute.job_text import joined
 from ..core.config import AgentSettings, ComputeProfile
 from ..core.ssh import SshMaster
+from ..core.text import t
 from .ask_all import headless, shell_path
 from .catalog import BY_ID, Agent
 
 ROOT = ".hpc-hub/schedules"  # under $HOME
 JOB_PREFIX = "hpc-hub-sched-"
 DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+DAY_KEYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")  # their words: backend.schedules.day.*
 
 BRANCH_RULES = ("Work on a new git branch named agent/{role}-<today's date> (if the folder is a git repository), "
                 "make small commits with short messages, and do not push. If tests exist, run them before you "
@@ -64,10 +67,11 @@ class Schedule:
     @property
     def when(self) -> str:
         if not self.days or len(self.days) == 7:
-            return f"Every day at {self.time}"
+            return t("backend.schedules.everyDay", time=self.time)
         if sorted(self.days) == [1, 2, 3, 4, 5]:
-            return f"Weekdays at {self.time}"
-        return f"{', '.join(DAY_NAMES[d - 1] for d in sorted(self.days))} at {self.time}"
+            return t("backend.schedules.weekdays", time=self.time)
+        days = [t(f"backend.schedules.day.{DAY_KEYS[d - 1]}") for d in sorted(self.days)]
+        return t("backend.schedules.onDays", days=joined("backend.schedules.joinComma", days), time=self.time)
 
 
 @dataclass
@@ -134,13 +138,13 @@ def profile_for(s: Schedule, base: ComputeProfile) -> ComputeProfile:
     for k in COMPUTE_INTS:
         if k in c:
             if isinstance(c[k], bool) or not isinstance(c[k], int) or c[k] < 0:
-                raise ValueError(f"{k} must be a whole number")
+                raise ValueError(t("backend.schedules.wholeNumber", field=k))
             changes[k] = c[k]
     changes.update({k: str(c[k]).strip() for k in COMPUTE_TEXT if k in c})
     p = replace(base, **changes)
     errors = slurm_args.validate(p)
     if errors:
-        raise ValueError(". ".join(errors))
+        raise ValueError(joined("backend.schedules.joinSentences", errors))
     return p
 
 

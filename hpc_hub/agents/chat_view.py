@@ -14,6 +14,7 @@ import re
 import shlex
 
 from ..core.ssh import SshMaster
+from ..core.text import t
 from ..terminals import tmux
 
 READ_MAX = 800_000  # bytes read at once; the first read shows this much of a long chat's end
@@ -147,7 +148,7 @@ def _prompt(p) -> str:
 
 
 HOOK_BLOCK = re.compile(r"^(\w+) operation blocked by hook:\s*(.*?)\s*(?:\n\s*Original prompt:.*)?$", re.S)
-BLOCKED = "Your message wasn't sent: a hook in your Claude setup blocked it."  # model.ts HOOK_NOTE says the same
+BLOCKED = "backend.chat.hookBlockedMessage"  # model.ts HOOK_NOTE says it in English
 
 
 def _blocked(content: str) -> str:
@@ -158,8 +159,8 @@ def _blocked(content: str) -> str:
     if not m:
         return ""
     why = m.group(2).strip()
-    head = BLOCKED if m.group(1) == "UserPromptSubmit" else f"A hook in your Claude setup blocked {m.group(1)}."
-    return f"{head}\n{why}" if why else head
+    head = t(BLOCKED) if m.group(1) == "UserPromptSubmit" else t("backend.chat.hookBlocked", what=m.group(1))
+    return t("backend.chat.hookWhy", head=head, why=why) if why else head
 
 
 def _event(d, out: list[dict]) -> None:
@@ -177,12 +178,14 @@ def _event(d, out: list[dict]) -> None:
             out.append({"kind": "user", "id": uid, "text": text})
         return
     if kind == "system" and d.get("subtype") == "compact_boundary":
-        out.append({"kind": "note", "id": uid, "text": "The conversation was compacted"})
+        out.append({"kind": "note", "id": uid, "text": t("backend.chat.compacted")})
     if kind == "system" and isinstance(d.get("content"), str) and (said := _blocked(d["content"])):
-        out.append({"kind": "note", "id": uid, "text": said})
+        # hook: the app knows the note by it, in any language ("message": it was your message that was refused)
+        out.append({"kind": "note", "id": uid, "text": said,
+                    "hook": "message" if said.startswith(t(BLOCKED)) else "other"})
     if kind == "user":
         if d.get("isCompactSummary"):
-            out.append({"kind": "note", "id": uid, "text": "Earlier messages were summarized"})
+            out.append({"kind": "note", "id": uid, "text": t("backend.chat.summarized")})
             return
         content = msg.get("content")
         if isinstance(content, list):
@@ -196,7 +199,7 @@ def _event(d, out: list[dict]) -> None:
         if not text or text.startswith("Caveat:"):
             return
         if INTERRUPTED.match(text):
-            out.append({"kind": "note", "id": uid, "text": "Stopped"})
+            out.append({"kind": "note", "id": uid, "text": t("backend.chat.stopped")})
         elif m := COMMAND.search(text):
             args = ARGS.search(text)
             said = " ".join(x for x in (m.group(1), args.group(1) if args else "") if x.strip())
@@ -251,14 +254,14 @@ def where(ssh: SshMaster, session: str) -> dict:
     folder. The tab's tmux name ends in the chat id's first 8 characters (catalog.command, tools.agent_start)."""
     tag = tag_of(session)
     if not tag:
-        raise ValueError("Not a Claude chat started by HPC Hub")
+        raise ValueError(t("backend.chat.notOurClaudeChat"))
     res = ssh.run(f"python3 -c {shlex.quote(WHERE)} {shlex.quote(tag)}", timeout=60)
     try:
         data = json.loads(res.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
-        raise RuntimeError(res.stderr.strip().splitlines()[-1] if res.stderr.strip() else "Could not find the chat")
+        raise RuntimeError(res.stderr.strip().splitlines()[-1] if res.stderr.strip() else t("backend.chat.notFound"))
     if not data.get("chat_id"):
-        raise RuntimeError("Claude never saved this chat, so there is nothing to continue. Start a new one")
+        raise RuntimeError(t("backend.chat.neverSaved"))
     return {"chat_id": data["chat_id"], "folder": data.get("folder") or ""}
 
 
@@ -270,7 +273,7 @@ def read(ssh: SshMaster, session: str, file: str = "", offset: int = -1, since: 
     try:
         data = json.loads(res.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
-        raise RuntimeError(res.stderr.strip().splitlines()[-1] if res.stderr.strip() else "Could not read the chat")
+        raise RuntimeError(res.stderr.strip().splitlines()[-1] if res.stderr.strip() else t("backend.chat.unread"))
     if data.get("waiting"):
         return {"waiting": True}
     lines = data.get("lines") or []
@@ -453,8 +456,8 @@ def _terminal_menu(lines: list[str]) -> dict | None:
     above = [ln.strip(BOX) for ln in bottom[rule + 1:hint]]
     above = [ln for ln in above if ln]
     title = next((ln for ln in above if ln.endswith("?")), above[0] if above else "")
-    return {"question": title or "Claude has a menu open", "detail": "", "options": [], "permission": False,
-            "menu": True}
+    return {"question": title or t("backend.chat.menuOpen", agent="Claude"), "detail": "", "options": [],
+            "permission": False, "menu": True}
 
 
 def _press_enter(lines: list[str]) -> dict | None:
@@ -467,9 +470,9 @@ def _press_enter(lines: list[str]) -> dict | None:
         return None
     rule = max((i for i in range(hint) if EDGE.match(lines[len(lines) - len(bottom) + i])), default=-1)
     said = [ln.strip() for ln in bottom[rule + 1:hint] if ln.strip()]
-    title = said[0] if said else "Claude is waiting"
+    title = said[0] if said else t("backend.chat.waiting", agent="Claude")
     return {"question": title, "detail": "\n".join(said[1:])[-1500:],
-            "options": [{"key": "enter", "label": "Continue"}], "permission": False}
+            "options": [{"key": "enter", "label": t("backend.chat.continue")}], "permission": False}
 
 
 MODES = (("accept edits", "edits"), ("plan mode", "plan"), ("auto mode", "auto"), ("bypass permissions", "auto"),
@@ -527,7 +530,8 @@ def parse_screen(text: str) -> dict:
         titled = None
         if q is None:  # "Choose the text style that looks best with your terminal" (Claude's first start)
             q = titled = next((i for i in range(len(above) - 1, -1, -1) if TITLE.match(above[i].strip())), None)
-        question = above[q] if q is not None else (above[-1] if above else "Claude is waiting for a choice")
+        fallback = t("backend.chat.waitingChoice", agent="Claude")
+        question = above[q] if q is not None else (above[-1] if above else fallback)
         # a "Choose ..." title says more under it ("To change this later, run /theme"); above it is the welcome art
         said = above[q + 1:] if titled is not None else above[:q] if q is not None else above[:-1]
         detail = "\n".join(ln for ln in said if ln.strip(BOX))[-1500:]
@@ -610,5 +614,5 @@ def key_command(session: str, key: str, node: str = "") -> str:
     elif key in KEYS:
         keys = KEYS[key]
     else:
-        raise ValueError(f"Not a key the chat sends: {key}")
+        raise ValueError(t("backend.chat.notAKey", pressed=key))
     return tmux.on(node, f"tmux send-keys -t {shlex.quote(session + ':')} {keys}")

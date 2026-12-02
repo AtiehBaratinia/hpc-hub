@@ -4,7 +4,9 @@ import re
 import shlex
 
 from ..core.config import ComputeProfile
+from ..core.text import t
 from . import gpus
+from .job_text import joined
 from .slurm import SlurmError
 
 SAFE = re.compile(r"^[A-Za-z0-9_.,:=+-]*$")
@@ -14,19 +16,19 @@ TIME = re.compile(r"^(\d+-)?\d{1,2}(:\d{2}){0,2}$")
 def validate(p: ComputeProfile) -> list[str]:
     errors = []
     if p.cpus < 1:
-        errors.append("Cores must be at least 1")
+        errors.append(t("backend.compute.coresAtLeast1"))
     if p.mem_gb < 1:
-        errors.append("Memory must be at least 1 GB")
+        errors.append(t("backend.compute.memoryAtLeast1"))
     if not TIME.match(p.time):
-        errors.append("Time must look like 04:00:00 or 1-00:00:00")
-    for label, value in (("Queue", p.partition), ("Account", p.account), ("Billing", p.qos),
-                         ("GPU type", p.gpu_type)):
+        errors.append(t("backend.compute.timeFormat"))
+    for label, value in (("queue", p.partition), ("account", p.account), ("billing", p.qos),
+                         ("gpuType", p.gpu_type)):
         if not SAFE.match(value):
-            errors.append(f"{label} has invalid characters")
+            errors.append(t(f"backend.compute.invalidChars.{label}"))
     try:
         shlex.split(p.extra_args)
     except ValueError:
-        errors.append("Extra arguments have unbalanced quotes")
+        errors.append(t("backend.compute.unbalancedQuotes"))
     return errors
 
 
@@ -48,4 +50,4 @@ def checked(p: ComputeProfile) -> None:
     """Raise SlurmError with every problem of the profile."""
     errors = validate(p)
     if errors:
-        raise SlurmError("; ".join(errors))
+        raise SlurmError(joined("backend.compute.joinSemicolon", errors))

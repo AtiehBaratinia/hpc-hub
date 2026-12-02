@@ -5,6 +5,7 @@ import shlex
 from dataclasses import dataclass
 
 from ..core.ssh import SshMaster
+from ..core.text import t
 
 LIMIT = 60
 
@@ -186,5 +187,5 @@ def command(agent: str = "claude", limit: int = LIMIT, full_size: bool = False) 
 def list_chats(ssh: SshMaster, agent: str = "claude", limit: int = LIMIT, full_size: bool = False) -> list[Chat]:
     res = ssh.run(command(agent, limit, full_size), timeout=60)
     if res.returncode != 0:
-        raise RuntimeError(res.stderr.strip().splitlines()[-1] if res.stderr.strip() else "Could not list chats")
+        raise RuntimeError(res.stderr.strip().splitlines()[-1] if res.stderr.strip() else t("backend.chat.listFailed"))
     return parse(res.stdout)

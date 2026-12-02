@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..core.ssh import SshMaster
+from ..core.text import t
 from ..files import remote_fs
 
 TARGETS = {"claude": ("Claude", ".claude/skills"), "codex": ("ChatGPT", ".codex/skills"),
@@ -68,21 +69,21 @@ def repo_folder(url: str) -> str:
 
 def browse(ssh: SshMaster, url: str) -> list[Skill]:
     if not re.match(r"^(https://|git@)[\w.@:/~-]+$", url.strip()):
-        raise ValueError("Use an https:// or git@ address of a git repository")
+        raise ValueError(t("backend.skills.badAddress"))
     d = repo_folder(url)
     get = (f"if [ -d {d}/.git ]; then git -C {d} pull -q --ff-only; "
            f"else mkdir -p \"$HOME\"/{REPOS} && git clone -q --depth 1 {shlex.quote(url.strip())} {d}; fi")
     res = ssh.run(f"timeout 120 bash -c {shlex.quote(get)}", timeout=150, fast=True)
     if res.returncode != 0:
-        raise ValueError(res.stderr.strip() or "Could not get the repository")
+        raise ValueError(res.stderr.strip() or t("backend.skills.repoFailed"))
     return parse(_scan(ssh, [d]))
 
 
 def install_command(skills: list[Skill], targets: list[str]) -> str:
     """Copy each skill folder into each agent's skills folder (replacing an older copy)."""
     steps = []
-    for t in targets:
-        dest = f'"$HOME"/{TARGETS[t][1]}'
+    for target in targets:
+        dest = f'"$HOME"/{TARGETS[target][1]}'
         steps.append(f"mkdir -p {dest}")
         for sk in skills:
             name = shlex.quote(sk.folder)
@@ -114,17 +115,17 @@ def catalog(folder: Path = CATALOG) -> list[Skill]:
 
 
 def install_local(ssh: SshMaster, picked: list[Skill], targets: list[str]) -> None:
-    for t in targets:
-        dest = f"{ssh.run('echo $HOME').stdout.strip()}/{TARGETS[t][1]}"
+    for target in targets:
+        dest = f"{ssh.run('echo $HOME').stdout.strip()}/{TARGETS[target][1]}"
         names = " ".join(shlex.quote(f"{dest}/{Path(sk.path).name}") for sk in picked)
         res = ssh.run(f"mkdir -p {shlex.quote(dest)} && rm -rf {names}")
         if res.returncode != 0:
-            raise ValueError(res.stderr.strip() or f"Could not prepare {dest}")
+            raise ValueError(res.stderr.strip() or t("backend.skills.couldNotPrepare", folder=dest))
         for sk in picked:
             remote_fs.upload(ssh, sk.path, dest)
 
 
 def remove_command(skill: Skill) -> str:
     if skill.managed or not skill.target:
-        raise ValueError(f"{skill.name} is managed by the agent itself")
+        raise ValueError(t("backend.skills.managedByAgent", name=skill.name))
     return f'rm -rf "$HOME"/{TARGETS[skill.target][1]}/{shlex.quote(skill.folder)}'

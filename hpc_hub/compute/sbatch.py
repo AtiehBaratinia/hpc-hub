@@ -5,6 +5,7 @@ import shlex
 
 from ..core.config import ComputeProfile
 from ..core.ssh import SshMaster
+from ..core.text import t
 from .slurm import SlurmError
 from .slurm_args import checked, resource_args
 
@@ -27,7 +28,8 @@ def submit(ssh: SshMaster, p: ComputeProfile, job_name: str, body: str) -> str:
     res = ssh.run(cmd, timeout=60)
     job_id = res.stdout.strip().split(";")[0]
     if res.returncode != 0 or not job_id.isdigit():
-        raise SlurmError(res.stderr.strip() or res.stdout.strip() or "sbatch failed")
+        raise SlurmError(res.stderr.strip() or res.stdout.strip()
+                         or t("backend.compute.commandFailed", command="sbatch"))
     return job_id
 
 
@@ -38,10 +40,11 @@ def submit_file(ssh: SshMaster, path: str) -> str:
     """sbatch a script that is on the cluster, from its own folder (so its relative paths work). The job id."""
     path = path.strip()
     if not path:
-        raise SlurmError("Open a job script first")
+        raise SlurmError(t("backend.jobs.openScript"))
     word = f'"$HOME"/{shlex.quote(path[2:])}' if path.startswith("~/") else shlex.quote(path)
     res = ssh.run(f'f={word}; cd "$(dirname -- "$f")" && sbatch -- "$(basename -- "$f")"', timeout=60)
     m = SUBMITTED.search(res.stdout)
     if res.returncode != 0 or not m:
-        raise SlurmError(res.stderr.strip() or res.stdout.strip() or "sbatch failed")
+        raise SlurmError(res.stderr.strip() or res.stdout.strip()
+                         or t("backend.compute.commandFailed", command="sbatch"))
     return m.group(1)

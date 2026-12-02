@@ -5,6 +5,7 @@ the module that reads it, comes from its tmux name (agents/chat_agents.py says h
 import time
 
 from ...agents import chat_agents, chat_codex, chat_view, codex_where
+from ...core.text import t
 from ...terminals import tmux
 from ..hub import hub
 from ..server import method
@@ -54,23 +55,21 @@ def send(cluster: str, session: str, text: str, node: str = "") -> dict:
     when you stopped it, or one you went back to) is cleared first: the view showed it to you to edit, and your
     text replaces it. Refused, never lost, when the box isn't there: a question or a menu is open."""
     if not text.strip():
-        raise ValueError("Nothing to send")
+        raise ValueError(t("backend.terminals.nothingToSend"))
     s = hub().connected(cluster)
     ssh = s.ssh
     a = chat_agents.agent(session)
     now = a.module.screen(ssh, session, node)
     if now.get("gone"):
-        raise RuntimeError(f"This {a.name} session has ended")
+        raise RuntimeError(t("backend.chat.ended", agent=a.name))
     if not now.get("box"):
         if (now.get("ask") or {}).get("menu"):
-            raise RuntimeError(f"{a.name} has a menu open ({now['ask']['question']}). Finish it in the terminal or "
-                               "close it, then send your message")
+            raise RuntimeError(t("backend.chat.menuOpenSend", agent=a.name, menu=now["ask"]["question"]))
         if now.get("ask"):
-            raise RuntimeError(f"{a.name} is asking something: answer it first, then send your message")
+            raise RuntimeError(t("backend.chat.askingSomething", agent=a.name))
         if not now.get("ready"):
             hub().log(s, f"Chat: no input box on {a.name}'s screen ({now.get('shape', '')})")
-            raise RuntimeError(f"{a.name} is still starting or has a menu open. Send once its input box shows, or "
-                               "finish the menu in the terminal")
+            raise RuntimeError(t("backend.chat.stillStarting", agent=a.name))
     tmux.run(ssh, a.module.send_command(session, text, now.get("draft", ""), node))
     return {"replaced": bool(now.get("draft"))}
 
@@ -144,15 +143,15 @@ def mode(cluster: str, session: str, mode: str, node: str = "") -> dict:
     """Switch Claude's permission mode (ask, edits, plan, auto) as Shift+Tab does, checking the footer after each
     press. Some modes exist only when Claude was started with them; then it says so. Only Claude has these."""
     if mode not in ("ask", "edits", "plan", "auto"):
-        raise ValueError(f"Unknown mode {mode}")
+        raise ValueError(t("backend.chat.unknownMode", mode=mode))
     a = chat_agents.agent(session)
     if not a.modes:
-        raise ValueError(f"{a.name} has no permission modes to switch here")
+        raise ValueError(t("backend.chat.noModes", agent=a.name))
     m = a.module  # Claude's, or an agent whose Shift+Tab goes through the same modes (Antigravity's)
     ssh = hub().connected(cluster).ssh
     now = m.screen(ssh, session, node)
     if not now.get("ready", True) and not now.get("ask") and not now.get("gone"):
-        raise RuntimeError(f"{a.name} is still starting. Switch once its input box shows")
+        raise RuntimeError(t("backend.chat.startingSwitch", agent=a.name))
     ahead = forward(now.get("mode", ""), mode)
     if ahead > 1 and not now.get("ask") and not now.get("gone"):  # one trip over ssh for every press needed
         before = now.get("mode")
@@ -162,13 +161,13 @@ def mode(cluster: str, session: str, mode: str, node: str = "") -> dict:
         if now.get("mode") == mode:
             return now
         if now.get("ask") or now.get("gone"):
-            raise RuntimeError(f"Answer {a.name}'s question first")
+            raise RuntimeError(t("backend.chat.answerFirst", agent=a.name))
         before = now.get("mode")
         tmux.run(ssh, m.key_command(session, "mode", node))
         now = _changed(ssh, session, node, before, m)
     if now.get("mode") == mode:
         return now
-    raise RuntimeError(f"{a.name} didn't offer that mode. Some modes are only there when {a.name} starts with them")
+    raise RuntimeError(t("backend.chat.modeNotOffered", agent=a.name))
 
 
 def forward(now: str, want: str) -> int:

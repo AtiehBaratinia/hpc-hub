@@ -6,6 +6,7 @@ import subprocess
 import time
 
 from ...core.ssh import SshMaster
+from ...core.text import t
 from ..guard_files import remote_lock as rl
 from ..permissions import FILES, _write
 
@@ -21,7 +22,7 @@ def code_ok(secret: str, code: str) -> bool:
 def _run(ssh: SshMaster, command: str) -> None:
     res = ssh.run(command)
     if res.returncode != 0:
-        raise OSError(res.stderr.strip() or "remote-lock failed")
+        raise OSError(res.stderr.strip() or t("backend.agents.lock.failed"))
 
 
 def _install_bin(ssh: SshMaster) -> str:
@@ -43,7 +44,7 @@ def install(ssh: SshMaster, secret: str) -> None:
     res = subprocess.run(ssh.node_argv(f"~/{BIN} setup --stdin"), input=secret + "\n", capture_output=True, text=True,
                          timeout=60)
     if res.returncode != 0:
-        raise OSError(res.stderr.strip() or "remote-lock setup failed")
+        raise OSError(res.stderr.strip() or t("backend.agents.lock.setupFailed"))
 
 
 def configure(ssh: SshMaster, minutes: int, tries: int, logout: bool, scancel: bool) -> None:

@@ -9,6 +9,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from ..core.text import t
 from . import tmux
 
 INTERVAL = 3  # seconds between samples
@@ -160,7 +161,8 @@ class Sampler:
             watched = bool(self.watchers)
         if not watched:
             proc.terminate()
-        host, nics, prev, users, disks, lines, count = self.node or "login node", None, None, 0, [], [], 0
+        host = self.node or t("backend.terminals.loginNode")
+        nics, prev, users, disks, lines, count = None, None, 0, [], [], 0
         for line in proc.stdout:
             line = line.rstrip("\n")
             if line.startswith("host "):

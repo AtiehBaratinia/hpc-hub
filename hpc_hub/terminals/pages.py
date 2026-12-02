@@ -11,6 +11,8 @@ import tarfile
 from collections.abc import Callable
 from pathlib import Path
 
+from ..core.text import t
+
 MAX_PAGE = 20 * 1024 * 1024  # all of it, page and its files
 MAX_FILES = 300
 # src="x", href='x', url(x) in the page; the rest of the address (?v=2, #top) is not part of the file
@@ -76,7 +78,7 @@ def unpack(data: str, into: Path) -> list[str]:
     """Puts a base64 tar from pack() in the folder; only plain files that stay inside it. Their names."""
     raw = base64.b64decode(data or "")
     if len(raw) > MAX_PAGE:
-        raise PageError(f"The page and its files are over {MAX_PAGE // 1024 // 1024} MB")
+        raise PageError(t("backend.terminals.pageTooBig", mb=MAX_PAGE // 1024 // 1024))
     if not raw:
         return []
     got = []
@@ -106,7 +108,7 @@ def fetch(run: Callable[[str], str], path: str, local_dir: str, session: str = "
     run: runs a shell line where the terminal runs and answers its output (raises if it fails)."""
     full = run(where(path, cwd, session)).strip().splitlines()
     if not full or not full[-1].startswith("/"):
-        raise PageError(f"Could not find {path}")
+        raise PageError(t("backend.terminals.pageNotFound", path=path))
     full_path = full[-1]
     folder, name = posixpath.split(full_path)
     tag = hashlib.sha1(folder.encode()).hexdigest()[:6]
@@ -114,7 +116,7 @@ def fetch(run: Callable[[str], str], path: str, local_dir: str, session: str = "
     into.mkdir(parents=True, exist_ok=True)
     got = unpack(run(pack(folder, [name])), into)
     if name not in got:
-        raise PageError(f"Could not read {full_path}")
+        raise PageError(t("backend.terminals.pageUnread", path=full_path))
     asked = {name}
     while got:
         todo = []

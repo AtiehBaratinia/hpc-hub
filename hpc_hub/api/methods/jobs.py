@@ -5,6 +5,7 @@ from ...compute import job_size, job_text, jobs, sbatch, slurm
 from ...compute.jobs import JobInfo
 from ...compute.usage.accounts import account_usage
 from ...connect.session import ClusterSession
+from ...core.text import message, t
 from ...terminals import tmux
 from ..hub import hub
 from ..server import method
@@ -19,7 +20,7 @@ def su_text(j: JobInfo, spent: float | None = None, most: float | None = None) -
     """SU = core hours charged. Free QoS (usage factor 0) costs nothing. spent, most: j.su_spent and j.su_max when
     the caller has them already."""
     if j.factor == 0:
-        return "free"
+        return t("backend.jobs.free")
     spent = j.su_spent if spent is None else spent
     if j.state in ACTIVE:
         return f"{spent:,.1f} / {j.su_max if most is None else most:,.0f}"
@@ -38,7 +39,7 @@ def job_json(j: JobInfo, me: str) -> dict:
             "from_app": j.from_app, "su_spent": round(spent, 2), "su_max": round(most, 2),
             "su": su_text(j, spent, most), "seconds": ran, "limit_seconds": limit,
             "elapsed_text": "" if pending else job_text.duration_text(ran),
-            "limit_text": job_text.duration_text(limit) if limit else "no limit",
+            "limit_text": job_text.duration_text(limit) if limit else t("backend.jobs.noLimit"),
             "reason": job_text.reason_text(j.where) if pending else "", "qos_shown": job_text.shown_qos(j),
             "cancellable": bool(me) and j.user == me and j.state in CANCELLABLE}
 
@@ -60,7 +61,7 @@ def list_jobs(cluster: str, scope: str = jobs.MINE, account: str = "") -> dict:
     """Jobs of one scope (mine, group, history, all), newest first, plus the SU totals of your accounts. account:
     one of your groups (groups) for the group scope; none means all of them."""
     if scope not in jobs.SCOPES:
-        raise ValueError(f"No scope {scope}")
+        raise ValueError(t("backend.jobs.noScope", scope=scope))
     s = hub().connected(cluster)
     try:
         found = jobs.list_jobs(s.ssh, scope, account=account.strip(), per_su=s.cfg.billing_per_su)
@@ -93,8 +94,8 @@ def details(cluster: str, job_id: str) -> dict:
         except Exception:  # noqa: BLE001 - the rest of the details still help
             used = []
         if used:
-            at = next((i + 1 for i, g in enumerate(groups) if g["title"] == "Resources"), len(groups))
-            groups.insert(at, {"title": "What it used", "rows": used})
+            at = next((i + 1 for i, g in enumerate(groups) if g["id"] == "resources"), len(groups))
+            groups.insert(at, {"id": "used", "title": t("backend.jobs.details.group.used"), "rows": used})
     return {"groups": groups, "text": text}
 
 
@@ -123,7 +124,7 @@ def submit(cluster: str, path: str) -> dict:
     try:
         return {"job_id": sbatch.submit_file(hub().connected(cluster).ssh, path)}
     except slurm.SlurmError as e:
-        raise ValueError(str(e)) from e
+        raise ValueError(message(e)) from e
 
 
 @method("jobs.cancel")

@@ -11,6 +11,7 @@ import threading
 import time
 
 from ..core.ssh import SshMaster
+from ..core.text import t
 from . import history
 from .tmux import _opt
 
@@ -36,7 +37,7 @@ def _lock(session: str) -> threading.Lock:
 def load(ssh: SshMaster, session: str) -> list[dict]:
     res = ssh.on_login(f"f={_file(session)}; if [ -f \"$f\" ]; then cat \"$f\"; fi; true", timeout=15)
     if res.returncode != 0:
-        raise RuntimeError(res.stderr.strip() or "Could not read the marks")
+        raise RuntimeError(res.stderr.strip() or t("backend.terminals.marksUnread"))
     try:
         data = json.loads(res.stdout)
     except ValueError:
@@ -51,7 +52,7 @@ def save(ssh: SshMaster, session: str, marks: list[dict]) -> None:
             f"mv -f \"$f.$$\" \"$f\"")
     res = ssh.on_login(line, timeout=20)
     if res.returncode != 0:
-        raise RuntimeError(res.stderr.strip() or "Could not save the mark")
+        raise RuntimeError(res.stderr.strip() or t("backend.terminals.markNotSaved"))
 
 
 def _clean(text: str) -> str:
@@ -61,20 +62,20 @@ def _clean(text: str) -> str:
 def add(ssh: SshMaster, session: str, name: str, line: int, rows: int, text: str) -> dict:
     text = _clean(text)
     if not text.strip():
-        raise ValueError("Nothing to mark on that line")
+        raise ValueError(t("backend.terminals.nothingToMark"))
     mark = {"id": secrets.token_hex(4), "name": name.strip() or "Mark", "line": max(0, int(line)),
             "rows": max(1, min(int(rows), MAX_ROWS)), "text": text, "created": int(time.time())}
     with _lock(session):
         marks = load(ssh, session)
         if len(marks) >= MAX_MARKS:
-            raise RuntimeError("This session has too many marks. Remove one first")
+            raise RuntimeError(t("backend.terminals.tooManyMarks"))
         save(ssh, session, [*marks, mark])
     return mark
 
 
 def rename(ssh: SshMaster, session: str, mark_id: str, name: str) -> None:
     if not name.strip():
-        raise ValueError("Give it a name")
+        raise ValueError(t("backend.terminals.giveName"))
     with _lock(session):
         marks = load(ssh, session)
         for m in marks:
@@ -141,7 +142,7 @@ def resolve(ssh: SshMaster, session: str, node: str, marks: list[dict]) -> dict:
     res = history.read(ssh, node, find_line(session, marks), timeout=45)
     text = res.stdout
     if res.returncode != 0 and history.GONE not in text:
-        raise RuntimeError(res.stderr.strip() or "Could not check the marks")
+        raise RuntimeError(res.stderr.strip() or t("backend.terminals.marksUnchecked"))
     ended = text.split("\n", 1)[0].strip() == history.GONE
     hits: dict[int, list[int]] = {}
     for line in text.split("\n")[1:]:

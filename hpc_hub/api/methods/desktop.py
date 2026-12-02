@@ -6,6 +6,7 @@ computer."""
 import threading
 
 from ...compute import desktop_job, sbatch, slurm, vnc_bridge
+from ...core.text import t
 from ..hub import hub
 from ..server import method
 from .clusters import _profile
@@ -16,7 +17,7 @@ _lock = threading.Lock()
 
 def _job(job: str) -> str:
     if not job.isdigit():
-        raise ValueError("That job id looks wrong")
+        raise ValueError(t("backend.jobs.badIdWords"))
     return job
 
 
@@ -34,8 +35,7 @@ def start(cluster: str, profile: dict | None = None, width: int = 1600, height: 
     the screen, the viewer's window. One desktop per cluster."""
     s = hub().connected(cluster)
     if running := slurm.find_job(s.ssh, [desktop_job.JOB_NAME]):
-        raise RuntimeError(f"You already have a desktop on {s.cfg.short_name} (job {running.job_id}). Open that one, "
-                           "or stop it first")
+        raise RuntimeError(t("backend.desktop.alreadyRunning", cluster=s.cfg.short_name, job=running.job_id))
     picked = _profile(s.cfg.profile, profile) if profile else s.cfg.profile
     job = sbatch.submit(s.ssh, s.fit(picked), desktop_job.JOB_NAME, desktop_job.body(width, height))
     s._log(f"Submitted desktop job {job}")
@@ -56,17 +56,17 @@ def open_(cluster: str, job: str) -> dict:
     s = hub().connected(cluster)
     got = status(cluster, job)
     if got["phase"] != "ready":
-        raise RuntimeError(got["problem"] or "The desktop isn't ready yet")
+        raise RuntimeError(got["problem"] or t("backend.desktop.notReady"))
     password = s.ssh.run(desktop_job.password_command(job), timeout=30).stdout.strip()
     if not password:
-        raise RuntimeError("Could not read the desktop's password on the cluster")
+        raise RuntimeError(t("backend.desktop.noPassword"))
     key = f"{cluster}/{job}"
     with _lock:
         bridge = _bridges.get(key)
         if not bridge or bridge.closed:
             bridge = _bridges[key] = vnc_bridge.Bridge("127.0.0.1", s.ssh.forward(got["node"], got["port"]))
     return {"url": bridge.url, "password": password, "node": got["node"],
-            "title": f"Desktop on {s.cfg.short_name} · {got['node']}"}
+            "title": t("backend.desktop.title", cluster=s.cfg.short_name, node=got["node"])}
 
 
 @method("desktop.stop")

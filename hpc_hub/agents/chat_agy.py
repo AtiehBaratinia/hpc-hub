@@ -17,6 +17,7 @@ import re
 import shlex
 
 from ..core.ssh import SshMaster
+from ..core.text import t
 from ..terminals import tmux
 from . import chat_view
 
@@ -207,7 +208,7 @@ def read(ssh: SshMaster, session: str, file: str = "", offset: int = -1, since: 
     try:
         data = json.loads(res.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError):
-        raise RuntimeError(res.stderr.strip().splitlines()[-1] if res.stderr.strip() else "Could not read the chat")
+        raise RuntimeError(res.stderr.strip().splitlines()[-1] if res.stderr.strip() else t("backend.chat.unread"))
     if data.get("waiting"):
         return {"waiting": True}
     return {"file": data["file"], "offset": data["offset"], "size": data["size"], "trimmed": data["trimmed"],
@@ -288,7 +289,7 @@ def events(lines: list[dict], cid: str = "") -> list[dict]:
                 out.append({"kind": "tool", "id": tid, "name": name, "input": args})
                 tools.add(tid)
             if status in STOPPED:
-                out.append({"kind": "note", "id": f"{uid}-stop", "text": "Stopped"})
+                out.append({"kind": "note", "id": f"{uid}-stop", "text": t("backend.chat.stopped")})
             continue
         c = d.get("call") or {}
         error = str(d.get("error") or "")
@@ -376,7 +377,8 @@ def parse_screen(text: str) -> dict:
         above = [ln.strip() for ln in lines[panel + 1 if panel is not None else max(0, first - 10):first]]
         above = [ln for ln in above if ln and ln != "Accessing workspace:"]
         q = next((k for k in range(len(above) - 1, -1, -1) if above[k].endswith("?")), None)
-        question = above[q] if q is not None else (above[-1] if above else "Antigravity is waiting for a choice")
+        fallback = t("backend.chat.waitingChoice", agent="Antigravity")
+        question = above[q] if q is not None else (above[-1] if above else fallback)
         question = re.sub(r"^Question \d+/\d+:\s*", "", question)
         detail = "\n".join(above[:q] if q is not None else above[:-1])
         permission = "permission" in detail.lower() or question.lower().startswith(("run this", "allow", "do you"))

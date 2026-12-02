@@ -5,6 +5,7 @@ from ...agents import notes, schedules
 from ...agents.catalog import AGENTS, BY_ID
 from ...agents.schedules import PRESETS, Schedule, Status
 from ...connect.session import ClusterSession
+from ...core.text import t
 from ..hub import hub
 from ..server import method
 
@@ -35,13 +36,14 @@ def _run(s: ClusterSession, command: str, failed: str) -> str:
 def _find(s: ClusterSession, name: str) -> Status:
     st = next((x for x in schedules.list_schedules(s.ssh) if x.schedule.name == name), None)
     if not st:
-        raise ValueError(f"No schedule {name} on {s.cfg.name}")
+        raise ValueError(t("backend.schedules.noSchedule", name=name, cluster=s.cfg.name))
     return st
 
 
 def _queue(s: ClusterSession, sc: Schedule) -> None:
     notes.prepare(s.ssh)  # a scheduled agent may submit jobs too
-    _run(s, schedules.save_command(sc, getattr(s.cfg, sc.agent), s.cfg.profile), f"Could not save {sc.name}")
+    _run(s, schedules.save_command(sc, getattr(s.cfg, sc.agent), s.cfg.profile),
+         t("backend.schedules.notSaved", name=sc.name))
 
 
 def clean(raw: dict) -> Schedule:
@@ -51,21 +53,21 @@ def clean(raw: dict) -> Schedule:
     at = str(raw.get("time", "")).strip()
     agent = str(raw.get("agent", "claude"))
     if agent not in BY_ID:
-        raise ValueError(f"No agent {agent}")
+        raise ValueError(t("backend.agents.noAgent", agent=agent))
     if not task:
-        raise ValueError("Write a task")
+        raise ValueError(t("backend.schedules.writeTask"))
     if not TIME_RE.match(at):
-        raise ValueError("Time must look like 02:00")
+        raise ValueError(t("backend.schedules.timeFormat"))
     days = raw.get("days") or []
     if not isinstance(days, list) or any(isinstance(d, bool) or d not in range(1, 8) for d in days):
-        raise ValueError("Days are 1 (Monday) to 7 (Sunday)")
+        raise ValueError(t("backend.schedules.days"))
     days = sorted(set(days))
     minutes = raw.get("minutes", 120)
     if isinstance(minutes, bool) or not isinstance(minutes, int) or not 1 <= minutes <= MAX_MINUTES:
-        raise ValueError("Time each run may take must be at least a minute")
+        raise ValueError(t("backend.schedules.atLeastMinute"))
     compute = raw.get("compute") or {}
     if not isinstance(compute, dict):
-        raise ValueError("Compute must be cores, memory, GPUs and a queue")
+        raise ValueError(t("backend.schedules.computeShape"))
     keys = schedules.COMPUTE_INTS + schedules.COMPUTE_TEXT
     sc = Schedule(name, agent, str(raw.get("folder", "")).strip() or "~", task, at, [] if len(days) == 7 else days,
                   minutes, bool(raw.get("enabled", True)), {k: v for k, v in compute.items() if k in keys})
@@ -97,7 +99,7 @@ def save(cluster: str, schedule: dict, old_name: str = "") -> list[dict]:
     old = schedules.slug(old_name) if old_name else ""
     taken = {st.schedule.name for st in schedules.list_schedules(s.ssh)}
     if sc.name in taken and sc.name != old:
-        raise ValueError(f"A schedule named {sc.name} exists")
+        raise ValueError(t("backend.schedules.exists", name=sc.name))
     if old and old != sc.name and old in taken:
         s.ssh.run(schedules.delete_command(Schedule(old)), timeout=60)
     _queue(s, sc)
@@ -119,7 +121,7 @@ def run_now(cluster: str, name: str) -> dict:
     """One extra run right now, which does not queue another."""
     s = hub().connected(cluster)
     _find(s, name)
-    return {"job": _run(s, schedules.run_now_command(name), f"Could not start {name}")}
+    return {"job": _run(s, schedules.run_now_command(name), t("backend.schedules.notStarted", name=name))}
 
 
 @method("schedules.delete")
@@ -137,6 +139,6 @@ def log(cluster: str, name: str) -> dict:
     res = s.ssh.run(f'f=$(ls -t {logs}/*.md 2>/dev/null | head -1); [ -n "$f" ] || exit 0; '
                     f'echo "$f"; tail -c {LOG_TAIL} "$f"', timeout=60)
     if res.returncode != 0:
-        raise ValueError(res.stderr.strip() or "Could not read the log")
+        raise ValueError(res.stderr.strip() or t("backend.schedules.logUnread"))
     path, _, text = res.stdout.partition("\n")
     return {"path": path, "text": text, "folder": f"~/{schedules.ROOT}/{schedules.slug(name)}/logs"}

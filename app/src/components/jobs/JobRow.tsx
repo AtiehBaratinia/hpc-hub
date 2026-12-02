@@ -27,7 +27,7 @@ export function JobRow({ job: j, cols, anyCancel, picked, onPick, onOpen, onCanc
       case 'state': return <StatusPill state={j.state}>{stateName(j.state)}</StatusPill>
       case 'time': return <TimeUsed job={j} />
       case 'res': return <>{j.cpus} · {memText(j.mem)}</>
-      case 'su': return <span className={j.su === 'free' ? 'text-dim' : ''}>{j.su}</span>
+      case 'su': return <span className={j.factor === 0 ? 'text-dim' : ''}>{j.su}</span>  // factor 0: free, in any language
       case 'where': return j.reason
         ? <span className="block w-[220px] whitespace-normal text-dim @max-[820px]:w-[150px]">
           {reasonText(j.reason)}</span>

@@ -9,6 +9,7 @@ from dataclasses import asdict, dataclass
 from ...agents import ask_all, catalog
 from ...code import asks
 from ...core import remote
+from ...core.text import message, t
 from ...terminals import tmux
 from ..hub import hub
 from ..server import method
@@ -30,7 +31,7 @@ _lock = threading.Lock()
 
 def _agent(agent: str) -> catalog.Agent:
     if agent not in catalog.BY_ID:
-        raise ValueError(f"No agent {agent}")
+        raise ValueError(t("backend.agents.noAgent", agent=agent))
     return catalog.BY_ID[agent]
 
 
@@ -62,7 +63,7 @@ def _launch(p: _Pending, node: str) -> None:
     settings = getattr(s.cfg, agent.id)
     try:
         if not remote.command_type(s.ssh, settings.command or agent.id):
-            raise RuntimeError(f"{agent.name} isn't installed on {s.cfg.name}")
+            raise RuntimeError(t("backend.code.notInstalled", agent=agent.name, cluster=s.cfg.name))
         if not node:
             alloc = s.allocation
             if not (alloc and alloc.node):
@@ -75,9 +76,9 @@ def _launch(p: _Pending, node: str) -> None:
         res = s.ssh.run(asks.start_command(a, asks.script(a, agent_command(agent, settings)), tmux_line(a)),
                         timeout=60)
         if res.returncode != 0:
-            raise RuntimeError(res.stderr.strip() or "Could not start the agent")
+            raise RuntimeError(res.stderr.strip() or t("backend.code.agentNotStarted"))
     except Exception as e:  # noqa: BLE001 - shown on the ask's card
-        p.state, p.why = "failed", f"Didn't start: {e}"
+        p.state, p.why = "failed", t("backend.code.didntStart", error=message(e))
         return
     with _lock:
         _pending.pop(a.id, None)  # the cluster has it now
@@ -91,13 +92,13 @@ def ask_start(cluster: str, path: str, agent: str, kind: str, question: str = ""
     s = hub().connected(cluster)
     a = _agent(agent)
     if kind not in asks.KINDS:
-        raise ValueError(f"No kind of ask {kind}")
+        raise ValueError(t("backend.code.noKind", kind=kind))
     if not path.strip():
-        raise ValueError("Open a file first")
+        raise ValueError(t("backend.code.openFile"))
     if kind == "free" and not question.strip():
-        raise ValueError("Write a question first")
+        raise ValueError(t("backend.code.writeQuestion"))
     if kind == "fix" and not (question.strip() or error_text.strip()):
-        raise ValueError("Paste the error first")
+        raise ValueError(t("backend.code.pasteError"))
     from_line, to_line = max(0, int(from_line or 0)), max(0, int(to_line or 0))
     if to_line and to_line < from_line:
         from_line, to_line = to_line, from_line
@@ -125,7 +126,7 @@ def ask_status(cluster: str, id: str) -> dict:  # noqa: A002 - the contract's na
         return _status(p)
     st = _fetch(cluster, id)
     if not st:
-        raise ValueError("That ask is gone")
+        raise ValueError(t("backend.code.askGone"))
     return asdict(st)
 
 
@@ -146,11 +147,11 @@ def ask_result(cluster: str, id: str) -> dict:  # noqa: A002
     s = hub().connected(cluster)
     res = s.ssh.run(asks.fetch_command(id), timeout=120)
     if res.returncode != 0 or not res.stdout.strip():
-        raise ValueError("That ask has no answer yet")
+        raise ValueError(t("backend.code.noAnswer"))
     try:
         r = asks.parse_result(id, res.stdout.strip())
     except (ValueError, OSError, EOFError) as e:
-        raise ValueError(f"Could not read the answer: {e}") from e
+        raise ValueError(t("backend.code.answerUnread", error=message(e))) from e
     return {"id": r.id, "answer": r.answer, "chat_id": r.chat_id, "put_back": r.put_back, "state": r.state,
             "files": [asdict(f) for f in r.files]}
 
@@ -168,7 +169,7 @@ def ask_cancel(cluster: str, id: str) -> dict:  # noqa: A002
         return _status(p)
     st = _fetch(cluster, id)
     if not st:
-        raise ValueError("That ask is gone")
+        raise ValueError(t("backend.code.askGone"))
     s = hub().connected(cluster)
     node = _node_of(s, id)
     s.ssh.run(tmux.on(node, asks.cancel_command(id)), timeout=30)

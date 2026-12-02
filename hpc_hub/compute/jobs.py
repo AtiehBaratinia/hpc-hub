@@ -6,6 +6,7 @@ import time
 from dataclasses import dataclass
 
 from ..core.ssh import SshMaster
+from ..core.text import t
 from .slurm import SlurmError
 
 MINE, HISTORY, ALL, GROUP = "mine", "history", "all", "group"
@@ -124,7 +125,7 @@ def parse_jobs(text: str, per_su: int = 1) -> list[JobInfo]:
 def list_jobs(ssh: SshMaster, scope: str, days: int = 7, account: str = "", per_su: int = 1) -> list[JobInfo]:
     res = ssh.read(jobs_command(scope, days, account), timeout=60)
     if res.returncode != 0 and not res.stdout.strip():
-        raise SlurmError(res.stderr.strip() or "Could not list jobs")
+        raise SlurmError(res.stderr.strip() or t("backend.jobs.listFailed"))
     jobs = parse_jobs(res.stdout, per_su)
     return sorted(jobs, key=lambda j: _id_key(j.job_id), reverse=True)
 
@@ -136,7 +137,7 @@ def _id_key(job_id: str) -> tuple[int, str]:
 
 def _check_id(job_id: str) -> None:
     if not re.fullmatch(r"[\d_\[\]-]+", job_id):
-        raise SlurmError("Bad job id")
+        raise SlurmError(t("backend.jobs.badId"))
 
 
 def job_details(ssh: SshMaster, job_id: str) -> str:
@@ -175,4 +176,4 @@ def cancel_job(ssh: SshMaster, job_id: str) -> None:
     _check_id(job_id)
     res = ssh.on_login(f"scancel {job_id}")  # it may be the job this shell lives in
     if res.returncode != 0:
-        raise SlurmError(res.stderr.strip() or "scancel failed")
+        raise SlurmError(res.stderr.strip() or t("backend.compute.commandFailed", command="scancel"))

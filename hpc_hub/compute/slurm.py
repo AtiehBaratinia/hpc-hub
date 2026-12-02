@@ -6,6 +6,7 @@ import time
 from dataclasses import dataclass
 
 from ..core.ssh import SshMaster
+from ..core.text import t
 
 MAIN_JOB = "hpc-hub"  # the node the app asks for on connect
 
@@ -76,7 +77,7 @@ def node_of(ssh: SshMaster, job_id: str) -> str:
         if node:
             return node.split(",")[0]
         time.sleep(1)
-    raise SlurmError(f"Job {job_id} has no node")
+    raise SlurmError(t("backend.jobs.noNode", job=job_id))
 
 
 @dataclass

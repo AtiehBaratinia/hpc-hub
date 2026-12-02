@@ -2,11 +2,14 @@
 
 import re
 
-_EVENTS = ((r"ok \S+ \(open (\d+) min\)", "Code accepted, open for {} min"), (r"ok \S+", "Code accepted"),
-           (r"wrong code (\d+) of (\d+) in \S+", "Wrong code, {} of {}"),
-           (r"locked: stopping Claude", "Locked, Claude stopped"),
-           (r"locked by hand", "Locked"), (r"set up", "Lock turned on"), (r"set .*", "Lock settings changed"),
-           (r"reset", "Unlocked"))
+from ...core.text import t
+
+# remote-lock's log line -> its words (backend.agents.lock.*), its numbers filled in as a, b
+_EVENTS = ((r"ok \S+ \(open (\d+) min\)", "acceptedOpen"), (r"ok \S+", "accepted"),
+           (r"wrong code (\d+) of (\d+) in \S+", "wrongCode"),
+           (r"locked: stopping Claude", "lockedStopped"),
+           (r"locked by hand", "locked"), (r"set up", "turnedOn"), (r"set .*", "settingsChanged"),
+           (r"reset", "unlocked"))
 _MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 
 
@@ -16,14 +19,15 @@ def activity(line: str) -> str:
     if not m:
         return line
     _, month, day, clock, what = m.groups()
-    return f"{_MONTHS[int(month) - 1]} {int(day)}, {clock} · {_event(what)}"
+    return t("backend.agents.lock.line", month=_MONTHS[int(month) - 1], day=int(day), clock=clock,
+             what=_event(what))
 
 
 def _event(what: str) -> str:
-    for pattern, words in _EVENTS:
+    for pattern, key in _EVENTS:
         e = re.fullmatch(pattern, what)
         if e:
-            return words.format(*e.groups())
+            return t(f"backend.agents.lock.{key}", **dict(zip("ab", e.groups())))
     return what
 
 

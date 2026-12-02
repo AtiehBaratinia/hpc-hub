@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from ..core.ssh import SshMaster
+from ..core.text import t
 
 SEP = "\x1f"
 FIELDS = ["session_name", "session_created", "session_attached", "@hpchub_label", "@hpchub_color",
@@ -229,7 +230,7 @@ def send_text(name: str, text: str, node: str = "", enter: bool = True) -> str:
     """Paste text into a session as one bracketed paste (several lines arrive as one message to an agent),
     then press Enter. Through a tmux buffer, so quoting and newlines survive."""
     if len(text) > SEND_MAX:
-        raise ValueError("That's too much text to send at once")
+        raise ValueError(t("backend.terminals.tooMuchText"))
     buf = "hpchub-send-" + secrets.token_hex(3)
     data = base64.b64encode(text.encode()).decode()
     line = (f"printf %s {data} | base64 -d | tmux load-buffer -b {buf} - && "
@@ -281,4 +282,4 @@ def run(ssh: SshMaster, line: str) -> None:
     if res is None:
         res = ssh.on_login(line, timeout=30)
     if res.returncode != 0:
-        raise RuntimeError(res.stderr.strip() or "tmux command failed")
+        raise RuntimeError(res.stderr.strip() or t("backend.terminals.tmuxFailed"))

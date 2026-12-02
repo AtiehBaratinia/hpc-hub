@@ -6,6 +6,7 @@ line, below that history) never leave this file."""
 import shlex
 
 from ..core.ssh import SshMaster
+from ..core.text import t
 from .tmux import _opt, on
 
 WINDOW = 200  # lines answered at once, by default
@@ -93,7 +94,7 @@ def window(ssh: SshMaster, session: str, node: str, start: int | None, count: in
     count = max(1, min(int(count), WINDOW_MAX))
     res = read(ssh, node, window_line(session, start, count))
     if res.returncode != 0 and GONE not in res.stdout:
-        raise RuntimeError(res.stderr.strip() or "Could not read this session's history")
+        raise RuntimeError(res.stderr.strip() or t("backend.terminals.historyUnread"))
     return parse_window(res.stdout, start, count)
 
 
@@ -118,5 +119,5 @@ def outline(ssh: SshMaster, session: str, node: str, buckets: int) -> dict:
     buckets = max(1, min(int(buckets), BUCKETS_MAX))
     res = read(ssh, node, outline_line(session, buckets), timeout=45)
     if res.returncode != 0 and GONE not in res.stdout:
-        raise RuntimeError(res.stderr.strip() or "Could not read this session's history")
+        raise RuntimeError(res.stderr.strip() or t("backend.terminals.historyUnread"))
     return parse_outline(res.stdout)

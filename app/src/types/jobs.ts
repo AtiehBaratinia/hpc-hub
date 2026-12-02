@@ -32,7 +32,8 @@ export type Job = {
 export type JobList = { jobs: Job[]; user: string; accounts: Account[]; app_job: string
   groups?: string[] }  // the groups you may bill: My group can show one of them
 
-export type DetailGroup = { title: string; rows: { label: string; value: string }[] }
+/** id: what the group or row is ("status", "files"; "workFolder"), in any language; title and label are its words. */
+export type DetailGroup = { id?: string; title: string; rows: { id?: string; label: string; value: string }[] }
 export type JobDetails = { groups: DetailGroup[]; text: string }
 
 export type Inside = { sessions: string[]; app_node: boolean }

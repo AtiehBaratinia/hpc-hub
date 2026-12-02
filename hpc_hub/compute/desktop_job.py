@@ -9,6 +9,7 @@ body(...) is the job's script; status_command(job) / status(job, out) read how f
 
 import re
 
+from ..core.text import t
 from .sbatch import BATCH_DIR
 
 JOB_NAME = "hpc-hub-desktop"
@@ -84,14 +85,15 @@ def _field(out: str, tag: str) -> str:
 def status(job_id: str, out: str) -> dict:
     """{job, phase: queued|starting|ready|ended, node, port, reason, problem}. RuntimeError on a cut-off answer."""
     if not re.search(r"^@@end$", out, re.M):
-        raise RuntimeError("Could not read the desktop's state from the cluster. Trying again.")
+        raise RuntimeError(t("backend.desktop.stateUnread"))
     state, node, reason = (_field(out, "state").split("|") + ["", "", ""])[:3]
     display, error = _field(out, "display"), _field(out, "error")
     got = {"job": job_id, "node": node if node and not node.startswith("(") else "",
            "reason": "" if reason in ("", "None") else reason, "port": 0, "problem": error}
     if not state:
         got["phase"] = "ended"
-        got["problem"] = error or f"The desktop ended ({_field(out, 'done') or 'its job is gone'})."
+        got["problem"] = error or t("backend.desktop.ended",
+                                     why=_field(out, "done") or t("backend.desktop.jobGone"))
     elif state in ("PENDING", "REQUEUED", "SUSPENDED", "CONFIGURING"):
         got["phase"] = "queued"
     elif display.isdigit():

@@ -6,7 +6,7 @@ import { t, tn } from '../../i18n'
 
 // line: the conversation line it came from (links say which line came before which: see onBranch in state.ts)
 export type ChatEvent = (
-  | { kind: 'user' | 'text' | 'command' | 'note'; id: string; text: string }
+  | { kind: 'user' | 'text' | 'command' | 'note'; id: string; text: string; hook?: Hook }
   | { kind: 'tool'; id: string; name: string; input: Record<string, unknown> }
   | { kind: 'result'; id: string; tool: string; text: string; error: boolean }) & { line?: string }
 
@@ -32,7 +32,8 @@ export type Todo = { text: string; status: 'pending' | 'in_progress' | 'complete
 
 export type Item =
   | { kind: 'user' | 'text' | 'command' | 'note'; id: string; text: string
-      again?: boolean }  // yours, stopped before Claude answered and sent again just below
+      again?: boolean  // yours, stopped before Claude answered and sent again just below
+      hook?: Hook }
   | { kind: 'tool'; id: string; name: string; verb: string; target: string; detail: string
       diff: DiffLine[] | null; todos: Todo[] | null; result: string | null; error: boolean }
 
@@ -142,14 +143,19 @@ export function sameItem(a: Item, b: Item): boolean {
   return a.kind !== 'tool' && b.kind !== 'tool' && a.text === b.text && !!a.again === !!b.again
 }
 
-/** A hook in Claude's setup refused something (chat_view.py _blocked): the note starts with one of these. */
+/** A note that a hook in Claude's setup refused something (chat_view.py _blocked): "message" when it was your
+ * message. The backend marks it, as its words come in the app's language; a backend before that only said it in
+ * English, starting with one of these. */
+export type Hook = 'message' | 'other'
 export const HOOK_NOTE = "Your message wasn't sent: a hook in your Claude setup blocked it."
-export const isHookNote = (text: string) => text.startsWith(HOOK_NOTE) || text.startsWith('A hook in your Claude setup blocked')
+const hookOf = (n: { text: string; hook?: Hook }): Hook | undefined => n.hook
+  ?? (n.text.startsWith(HOOK_NOTE) ? 'message' : n.text.startsWith('A hook in your Claude setup blocked') ? 'other' : undefined)
+export const isHookNote = (n: { text: string; hook?: Hook }) => hookOf(n) !== undefined
 
 /** Did a hook refuse your last message (the last thing in the chat says so)? Claude put it back in its box. */
 export const hookBlocked = (events: ChatEvent[]) => {
   const last = events.at(-1)
-  return last?.kind === 'note' && last.text.startsWith(HOOK_NOTE)
+  return last?.kind === 'note' && hookOf(last) === 'message'
 }
 
 /** Is what sits in the agent's input box your last message, given back unsent (you stopped it before it took it)?
@@ -182,7 +188,7 @@ export function items(events: ChatEvent[], cwd = '', draft = '', links: Record<s
       const t = tools.get(e.tool)
       if (t) { t.result = e.text; t.error = e.error }
     } else {
-      const item = { kind: e.kind, id: e.id, text: e.text }
+      const item = { kind: e.kind, id: e.id, text: e.text, ...(e.kind === 'note' && e.hook ? { hook: e.hook } : {}) }
       out.push(item)
       if (e.kind === 'user') { mine = item as Item & { kind: 'user' }; mineLine = e.line ?? ''; continue }
     }

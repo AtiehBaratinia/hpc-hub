@@ -15,7 +15,7 @@ import { Meter } from '../ui/Meter'
 import { Spinner } from '../ui/Spinner'
 import { StatusPill } from '../ui/StatusPill'
 import { useToast } from '../useToast'
-import { detailGroups } from './details'
+import { detailGroups, isGroup, isWorkFolder } from './details'
 import { reasonText, stateName, timeShare } from './format'
 
 export function DetailsDialog({ cluster, job: j, onClose, onCancel }:
@@ -55,10 +55,10 @@ export function DetailsDialog({ cluster, job: j, onClose, onCancel }:
       </div>
       {groups.filter((g) => g.rows.length).map((g) => (
         <Section key={g.title || 'job'} title={g.title || undefined}>
-          {g.rows.map((r) => g.title === 'Files'
+          {g.rows.map((r) => isGroup(g, 'files', 'Files')
             ? <Row key={r.label} label={r.label}
                 sub={<span className="font-mono break-all select-text" title={r.value}>{r.value}</span>}>
-                {r.label !== 'Work folder' && <Button size="sm" onClick={() => view(r.value)}>
+                {!isWorkFolder(r) && <Button size="sm" onClick={() => view(r.value)}>
                   <FileText size={14} className="text-dim" /> {t('clusters.jobs.detailsDialog.view')}</Button>}
                 <IconButton icon={Copy} label={t('clusters.jobs.detailsDialog.copyPath')} small
                   onClick={() => copy(r.value)} />

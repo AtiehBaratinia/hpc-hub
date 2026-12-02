@@ -4,6 +4,7 @@ import json
 import posixpath
 from dataclasses import dataclass
 
+from ...core.text import t
 from .model import ROOT, check_id
 
 STATES = ("starting", "waiting_for_node", "running", "done", "failed", "cancelled")
@@ -34,19 +35,19 @@ class Status:
 def detail(state: str, agent_name: str, path: str, last_line: str = "") -> str:
     name = posixpath.basename(path.rstrip("/")) or path
     return {
-        "starting": "Starting",
-        "waiting_for_node": "Waiting for a node",
-        "running": f"{agent_name} is reading {name}",
-        "done": "Answer ready",
-        "failed": f"Didn't finish: {last_line}" if last_line.strip() else "Didn't finish",
-        "cancelled": "Stopped",
+        "starting": t("backend.code.ask.starting"),
+        "waiting_for_node": t("backend.code.ask.waitingForNode"),
+        "running": t("backend.code.ask.reading", agent=agent_name, file=name),
+        "done": t("backend.code.ask.ready"),
+        "failed": t("backend.code.ask.failedWhy", why=last_line) if last_line.strip() else t("backend.code.ask.failed"),
+        "cancelled": t("backend.code.ask.stopped"),
     }.get(state, state)
 
 
 def status_of(meta: dict, state: str, last_line: str = "") -> Status:
     state = state.strip() if state.strip() in STATES else "failed"
     return Status(meta.get("id", ""), state, meta.get("kind", "free"), meta.get("agent", ""), meta.get("path", ""),
-                  float(meta.get("started", 0)), detail(state, meta.get("agent_name", "The agent"),
+                  float(meta.get("started", 0)), detail(state, meta.get("agent_name") or t("backend.code.ask.theAgent"),
                                                         meta.get("path", ""), last_line.strip()))
 
 

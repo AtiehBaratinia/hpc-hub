@@ -10,6 +10,7 @@ import threading
 
 from ...compute import job_log, sbatch, slurm, vscode_job
 from ...core import remote
+from ...core.text import t
 from ...files import remote_fs
 from ...terminals import links, tmux
 from ..hub import hub
@@ -37,7 +38,7 @@ def vscode_find(cluster: str) -> dict:
 
 def _follow(s, job_id: str) -> dict:
     return {"argv": s.ssh.argv(job_log.follow_log(job_id), tty=True), "job": job_id,
-            "title": f"VS Code · {s.cfg.name} · job {job_id}", "color": tmux.AGENT_COLORS["vscode"]}
+            "title": t("backend.vscode.tabTitle", cluster=s.cfg.name, job=job_id), "color": tmux.AGENT_COLORS["vscode"]}
 
 
 @method("tools.vscode_start")
@@ -52,9 +53,9 @@ def vscode_start(cluster: str, folder: str = "", target: str = "", job: str = ""
     v = s.cfg.vscode
     target = target or v.open_in
     if target not in TARGETS:
-        raise ValueError(f"Open in {target}?")
+        raise ValueError(t("backend.vscode.openIn", target=target))
     if job and not job.isdigit():
-        raise ValueError("That job id looks wrong")
+        raise ValueError(t("backend.jobs.badIdWords"))
     picked = _profile(v.compute, profile) if profile else v.compute
     where = remote_fs.expand(s.ssh, folder.strip() or v.workdir)
     if ask is not None and ask != v.ask:
@@ -74,14 +75,13 @@ def vscode_start(cluster: str, folder: str = "", target: str = "", job: str = ""
         return {"follow": _follow(s, job), "folder": where, "target": target, "job": job}
     lock = _submitting.setdefault(cluster, threading.Lock())
     if not lock.acquire(blocking=False):
-        raise RuntimeError("A VS Code job is being submitted already. Wait a moment")
+        raise RuntimeError(t("backend.vscode.submitting"))
     try:
         if job:
-            progress(cluster, f"Stopping VS Code job {job}…")
+            progress(cluster, t("backend.vscode.stopping", job=job))
             slurm.cancel(s.ssh, job)
         elif running := slurm.find_job(s.ssh, VSCODE_JOBS):
-            raise RuntimeError(f"You already have a VS Code job ({running.job_id}). Open that one, or stop it "
-                               "first")
+            raise RuntimeError(t("backend.vscode.alreadyRunning", job=running.job_id))
         body = vscode_job.job_body(remote.cd_part(v.workdir), v.setup, v.command)
         job_id = sbatch.submit(s.ssh, s.fit(picked), VSCODE_JOB, body)
     finally:
@@ -96,7 +96,7 @@ def vscode_status(cluster: str, job: str) -> dict:
     ready (with its tunnel; installing while the VS Code server downloads on the node) or ended (problem says why).
     follow: the command line that shows its whole log."""
     if not job.isdigit():
-        raise ValueError("That job id looks wrong")
+        raise ValueError(t("backend.jobs.badIdWords"))
     s = hub().connected(cluster)
     got = vscode_job.status(job, s.ssh.run(vscode_job.status_command(job), timeout=30).stdout)
     return {**got, "follow": _follow(s, job)}
@@ -105,7 +105,7 @@ def vscode_status(cluster: str, job: str) -> dict:
 @method("tools.vscode_stop")
 def vscode_stop(cluster: str, job: str) -> None:
     if not job.isdigit():
-        raise ValueError("That job id looks wrong")
+        raise ValueError(t("backend.jobs.badIdWords"))
     s = hub().connected(cluster)
     slurm.cancel(s.ssh, job)
     s._log(f"Stopped VS Code job {job}")
@@ -131,7 +131,7 @@ def _code_app() -> str:
 def vscode_open(tunnel: str, folder: str = "", target: str = "desktop") -> dict:
     """In the VS Code app when it is installed here, else in the browser."""
     if not TUNNEL.match(tunnel):
-        raise ValueError("That tunnel name looks wrong")
+        raise ValueError(t("backend.vscode.badTunnel"))
     desktop, browser = links.tunnel_urls(tunnel, folder)
     app = _code_app() if target == "desktop" else ""
     if app:
@@ -150,7 +150,7 @@ def forward(cluster: str, url: str, job: str = "", node: str = "") -> str:
     s = hub().connected(cluster)
     link = links.classify(url, node=node)
     if link.kind != links.LOCAL_WEB:
-        raise ValueError("Not a link on the cluster")
+        raise ValueError(t("backend.vscode.notClusterLink"))
     if not node and job.isdigit():
         node = slurm.node_of(s.ssh, job)
     host = (node or "localhost") if link.host in links.LOCAL_HOSTS else link.host

@@ -169,7 +169,7 @@ const Row = memo(function Row({ it, rise }: { it: Item; rise: string }) {
   if (it.kind === 'command') {
     return <div className={`self-end font-mono text-sm text-dim${rise}`}><Hl text={it.text} /></div>
   }
-  if (it.kind === 'note' && isHookNote(it.text)) {
+  if (it.kind === 'note' && isHookNote(it)) {
     return <div role="alert" className={`rounded-xl border border-line-strong bg-warn-bg px-4 py-3 text-sm whitespace-pre-wrap${rise}`}>
       <b>{it.text.split('\n')[0]}</b>{it.text.includes('\n') && <>{'\n'}<Hl text={it.text.slice(it.text.indexOf('\n') + 1)} /></>}</div>
   }

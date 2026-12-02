@@ -6,6 +6,8 @@ import secrets
 import time
 from dataclasses import asdict, dataclass, field
 
+from ...core.text import t
+
 ROOT = ".hpc-hub/asks"  # under $HOME
 SESSION_PREFIX = "hpchub-ask-"
 KINDS = ("explain", "fix", "test", "free")
@@ -44,7 +46,7 @@ def new_id(now: float | None = None) -> str:
 
 def check_id(ask_id: str) -> str:
     if not ID.match(ask_id or ""):
-        raise ValueError("That ask id looks wrong")
+        raise ValueError(t("backend.code.badAskId"))
     return ask_id
 
 

@@ -8,6 +8,7 @@ import subprocess
 import time
 
 from ...agents import research
+from ...core.text import t
 from ..hub import hub
 from ..server import method
 from .latex.github import install_gh
@@ -71,8 +72,8 @@ def gh_login_start(cluster: str) -> dict:
     out = _run(s, research.gh_login_start_script(), timeout=60)
     code, url = research.device_code(out)
     if not code:
-        last = [x for x in out.splitlines() if x.strip()][-1:] or ["gh did not give a code"]
-        raise RuntimeError(research.clean(last[0]))
+        last = [x for x in out.splitlines() if x.strip()][-1:]
+        raise RuntimeError(research.clean(last[0]) if last else t("backend.research.noCode"))
     return {"code": code, "url": url}
 
 
@@ -85,7 +86,7 @@ def gh_login_poll(cluster: str) -> dict:
         return {"state": "waiting"}
     if got.get("token") == "yes":
         return {"state": "done", "user": got.get("user", "")}
-    return {"state": "failed", "message": research.clean(got.get("last", "")) or "The sign-in did not finish"}
+    return {"state": "failed", "message": research.clean(got.get("last", "")) or t("backend.research.signInUnfinished")}
 
 
 @method("tools.gh_login_cancel")
@@ -102,19 +103,19 @@ def gh_token(cluster: str, token: str) -> dict:
     s = hub().connected(cluster)
     token = (token or "").strip()
     if not research.PASTED_RE.fullmatch(token):
-        raise ValueError("That isn't a GitHub token: a new one starts with github_pat_")
+        raise ValueError(t("backend.research.notAToken"))
     script = research.gh_token_script()
     try:
         res = subprocess.run(s.ssh.argv(f"bash -c {shlex.quote(script)}"), input=token + "\n", capture_output=True,
                              text=True, timeout=120)
     except subprocess.TimeoutExpired as e:
-        raise RuntimeError("GitHub did not answer in time. Try again") from e
+        raise RuntimeError(t("backend.research.tokenTimeout")) from e
     got = research.parse(res.stdout or "")
     if got.get("error"):
         raise RuntimeError(research.token_error(got["error"]))
     if res.returncode != 0:
         last = [x for x in (res.stderr or "").splitlines() if x.strip()][-1:]
-        raise RuntimeError(research.clean(last[0]) if last else f"The sign-in on {s.cfg.name} failed")
+        raise RuntimeError(research.clean(last[0]) if last else t("backend.research.signInFailed", cluster=s.cfg.name))
     return {"user": got.get("user", "")}
 
 
@@ -143,7 +144,7 @@ def git_identity(cluster: str, name: str, email: str) -> dict:
     s = hub().connected(cluster)
     out = _run(s, research.git_identity_script(name, email), timeout=30)
     if "saved=yes" not in out:
-        raise RuntimeError("git could not save your name and email")
+        raise RuntimeError(t("backend.research.identityNotSaved"))
     return {"name": name.strip(), "email": email.strip()}
 
 
@@ -153,7 +154,7 @@ def tool_install(cluster: str, tool: str) -> dict:
     """Lean (with elan) or uv by its official installer, in a terminal on the login node, so you watch it."""
     s = hub().connected(cluster)
     if tool not in research.INSTALLERS:
-        raise ValueError(f"HPC Hub doesn't install {tool}")
+        raise ValueError(t("backend.research.notInstallable", tool=tool))
     name, how, cmd = research.INSTALLERS[tool]
     done = f"{name} is installed. Open a new terminal to use it, and press Check again in HPC Hub's Tools."
     script = installer_script(name, how, cmd, done, path=tool != "lean")  # elan sets up its own PATH
