@@ -9,12 +9,28 @@ let ask: Ask | null = null
 /** The picker's way in (LinkPicker); without one, links open in your default. */
 export const setAsk = (fn: Ask | null) => { ask = fn }
 
-/** The Chrome profiles and the default, read once; Preferences calls forgetProfiles() after a change. */
+let known: Profiles | null = null
+
+/** The Chrome profiles and the default, read once; Preferences calls forgetProfiles() after a change. None unless
+ *  Settings > General > Links > "Choose a Chrome profile for links" is on: then the backend doesn't look at Chrome. */
 export function getProfiles(): Promise<Profiles> {
   profiles ??= call<Profiles>('browser.profiles').catch(() => ({ profiles: [], default: '' }))
+    .then((p) => { known = p; return p })
   return profiles
 }
 export const forgetProfiles = () => { profiles = null }
+
+/** Whether links may open in another Chrome profile (the switch is on and Chrome has some), as last read: a
+ *  right-click menu, which can't wait, offers "Open in another Chrome profile" only then. */
+export const chromeProfilesListed = () => !!known?.profiles.length
+
+/** Right-click > Open in another Chrome profile: the picker, whichever is the default; the system browser when
+ *  there is nothing to pick. */
+export async function pickProfile(url: string): Promise<void> {
+  const found = await getProfiles()
+  if (found.profiles.length && ask) ask(url, found)
+  else await openSystem(url)
+}
 
 export async function openSystem(url: string): Promise<void> {
   if (!inTauri) { window.open(url, '_blank', 'noopener'); return }

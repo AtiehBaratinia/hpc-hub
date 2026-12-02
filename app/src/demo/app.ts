@@ -14,7 +14,7 @@ function demoAppearance(): Preferences['appearance'] {
 // ?experimental shows the experimental parts (design work); ?experimental=papers,skills only those
 const asked = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('experimental') : null
 const trying = (name: string) => asked !== null && (asked === '' || asked.split(',').includes(name))
-const prefs: Preferences = { browser_profile: 'Uni',
+const prefs: Preferences = { browser_profile: '', chrome_profiles: false,
   experimental_papers: trying('papers'), experimental_skills: trying('skills'), experimental_schedules: trying('schedules'),
   select_to_copy: true, right_click_paste: false, select_everywhere: false, monitor_bar: true, dictionary: false, auto_reconnect: true, beta_updates: false, own_vpn: false,
   appearance: demoAppearance() }
@@ -28,11 +28,15 @@ const profiles: Profiles = {
 }
 
 export const answers: Record<string, unknown> = {
-  'browser.profiles': () => ({ ...profiles, default: prefs.browser_profile }),
+  'browser.profiles': () => (prefs.chrome_profiles ? { ...profiles, default: prefs.browser_profile } : { profiles: [], default: '' }),
   'browser.open': false,
   'preferences.get': () => ({ ...prefs }),
   'app.status': { blocked: false, message: '' },
-  'preferences.set': (p: Partial<Preferences>) => Object.assign(prefs, p) && { ...prefs },
+  'preferences.set': (p: Partial<Preferences>) => {
+    if (p.chrome_profiles === false) p = { ...p, browser_profile: '' }  // off means off, as in the backend
+    else if (p.browser_profile !== undefined && !(p.chrome_profiles ?? prefs.chrome_profiles)) p = { ...p, browser_profile: prefs.browser_profile }
+    return { ...Object.assign(prefs, p) }
+  },
   'files.upload': { id: 'demo-up' },
   'files.download': (p: { remote_path: string; local_dir: string; name?: string }) =>
     ({ id: 'demo-down', path: `${p.local_dir}/${p.name || p.remote_path.split('/').pop()}` }),

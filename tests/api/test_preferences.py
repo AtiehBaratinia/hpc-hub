@@ -14,7 +14,7 @@ OFF = {"experimental_papers": False, "experimental_skills": False, "experimental
 
 
 def test_defaults(app_file):
-    assert preferences.get() == {"browser_profile": "", **OFF, "select_to_copy": True,
+    assert preferences.get() == {"browser_profile": "", "chrome_profiles": False, **OFF, "select_to_copy": True,
                                  "right_click_paste": False, "select_everywhere": False,
                                  "monitor_bar": True, "dictionary": False, "auto_reconnect": True,
                                  "appearance": "system",
@@ -27,8 +27,10 @@ def test_set_saves_and_keeps_the_rest(app_file):
           "select_everywhere": False,
           "monitor_bar": True, "dictionary": False, "auto_reconnect": True, "appearance": "system",
           "beta_updates": False, "own_vpn": False}
-    assert preferences.set_(experimental_papers=True) == {"browser_profile": "", **on}
-    assert preferences.set_(browser_profile=" Uni ") == {"browser_profile": "Uni", **on}
+    assert preferences.set_(experimental_papers=True) == {"browser_profile": "", "chrome_profiles": False, **on}
+    # a Chrome profile for links only with that switch on (off by default: test_browser.py)
+    assert preferences.set_(chrome_profiles=True, browser_profile=" Uni ") == {"browser_profile": "Uni",
+                                                                               "chrome_profiles": True, **on}
     saved = config.load_app(app_file)
     assert (saved.globus_client_id, saved.browser_profile, saved.experimental_papers) == ("abc123", "Uni", True)
 
@@ -43,7 +45,8 @@ def test_each_experiment_on_its_own(app_file):
 def test_the_old_single_switch_turns_all_three_on(app_file):
     app_file.parent.mkdir(parents=True)
     app_file.write_text("[app]\nexperimental = true\nappearance = \"dark\"\n")
-    assert preferences.get() == {"browser_profile": "", **{k: True for k in OFF}, "select_to_copy": True,
+    assert preferences.get() == {"browser_profile": "", "chrome_profiles": False, **{k: True for k in OFF},
+                                 "select_to_copy": True,
                                  "right_click_paste": False, "select_everywhere": False,
                                  "monitor_bar": True, "dictionary": False, "auto_reconnect": True,
                                  "appearance": "dark",
@@ -59,7 +62,7 @@ def test_the_old_single_switch_turns_all_three_on(app_file):
 def test_back_to_the_system_browser(app_file):
     preferences.set_(browser_profile="Uni")
     preferences.set_(browser_profile="", experimental_papers=False)
-    assert preferences.get() == {"browser_profile": "", **OFF, "select_to_copy": True,
+    assert preferences.get() == {"browser_profile": "", "chrome_profiles": False, **OFF, "select_to_copy": True,
                                  "right_click_paste": False, "select_everywhere": False,
                                  "monitor_bar": True, "dictionary": False, "auto_reconnect": True,
                                  "appearance": "system",

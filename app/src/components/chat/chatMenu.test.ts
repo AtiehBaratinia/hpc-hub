@@ -24,6 +24,15 @@ describe("the chat's right-click menu", () => {
     m[0][0].onClick()
     expect(a.copy).toHaveBeenCalledWith('https://example.edu/page')
   })
+  it('another Chrome profile only with the Chrome profile switch on (off by default, 2026-12-02)', () => {
+    expect(labels(chatMenu(null, 'https://example.edu/page', '', acts()))[0]).not.toContain('Open in another Chrome profile')
+    const inProfile = vi.fn()
+    const m = chatMenu(null, 'https://example.edu/page', '', { ...acts(), inProfile })
+    expect(labels(m)).toEqual([['Copy link', 'Open link', 'Open in another Chrome profile']])
+    m[0][2].onClick()
+    expect(inProfile).toHaveBeenCalledWith('https://example.edu/page')
+    expect(view).toContain('inProfile: chromeProfilesListed() ? (u) => void pickProfile(u) : undefined')
+  })
   it('with text selected: Copy first', () => {
     expect(labels(chatMenu({ path: '/x' }, '', 'some words', acts()))[0]).toEqual(['Copy'])
     expect(chatMenu(null, '', '   ', acts())).toEqual([])  // nothing to offer: nothing shows

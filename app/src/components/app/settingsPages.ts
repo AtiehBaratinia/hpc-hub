@@ -1,0 +1,80 @@
+// Settings' pages (2026-12-02, the owner's cleaner Settings, hpc-hub-review/mockups/settings-clean.html): one long list
+// of 12 sections became 6 short pages with a list on the left. Which row sits on which page and under which heading
+// is here, so the placement is in one place and tested (settingsPages.test.ts); Preferences.tsx draws each row.
+import type { TextKey } from '../../i18n'
+
+export type PageId = 'general' | 'terminals' | 'connection' | 'phone' | 'updates' | 'advanced'
+
+export const PAGES: { id: PageId; title: TextKey }[] = [
+  { id: 'general', title: 'app.settings.pages.general' },
+  { id: 'terminals', title: 'app.settings.pages.terminals' },
+  { id: 'connection', title: 'app.settings.pages.connection' },
+  { id: 'phone', title: 'app.settings.pages.phone' },
+  { id: 'updates', title: 'app.settings.pages.updates' },
+  { id: 'advanced', title: 'app.settings.pages.advanced' },
+]
+
+/** Every setting, by name. A row may draw as none (a VPN row on another system, Reset without a way to reset), or
+ *  as several (one switch per cluster). */
+export type RowId = 'theme' | 'clusters' | 'chromeProfiles' | 'linksDefault'
+  | 'selectToCopy' | 'selectEverywhere' | 'rightClickPaste' | 'monitorBar' | 'lookUp'
+  | 'reconnect'
+  | 'pairPhone'
+  | 'checkUpdates' | 'beta' | 'report' | 'about'
+  | 'papers' | 'skills' | 'schedules' | 'paperAgent' | 'ownVpn' | 'export' | 'import' | 'reset' | 'uninstall'
+
+export type SectionId = 'theme' | 'clusters' | 'links' | 'copyPaste' | 'terminals' | 'chats' | 'connection' | 'phone'
+  | 'updates' | 'help' | 'tryEarly' | 'paperAgent' | 'vpn' | 'backUp' | 'startOver'
+
+/** The pages' headings, in order, and the rows under each. */
+export const LAYOUT: { page: PageId; section: SectionId; title: TextKey; rows: RowId[] }[] = [
+  { page: 'general', section: 'theme', title: 'app.settings.theme', rows: ['theme'] },
+  { page: 'general', section: 'clusters', title: 'app.settings.clusters', rows: ['clusters'] },
+  { page: 'general', section: 'links', title: 'app.settings.links', rows: ['chromeProfiles', 'linksDefault'] },
+  { page: 'terminals', section: 'copyPaste', title: 'app.settings.copyPaste',
+    rows: ['selectToCopy', 'selectEverywhere', 'rightClickPaste'] },
+  { page: 'terminals', section: 'terminals', title: 'app.settings.terminals', rows: ['monitorBar'] },
+  { page: 'terminals', section: 'chats', title: 'app.settings.chats', rows: ['lookUp'] },
+  { page: 'connection', section: 'connection', title: 'app.settings.connection', rows: ['reconnect'] },
+  { page: 'phone', section: 'phone', title: 'app.settings.phone', rows: ['pairPhone'] },
+  { page: 'updates', section: 'updates', title: 'app.settings.updates', rows: ['checkUpdates', 'beta'] },
+  { page: 'updates', section: 'help', title: 'app.settings.help', rows: ['report', 'about'] },
+  { page: 'advanced', section: 'tryEarly', title: 'app.settings.tryEarly', rows: ['papers', 'skills', 'schedules'] },
+  { page: 'advanced', section: 'paperAgent', title: 'app.settings.papers.title', rows: ['paperAgent'] },
+  { page: 'advanced', section: 'vpn', title: 'app.settings.vpn', rows: ['ownVpn'] },
+  { page: 'advanced', section: 'backUp', title: 'app.settings.backUp', rows: ['export', 'import'] },
+  { page: 'advanced', section: 'startOver', title: 'app.settings.startOver', rows: ['reset', 'uninstall'] },
+]
+
+/** The page a row is on. */
+export const pageOf = (row: RowId): PageId | undefined => LAYOUT.find((s) => s.rows.includes(row))?.page
+
+/** A drawn row: what search looks in (its label and note, as shown) and what to draw. */
+export type Item<N> = { key: string; words: string; node: N }
+
+/** The rows whose words have every word of the query in them (case does not matter), by page, in the pages' order;
+ *  pages with none are left out. */
+export function search<N>(query: string, rows: { page: PageId; items: Item<N>[] }[]): { page: PageId; items: Item<N>[] }[] {
+  const want = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (!want.length) return []
+  const hit = (i: Item<N>) => { const w = i.words.toLowerCase(); return want.every((q) => w.includes(q)) }
+  return PAGES.map(({ id }) => ({ page: id, items: rows.filter((r) => r.page === id).flatMap((r) => r.items.filter(hit)) }))
+    .filter((p) => p.items.length)
+}
+
+/** Settings opens on the page used last on this computer. The browser's storage can be blocked (private window,
+ *  cleared site data): then it opens on General and nothing is remembered. */
+const KEY = 'hpc-hub.settings.page'
+type Store = Pick<Storage, 'getItem' | 'setItem'>
+const local = (): Store | null => { try { return globalThis.localStorage ?? null } catch { return null } }
+
+export function lastPage(store: Store | null = local()): PageId {
+  try {
+    const p = store?.getItem(KEY)
+    return PAGES.some((x) => x.id === p) ? p as PageId : 'general'
+  } catch { return 'general' }
+}
+
+export function rememberPage(page: PageId, store: Store | null = local()): void {
+  try { store?.setItem(KEY, page) } catch { /* blocked: it opens on General next time */ }
+}

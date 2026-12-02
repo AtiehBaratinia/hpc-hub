@@ -1,9 +1,17 @@
-import { useEffect, useState } from 'react'
+// Settings: six short pages with a list on the left (2026-12-02, the owner's cleaner Settings,
+// hpc-hub-review/mockups/settings-clean.html). Which row is on which page: settingsPages.ts. A search box over the list
+// finds rows on every page; Settings opens on the page used last; Disconnect all and quit has a bar of its own along
+// the bottom.
+import { ArrowLeftRight, Contrast, Power, RefreshCw, Settings2, Smartphone, SquareTerminal, type LucideIcon } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
 
 import { t } from '../../i18n'
 import { call } from '../../rpc'
+import { THEMES } from '../../theme'
+import { EButton } from '../e/EButton'
 import { EDialog } from '../e/EDialog'
 import { Row } from '../e/Row'
+import { SearchField } from '../e/SearchField'
 import { Section } from '../e/Section'
 import { ToggleRow } from '../e/ToggleRow'
 import { Select } from '../jobs/Select'
@@ -18,16 +26,25 @@ import { AboutDialog } from './About'
 import { ExportDialog, ImportDialog } from './BackupFileDialog'
 import { UpdateRow } from './UpdateRow'
 import { checkUpdates } from './updates'
-import { AppearanceGroup } from './Appearance'
 import { forgetProfiles, getProfiles } from './openLink'
 import { PairPhoneDialog } from './PairPhoneDialog'
-import { PaperAgent } from './PaperAgent'
+import { PaperAgentRow } from './PaperAgent'
 import { needsSignIn, setupUrl, university, type SetupStatus } from './setup'
+import { lastPage, LAYOUT, PAGES, rememberPage, search, type Item, type PageId, type RowId } from './settingsPages'
+import { ThemePicker } from './ThemePicker'
 import { experimentsOf, type Experiments, type Preferences, type Profiles } from './types'
 
 const isWindows = navigator.userAgent.includes('Windows')
 const isMac = navigator.userAgent.includes('Mac OS')
 const isLinux = !isWindows && !isMac && navigator.userAgent.includes('Linux') && !navigator.userAgent.includes('Android')
+
+const ICONS: Record<PageId, LucideIcon> = {
+  general: Contrast, terminals: SquareTerminal, connection: ArrowLeftRight, phone: Smartphone, updates: RefreshCw,
+  advanced: Settings2,
+}
+
+type Drawn = Item<ReactNode>
+const words = (...parts: (string | undefined)[]) => parts.filter(Boolean).join(' ')
 
 export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit, onReset }:
   { onClose: () => void; onExperimental: (e: Experiments) => void; onDisconnectAndQuit: () => void
@@ -37,6 +54,8 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
   const [prefs, setPrefs] = useState<Preferences | null>(null)
   const [found, setFound] = useState<Profiles | null>(null)
   const [setup, setSetup] = useState<SetupStatus | null>(null)
+  const [page, setPage] = useState<PageId>(() => lastPage())
+  const [query, setQuery] = useState('')
   useEffect(() => {
     call<SetupStatus>('setup.status').then(setSetup).catch(() => {})
     call<Preferences>('preferences.get').then(setPrefs).catch((e: Error) => toast(t('app.settings.couldNotLoad', { error: e.message })))
@@ -48,6 +67,7 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
     call<Preferences>('preferences.set', changes).then((p) => {
       setPrefs(p)
       forgetProfiles()
+      if ('chrome_profiles' in changes) getProfiles().then(setFound)  // on: Chrome's profiles; off: none
       if (Object.keys(changes).some((k) => k.startsWith('experimental_'))) onExperimental(experimentsOf(p))
       setSelectToCopy(p.select_to_copy)
       setRightClickPaste(p.right_click_paste)
@@ -56,109 +76,147 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
       setDictionary(p.dictionary)
     }).catch((e: Error) => toast(t('app.settings.couldNotSave', { error: e.message })))
   }
+  const go = (p: PageId) => { setQuery(''); setPage(p); rememberPage(p) }
 
-  const profiles = found?.profiles ?? []
-  const current = profiles.find((p) => p.name.toLowerCase() === prefs?.browser_profile.toLowerCase())?.name ?? ''
-  const options: [string, string][] = [['', t('app.links.system')],
-    ...profiles.map((p): [string, string] => [p.name, t('app.links.chrome', { profile: p.name })])]
-  return (
-    <EDialog title={t('app.settings.title')} onClose={onClose} width={560}>
-      {!prefs || !found ? <div className="grid h-40 place-items-center"><Spinner size={24} /></div> : <>
-        <AppearanceGroup value={prefs.appearance} onChange={(appearance) => save({ appearance })} />
-        <Section title={t('app.settings.links')} note={t('app.settings.linksNote')}>
-          <Row label={<span className="whitespace-nowrap">{t('app.settings.linksDefault')}</span>}>
+  const body = () => {
+    if (!prefs || !found) return <div className="grid h-40 place-items-center"><Spinner size={24} /></div>
+    const profiles = found.profiles
+    const current = profiles.find((p) => p.name.toLowerCase() === prefs.browser_profile.toLowerCase())?.name ?? ''
+    const options: [string, string][] = [['', t('app.links.system')],
+      ...profiles.map((p): [string, string] => [p.name, t('app.links.chrome', { profile: p.name })])]
+
+    const toggle = (key: RowId, label: string, sub: string, checked: boolean, change: (on: boolean) => void): Drawn[] =>
+      [{ key, words: words(label, sub), node: <ToggleRow key={key} label={label} sub={sub} checked={checked} onChange={change} /> }]
+    const opens = (key: RowId, label: string, press: () => void, more: { sub?: string; danger?: boolean } = {}): Drawn[] =>
+      [{ key, words: words(label, more.sub), node: <Row key={key} label={label} sub={more.sub} danger={more.danger} opens onPress={press} /> }]
+    // the VPN row differs per system: Windows and macOS choose the VPN that needs no administrator, Linux its own
+    const vpn = isWindows || isMac ? [t('app.settings.ownVpn'), t('app.settings.ownVpnNote')]
+      : isLinux ? [t('app.settings.ownVpnLinux'), t('app.settings.ownVpnLinuxNote')] : null
+
+    const rows: Record<RowId, () => Drawn[]> = {
+      theme: () => [{ key: 'theme', words: words(t('app.settings.theme'), ...THEMES.map((th) => t(`app.settings.themes.${th.id}`))),
+        node: <div key="theme" className="border-b border-line px-5 py-4">
+          <ThemePicker value={prefs.appearance} onChange={(appearance) => save({ appearance })} /></div> }],
+      clusters: () => (setup?.choices ?? []).map((c) => {
+        const sub = university(c) && !c.name.includes(university(c)) ? university(c) : undefined
+        return { key: `cluster-${c.id}`, words: words(c.name, sub, t('app.settings.clusters')),
+          node: <ToggleRow key={c.id} label={c.name} sub={sub} checked={setup!.chosen.includes(c.id)}
+            onChange={(on) => {
+              const ids = setup!.choices.map((x) => x.id)
+                .filter((id) => id === c.id ? on : setup!.chosen.includes(id))
+              call<SetupStatus>('setup.choose', { ids }).then(async (s) => {
+                setSetup(s)
+                // just turned on and never signed in: its sign-in step, as in first-time setup
+                const login = on ? await call<{ ssh?: { username?: string } }>('clusters.login', { cluster: c.id })
+                  .catch(() => null) : null
+                if (on && needsSignIn(login)) location.replace(setupUrl(location.href, c.id))
+                else location.reload()
+              }).catch((e: Error) => toast(e.message))
+            }} /> }
+      }),
+      // off (the default): links open in the system browser and HPC Hub doesn't look at Chrome at all
+      chromeProfiles: () => toggle('chromeProfiles', t('app.settings.chromeProfiles'), t('app.settings.chromeProfilesNote'),
+        prefs.chrome_profiles, (on) => save({ chrome_profiles: on })),
+      linksDefault: () => !prefs.chrome_profiles ? [] : [
+        { key: 'linksDefault', words: words(t('app.settings.linksDefault'), t('app.settings.linksNote')),
+          node: <Row key="linksDefault" label={<span className="whitespace-nowrap">{t('app.settings.linksDefault')}</span>}>
             <Select label={t('app.settings.linksDefault')} value={current} options={options}
               onChange={(v) => save({ browser_profile: v })} disabled={!profiles.length} />
-          </Row>
-          {!profiles.length && <Row label={t('app.settings.noProfiles')} sub={t('app.settings.noProfilesNote')} />}
-        </Section>
-        {setup && <Section title={t('app.settings.clusters')} note={t('app.settings.clustersNote')}>
-          {setup.choices.map((c) => (
-            <ToggleRow key={c.id} label={c.name} sub={university(c) && !c.name.includes(university(c)) ? university(c) : undefined} checked={setup.chosen.includes(c.id)}
-              onChange={(on) => {
-                const ids = setup.choices.map((x) => x.id)
-                  .filter((id) => id === c.id ? on : setup.chosen.includes(id))
-                call<SetupStatus>('setup.choose', { ids }).then(async (s) => {
-                  setSetup(s)
-                  // just turned on and never signed in: its sign-in step, as in first-time setup
-                  const login = on ? await call<{ ssh?: { username?: string } }>('clusters.login', { cluster: c.id })
-                    .catch(() => null) : null
-                  if (on && needsSignIn(login)) location.replace(setupUrl(location.href, c.id))
-                  else location.reload()
-                }).catch((e: Error) => toast(e.message))
-              }} />
-          ))}
-        </Section>}
-        <Section title={t('app.settings.copyPaste')}>
-          <ToggleRow label={t('app.settings.selectToCopy')}
-            sub={t('app.settings.selectToCopyNote')}
-            checked={prefs.select_to_copy} onChange={(on) => save({ select_to_copy: on })} />
-          <ToggleRow label={t('app.settings.selectEverywhere')}
-            sub={t('app.settings.selectEverywhereNote')}
-            checked={prefs.select_everywhere} onChange={(on) => save({ select_everywhere: on })} />
-          <ToggleRow label={t('app.settings.rightClickPaste')}
-            sub={t('app.settings.rightClickPasteNote')}
-            checked={prefs.right_click_paste} onChange={(on) => save({ right_click_paste: on })} />
-        </Section>
-        {(isWindows || isMac) && <Section title={t('app.settings.vpn')}>
-          <ToggleRow label={t('app.settings.ownVpn')}
-            sub={t('app.settings.ownVpnNote')}
-            checked={prefs.own_vpn} onChange={(on) => save({ own_vpn: on })} />
-        </Section>}
-        {isLinux && <Section title={t('app.settings.vpn')}>
-          <ToggleRow label={t('app.settings.ownVpnLinux')}
-            sub={t('app.settings.ownVpnLinuxNote')}
-            checked={prefs.own_vpn} onChange={(on) => save({ own_vpn: on })} />
-        </Section>}
-        <Section title={t('app.settings.connections')}>
-          <ToggleRow label={t('app.settings.reconnect')}
-            sub={t('app.settings.reconnectNote')}
-            checked={prefs.auto_reconnect !== false} onChange={(on) => save({ auto_reconnect: on })} />
-        </Section>
-        <Section title={t('app.settings.terminals')}>
-          <ToggleRow label={t('app.settings.monitorBar')}
-            sub={t('app.settings.monitorBarNote')}
-            checked={prefs.monitor_bar} onChange={(on) => save({ monitor_bar: on })} />
-        </Section>
-        <Section title={t('app.settings.dictionary')}>
-          <ToggleRow label={t('app.settings.lookUp')}
-            sub={t('app.settings.lookUpNote')}
-            checked={prefs.dictionary} onChange={(on) => save({ dictionary: on })} />
-        </Section>
-        <Section title={t('app.settings.experimental')} note={t('app.settings.experimentalNote')}>
-          <ToggleRow label={t('app.settings.papers.title')} sub={t('app.settings.papersNote')}
-            checked={prefs.experimental_papers} onChange={(on) => save({ experimental_papers: on })} />
-          <ToggleRow label={t('app.settings.skills')} sub={t('app.settings.skillsNote')}
-            checked={prefs.experimental_skills} onChange={(on) => save({ experimental_skills: on })} />
-          <ToggleRow label={t('app.settings.schedules')} sub={t('app.settings.schedulesNote')}
-            checked={prefs.experimental_schedules} onChange={(on) => save({ experimental_schedules: on })} />
-        </Section>
-        {prefs.experimental_papers && <PaperAgent />}
-        <Section title={t('app.settings.hub')}>
-          <Row label={t('app.pairPhone.setUpTitle')} opens onPress={() => setInner('phone')} />
-          <UpdateRow onOpen={onClose} />
-          <ToggleRow label={t('app.settings.beta')}
-            sub={t('app.settings.betaNote')}
-            checked={!!prefs.beta_updates} onChange={(on) => {
-              save({ beta_updates: on })
-              setTimeout(() => void checkUpdates(), 500)  // look now, on the new channel
-            }} />
-          <Row label={t('app.settings.about')} opens onPress={() => setInner('about')} />
-          <Row label={t('app.about.report')} opens onPress={() => { onClose(); openReport({ kind: 'user' }) }} />
-          <Row label={t('app.settings.disconnectQuit')} danger onPress={onDisconnectAndQuit} />
-        </Section>
-        <Section title={t('app.settings.backUp')} note={t('app.settings.backUpNote')}>
-          <Row label={t('app.backupFile.exportTitle')} opens onPress={() => setInner('export')} />
-          <Row label={t('app.backupFile.importTitle')} opens onPress={() => setInner('import')} />
-        </Section>
-        {onReset && <Section title={t('app.settings.startOver')}>
-          <Row label={t('app.settings.reset')} sub={t('app.settings.resetNote')}
-            opens danger onPress={() => onReset('reset')} />
-          <Row label={t('app.settings.uninstall')} sub={t('app.settings.uninstallNote')} opens danger
-            onPress={() => onReset('uninstall')} />
-        </Section>}
-        <div className="h-3" />
-      </>}
+          </Row> },
+        ...profiles.length ? [] : [{ key: 'noProfiles', words: words(t('app.settings.noProfiles'), t('app.settings.noProfilesNote')),
+          node: <Row key="noProfiles" label={t('app.settings.noProfiles')} sub={t('app.settings.noProfilesNote')} /> }]],
+      selectToCopy: () => toggle('selectToCopy', t('app.settings.selectToCopy'), t('app.settings.selectToCopyNote'),
+        prefs.select_to_copy, (on) => save({ select_to_copy: on })),
+      selectEverywhere: () => toggle('selectEverywhere', t('app.settings.selectEverywhere'),
+        t('app.settings.selectEverywhereNote'), prefs.select_everywhere, (on) => save({ select_everywhere: on })),
+      rightClickPaste: () => toggle('rightClickPaste', t('app.settings.rightClickPaste'), t('app.settings.rightClickPasteNote'),
+        prefs.right_click_paste, (on) => save({ right_click_paste: on })),
+      monitorBar: () => toggle('monitorBar', t('app.settings.monitorBar'), t('app.settings.monitorBarNote'),
+        prefs.monitor_bar, (on) => save({ monitor_bar: on })),
+      lookUp: () => toggle('lookUp', t('app.settings.lookUp'), t('app.settings.lookUpNote'),
+        prefs.dictionary, (on) => save({ dictionary: on })),
+      reconnect: () => toggle('reconnect', t('app.settings.reconnect'), t('app.settings.reconnectNote'),
+        prefs.auto_reconnect !== false, (on) => save({ auto_reconnect: on })),
+      pairPhone: () => opens('pairPhone', t('app.pairPhone.setUpTitle'), () => setInner('phone'), { sub: t('app.settings.phoneNote') }),
+      checkUpdates: () => [{ key: 'checkUpdates', words: words(t('app.update.check'), t('app.settings.checkNow')),
+        node: <UpdateRow key="checkUpdates" onOpen={onClose} /> }],
+      beta: () => toggle('beta', t('app.settings.beta'), t('app.settings.betaNote'), !!prefs.beta_updates, (on) => {
+        save({ beta_updates: on })
+        setTimeout(() => void checkUpdates(), 500)  // look now, on the new channel
+      }),
+      report: () => opens('report', t('app.about.report'), () => { onClose(); openReport({ kind: 'user' }) }),
+      about: () => opens('about', t('app.settings.about'), () => setInner('about')),
+      papers: () => toggle('papers', t('app.settings.papers.title'), t('app.settings.papersNote'),
+        prefs.experimental_papers, (on) => save({ experimental_papers: on })),
+      skills: () => toggle('skills', t('app.settings.skills'), t('app.settings.skillsNote'),
+        prefs.experimental_skills, (on) => save({ experimental_skills: on })),
+      schedules: () => toggle('schedules', t('app.settings.schedules'), t('app.settings.schedulesNote'),
+        prefs.experimental_schedules, (on) => save({ experimental_schedules: on })),
+      paperAgent: () => !prefs.experimental_papers ? [] : [{ key: 'paperAgent',
+        words: words(t('app.settings.papers.agent'), t('app.settings.papers.note')), node: <PaperAgentRow key="paperAgent" /> }],
+      ownVpn: () => !vpn ? [] : toggle('ownVpn', vpn[0], vpn[1], prefs.own_vpn, (on) => save({ own_vpn: on })),
+      export: () => opens('export', t('app.backupFile.exportTitle'), () => setInner('export')),
+      import: () => opens('import', t('app.backupFile.importTitle'), () => setInner('import')),
+      reset: () => !onReset ? [] : opens('reset', t('app.settings.reset'), () => onReset('reset'),
+        { sub: t('app.settings.resetNote'), danger: true }),
+      uninstall: () => !onReset ? [] : opens('uninstall', t('app.settings.uninstall'), () => onReset('uninstall'),
+        { sub: t('app.settings.uninstallNote'), danger: true }),
+    }
+    const notes: Partial<Record<(typeof LAYOUT)[number]['section'], string | undefined>> = {
+      clusters: t('app.settings.clustersNote'),
+      links: prefs.chrome_profiles ? t('app.settings.linksNote') : t('app.settings.linksOffNote'),
+      connection: vpn ? t('app.settings.vpnElsewhere', { page: t('app.settings.pages.advanced') }) : undefined,
+      tryEarly: t('app.settings.experimentalNote'),
+      paperAgent: t('app.settings.papers.note'),
+      backUp: t('app.settings.backUpNote'),
+    }
+
+    if (query.trim()) {
+      const hits = search(query, LAYOUT.flatMap((s) => s.rows.map((r) => ({ page: s.page, items: rows[r]() }))))
+      if (!hits.length) return <p className="px-5 pt-5 text-sm text-dim">{t('app.settings.noMatch')}</p>
+      return hits.map((h) => (
+        <Section key={h.page} title={t(PAGES.find((p) => p.id === h.page)!.title)}>{h.items.map((i) => i.node)}</Section>
+      ))
+    }
+    return <>
+      {page === 'advanced' && <p className="px-5 pt-5 text-sm text-dim">{t('app.settings.advancedNote')}</p>}
+      {LAYOUT.filter((s) => s.page === page).map((s) => {
+        const drawn = s.rows.flatMap((r) => rows[r]())
+        return drawn.length ? <Section key={s.section} title={t(s.title)} note={notes[s.section]}>
+          {drawn.map((i) => i.node)}</Section> : null
+      })}
+    </>
+  }
+
+  const searching = !!query.trim()
+  return (
+    <EDialog title={t('app.settings.title')} onClose={onClose} width={780}
+      footer={<div className="flex items-center justify-end gap-3 px-5 py-2.5">
+        <p className="min-w-0 flex-1 text-sm text-dim max-[700px]:hidden">{t('app.settings.quitNote')}</p>
+        <EButton small kind="quiet" icon={Power} onClick={onDisconnectAndQuit}
+          className="border border-bad text-bad">{t('app.settings.disconnectQuit')}</EButton>
+      </div>}>
+      <div className="grid min-h-[470px] min-[700px]:grid-cols-[200px_minmax(0,1fr)]">
+        <nav aria-label={t('app.settings.title')} className="flex flex-col gap-0.5 self-start p-2
+          max-[700px]:flex-row max-[700px]:flex-wrap max-[700px]:border-b max-[700px]:border-line
+          min-[700px]:sticky min-[700px]:top-0">
+          <div className="mb-1.5 max-[700px]:w-full">
+            <SearchField value={query} onChange={setQuery} placeholder={t('app.settings.search')} />
+          </div>
+          {PAGES.map((p) => {
+            const Icon = ICONS[p.id]
+            const on = !searching && page === p.id
+            return (
+              <button key={p.id} type="button" aria-current={on ? 'page' : undefined} onClick={() => go(p.id)}
+                className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-hover active:bg-pressed
+                  ${on ? 'bg-soft font-semibold' : ''}`}>
+                <Icon size={16} className="shrink-0 text-dim" />{t(p.title)}
+              </button>
+            )
+          })}
+        </nav>
+        <div className="min-w-0 border-line pb-3 min-[700px]:border-l">{body()}</div>
+      </div>
       {inner === 'phone' && <PairPhoneDialog onClose={() => setInner('')} />}
       {inner === 'about' && <AboutDialog onClose={() => setInner('')} />}
       {inner === 'export' && <ExportDialog onClose={() => setInner('')} />}

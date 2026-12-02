@@ -71,7 +71,7 @@ describe('it is off until you turn it on', () => {
   it('takes a double-click: a single click does nothing new', async () => {
     expect(view).toMatch(/onDoubleClick=\{\(e\) => \{[^\n]*\n\s*if \(!dictionary/)
     expect(view).not.toMatch(/onClick=\{\(e\) => \{\s*\n\s*if \(!dictionary/)
-    expect(prefs).toContain("sub={t('app.settings.lookUpNote')}")  // its words are in the text file
+    expect(prefs).toContain("t('app.settings.lookUp'), t('app.settings.lookUpNote')")  // its words are in the text file
     expect((await import('../../i18n')).t('app.settings.lookUpNote')).toContain('Double-click a word in a chat')
     expect(view).toContain('{word && dictionary && area.current && <WordCard')
   })

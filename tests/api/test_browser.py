@@ -32,7 +32,9 @@ def test_profiles_and_the_default(chrome):
 
 def test_the_account_signed_in_to_chrome_is_never_read(chrome):
     """Only the profiles' folders and names leave Chrome's Local State: not the Google account's email."""
+    config.save_app(config.AppSettings(chrome_profiles=True), config.APP_FILE)
     got = json.dumps(api.profiles())
+    assert "Home" in got
     assert "jdoe@example.com" not in got and "user_name" not in got and "email" not in got
     src = (Path(__file__).parents[2] / "hpc_hub" / "core" / "browser.py").read_text()
     assert "user_name" not in src.split("def profiles(")[1].split("\ndef ")[0].replace("never the account", "")
@@ -52,11 +54,13 @@ def test_nothing_reads_chromes_cookie_files():
 
 
 def test_no_chrome_no_profiles(chrome, monkeypatch):
+    config.save_app(config.AppSettings(chrome_profiles=True), config.APP_FILE)
     monkeypatch.setattr(browser.shutil, "which", lambda b: None)
     assert api.profiles() == {"profiles": [], "default": ""}
 
 
 def test_open_in_a_profile(chrome):
+    config.save_app(config.AppSettings(chrome_profiles=True), config.APP_FILE)
     assert api.open_link("https://example.com/a", "uni") is True
     assert chrome == [["google-chrome", "--profile-directory=Profile 2", "--", "https://example.com/a"]]
 
@@ -88,3 +92,35 @@ def test_chrome_found_by_its_full_path(tmp_path, monkeypatch):
     assert browser.chrome() == ""
     exe.write_text("")
     assert browser.chrome() == str(exe)
+
+
+def test_off_by_default_chrome_is_not_even_looked_at(chrome, monkeypatch):
+    """A tester found the link picker's list of Chrome profiles invasive (2026-12-02): until you turn on Settings >
+    Links > Choose a Chrome profile, links go to the system browser and Chrome's files are never opened."""
+    monkeypatch.setattr(browser, "profiles", lambda *a: pytest.fail("Chrome's Local State was read"))
+    assert api.profiles() == {"profiles": [], "default": ""}
+
+
+def test_turning_it_off_forgets_the_profile(chrome):
+    from hpc_hub.api.methods import preferences
+    config.save_app(config.AppSettings(browser_profile="Uni"), config.APP_FILE)  # picked before the switch existed
+    assert preferences.get()["chrome_profiles"] is True and api.profiles()["default"] == "Uni"
+    got = preferences.set_(chrome_profiles=False)
+    assert got["chrome_profiles"] is False and got["browser_profile"] == ""
+    assert api.profiles() == {"profiles": [], "default": ""}
+    assert preferences.set_(browser_profile="Uni")["browser_profile"] == ""  # off means off
+    assert preferences.set_(chrome_profiles=True, browser_profile="Uni")["browser_profile"] == "Uni"
+
+
+def test_off_a_link_never_opens_in_a_profile(chrome, monkeypatch):
+    """Off, a link asked for a profile goes to the system browser, and Chrome's profile list isn't read for it."""
+    monkeypatch.setattr(browser, "find", lambda *a: pytest.fail("Chrome's Local State was read"))
+    assert api.open_link("https://example.com/a", "Uni") is False
+    assert chrome == []
+
+
+def test_on_the_profiles_are_listed(chrome):
+    from hpc_hub.api.methods import preferences
+    assert preferences.get()["chrome_profiles"] is False  # off for everyone at first
+    assert preferences.set_(chrome_profiles=True)["chrome_profiles"] is True
+    assert [p["name"] for p in api.profiles()["profiles"]] == ["Home", "Uni"]

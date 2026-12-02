@@ -3,7 +3,7 @@ type ChromeProfile = { folder: string; name: string }
 /** Chrome profiles to open links in, and the default one ("" is the system browser). */
 export type Profiles = { profiles: ChromeProfile[]; default: string }
 
-export type Preferences = { browser_profile: string; experimental_papers: boolean; experimental_skills: boolean
+export type Preferences = { browser_profile: string; chrome_profiles: boolean; experimental_papers: boolean; experimental_skills: boolean
   experimental_schedules: boolean; select_to_copy: boolean; right_click_paste: boolean; select_everywhere: boolean; monitor_bar: boolean; dictionary: boolean
   auto_reconnect: boolean
   appearance: import('../../theme').Appearance; beta_updates: boolean; own_vpn: boolean }

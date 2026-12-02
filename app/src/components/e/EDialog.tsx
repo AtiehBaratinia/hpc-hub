@@ -5,10 +5,11 @@ import { t } from '../../i18n'
 import { useEscape } from '../ui/useEscape'
 import { OnTop } from '../ui/OnTop'
 
-/** onMinimize: a – beside the close button, as on a window (the report shrinks to a bar with it). */
-export function EDialog({ title, icon: Icon, onClose, onBack, onMinimize, children, actions, width = 520 }: {
+/** onMinimize: a – beside the close button, as on a window (the report shrinks to a bar with it). footer: a bar of its
+ *  own along the bottom, under a line, drawn as given (Settings' Disconnect all and quit). */
+export function EDialog({ title, icon: Icon, onClose, onBack, onMinimize, children, actions, footer, width = 520 }: {
   title: string; icon?: LucideIcon; onClose: () => void; onBack?: () => void; onMinimize?: () => void
-  children: ReactNode; actions?: ReactNode
+  children: ReactNode; actions?: ReactNode; footer?: ReactNode
   width?: number
 }) {
   useEscape(onClose)
@@ -33,6 +34,7 @@ export function EDialog({ title, icon: Icon, onClose, onBack, onMinimize, childr
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto pb-2">{children}</div>
           {actions && <footer className="flex shrink-0 gap-2 px-5 pt-3 pb-5 [&>button]:h-11">{actions}</footer>}
+          {footer && <footer className="shrink-0 border-t border-line">{footer}</footer>}
         </div>
       </div>
     </OnTop>

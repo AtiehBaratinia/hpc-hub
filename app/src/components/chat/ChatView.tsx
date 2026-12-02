@@ -13,7 +13,7 @@ import { useGo } from '../../nav'
 import { copyText } from '../app/clipboard'
 import { ContextMenu, type MenuItem } from '../files/ContextMenu'
 import { chatMenu } from './chatMenu'
-import { openLink } from '../app/openLink'
+import { chromeProfilesListed, getProfiles, openLink, pickProfile } from '../app/openLink'
 import { MarkdownView } from '../markdown/MarkdownView'
 import { splitHits } from '../reader/hits'
 import { TextFind } from '../reader/TextFind'
@@ -261,6 +261,8 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
   const content = useRef<HTMLDivElement>(null)
   const area = useRef<HTMLDivElement>(null)
   const dictionary = useDictionary()  // Settings, Dictionary: a double-click on a plain word shows what it means
+  // the right-click menu's "Open in another Chrome profile" needs to know at once whether the switch is on
+  useEffect(() => { if (!phone) void getProfiles() }, [phone])
   const [word, setWord] = useState<WordPick | null>(null)
   const atEnd = useRef(true)  // following the end: what comes in scrolls into view
   const gliding = useRef(false)  // a smooth scroll of ours to the end, on its way: it never ends following
@@ -548,7 +550,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
           const picked = window.getSelection()?.toString() ?? ''
           const items = chatMenu(a?.dataset.spot ? JSON.parse(a.dataset.spot) as Spot : null, a?.dataset.url ?? '', picked,
             { copy: (text) => void Promise.resolve(copyText(text)).then(() => toast(t('common.copied'))).catch(() => toast(t('common.couldNotCopy'))), open,
-              link: (u) => void openLink(u) })
+              link: (u) => void openLink(u), inProfile: chromeProfilesListed() ? (u) => void pickProfile(u) : undefined })
           if (!items.length) return
           e.preventDefault()
           setMenuAt({ x: e.clientX, y: e.clientY, items })

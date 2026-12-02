@@ -11,12 +11,18 @@ _lock = threading.Lock()  # one load, change, save at a time
 
 
 def _json(app: config.AppSettings) -> dict:
-    return {"browser_profile": app.browser_profile, **{k: getattr(app, k) for k in config.EXPERIMENTS},
+    return {"browser_profile": app.browser_profile, "chrome_profiles": profiles_on(app),
+            **{k: getattr(app, k) for k in config.EXPERIMENTS},
             "select_to_copy": app.select_to_copy, "right_click_paste": app.right_click_paste,
             "select_everywhere": app.select_everywhere,
             "monitor_bar": app.monitor_bar, "dictionary": app.dictionary,
             "auto_reconnect": app.auto_reconnect, "appearance": app.appearance,
             "beta_updates": app.beta_updates, "own_vpn": vpn_local.own_by_default(app.vpn_mode)}
+
+
+def profiles_on(app: config.AppSettings) -> bool:
+    """Links may open in a Chrome profile: turned on, or a profile picked before the switch existed."""
+    return app.chrome_profiles or bool(app.browser_profile)
 
 
 @method("preferences.get")
@@ -30,11 +36,16 @@ def set_(browser_profile: str | None = None, experimental_papers: bool | None = 
          select_to_copy: bool | None = None, right_click_paste: bool | None = None,
          select_everywhere: bool | None = None, monitor_bar: bool | None = None,
          appearance: str | None = None, beta_updates: bool | None = None, own_vpn: bool | None = None,
-         dictionary: bool | None = None, auto_reconnect: bool | None = None) -> dict:
+         dictionary: bool | None = None, auto_reconnect: bool | None = None,
+         chrome_profiles: bool | None = None) -> dict:
     """Change what is given and save; returns all preferences."""
     with _lock:
         app = config.load_app(config.APP_FILE)
-        if browser_profile is not None:
+        if chrome_profiles is not None:
+            app.chrome_profiles = bool(chrome_profiles)
+            if not chrome_profiles:
+                app.browser_profile = ""  # off means off: links go to the system browser
+        if browser_profile is not None and profiles_on(app):
             app.browser_profile = browser_profile.strip()
         for key, on in (("experimental_papers", experimental_papers), ("experimental_skills", experimental_skills),
                         ("experimental_schedules", experimental_schedules)):

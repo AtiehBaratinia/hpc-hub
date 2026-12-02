@@ -7,6 +7,9 @@ from dataclasses import dataclass
 class AppSettings:
     globus_client_id: str = ""  # your Globus native app id (app.globus.org/settings/developers)
     browser_profile: str = ""  # Chrome profile name for links (e.g. "Uni"); empty = system browser
+    # off: links open in the system browser with no question, and HPC Hub never looks at Chrome's profile list (its
+    # names can be people's). On only when you turn it on (2026-12-02: a tester found the picker invasive)
+    chrome_profiles: bool = False
     # experimental pages, each on its own (an older app.toml had one `experimental` for all three: load_app)
     experimental_papers: bool = False  # the Papers page
     experimental_skills: bool = False  # the Skills tab of Agents
