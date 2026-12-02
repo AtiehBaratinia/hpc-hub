@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { t } from '../../../i18n'
 import type { TmuxSession } from '../../../types/terminals'
 import { SessionIcon } from '../../terminals/SessionIcon'
 import { tabKey } from '../../terminals/tabKey'
@@ -43,7 +44,7 @@ export function RunningMenu({ sessions, folder, name, home, node, disabled, open
       <span className="min-w-0 flex-1">
         <span className="block truncate">{s.title}</span>
         <span className="block truncate text-xs text-dim">
-          {about(s, folder, home)}{openKeys.has(tabKey(cluster, s.name)) ? ' · open' : ''}</span>
+          {about(s, folder, home)}{openKeys.has(tabKey(cluster, s.name)) ? ` · ${t('code.running.open')}` : ''}</span>
       </span>
     </button>
   )
@@ -52,21 +53,21 @@ export function RunningMenu({ sessions, folder, name, home, node, disabled, open
   return (
     <>
       <span ref={button}>
-        <IconButton icon={ChevronDown} label="Running terminals" small disabled={disabled} onClick={toggle} />
+        <IconButton icon={ChevronDown} label={t('code.running.label')} small disabled={disabled} onClick={toggle} />
       </span>
       {at && (
         <div ref={menu} role="menu" style={at} className="menu-in fixed z-30 w-[340px] overflow-y-auto rounded-lg
           bg-raised py-1 shadow-[var(--shadow-menu)]">
-          {title(`In ${name}`)}
+          {title(t('code.running.in', { name }))}
           {sessions.here.length ? sessions.here.map(row)
-            : <p className="px-3 pb-2 text-sm text-dim">Nothing running here.</p>}
+            : <p className="px-3 pb-2 text-sm text-dim">{t('code.running.nothing')}</p>}
           {sessions.others.length > 0 && <div className="mt-1 border-t border-line pt-1">
-            {title('Other folders')}
+            {title(t('code.running.others'))}
             {sessions.others.map(row)}
           </div>}
           <div className="mt-1 border-t border-line pt-1">
-            {node && <NewTerminalRow onClick={pick(() => onNew(true))}>New terminal on {node}</NewTerminalRow>}
-            <NewTerminalRow onClick={pick(() => onNew(false))}>New terminal on the login node</NewTerminalRow>
+            {node && <NewTerminalRow onClick={pick(() => onNew(true))}>{t('code.running.newOn', { node })}</NewTerminalRow>}
+            <NewTerminalRow onClick={pick(() => onNew(false))}>{t('code.running.newLogin')}</NewTerminalRow>
           </div>
         </div>
       )}

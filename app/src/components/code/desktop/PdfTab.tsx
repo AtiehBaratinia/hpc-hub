@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 
+import { t } from '../../../i18n'
 import { readFile } from '../../pdf/load'
 import { ReadablePdf } from '../../pdf/ReadAloud'
 
@@ -22,7 +23,7 @@ export default function PdfTab({ cluster, path }: { cluster: string; path: strin
     <div className="h-full min-h-0">
       <ReadablePdf data={data} source={source} zoom="auto" memory={`${cluster}:${path}`} loading={!data && !error}
         progress={progress} focus={focused} onFocus={setFocused}
-        message={error ? <p className="text-bad">Could not read the PDF: {error}</p> : undefined} />
+        message={error ? <p className="text-bad">{t('code.pdfTab.couldNotRead', { error })}</p> : undefined} />
     </div>
   )
 }

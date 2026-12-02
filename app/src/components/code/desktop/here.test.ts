@@ -1,6 +1,7 @@
 // 2026-11-29, owner: download the open file with its own name, and see an .html file in the browser from Code.
 import { describe, expect, it } from 'vitest'
 
+import { t } from '../../../i18n'
 import code from '../../../pages/Code.tsx?raw'
 import bar from './FileBar.tsx?raw'
 import { isPage } from './here'
@@ -32,7 +33,8 @@ describe("the tree's right-click menu on a page", () => {
 describe('the bar over the open file', () => {
   it('has Open in browser for a page, and Download for any file', () => {
     expect(bar).toMatch(/\{isPage\(file\.path\) && \(\s*<Button size="sm" kind="ghost" onClick=\{onBrowse\}/)
-    expect(bar).toContain('<IconButton icon={Download} label="Download to this computer" small onClick={onDownload} />')
+    expect(bar).toContain("<IconButton icon={Download} label={t('code.fileBar.download')} small onClick={onDownload} />")
+    expect(t('code.fileBar.download')).toBe('Download to this computer')
   })
   it('Code wires both, and saves unsaved edits first so what comes is what you see', () => {
     expect(code).toContain("onBrowse={() => void toHere('browse', file.cluster, file.path)}")
@@ -47,7 +49,8 @@ describe('to this computer', () => {
     expect(hook).toContain("call<{ id: string; path: string }>('files.download',")
     expect(hook).toContain('{ cluster, remote_path: path, local_dir: await openFolder(cluster) })')
     expect(hook).not.toContain('name:')
-    expect(hook).toContain("label: 'Show in folder'")
+    expect(hook).toContain("label: t('code.here.showInFolder')")
+    expect(t('code.here.showInFolder')).toBe('Show in folder')
     expect(hook).toContain("call('files.show_here', { path })")
   })
   it('Open in browser brings the page and its files, then opens it with the default browser', () => {

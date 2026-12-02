@@ -2,6 +2,7 @@ import type { EditorView } from '@codemirror/view'
 import { CaseSensitive, ChevronDown, ChevronUp, Regex, Replace, WholeWord, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { t } from '../../../i18n'
 import { IconButton } from '../../ui/IconButton'
 import { closeFind, countFind, countText, findNextMatch, findPreviousMatch, replaceEvery, replaceOne, setFind } from '../search'
 
@@ -60,30 +61,30 @@ export function FindBar({ view, editable, start, onClose }: {
         if (e.key === 'Enter' && e.target === input.current) { e.preventDefault(); step(e.shiftKey) }
       }}>
       <div className="flex items-center gap-1.5">
-        {editable && <IconButton icon={Replace} label="Replace" small onClick={() => setShowReplace(!showReplace)} />}
-        <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder="Find"
-          aria-label="Find" className={field} />
+        {editable && <IconButton icon={Replace} label={t('code.find.replace')} small onClick={() => setShowReplace(!showReplace)} />}
+        <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('code.find.find')}
+          aria-label={t('code.find.find')} className={field} />
         <span className="w-28 shrink-0 text-xs text-dim tnum">{count}</span>
-        <button type="button" title="Match case" aria-pressed={caseSensitive} className={toggle(caseSensitive)}
+        <button type="button" title={t('code.find.matchCase')} aria-pressed={caseSensitive} className={toggle(caseSensitive)}
           onClick={() => setCase(!caseSensitive)}><CaseSensitive size={16} /></button>
-        <button type="button" title="Whole word" aria-pressed={wholeWord} className={toggle(wholeWord)}
+        <button type="button" title={t('code.find.wholeWord')} aria-pressed={wholeWord} className={toggle(wholeWord)}
           onClick={() => setWhole(!wholeWord)}><WholeWord size={16} /></button>
-        <button type="button" title="Pattern (regular expression)" aria-pressed={regexp} className={toggle(regexp)}
+        <button type="button" title={t('code.find.pattern')} aria-pressed={regexp} className={toggle(regexp)}
           onClick={() => setRegexp(!regexp)}><Regex size={16} /></button>
-        <IconButton icon={ChevronUp} label="Previous match" small onClick={() => step(true)} />
-        <IconButton icon={ChevronDown} label="Next match" small onClick={() => step()} />
-        <IconButton icon={X} label="Close find" small onClick={close} />
+        <IconButton icon={ChevronUp} label={t('code.find.previous')} small onClick={() => step(true)} />
+        <IconButton icon={ChevronDown} label={t('code.find.next')} small onClick={() => step()} />
+        <IconButton icon={X} label={t('code.find.close')} small onClick={close} />
       </div>
       {editable && showReplace && (
         <div className="flex items-center gap-1.5 pl-[34px]">
-          <input value={replace} onChange={(e) => setReplace(e.target.value)} placeholder="Replace with"
-            aria-label="Replace with" className={field} />
+          <input value={replace} onChange={(e) => setReplace(e.target.value)} placeholder={t('code.find.replaceWith')}
+            aria-label={t('code.find.replaceWith')} className={field} />
           <button type="button" onClick={one} disabled={!text}
             className="h-7 rounded-md border border-line-strong px-3 text-sm font-semibold hover:bg-hover disabled:opacity-45">
-            Replace</button>
+            {t('code.find.replace')}</button>
           <button type="button" onClick={all} disabled={!text}
             className="h-7 rounded-md border border-line-strong px-3 text-sm font-semibold hover:bg-hover disabled:opacity-45">
-            All</button>
+            {t('code.find.all')}</button>
         </div>
       )}
     </div>

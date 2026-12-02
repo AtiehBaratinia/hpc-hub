@@ -1,6 +1,7 @@
 import { FileCode2 } from 'lucide-react'
 import { lazy, Suspense, type ReactNode, type RefObject } from 'react'
 
+import { t } from '../../../i18n'
 import { Button } from '../../ui/Button'
 import { EmptyState } from '../../ui/EmptyState'
 import { Spinner } from '../../ui/Spinner'
@@ -40,12 +41,13 @@ export function EditorPane({ file, start, connected, following, handle, md, curs
   return (
     <div className="code-main min-h-0 flex-1">
       {start ? start : !file ? (
-        <EmptyState icon={FileCode2} title="No file open"
-          text={`Pick a file on the left, or press ${MOD}P to go to one.`}
-          action={connected ? <Button onClick={onGoTo}>Go to file</Button> : undefined} />
+        <EmptyState icon={FileCode2} title={t('code.editorPane.noFile')}
+          text={t('code.editorPane.pickFile', { key: `${MOD}P` })}
+          action={connected ? <Button onClick={onGoTo}>{t('code.editorPane.goToFile')}</Button> : undefined} />
       ) : file.loading ? spinner : file.error ? (
-        <EmptyState icon={FileCode2} title={`Couldn't open ${file.name}`} text={file.error}
-          action={<Button onClick={() => { closeFile(file.key); void openFile(file.cluster, file.path) }}>Try again</Button>} report />
+        <EmptyState icon={FileCode2} title={t('code.editorPane.couldNotOpen', { name: file.name })} text={file.error}
+          action={<Button onClick={() => { closeFile(file.key); void openFile(file.cluster, file.path) }}>
+            {t('common.retry')}</Button>} report />
       ) : file.viewer === 'pdf' ? (
         <Suspense fallback={spinner}><PdfTab key={`${file.key}:${file.version}`} cluster={file.cluster} path={file.path} /></Suspense>
       ) : md && md !== 'edit' ? (

@@ -1,6 +1,7 @@
 import { ChevronRight, Eye, EyeOff, FilePlus, FolderPlus, RefreshCw, Upload } from 'lucide-react'
 import { Fragment, useLayoutEffect, useRef, type ReactNode } from 'react'
 
+import { t } from '../../../i18n'
 import { IconButton } from '../../ui/IconButton'
 import { crumbs } from './treeNav'
 
@@ -20,18 +21,18 @@ export function TreeBar({ head, root, home, hidden, onHidden, onUpload, onNewFil
     <div className="shrink-0">
       <div className="flex h-10 items-center gap-0.5 px-2">
         {head}
-        <IconButton icon={Upload} label="Upload files here" small onClick={onUpload} />
-        <IconButton icon={FilePlus} label="New file" small onClick={onNewFile} />
-        <IconButton icon={FolderPlus} label="New folder" small onClick={onNewFolder} />
-        <IconButton icon={RefreshCw} label="Refresh" small onClick={onRefresh} />
-        <button type="button" onClick={onHidden} aria-pressed={hidden} aria-label="Show hidden files"
-          title={hidden ? 'Hide files whose name starts with a dot' : 'Show files whose name starts with a dot'}
+        <IconButton icon={Upload} label={t('code.treeBar.upload')} small onClick={onUpload} />
+        <IconButton icon={FilePlus} label={t('code.treeBar.newFile')} small onClick={onNewFile} />
+        <IconButton icon={FolderPlus} label={t('code.treeBar.newFolder')} small onClick={onNewFolder} />
+        <IconButton icon={RefreshCw} label={t('common.refresh')} small onClick={onRefresh} />
+        <button type="button" onClick={onHidden} aria-pressed={hidden} aria-label={t('code.treeBar.showHidden')}
+          title={hidden ? t('code.treeBar.hideDot') : t('code.treeBar.showDot')}
           className={`grid size-7 shrink-0 place-items-center rounded-md transition-colors duration-90 ${hidden
             ? 'bg-selected text-text' : 'text-dim hover:bg-hover hover:text-text'}`}>
           {hidden ? <Eye size={16} /> : <EyeOff size={16} />}
         </button>
       </div>
-      <nav aria-label="Where the tree is" ref={line}
+      <nav aria-label={t('code.treeBar.where')} ref={line}
         className="flex h-6 items-center overflow-x-auto px-3 text-xs whitespace-nowrap text-dim [scrollbar-width:none]">
         {parts.map((c, i) => (
           <Fragment key={c.path}>

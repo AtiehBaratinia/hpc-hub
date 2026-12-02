@@ -1,5 +1,7 @@
 import { Check, type Folder } from 'lucide-react'
 
+import { t } from '../../../i18n'
+
 export function MenuItem({ icon: Icon, label, sub, on = false, onClick }:
   { icon: typeof Folder; label: string; sub?: string; on?: boolean; onClick: () => void }) {
   return (
@@ -10,7 +12,7 @@ export function MenuItem({ icon: Icon, label, sub, on = false, onClick }:
         <span className={`block truncate ${on ? 'font-semibold' : ''}`}>{label}</span>
         {sub && <span className="block truncate font-mono text-xs text-dim">{sub}</span>}
       </span>
-      {on && <Check size={16} aria-label="Open" className="shrink-0" />}
+      {on && <Check size={16} aria-label={t('common.open')} className="shrink-0" />}
     </button>
   )
 }

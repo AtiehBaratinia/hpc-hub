@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { OpenedFile, SaveResult } from '../../types/code'
 
@@ -69,7 +70,7 @@ function fromOpened(cluster: string, o: OpenedFile, editing: boolean, cursor: Cu
   return {
     key: fileKey(cluster, path), cluster, path, name: path.split('/').pop() || path, text: o.text, saved: o.text,
     sha: o.sha, mtime: o.mtime, size: o.size, eol: o.eol, writable: o.writable && !o.lossy,
-    readonlyReason: o.lossy && !o.readonly_reason ? 'Not UTF-8 text' : o.readonly_reason, lossy: o.lossy,
+    readonlyReason: o.lossy && !o.readonly_reason ? t('code.store.notUtf8') : o.readonly_reason, lossy: o.lossy,
     editing, cursor, loading: false, error: '',
   }
 }
@@ -182,8 +183,8 @@ export async function reloadFile(key: string, keepEdits = false): Promise<void> 
 /** Saves the editor's text. force writes over a newer file on the cluster (the user chose "Save mine"). */
 export async function saveFile(key: string, force = false): Promise<SaveOutcome> {
   const f = getFile(key)
-  if (!f) return { saved: false, conflict: false, error: 'This file is not open' }
-  if (!f.writable) return { saved: false, conflict: false, error: f.readonlyReason || 'This file is read-only' }
+  if (!f) return { saved: false, conflict: false, error: t('code.store.notOpen') }
+  if (!f.writable) return { saved: false, conflict: false, error: f.readonlyReason || t('code.store.readOnly') }
   const text = f.text
   try {
     const r = await call<SaveResult>('code.save',

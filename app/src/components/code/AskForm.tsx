@@ -1,6 +1,7 @@
 import { ClipboardPaste } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
+import { t, tx } from '../../i18n'
 import { call } from '../../rpc'
 import type { AskContext, AskKind } from '../../types/code'
 import { useClusters } from '../clusters/store'
@@ -20,10 +21,10 @@ type Props = {
   onSent?: (to: RunningAgent) => void
 }
 
-const SHORTCUTS: { kind: AskKind; label: string }[] = [
-  { kind: 'explain', label: 'Explain this' }, { kind: 'fix', label: 'Fix this error' },
-  { kind: 'test', label: 'Write a test' },
-]
+const SHORTCUTS = [
+  { kind: 'explain', label: 'code.askForm.explain' }, { kind: 'fix', label: 'code.askForm.fix' },
+  { kind: 'test', label: 'code.askForm.test' },
+] as const
 const LAST = 'hpc-hub-code-agent'
 
 function remembered(): string {
@@ -67,7 +68,8 @@ export function AskForm({ context, kind: firstKind = 'free', errorText = '', err
   const node = sessions[context.cluster]?.node
   const name = context.path.split('/').pop()
   const lines = context.from_line
-    ? (context.from_line === context.to_line ? `line ${context.from_line}` : `lines ${context.from_line} to ${context.to_line}`)
+    ? (context.from_line === context.to_line ? t('code.askForm.line', { n: context.from_line })
+      : t('code.askForm.lines', { from: context.from_line, to: context.to_line ?? '' }))
     : ''
   const ready = !busy && (target || agent) && (kind !== 'free' || question.trim()) && (kind !== 'fix' || error.trim())
 
@@ -95,7 +97,7 @@ export function AskForm({ context, kind: firstKind = 'free', errorText = '', err
     try {
       const text = await load()
       if (text.trim()) setError(text)
-      else setProblem('Nothing to paste')
+      else setProblem(t('code.askForm.nothingToPaste'))
     } catch (e) {
       setProblem((e as Error).message)
     }
@@ -105,39 +107,41 @@ export function AskForm({ context, kind: firstKind = 'free', errorText = '', err
     <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); if (ready) void go() }}>
       <div className="flex flex-wrap gap-2">
         {context.from_line && (
-          <button type="button" className={chip(!whole)} onClick={() => setWhole(false)}>{name}, {lines}</button>
+          <button type="button" className={chip(!whole)} onClick={() => setWhole(false)}>
+            {t('code.askForm.part', { name: name ?? '', lines })}</button>
         )}
-        <button type="button" className={chip(whole)} onClick={() => setWhole(true)}>All of {name}</button>
+        <button type="button" className={chip(whole)} onClick={() => setWhole(true)}>
+          {t('code.askForm.all', { name: name ?? '' })}</button>
       </div>
 
       <div className="flex flex-wrap gap-2">
         {SHORTCUTS.map((s) => (
           <button key={s.kind} type="button" className={chip(kind === s.kind)}
-            onClick={() => setKind(kind === s.kind ? 'free' : s.kind)}>{s.label}</button>
+            onClick={() => setKind(kind === s.kind ? 'free' : s.kind)}>{t(s.label)}</button>
         ))}
       </div>
 
       <label className="flex flex-col gap-1.5">
-        <span className="text-sm font-semibold text-dim">{kind === 'free' ? 'Your question' : 'Anything to add'}</span>
+        <span className="text-sm font-semibold text-dim">{kind === 'free' ? t('code.askForm.question') : t('code.askForm.add')}</span>
         <textarea value={question} onChange={(e) => setQuestion(e.target.value)} rows={3}
-          placeholder={kind === 'free' ? 'Ask anything about this code' : 'Optional'}
+          placeholder={kind === 'free' ? t('code.askForm.askAnything') : t('code.askForm.optional')}
           className="min-h-20 rounded-md bg-control px-3 py-2 text-base text-text outline-none placeholder:text-faint
             focus-visible:ring-2 focus-visible:ring-focus pointer-coarse:text-md" />
       </label>
 
       {kind === 'fix' && (
         <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-semibold text-dim">The error</span>
+          <span className="text-sm font-semibold text-dim">{t('code.askForm.error')}</span>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={chip(false)} onClick={() => void paste(() => navigator.clipboard.readText())}>
-              <ClipboardPaste size={14} /> Paste
+              <ClipboardPaste size={14} /> {t('code.askForm.paste')}
             </button>
             {errorSources.map((s) => (
               <button key={s.label} type="button" className={chip(false)} onClick={() => void paste(s.load)}>{s.label}</button>
             ))}
           </div>
           <textarea value={error} onChange={(e) => setError(e.target.value)} rows={5} spellCheck={false}
-            placeholder="Paste the error or the last lines of the output"
+            placeholder={t('code.askForm.errorPlaceholder')}
             className="min-h-28 rounded-md bg-control px-3 py-2 font-mono text-sm text-text outline-none
               placeholder:font-sans placeholder:text-faint focus-visible:ring-2 focus-visible:ring-focus" />
         </div>
@@ -145,12 +149,12 @@ export function AskForm({ context, kind: firstKind = 'free', errorText = '', err
 
       {running.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-semibold text-dim">Send to</span>
+          <span className="text-sm font-semibold text-dim">{t('code.askForm.sendTo')}</span>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={chip(to === '')} onClick={() => setTo('')}>A quick ask</button>
+            <button type="button" className={chip(to === '')} onClick={() => setTo('')}>{t('code.askForm.quick')}</button>
             {running.map((r) => (
               <button key={r.session} type="button" className={chip(to === r.session)} onClick={() => setTo(r.session)}>
-                {r.label || AGENTS[r.agent] || r.agent} (running)
+                {t('code.askForm.running', { name: r.label || AGENTS[r.agent] || r.agent })}
               </button>
             ))}
           </div>
@@ -159,15 +163,15 @@ export function AskForm({ context, kind: firstKind = 'free', errorText = '', err
 
       {!target && (
         <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-semibold text-dim">Agent</span>
+          <span className="text-sm font-semibold text-dim">{t('code.askForm.agent')}</span>
           {agents === null
-            ? <span className="text-sm text-dim">Looking for agents on the cluster</span>
+            ? <span className="text-sm text-dim">{t('code.askForm.looking')}</span>
             : lookFailed
-              ? <span className="text-sm text-dim">Could not look for agents: {lookFailed}{' '}
-                <button type="button" className="font-semibold text-text underline"
-                  onClick={() => setLook((n) => n + 1)}>Try again</button></span>
+              ? <span className="text-sm text-dim">{tx('code.askForm.couldNotLook', { error: lookFailed,
+                retry: <button type="button" className="font-semibold text-text underline"
+                  onClick={() => setLook((n) => n + 1)}>{t('common.retry')}</button> })}</span>
             : agents.length === 0
-              ? <span className="text-sm text-dim">No agent is installed on this cluster yet.</span>
+              ? <span className="text-sm text-dim">{t('code.askForm.noAgent')}</span>
               : (
                 <div className="flex flex-wrap gap-2">
                   {agents.map((a) => (
@@ -181,8 +185,8 @@ export function AskForm({ context, kind: firstKind = 'free', errorText = '', err
 
       <p className="text-sm text-dim">
         {target
-          ? `Goes to ${target.label || AGENTS[target.agent] || target.agent} in its terminal.`
-          : node ? `Runs on your node ${node}.` : 'Asks for a node first, usually about a minute.'}
+          ? t('code.askForm.goesTo', { name: target.label || AGENTS[target.agent] || target.agent })
+          : node ? t('code.askForm.runsOn', { node }) : t('code.askForm.asksNode')}
       </p>
 
       {problem && <p className="text-sm text-bad">{problem}</p>}
@@ -191,7 +195,7 @@ export function AskForm({ context, kind: firstKind = 'free', errorText = '', err
         className="inline-flex h-[34px] items-center justify-center gap-2 rounded-md bg-accent px-4 text-base font-semibold
           text-white transition-colors duration-90 hover:bg-accent-hover active:bg-accent-pressed disabled:bg-control
           disabled:text-faint pointer-coarse:h-12 pointer-coarse:text-md">
-        {busy ? 'Sending' : target ? 'Send' : 'Ask'}
+        {busy ? t('code.askForm.sending') : target ? t('code.askForm.send') : t('code.askForm.ask')}
       </button>
     </form>
   )

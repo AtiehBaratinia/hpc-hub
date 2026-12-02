@@ -1,6 +1,7 @@
 import type { EditorView } from '@codemirror/view'
 import { useEffect, useMemo, useRef, type RefObject } from 'react'
 
+import { t } from '../../../i18n'
 import { MarkdownView } from '../../markdown/MarkdownView'
 import type { EditorHandle } from '../Editor'
 import type { OpenFile } from '../store'
@@ -101,7 +102,8 @@ export default function MdPage({ file, split, handle, cursor, onOpen }: { file: 
   }, [split, cursor, file.text])
 
   return (
-    <div ref={box} className="relative h-full min-w-0 flex-1 overflow-auto bg-view" aria-label={`${file.name} as a page`}>
+    <div ref={box} className="relative h-full min-w-0 flex-1 overflow-auto bg-view"
+      aria-label={t('code.mdPage.label', { name: file.name })}>
       <MarkdownView text={file.text} source={source} lines={split} onOpenFile={onOpen} />
     </div>
   )

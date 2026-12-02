@@ -2,6 +2,7 @@ import type { Extension } from '@codemirror/state'
 import { MessagesSquare } from 'lucide-react'
 import { useEffect } from 'react'
 
+import { t } from '../../i18n'
 import { cancelAsk, isRunning, loadResult, markSeen, useAsks } from './ask'
 import { SECONDARY } from './buttons'
 import { MarkdownView } from '../markdown/MarkdownView'
@@ -26,15 +27,15 @@ export function Result({ askId, languageFor, onKeepTalking, onOpenFile }: Props)
     }
   }, [askId, ask?.status.state])  // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!ask) return <p className="text-sm text-dim">This ask is gone.</p>
+  if (!ask) return <p className="text-sm text-dim">{t('code.result.gone')}</p>
 
   if (isRunning(ask)) {
     return (
       <div className="flex flex-col items-start gap-3">
-        <p className="text-base">{ask.status.detail || 'Working on it'}</p>
-        <p className="text-sm text-dim">It keeps going on the cluster while the app is closed.</p>
+        <p className="text-base">{ask.status.detail || t('code.result.working')}</p>
+        <p className="text-sm text-dim">{t('code.result.keepsGoing')}</p>
         {ask.error && <p className="text-sm text-bad">{ask.error}</p>}
-        <button type="button" className={SECONDARY} onClick={() => void cancelAsk(askId)}>Stop</button>
+        <button type="button" className={SECONDARY} onClick={() => void cancelAsk(askId)}>{t('code.result.stop')}</button>
       </div>
     )
   }
@@ -42,13 +43,13 @@ export function Result({ askId, languageFor, onKeepTalking, onOpenFile }: Props)
   if (ask.status.state !== 'done') {
     return (
       <p className="text-base text-dim">
-        {ask.status.state === 'cancelled' ? 'You stopped this ask.' : ask.status.detail || "The agent couldn't finish."}
+        {ask.status.state === 'cancelled' ? t('code.result.youStopped') : ask.status.detail || t('code.result.couldNotFinish')}
       </p>
     )
   }
 
   const result = ask.result
-  if (!result) return <p className="text-sm text-dim">{ask.error || 'Getting the answer'}</p>
+  if (!result) return <p className="text-sm text-dim">{ask.error || t('code.result.getting')}</p>
 
   return (
     <div className="flex flex-col gap-5">
@@ -57,11 +58,11 @@ export function Result({ askId, languageFor, onKeepTalking, onOpenFile }: Props)
         <ProposedFileView key={f.path} cluster={ask.cluster} file={f} agent={ask.status.agent}
           languageFor={languageFor} onOpenFile={onOpenFile} />
       ))}
-      {result.files.length === 0 && !result.answer.trim() && <p className="text-base text-dim">No answer came back.</p>}
+      {result.files.length === 0 && !result.answer.trim() && <p className="text-base text-dim">{t('code.result.noAnswer')}</p>}
       {result.chat_id && onKeepTalking && (
         <button type="button" className={`${SECONDARY} self-start`}
           onClick={() => onKeepTalking(ask.cluster, result.chat_id, ask.status.agent)}>
-          <MessagesSquare size={16} /> Keep talking
+          <MessagesSquare size={16} /> {t('code.result.keepTalking')}
         </button>
       )}
     </div>

@@ -1,6 +1,7 @@
 // 2026-11-30 report: "I can't drag and drop here". Files dragged onto Code's file tree upload into a folder there.
 import { describe, expect, it } from 'vitest'
 
+import { t } from '../../../i18n'
 import tree from './Tree.tsx?raw'
 import { dropDir, logical, uploading } from './treeDrop'
 
@@ -53,8 +54,9 @@ describe('the tree takes the drop', () => {
   })
   it('shows the folder they would go to, and reloads it when the upload lands', () => {
     expect(tree).toContain("target === path ? 'bg-selected ring-2 ring-accent' : ''")
-    expect(tree).toContain('Drop to upload into')
+    expect(tree).toContain("t('code.tree.dropInto', { dir: target.split('/').pop() || target })")
+    expect(t('code.tree.dropInto', { dir: 'data' })).toBe('Drop to upload into data')
     expect(tree).toContain("sent.current.set(id, { dir, copy: false })")
-    expect(tree).toContain("toast(`${s.copy ? 'Copied' : 'Uploaded'} to ${basename(s.dir)}`); load(s.dir)")
+    expect(tree).toContain("toast(t(s.copy ? 'code.tree.copiedTo' : 'code.tree.uploadedTo', { dir: basename(s.dir) })); load(s.dir)")
   })
 })

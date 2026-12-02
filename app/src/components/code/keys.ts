@@ -2,6 +2,7 @@ import { cursorCharLeft, cursorCharRight, cursorLineDown, cursorLineUp, indentLe
   undo } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
 
+import { t, type TextKey } from '../../i18n'
 import type { LangId } from './languages'
 
 type KeyAction = {
@@ -20,15 +21,16 @@ const type = (text: string) => (view: EditorView) => {
 /** Tab indents a selection, else types an indent where the cursor is. */
 const tab = (view: EditorView) => (view.state.selection.ranges.some((r) => !r.empty) ? indentMore(view) : insertTab(view))
 
-const BASE_KEYS: KeyAction[] = [
-  { id: 'tab', label: 'Tab', title: 'Indent', run: tab },
-  { id: 'dedent', label: '⇤', title: 'Remove indent', run: indentLess },
-  { id: 'left', label: '←', title: 'Left', run: cursorCharLeft },
-  { id: 'right', label: '→', title: 'Right', run: cursorCharRight },
-  { id: 'up', label: '↑', title: 'Up', run: cursorLineUp },
-  { id: 'down', label: '↓', title: 'Down', run: cursorLineDown },
-  { id: 'undo', label: '↶', title: 'Undo', run: undo },
-  { id: 'redo', label: '↷', title: 'Redo', run: redo },
+/** The editing keys; title is the text's key, read when the row is made. */
+const BASE_KEYS: (Omit<KeyAction, 'title'> & { title: TextKey })[] = [
+  { id: 'tab', label: 'Tab', title: 'code.keys.indent', run: tab },
+  { id: 'dedent', label: '⇤', title: 'code.keys.dedent', run: indentLess },
+  { id: 'left', label: '←', title: 'code.keys.left', run: cursorCharLeft },
+  { id: 'right', label: '→', title: 'code.keys.right', run: cursorCharRight },
+  { id: 'up', label: '↑', title: 'code.keys.up', run: cursorLineUp },
+  { id: 'down', label: '↓', title: 'code.keys.down', run: cursorLineDown },
+  { id: 'undo', label: '↶', title: 'code.keys.undo', run: undo },
+  { id: 'redo', label: '↷', title: 'code.keys.redo', run: redo },
 ]
 
 const SYMBOLS: Partial<Record<LangId, string[]>> = {
@@ -50,10 +52,10 @@ const OTHER = ['(', ')', '[', ']', '{', '}', ':', '=', '"', "'", '#', '-', '/']
 
 function symbolKeys(id: LangId): KeyAction[] {
   const list = SYMBOLS[id] ?? SYMBOLS[SAME[id] ?? 'plain'] ?? OTHER
-  return list.map((s) => ({ id: `sym:${s}`, label: s, title: `Type ${s}`, run: type(s) }))
+  return list.map((s) => ({ id: `sym:${s}`, label: s, title: t('code.keys.type', { key: s }), run: type(s) }))
 }
 
 /** The phone's key row over the keyboard: editing keys first, then the symbols the language needs most. */
 export function keyRow(id: LangId): KeyAction[] {
-  return [...BASE_KEYS, ...symbolKeys(id)]
+  return [...BASE_KEYS.map((k) => ({ ...k, title: t(k.title) })), ...symbolKeys(id)]
 }

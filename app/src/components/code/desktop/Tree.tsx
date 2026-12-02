@@ -2,6 +2,7 @@ import { ChevronDown, ChevronRight, CornerLeftUp, File, FileCode2, FileImage, Fi
   from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
+import { t, tn, tx } from '../../../i18n'
 import { call } from '../../../rpc'
 import { inTauri } from '../../app/platform'
 import { useTransfers } from '../../files/useTransfers'
@@ -84,13 +85,14 @@ export function Tree({ cluster, root, home, head, current, onOpen, onOther, onBr
     if (row) { row.scrollIntoView({ block: 'nearest' }); want.current = null }
   })
 
-  useTransfers((t) => {
-    const s = sent.current.get(t.id)
+  useTransfers((x) => {
+    const s = sent.current.get(x.id)
     if (s === undefined) return
-    sent.current.delete(t.id)
-    const word = s.copy ? 'Copy' : 'Upload'
-    if (t.error) toast(t.error === 'Cancelled' ? `${word} cancelled` : `${word} failed: ${t.error}`)
-    else { toast(`${s.copy ? 'Copied' : 'Uploaded'} to ${basename(s.dir)}`); load(s.dir) }
+    sent.current.delete(x.id)
+    if (x.error) {
+      toast(x.error === 'Cancelled' ? t(s.copy ? 'code.tree.copyCancelled' : 'code.tree.uploadCancelled')
+        : t(s.copy ? 'code.tree.copyFailed' : 'code.tree.uploadFailed', { error: x.error }))
+    } else { toast(t(s.copy ? 'code.tree.copiedTo' : 'code.tree.uploadedTo', { dir: basename(s.dir) })); load(s.dir) }
   })
 
   // files dragged here from this computer upload into the folder under the pointer
@@ -99,7 +101,7 @@ export function Tree({ cluster, root, home, head, current, onOpen, onOther, onBr
   drop.current.upload = (paths, dir) => {
     call<{ id: string }>('files.upload', { cluster, local_paths: paths, remote_dir: dir })
       .then(({ id }) => { sent.current.set(id, { dir, copy: false }); toast(uploading(paths, dir)) })
-      .catch((e: Error) => toast(`Could not upload: ${e.message}`))
+      .catch((e: Error) => toast(t('code.files.ops.couldNotUpload', { error: e.message })))
   }
   useEffect(() => {
     if (!inTauri) return
@@ -177,14 +179,14 @@ export function Tree({ cluster, root, home, head, current, onOpen, onOther, onBr
     const n = nodes[dir]
     if (!n || n.entries === null) {
       return <div data-drop={dir} className="flex h-7 items-center gap-2 text-sm text-dim" style={{ paddingLeft: 12 + depth * 14 }}>
-        <Spinner size={12} /> Loading</div>
+        <Spinner size={12} /> {t('code.tree.loading')}</div>
     }
     if (n.error) {
       return <p className="py-1 text-sm text-bad" style={{ paddingLeft: 12 + depth * 14 }}>{n.error}</p>
     }
     const list = n.entries.filter((e) => hidden || !e.name.startsWith('.'))
     if (!list.length) {
-      return <p data-drop={dir} className="py-1 text-sm text-dim" style={{ paddingLeft: 12 + depth * 14 }}>Empty</p>
+      return <p data-drop={dir} className="py-1 text-sm text-dim" style={{ paddingLeft: 12 + depth * 14 }}>{t('code.tree.empty')}</p>
     }
     const siblings = list.map((e) => join(dir, e.name))
     return list.map((e) => {
@@ -242,7 +244,7 @@ export function Tree({ cluster, root, home, head, current, onOpen, onOther, onBr
       <div ref={box} data-drop={root} onKeyDown={onKey} onContextMenu={(ev) => menu.show(ev, root, null)}
         className={`min-h-0 flex-1 overflow-auto px-1 pb-2 ${target === root ? 'rounded-md ring-2 ring-accent ring-inset' : ''}`}>
         {up !== null && (
-          <button type="button" data-row data-path={up} title={`Up one level, to ${up}`} aria-label="Up one level"
+          <button type="button" data-row data-path={up} title={t('code.tree.upTo', { path: up })} aria-label={t('code.tree.up')}
             onClick={() => onRoot(up)}
             className="flex h-7 w-full items-center gap-1.5 rounded-md pr-2 pl-[26px] text-left text-sm
               transition-colors duration-90 hover:bg-hover">
@@ -251,14 +253,15 @@ export function Tree({ cluster, root, home, head, current, onOpen, onOther, onBr
           </button>
         )}
         {rows(root, 0)}
-        {target && <p className="px-2 pt-2 text-xs text-dim">Drop to upload into {target.split('/').pop() || target}</p>}
+        {target && <p className="px-2 pt-2 text-xs text-dim">
+          {t('code.tree.dropInto', { dir: target.split('/').pop() || target })}</p>}
       </div>
       {picked && picked.paths.length > 1 && (
         <div role="status" className="flex shrink-0 items-center gap-1 border-t border-line px-2 py-1 text-xs text-dim">
-          <span className="min-w-0 flex-1 truncate"><b className="text-text">{picked.paths.length} selected</b>.
-            Right-click one for download, zip, copy, move or delete.</span>
+          <span className="min-w-0 flex-1 truncate">{tx('code.tree.picked', {
+            count: <b className="text-text">{tn('code.tree.selected', picked.paths.length)}</b> })}</span>
           <button type="button" onClick={() => setPicked(null)}
-            className="h-6 shrink-0 rounded-md px-1.5 font-semibold hover:bg-hover">Clear</button>
+            className="h-6 shrink-0 rounded-md px-1.5 font-semibold hover:bg-hover">{t('code.tree.clear')}</button>
         </div>
       )}
       {menu.heldLine}

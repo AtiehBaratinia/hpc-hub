@@ -8,6 +8,7 @@ import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutt
   keymap, lineNumbers } from '@codemirror/view'
 import { useEffect, useRef } from 'react'
 
+import { t } from '../../i18n'
 import { isDark, onThemeChange } from '../../theme'
 import { flash, flashLine, selectionOf } from './editorState'
 import { detect, detectIndent, indentExtension, type Lang, loadLanguage } from './languages'
@@ -97,7 +98,7 @@ export default function Editor({ docKey, path, text, editable: startEditable = f
           c.wrap.of(wrap ? EditorView.lineWrapping : []),
           c.edit.of(editing(startEditable && !fixed())),
           EditorView.contentAttributes.of({ spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off',
-            'aria-label': `Editing ${path.split('/').pop()}` }),
+            'aria-label': t('code.editor.label', { name: path.split('/').pop() ?? '' }) }),
           keymap.of([
             { key: 'Mod-s', run: run(() => latest.current.onSave?.()), preventDefault: true },
             { key: 'Mod-f', run: () => run(latest.current.onFind)(), preventDefault: true },

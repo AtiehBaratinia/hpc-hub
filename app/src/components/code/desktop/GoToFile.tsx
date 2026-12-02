@@ -1,6 +1,7 @@
 import { FileCode2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { t } from '../../../i18n'
 import { call } from '../../../rpc'
 import type { FoundFile } from '../../../types/code'
 import { Dialog } from '../../ui/Dialog'
@@ -19,7 +20,7 @@ export function GoToFile({ cluster, root, onOpen, onClose }:
 
   useEffect(() => {
     const n = ++asked.current
-    const t = window.setTimeout(() => {
+    const timer = window.setTimeout(() => {
       setFound(null)
       call<FoundFile[]>('code.find_files', { cluster, root, query })
         .then((f) => {
@@ -29,7 +30,7 @@ export function GoToFile({ cluster, root, onOpen, onClose }:
         })
         .catch((e: Error) => { if (n === asked.current) { setFound([]); setError(e.message) } })
     }, query ? 200 : 0)
-    return () => clearTimeout(t)
+    return () => clearTimeout(timer)
   }, [cluster, root, query])  // eslint-disable-line react-hooks/exhaustive-deps
 
   const choose = (f?: FoundFile) => {
@@ -40,10 +41,10 @@ export function GoToFile({ cluster, root, onOpen, onClose }:
   const rel = (p: string) => (p.startsWith(root + '/') ? p.slice(root.length + 1) : p)
 
   return (
-    <Dialog title="Go to file" onClose={onClose} width={560}>
+    <Dialog title={t('code.goTo.title')} onClose={onClose} width={560}>
       <input autoFocus value={query} onChange={(e) => { setQuery(e.target.value); setFound(null) }}
-        placeholder="Part of a file name"
-        aria-label="File name" className={`${FIELD} w-full`}
+        placeholder={t('code.goTo.placeholder')}
+        aria-label={t('code.goTo.label')} className={`${FIELD} w-full`}
         onKeyDown={(e) => {
           if (e.key !== 'Enter') waiting.current = false
           if (e.key === 'ArrowDown') { e.preventDefault(); setPick((p) => Math.min(p + 1, (found?.length ?? 1) - 1)) }
@@ -55,9 +56,10 @@ export function GoToFile({ cluster, root, onOpen, onClose }:
           }
         }} />
       <div className="mt-2 max-h-[50vh] min-h-24 overflow-auto">
-        {found === null && <p className="flex items-center gap-2 py-4 text-sm text-dim"><Spinner size={14} /> Looking</p>}
+        {found === null && <p className="flex items-center gap-2 py-4 text-sm text-dim">
+          <Spinner size={14} /> {t('code.goTo.looking')}</p>}
         {error && <p className="py-4 text-sm text-bad">{error}</p>}
-        {found && !error && !found.length && <p className="py-4 text-sm text-dim">No file matches.</p>}
+        {found && !error && !found.length && <p className="py-4 text-sm text-dim">{t('code.goTo.none')}</p>}
         {found?.map((f, i) => (
           <button key={f.path} type="button" onClick={() => choose(f)} onMouseEnter={() => setPick(i)}
             className={`flex min-h-10 w-full items-center gap-2 border-b border-line px-2 text-left ${

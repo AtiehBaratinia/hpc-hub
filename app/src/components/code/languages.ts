@@ -1,6 +1,8 @@
 import { indentUnit, StreamLanguage, type StreamParser } from '@codemirror/language'
 import { EditorState, type Extension } from '@codemirror/state'
 
+import { t } from '../../i18n'
+
 export type LangId = 'python' | 'c' | 'cpp' | 'cuda' | 'markdown' | 'json' | 'yaml' | 'shell' | 'slurm' | 'fortran'
   | 'julia' | 'r' | 'matlab' | 'latex' | 'bibtex' | 'toml' | 'cmake' | 'ipynb' | 'makefile' | 'plain'
 
@@ -59,7 +61,7 @@ export function detect(path: string, text = ''): Lang {
     else if (/Rscript/.test(first)) id = 'r'
   }
   if (id === 'shell' && /^#SBATCH\b/m.test(head)) id = 'slurm'
-  return { id, name: NAMES[id], ...(id === 'ipynb' ? { readOnlyReason: 'Notebooks open read-only here. Use VS Code to edit them.' } : {}) }
+  return { id, name: NAMES[id], ...(id === 'ipynb' ? { readOnlyReason: t('code.languages.notebook') } : {}) }
 }
 
 const legacy = (p: Promise<StreamParser<unknown>>) => p.then((parser) => StreamLanguage.define(parser) as Extension)

@@ -1,6 +1,7 @@
 import { FolderSearch, PanelLeftClose } from 'lucide-react'
 import type { ReactNode } from 'react'
 
+import { t } from '../../../i18n'
 import type { Cluster, Session } from '../../../types/clusters'
 import { ClusterPicker } from '../../clusters/ClusterPicker'
 import { NotConnected } from '../../clusters/NotConnected'
@@ -19,13 +20,13 @@ export function TreePane({ cluster, active, session, root, home, current, switch
 }) {
   const connected = !!session?.connected
   return (
-    <aside aria-label="File tree" className="flex w-[260px] shrink-0 flex-col border-r border-line bg-window">
+    <aside aria-label={t('code.treePane.label')} className="flex w-[260px] shrink-0 flex-col border-r border-line bg-window">
       <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line px-2">
         <ClusterPicker />
         <span className="flex-1" />
-        <IconButton icon={FolderSearch} label={`Go to file (${MOD}P)`} small disabled={!connected || !root}
+        <IconButton icon={FolderSearch} label={t('code.treePane.goTo', { key: `${MOD}P` })} small disabled={!connected || !root}
           onClick={onGoTo} />
-        {onHide && <IconButton icon={PanelLeftClose} label="Hide files" small onClick={onHide} />}
+        {onHide && <IconButton icon={PanelLeftClose} label={t('code.treePane.hideFiles')} small onClick={onHide} />}
       </div>
       {!active ? <div className="grid flex-1 place-items-center"><Spinner size={20} /></div>
         : !connected ? <div className="min-h-0 flex-1 overflow-auto"><NotConnected cluster={active}

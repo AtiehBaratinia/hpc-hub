@@ -3,6 +3,7 @@ import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { EditorView, lineNumbers } from '@codemirror/view'
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react'
 
+import { t } from '../../i18n'
 import { isDark, onThemeChange } from '../../theme'
 
 export type DiffHandle = {
@@ -25,7 +26,7 @@ type Props = {
 function control(type: 'accept' | 'reject', action: (e: MouseEvent) => void): HTMLElement {
   const b = document.createElement('button')
   b.type = 'button'
-  b.textContent = type === 'accept' ? 'Accept' : 'Reject'
+  b.textContent = type === 'accept' ? t('code.diff.accept') : t('code.diff.reject')
   b.className = 'cm-hub-control ' + (type === 'accept' ? 'cm-hub-accept' : 'cm-hub-reject')
   b.onmousedown = (e) => e.preventDefault()  // keep focus where it is
   b.onclick = action

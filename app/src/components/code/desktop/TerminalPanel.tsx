@@ -1,6 +1,7 @@
 import { PanelRightClose, PanelRightOpen, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { t } from '../../../i18n'
 import { call } from '../../../rpc'
 import type { TmuxSession } from '../../../types/terminals'
 import type { Live } from '../../terminals/data'
@@ -40,8 +41,8 @@ export function TerminalPanel({ cluster, live, folder, name, home, sessions, hei
   useEffect(() => setNotify(toast), [toast])
   const { tabs } = useTabs()
   const panel = usePanelTabs(cluster, folder)
-  const mine = panel.keys.map((k) => tabs.find((t) => t.key === k)).filter((t) => t !== undefined)
-  const on = mine.find((t) => t.key === panel.current) ?? mine[mine.length - 1]
+  const mine = panel.keys.map((k) => tabs.find((x) => x.key === k)).filter((x) => x !== undefined)
+  const on = mine.find((x) => x.key === panel.current) ?? mine[mine.length - 1]
   // the list on the right can be hidden for a wider terminal; the ⌄ menu (RunningMenu) still switches terminals
   const [list, setList] = useState(listShown)
   const showList = (shown: boolean) => { rememberList(shown); setList(shown) }
@@ -52,12 +53,12 @@ export function TerminalPanel({ cluster, live, folder, name, home, sessions, hei
   }
 
   const start = (onNode: boolean) => {
-    const taken = new Set([...sessions.here.map((s) => s.title), ...mine.map((t) => t.title)])
+    const taken = new Set([...sessions.here.map((s) => s.title), ...mine.map((x) => x.title)])
     let title = name
     for (let n = 2; taken.has(title); n++) title = `${name} ${n}`
     openNew(cluster, { name: title, node: onNode, folder, color: '' })
       .then((key) => { panel.add(key); setTimeout(sessions.refresh, 2000) })
-      .catch((e: Error) => toast(`Couldn't open the terminal: ${e.message}`, { kind: 'error' }))
+      .catch((e: Error) => toast(t('code.terminal.couldNotOpen', { error: e.message }), { kind: 'error' }))
   }
   const node = live?.node ?? ''
 
@@ -74,7 +75,7 @@ export function TerminalPanel({ cluster, live, folder, name, home, sessions, hei
   const stop = (it: Item) => {
     if (it.tab) { close(it.key); panel.drop(it.key) }
     call('terminals.stop', { cluster, session: it.session, node: it.node, kind: it.kind })
-      .catch((e: Error) => toast(`Couldn't stop ${it.title}: ${e.message}`, { kind: 'error' }))
+      .catch((e: Error) => toast(t('code.terminal.couldNotStop', { name: it.title, error: e.message }), { kind: 'error' }))
       .finally(() => setTimeout(sessions.refresh, 500))
   }
 
@@ -98,31 +99,30 @@ export function TerminalPanel({ cluster, live, folder, name, home, sessions, hei
     window.addEventListener('pointerup', up)
   }
 
-  const openKeys = new Set(mine.map((t) => t.key))
+  const openKeys = new Set(mine.map((x) => x.key))
   const listed = sessions.listed
   // the list: this folder's terminals, the open ones among them, then ones opened from other folders
   const items: Item[] = [
     ...sessions.here.map((x) => {
       const key = tabKey(cluster, x.name)
       return { key, title: x.title, session: x.name, node: x.node, kind: x.kind, agent: x.agent, s: x,
-        tab: mine.find((t) => t.key === key) }
+        tab: mine.find((x) => x.key === key) }
     }),
-    ...mine.filter((t) => !sessions.here.some((x) => tabKey(cluster, x.name) === t.key)).map((t) => (
-      { key: t.key, title: t.title, session: t.session, node: t.node, kind: t.kind, agent: '', tab: t })),
+    ...mine.filter((m) => !sessions.here.some((x) => tabKey(cluster, x.name) === m.key)).map((m) => (
+      { key: m.key, title: m.title, session: m.session, node: m.node, kind: m.kind, agent: '', tab: m })),
   ]
   const pick = (it: Item) => (it.tab ? panel.pick(it.key) : it.s && open(it.s))
   let body: ReactNode = null
   if (!on) {
-    body = !live ? <Note>Connect to use terminals here.</Note>
+    body = !live ? <Note>{t('code.terminal.connect')}</Note>
       : !listed?.listing && listed?.error ? <Note>{listed.error}</Note>
       : !listed?.listing ? <div className="grid h-full place-items-center"><Spinner /></div>
-      : !listed.listing.has_tmux ? <Note>tmux is not installed on this cluster.</Note>
-      : items.length ? <Note>{list ? 'Pick a terminal on the right, or start a new one with +.'
-        : 'Pick a terminal in the ⌄ menu, or start a new one with +.'}</Note>
+      : !listed.listing.has_tmux ? <Note>{t('code.terminal.noTmux')}</Note>
+      : items.length ? <Note>{list ? t('code.terminal.pickRight') : t('code.terminal.pickMenu')}</Note>
       : (
         <div className="flex h-full flex-col items-center justify-center gap-3">
-          <span className="text-dim">Nothing running in {name}.</span>
-          <Button size="sm" kind="primary" onClick={() => start(Boolean(node))}><Plus size={14} /> New terminal</Button>
+          <span className="text-dim">{t('code.terminal.nothingIn', { name })}</span>
+          <Button size="sm" kind="primary" onClick={() => start(Boolean(node))}><Plus size={14} /> {t('code.terminal.new')}</Button>
         </div>
       )
   }
@@ -130,23 +130,23 @@ export function TerminalPanel({ cluster, live, folder, name, home, sessions, hei
   return (
     <div ref={box} style={{ height, maxHeight: 'calc(100% - 140px)' }}
       className="relative flex shrink-0 flex-col border-t border-line bg-window">
-      <div onPointerDown={drag} role="separator" aria-orientation="horizontal" aria-label="Resize the terminal"
+      <div onPointerDown={drag} role="separator" aria-orientation="horizontal" aria-label={t('code.terminal.resize')}
         className="absolute inset-x-0 -top-1 z-10 h-2 cursor-row-resize" />
       <div className="flex h-9 shrink-0 items-center gap-0.5 pr-1">
         <span className="flex-1 truncate px-4 text-xs font-semibold tracking-wide text-dim uppercase">
-          {on ? on.title : 'Terminal'}</span>
+          {on ? on.title : t('code.terminal.title')}</span>
         {items.length > 0 && <IconButton icon={list ? PanelRightClose : PanelRightOpen}
-          label={list ? 'Hide the list of terminals' : 'Show the list of terminals'} small
+          label={list ? t('code.terminal.hideList') : t('code.terminal.showList')} small
           onClick={() => showList(!list)} />}
-        <IconButton icon={Plus} label={`New terminal in ${name}`} small disabled={!live}
+        <IconButton icon={Plus} label={t('code.terminal.newIn', { name })} small disabled={!live}
           onClick={() => start(Boolean(node))} />
         <RunningMenu sessions={sessions} folder={folder} name={name} home={home} node={node} disabled={!live}
           openKeys={openKeys} cluster={cluster} onOpen={open} onNew={start} />
-        <IconButton icon={X} label={`Hide (${TOGGLE_KEY})`} small onClick={onHide} />
+        <IconButton icon={X} label={t('code.terminal.hide', { key: TOGGLE_KEY })} small onClick={onHide} />
       </div>
       <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1">
-          {mine.map((t) => <TerminalView key={t.key} tab={t} shown={t.key === on?.key} plain />)}
+          {mine.map((x) => <TerminalView key={x.key} tab={x} shown={x.key === on?.key} plain />)}
           {body}
         </div>
         {list && items.length > 0 && (
@@ -161,8 +161,8 @@ export function TerminalPanel({ cluster, live, folder, name, home, sessions, hei
                     sel ? 'bg-selected text-text' : 'text-dim hover:bg-hover hover:text-text'}`}>
                   <SessionIcon agent={it.agent} session={it.session} size={14} />
                   <span className={`min-w-0 flex-1 truncate ${it.tab?.ended ? 'line-through' : ''}`}>{it.title}</span>
-                  <span className="text-xs text-faint group-hover:hidden">{it.node || 'login'}</span>
-                  <button type="button" aria-label={`End ${it.title}`} title="End terminal"
+                  <span className="text-xs text-faint group-hover:hidden">{it.node || t('code.terminal.login')}</span>
+                  <button type="button" aria-label={t('code.terminal.end', { name: it.title })} title={t('code.terminal.endTerminal')}
                     onClick={(e) => { e.stopPropagation(); end(it) }}
                     className="hidden size-6 shrink-0 place-items-center rounded text-dim group-hover:grid
                       hover:bg-hover hover:text-bad"><Trash2 size={14} /></button>
@@ -173,9 +173,10 @@ export function TerminalPanel({ cluster, live, folder, name, home, sessions, hei
         )}
       </div>
       {ending && (
-        <AlertDialog title={`End ${ending.title}?`} keep="Cancel" act="End terminal"
+        <AlertDialog title={t('code.terminal.endTitle', { name: ending.title })} keep={t('common.cancel')}
+          act={t('code.terminal.endTerminal')}
           onClose={() => setEnding(null)} onAct={() => { const it = ending; setEnding(null); stop(it) }}>
-          <p>What is running in it stops, and its history is gone. Hiding the panel keeps it running instead.</p>
+          <p>{t('code.terminal.endNote')}</p>
         </AlertDialog>
       )}
     </div>

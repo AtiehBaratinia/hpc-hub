@@ -1,3 +1,4 @@
+import { t } from '../../../i18n'
 import { isDirty, type OpenFile } from '../store'
 import type { Look } from './StatusLine'
 
@@ -6,7 +7,8 @@ const DETAIL = `${ITEM} @max-[620px]:hidden`  // on a narrow editor the details 
 
 export function FileLook({ file, look, page = false }: { file: OpenFile; look: Look; page?: boolean }) {
   const dirty = isDirty(file)
-  const state = file.error ? '' : !file.writable ? (file.readonlyReason || 'Read-only') : dirty ? 'Not saved' : 'Saved'
+  const state = file.error ? '' : !file.writable ? (file.readonlyReason || t('code.fileLook.readOnly'))
+    : dirty ? t('code.fileLook.notSaved') : t('code.fileLook.saved')
   if (page) {
     return (
       <>
@@ -17,11 +19,11 @@ export function FileLook({ file, look, page = false }: { file: OpenFile; look: L
   }
   return (
     <>
-      {look.selected > 0 && <span className={DETAIL}>{look.selected} selected</span>}
-      <span className={`${ITEM} tnum`}>Line {look.line}, column {look.col}</span>
+      {look.selected > 0 && <span className={DETAIL}>{t('code.fileLook.selected', { n: look.selected })}</span>}
+      <span className={`${ITEM} tnum`}>{t('code.fileLook.lineColumn', { line: look.line, col: look.col })}</span>
       <span className={DETAIL}>{look.indent}</span>
       <span className={DETAIL}>{file.eol === 'crlf' ? 'CRLF' : 'LF'}</span>
-      <span className={DETAIL}>{file.lossy ? 'Not UTF-8' : 'UTF-8'}</span>
+      <span className={DETAIL}>{file.lossy ? t('code.fileLook.notUtf8') : 'UTF-8'}</span>
       {look.lang && <span className={`${ITEM} @max-[460px]:hidden`}>{look.lang}</span>}
       <span className={`${ITEM} ${dirty ? 'font-semibold text-text' : ''}`}>{state}</span>
     </>

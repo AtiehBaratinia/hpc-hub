@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 
+import { t } from '../../../i18n'
 import { call } from '../../../rpc'
 import type { OpenedFile } from '../../../types/code'
 import { AlertDialog } from '../../ui/AlertDialog'
@@ -22,7 +23,7 @@ export function useSave({ current, name, dropBanner, setDialog, close }: {
     const r = await saveFile(f.key, force)
     if (r.saved) { dropBanner(f.key); return true }
     if (r.conflict) conflict(f)
-    else toast(`Couldn't save ${f.name}: ${r.error}`, { kind: 'error' })
+    else toast(t('code.save.couldNotSave', { name: f.name, error: r.error }), { kind: 'error' })
     return false
   }
 
@@ -30,9 +31,9 @@ export function useSave({ current, name, dropBanner, setDialog, close }: {
     try {
       const theirs = await call<OpenedFile>('code.open', { cluster: f.cluster, path: f.path })
       const mine = f.text
-      setDialog(<CompareDialog title={`${f.name}: the cluster's version and yours`} path={f.path} base={theirs.text}
-        mine={mine} note="Changes in green are yours. Reject the ones you don't want, then use the result."
-        useLabel={after === 'merge' ? 'Use this' : 'Use this and save'} onClose={close}
+      setDialog(<CompareDialog title={t('code.save.compareTitle', { name: f.name })} path={f.path} base={theirs.text}
+        mine={mine} note={t('code.save.compareNote')}
+        useLabel={after === 'merge' ? t('code.save.useThis') : t('code.save.useThisAndSave')} onClose={close}
         onUse={async (text) => {
           await reloadFile(f.key)         // the cluster's version becomes the base…
           replaceText(f.key, text)        // …and your picked changes go on top
@@ -40,23 +41,25 @@ export function useSave({ current, name, dropBanner, setDialog, close }: {
           if (after === 'keep') await save()
         }} />)
     } catch (e) {
-      toast(`Couldn't read ${f.name}: ${(e as Error).message}`, { kind: 'error' })
+      toast(t('code.save.couldNotRead', { name: f.name, error: (e as Error).message }), { kind: 'error' })
     }
   }
 
   const takeTheirs = (f: OpenFile) => setDialog(
-    <AlertDialog title={`Throw away your edits to ${f.name}?`} keep="Keep editing" act={`Use ${name(f.cluster)}'s`}
+    <AlertDialog title={t('code.save.throwAway', { name: f.name })} keep={t('code.save.keepEditing')}
+      act={t('code.save.useTheirs', { cluster: name(f.cluster) })}
       onClose={close} onAct={() => { close(); void reloadFile(f.key); dropBanner(f.key) }}>
-      The file goes back to the version on {name(f.cluster)}.</AlertDialog>)
+      {t('code.save.backTo', { cluster: name(f.cluster) })}</AlertDialog>)
 
   function conflict(f: OpenFile) {
     setDialog(
-      <Dialog title={`${f.name} changed on ${name(f.cluster)}`} onClose={close} width={460} actions={<>
-        <Button onClick={() => { close(); void compare(f, 'keep') }}>Compare</Button>
-        <Button onClick={() => takeTheirs(f)}>Use {name(f.cluster)}'s</Button>
-        <Button onClick={() => { close(); void save(true) }}>Save mine</Button>
-      </>}>
-        <p className="text-dim">It changed while you were editing. Save mine writes over the cluster's version.</p>
+      <Dialog title={t('code.save.changedOn', { name: f.name, cluster: name(f.cluster) })} onClose={close} width={460}
+        actions={<>
+          <Button onClick={() => { close(); void compare(f, 'keep') }}>{t('code.save.compare')}</Button>
+          <Button onClick={() => takeTheirs(f)}>{t('code.save.useTheirs', { cluster: name(f.cluster) })}</Button>
+          <Button onClick={() => { close(); void save(true) }}>{t('code.save.saveMine')}</Button>
+        </>}>
+        <p className="text-dim">{t('code.save.conflictNote')}</p>
       </Dialog>)
   }
 

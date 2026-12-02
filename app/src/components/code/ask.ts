@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { AskContext, AskKind, AskRequest, AskResult, AskState, AskStatus } from '../../types/code'
 import { messageFor } from './agentMessage'
@@ -71,7 +72,7 @@ export async function startAsk(req: AskRequest): Promise<string> {
   const answer = await call<string | { id: string }>('code.ask_start', req)
   const id = typeof answer === 'string' ? answer : answer.id
   const status: AskStatus = { id, state: 'starting', kind: req.kind, agent: req.agent, path: req.path,
-    started: Math.floor(Date.now() / 1000), detail: 'Starting' }
+    started: Math.floor(Date.now() / 1000), detail: t('code.ask.state.starting') }
   changed([{ cluster: req.cluster, status, result: null, error: '', seen: false }, ...state.asks])
   return id
 }
@@ -80,7 +81,7 @@ export async function cancelAsk(id: string): Promise<void> {
   const a = getAsk(id)
   if (!a) return
   await call('code.ask_cancel', { cluster: a.cluster, id })
-  update(id, { status: { ...a.status, state: 'cancelled', detail: 'Stopped' } })
+  update(id, { status: { ...a.status, state: 'cancelled', detail: t('code.ask.state.cancelled') } })
 }
 
 /** The agent's answer and proposed changes; fetched once and kept. */

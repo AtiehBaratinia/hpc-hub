@@ -2,31 +2,33 @@ import { autocompletion, type Completion, type CompletionContext, type Completio
 import type { Extension } from '@codemirror/state'
 import { Decoration, type DecorationSet, type EditorView, MatchDecorator, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 
-/** The options people use most, with what they mean in plain words. */
-const SBATCH_FLAGS: { flag: string; info: string; value?: string }[] = [
-  { flag: 'job-name', info: 'Name shown in Jobs', value: 'myjob' },
-  { flag: 'partition', info: 'Queue to run in' },
-  { flag: 'time', info: 'Longest it may run (D-HH:MM:SS)', value: '01:00:00' },
-  { flag: 'mem', info: 'Memory for each node', value: '16G' },
-  { flag: 'mem-per-cpu', info: 'Memory for each core', value: '4G' },
-  { flag: 'cpus-per-task', info: 'Cores for each task', value: '4' },
-  { flag: 'ntasks', info: 'How many tasks (MPI ranks)', value: '1' },
-  { flag: 'ntasks-per-node', info: 'Tasks on each node', value: '1' },
-  { flag: 'nodes', info: 'How many nodes', value: '1' },
-  { flag: 'gres', info: 'GPUs and other devices', value: 'gpu:1' },
-  { flag: 'gpus', info: 'How many GPUs', value: '1' },
-  { flag: 'account', info: 'Group to bill' },
-  { flag: 'qos', info: 'Priority and billing' },
-  { flag: 'output', info: 'File for the output (%j is the job id)', value: '%x-%j.out' },
-  { flag: 'error', info: 'File for the errors', value: '%x-%j.err' },
-  { flag: 'array', info: 'Run as an array of jobs', value: '1-10' },
-  { flag: 'mail-type', info: 'When to send email', value: 'END,FAIL' },
-  { flag: 'mail-user', info: 'Where to send email' },
-  { flag: 'chdir', info: 'Folder to start in' },
-  { flag: 'constraint', info: 'Only nodes with this feature' },
-  { flag: 'exclusive', info: 'Whole nodes, not shared' },
-  { flag: 'dependency', info: 'Start after another job', value: 'afterok:' },
-]
+import { t, type TextKey } from '../../i18n'
+
+/** The options people use most, with what they mean in plain words (the text's key under code.slurm). */
+const SBATCH_FLAGS = [
+  { flag: 'job-name', info: 'code.slurm.jobName', value: 'myjob' },
+  { flag: 'partition', info: 'code.slurm.partition' },
+  { flag: 'time', info: 'code.slurm.time', value: '01:00:00' },
+  { flag: 'mem', info: 'code.slurm.mem', value: '16G' },
+  { flag: 'mem-per-cpu', info: 'code.slurm.memPerCpu', value: '4G' },
+  { flag: 'cpus-per-task', info: 'code.slurm.cpusPerTask', value: '4' },
+  { flag: 'ntasks', info: 'code.slurm.ntasks', value: '1' },
+  { flag: 'ntasks-per-node', info: 'code.slurm.ntasksPerNode', value: '1' },
+  { flag: 'nodes', info: 'code.slurm.nodes', value: '1' },
+  { flag: 'gres', info: 'code.slurm.gres', value: 'gpu:1' },
+  { flag: 'gpus', info: 'code.slurm.gpus', value: '1' },
+  { flag: 'account', info: 'code.slurm.account' },
+  { flag: 'qos', info: 'code.slurm.qos' },
+  { flag: 'output', info: 'code.slurm.output', value: '%x-%j.out' },
+  { flag: 'error', info: 'code.slurm.error', value: '%x-%j.err' },
+  { flag: 'array', info: 'code.slurm.array', value: '1-10' },
+  { flag: 'mail-type', info: 'code.slurm.mailType', value: 'END,FAIL' },
+  { flag: 'mail-user', info: 'code.slurm.mailUser' },
+  { flag: 'chdir', info: 'code.slurm.chdir' },
+  { flag: 'constraint', info: 'code.slurm.constraint' },
+  { flag: 'exclusive', info: 'code.slurm.exclusive' },
+  { flag: 'dependency', info: 'code.slurm.dependency', value: 'afterok:' },
+] satisfies { flag: string; info: TextKey; value?: string }[]
 
 const directive = new MatchDecorator({
   regexp: /^(#SBATCH)(\s+--?[\w-]+)?(=|\s+)?(\S*)/gm,
@@ -55,15 +57,15 @@ function source(partitions: () => string[]) {
     if (!/^#SBATCH\b/.test(before)) return null
     const part = before.match(/(?:--partition[=\s]|-p\s+)([\w-]*)$/)
     if (part) {
-      const options: Completion[] = partitions().map((p) => ({ label: p, type: 'enum', detail: 'queue' }))
+      const options: Completion[] = partitions().map((p) => ({ label: p, type: 'enum', detail: t('code.slurm.queue') }))
       return options.length ? { from: ctx.pos - part[1].length, options, validFor: /^[\w-]*$/ } : null
     }
     const flag = before.match(/--([\w-]*)$/)
     if (!flag) return null
     return {
       from: ctx.pos - flag[1].length,
-      options: SBATCH_FLAGS.map((f) => ({ label: f.flag, detail: f.info, type: 'property',
-        apply: f.flag === 'exclusive' ? f.flag : `${f.flag}=${f.value ?? ''}` })),
+      options: SBATCH_FLAGS.map((f: { flag: string; info: TextKey; value?: string }) => ({ label: f.flag,
+        detail: t(f.info), type: 'property', apply: f.flag === 'exclusive' ? f.flag : `${f.flag}=${f.value ?? ''}` })),
       validFor: /^[\w-]*$/,
     }
   }

@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 
+import { t } from '../../../i18n'
 import { isDirty, type OpenFile } from '../store'
 
 export function Tabs({ files, current, clusterName, onPick, onClose }: {
@@ -16,14 +17,16 @@ export function Tabs({ files, current, clusterName, onPick, onClose }: {
         const on = f.key === current
         const dirty = isDirty(f)
         return (
-          <div key={f.key} role="tab" aria-selected={on} title={`${clusterName(f.cluster)}: ${f.path}`}
+          <div key={f.key} role="tab" aria-selected={on}
+            title={t('code.files.where', { cluster: clusterName(f.cluster), path: f.path })}
             onClick={() => onPick(f.key)} onAuxClick={(e) => { if (e.button === 1) onClose(f.key) }}
             className={`group -mb-px flex h-9 max-w-[220px] shrink-0 cursor-pointer items-center gap-1.5 border-b-2 pr-1
               pl-3 text-sm transition-colors duration-90 ${on ? 'border-accent font-semibold'
               : 'border-transparent text-dim hover:bg-hover hover:text-text'}`}>
             <span className="truncate">{f.name}</span>
             {clusters.size > 1 && <span className="shrink-0 text-xs text-dim">{clusterName(f.cluster)}</span>}
-            <button type="button" aria-label={`Close ${f.name}`} onClick={(e) => { e.stopPropagation(); onClose(f.key) }}
+            <button type="button" aria-label={t('code.tabs.close', { name: f.name })}
+              onClick={(e) => { e.stopPropagation(); onClose(f.key) }}
               className="grid size-5 shrink-0 place-items-center rounded hover:bg-hover">
               {dirty ? <span className="size-2 rounded-full bg-text group-hover:hidden" /> : null}
               <X size={14} className={dirty ? 'hidden group-hover:block' : on ? '' : 'opacity-0 group-hover:opacity-100'} />

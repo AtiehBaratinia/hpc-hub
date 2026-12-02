@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react'
 
 import { useEvent } from '../../../hooks'
+import { t } from '../../../i18n'
 import { call } from '../../../rpc'
 import type { Transfer } from '../../../types/files'
 import { inTauri } from '../../app/platform'
@@ -17,22 +18,23 @@ export function useHere() {
   const early = useRef(new Map<string, Transfer>())  // ended before files.download answered with its id
   const asking = useRef(0)
 
-  const report = useCallback((t: Transfer, path: string) => {
-    if (t.error) {
-      toast(t.error === 'Cancelled' ? 'Download cancelled' : `Could not download ${fileOf(path)}: ${t.error}`)
+  const report = useCallback((x: Transfer, path: string) => {
+    if (x.error) {
+      toast(x.error === 'Cancelled' ? t('code.here.cancelled')
+        : t('code.here.couldNotDownload', { file: fileOf(path), error: x.error }))
       return
     }
     toast(savedMessage(path), {
-      action: { label: 'Show in folder',
-        run: () => { call('files.show_here', { path }).catch((e: Error) => toast(`Could not show it: ${e.message}`)) },
+      action: { label: t('code.here.showInFolder'),
+        run: () => { call('files.show_here', { path }).catch((e: Error) => toast(t('code.here.couldNotShow', { error: e.message }))) },
       } })
   }, [toast])
 
-  useEvent<Transfer>('transfer', (t) => {
-    if (!t.finished) return
-    const path = ours.current.get(t.id)
-    if (path !== undefined) { ours.current.delete(t.id); report(t, path) }
-    else if (asking.current > 0) early.current.set(t.id, t)
+  useEvent<Transfer>('transfer', (x) => {
+    if (!x.finished) return
+    const path = ours.current.get(x.id)
+    if (path !== undefined) { ours.current.delete(x.id); report(x, path) }
+    else if (asking.current > 0) early.current.set(x.id, x)
   })
 
   const download = useCallback(async (cluster: string, path: string) => {
@@ -40,24 +42,24 @@ export function useHere() {
     try {
       const got = await call<{ id: string; path: string }>('files.download',
         { cluster, remote_path: path, local_dir: await openFolder(cluster) })
-      const t = early.current.get(got.id)
-      if (t) report(t, got.path)
-      else { ours.current.set(got.id, got.path); toast(`Downloading ${fileOf(got.path)}…`) }
+      const x = early.current.get(got.id)
+      if (x) report(x, got.path)
+      else { ours.current.set(got.id, got.path); toast(t('code.here.downloading', { file: fileOf(got.path) })) }
     } catch (e) {
-      toast(`Could not download ${fileOf(path)}: ${(e as Error).message}`)
+      toast(t('code.here.couldNotDownload', { file: fileOf(path), error: (e as Error).message }))
     } finally {
       if (--asking.current === 0) early.current.clear()
     }
   }, [report, toast])
 
   const browse = useCallback(async (cluster: string, path: string) => {
-    toast(`Opening ${fileOf(path)} in the browser…`)
+    toast(t('code.here.opening', { file: fileOf(path) }))
     try {
       const here = await call<string>('terminals.page', { cluster, path })
       if (inTauri) await openHere(here)
       else toast(savedMessage(here))
     } catch (e) {
-      toast(`Could not open ${fileOf(path)}: ${(e as Error).message ?? e}`)
+      toast(t('code.here.couldNotOpen', { file: fileOf(path), error: (e as Error).message ?? String(e) }))
     }
   }, [toast])
 

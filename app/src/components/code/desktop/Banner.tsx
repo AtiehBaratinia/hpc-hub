@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 
+import { t } from '../../../i18n'
 import { Button } from '../../ui/Button'
 import type { Draft } from '../drafts'
 import type { OpenFile } from '../store'
@@ -21,27 +22,27 @@ export function BannerRow({ file, banner, clusterName, onDismiss, onReload, onCo
   let text: string
   let actions: ReactNode
   if (banner.kind === 'changed') {
-    text = `${file.name} changed on ${clusterName} while you were editing it.`
-    actions = <><Button size="sm" onClick={onCompare}>Compare</Button>
-      <Button size="sm" onClick={onReload}>Use {clusterName}'s</Button>
-      <Button size="sm" onClick={onSaveAgain}>Save mine</Button></>
+    text = t('code.banner.changed', { name: file.name, cluster: clusterName })
+    actions = <><Button size="sm" onClick={onCompare}>{t('code.banner.compare')}</Button>
+      <Button size="sm" onClick={onReload}>{t('code.banner.useTheirs', { cluster: clusterName })}</Button>
+      <Button size="sm" onClick={onSaveAgain}>{t('code.banner.saveMine')}</Button></>
   } else if (banner.kind === 'agent') {
-    text = `${banner.agent} changed ${file.name}.`
-    actions = <><Button size="sm" kind="ghost" onClick={() => onUndo(banner.before)}>Undo</Button>
-      <Button size="sm" onClick={onDismiss}>Keep</Button></>
+    text = t('code.banner.agent', { agent: banner.agent, name: file.name })
+    actions = <><Button size="sm" kind="ghost" onClick={() => onUndo(banner.before)}>{t('code.banner.undo')}</Button>
+      <Button size="sm" onClick={onDismiss}>{t('code.banner.keep')}</Button></>
   } else if (banner.kind === 'deleted') {
-    text = `${file.name} is gone from ${clusterName}.`
-    actions = <><Button size="sm" kind="ghost" onClick={onDismiss}>Hide</Button>
-      <Button size="sm" onClick={onSaveAgain}>Save it again</Button></>
+    text = t('code.banner.deleted', { name: file.name, cluster: clusterName })
+    actions = <><Button size="sm" kind="ghost" onClick={onDismiss}>{t('common.hide')}</Button>
+      <Button size="sm" onClick={onSaveAgain}>{t('code.banner.saveAgain')}</Button></>
   } else {
     const d = banner.draft
-    text = banner.stale ? `You have edits from ${time(d.at)}, made on an older version of ${file.name}.`
-      : `You have unsaved edits from ${time(d.at)}.`
+    text = banner.stale ? t('code.banner.staleDraft', { time: time(d.at), name: file.name })
+      : t('code.banner.draft', { time: time(d.at) })
     actions = banner.stale
-      ? <><Button size="sm" kind="ghost" onClick={() => onDiscardDraft(d)}>Discard</Button>
-          <Button size="sm" onClick={() => onCompareDraft(d)}>Compare</Button></>
-      : <><Button size="sm" kind="ghost" onClick={() => onDiscardDraft(d)}>Discard</Button>
-          <Button size="sm" kind="primary" onClick={() => onRestore(d)}>Restore</Button></>
+      ? <><Button size="sm" kind="ghost" onClick={() => onDiscardDraft(d)}>{t('code.banner.discard')}</Button>
+          <Button size="sm" onClick={() => onCompareDraft(d)}>{t('code.banner.compare')}</Button></>
+      : <><Button size="sm" kind="ghost" onClick={() => onDiscardDraft(d)}>{t('code.banner.discard')}</Button>
+          <Button size="sm" kind="primary" onClick={() => onRestore(d)}>{t('code.banner.restore')}</Button></>
   }
   return (
     <div role="status" className="flex shrink-0 items-center gap-2 border-b border-line bg-soft px-4 py-1.5">

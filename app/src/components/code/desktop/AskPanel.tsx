@@ -1,6 +1,7 @@
 import { ArrowLeft, Sparkles, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
+import { t } from '../../../i18n'
 import { useGo } from '../../../nav'
 import { call } from '../../../rpc'
 import type { AskContext, AskKind } from '../../../types/code'
@@ -17,8 +18,9 @@ import { Result } from '../Result'
 import { languageFor, useLanguages } from './lang'
 
 const LOG = /\.(out|err|log)$/i
-const SHOWN: Record<string, string> = { starting: 'Starting', waiting_for_node: 'Waiting', running: 'Running',
-  done: 'Answer ready', failed: "Didn't finish", cancelled: 'Stopped' }
+const SHOWN = { starting: 'code.ask.state.starting', waiting_for_node: 'code.ask.state.waiting',
+  running: 'code.ask.state.running', done: 'code.ask.state.done', failed: 'code.ask.state.failed',
+  cancelled: 'code.ask.state.cancelled' } as const
 
 /** Ask an agent about the open file, follow the answer, and find earlier asks on this cluster. */
 export function AskPanel({ context, kind, logText, askId, onAsk, onOpenFile, onClose }: {
@@ -51,13 +53,13 @@ export function AskPanel({ context, kind, logText, askId, onAsk, onOpenFile, onC
   }, [cluster])
 
   const errorSources: ErrorSource[] = context && LOG.test(context.path)
-    ? [{ label: 'The end of this file', load: async () => logText().split('\n').slice(-80).join('\n') }] : []
+    ? [{ label: t('code.ask.endOfFile'), load: async () => logText().split('\n').slice(-80).join('\n') }] : []
   const mine = asks.filter((a) => !cluster || a.cluster === cluster)
 
   // a question sent to an agent already running: its answer comes in its terminal, so show that
   const sent = (to: RunningAgent) => {
     const s = sessions.find((x) => x.name === to.session)
-    toast(`Sent to ${to.label}`)
+    toast(t('code.ask.sentTo', { name: to.label }))
     if (s) openSession(to.cluster, s)
     go('terminals')
   }
@@ -69,12 +71,12 @@ export function AskPanel({ context, kind, logText, askId, onAsk, onOpenFile, onC
   }
 
   return (
-    <aside aria-label="Ask an agent" className="flex w-[380px] shrink-0 flex-col border-l border-line bg-window">
+    <aside aria-label={t('code.ask.title')} className="flex w-[380px] shrink-0 flex-col border-l border-line bg-window">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line pr-1 pl-3">
-        {askId ? <IconButton icon={ArrowLeft} label="All asks" small onClick={() => onAsk(null)} />
+        {askId ? <IconButton icon={ArrowLeft} label={t('code.ask.allAsks')} small onClick={() => onAsk(null)} />
           : <Sparkles size={16} className="text-dim" />}
-        <h2 className="flex-1 font-semibold">{askId ? 'Answer' : 'Ask an agent'}</h2>
-        <IconButton icon={X} label="Close the Ask panel" small onClick={onClose} />
+        <h2 className="flex-1 font-semibold">{askId ? t('code.ask.answer') : t('code.ask.title')}</h2>
+        <IconButton icon={X} label={t('code.ask.close')} small onClick={onClose} />
       </div>
       <div className="min-h-0 flex-1 overflow-auto px-4 py-4">
         {askId ? (
@@ -84,11 +86,11 @@ export function AskPanel({ context, kind, logText, askId, onAsk, onOpenFile, onC
             context={context} kind={kind} errorSources={errorSources} running={running}
             fileKey={`${context.cluster}:${context.path}`} onStarted={(id) => onAsk(id)} onSent={sent} />
         ) : (
-          <p className="text-sm text-dim">Open a file, then ask about it or about the lines you select.</p>
+          <p className="text-sm text-dim">{t('code.ask.openFirst')}</p>
         )}
         {!askId && mine.length > 0 && (
           <section className="-mx-4 mt-6 flex flex-col">
-            <h3 className="px-4 pb-1.5 text-xs font-semibold tracking-wide text-dim uppercase">Earlier asks</h3>
+            <h3 className="px-4 pb-1.5 text-xs font-semibold tracking-wide text-dim uppercase">{t('code.ask.earlier')}</h3>
             {mine.map((a) => (
               <button key={a.status.id} type="button" onClick={() => onAsk(a.status.id)}
                 className="flex min-h-11 items-center gap-2 border-b border-line px-4 py-1.5 text-left first-of-type:border-t
@@ -97,8 +99,9 @@ export function AskPanel({ context, kind, logText, askId, onAsk, onOpenFile, onC
                 <span className="min-w-0 flex-1 truncate text-sm">
                   {agentName(a.status.agent)} · {a.status.path.split('/').pop()}</span>
                 <StatusPill state={a.status.state === 'done' ? 'Completed' : a.status.state === 'failed' ? 'Failed'
-                  : a.status.state === 'cancelled' ? 'Cancelled' : 'Running'}>{SHOWN[a.status.state]}</StatusPill>
-                {!isRunning(a) && !a.seen && <span className="size-2 shrink-0 rounded-full bg-accent" aria-label="New" />}
+                  : a.status.state === 'cancelled' ? 'Cancelled' : 'Running'}>{t(SHOWN[a.status.state])}</StatusPill>
+                {!isRunning(a) && !a.seen
+                  && <span className="size-2 shrink-0 rounded-full bg-accent" aria-label={t('code.ask.new')} />}
               </button>
             ))}
           </section>

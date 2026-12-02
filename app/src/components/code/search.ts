@@ -3,6 +3,8 @@ import { closeSearchPanel, findNext, findPrevious, getSearchQuery, openSearchPan
 import type { Extension } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 
+import { t, tn } from '../../i18n'
+
 export type Find = {
   text: string
   replace?: string
@@ -64,10 +66,11 @@ export function countFind(view: EditorView): FindCount {
 
 /** "3 of 12", "12 matches", "No matches", for the bar. */
 export function countText(c: FindCount): string {
-  if (c.invalid) return 'Not a valid pattern'
-  if (!c.total) return 'No matches'
+  if (c.invalid) return t('code.search.invalid')
+  if (!c.total) return t('code.search.none')
   const total = c.capped ? `${LIMIT}+` : String(c.total)
-  return c.index ? `${c.index} of ${total}` : c.total === 1 ? '1 match' : `${total} matches`
+  return c.index ? t('code.search.of', { index: c.index, total })
+    : c.capped ? t('code.search.capped', { total }) : tn('code.search.matches', c.total)
 }
 
 export const findNextMatch = (view: EditorView) => findNext(view)

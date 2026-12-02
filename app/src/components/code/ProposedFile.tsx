@@ -2,6 +2,7 @@ import type { Extension } from '@codemirror/state'
 import { FilePlus2 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 
+import { t, tn } from '../../i18n'
 import { call } from '../../rpc'
 import type { ProposedFile } from '../../types/code'
 import { AGENT_NAMES as AGENTS } from './ask'
@@ -25,7 +26,7 @@ export function ProposedFileView({ cluster, file, agent, languageFor, onOpenFile
   const [state, setState] = useState<'' | 'busy' | 'saved' | 'applied'>('')
   const [problem, setProblem] = useState('')
   const name = file.path.split('/').pop()
-  const who = AGENTS[agent] ?? 'The agent'
+  const who = AGENTS[agent] ?? t('code.proposed.theAgent')
 
   async function apply(save: boolean) {
     const text = handle.current?.text() ?? file.proposed
@@ -47,7 +48,7 @@ export function ProposedFileView({ cluster, file, agent, languageFor, onOpenFile
         if (r.saved) setState('saved')
         else {
           setState('applied')
-          setProblem(r.conflict ? `${name} changed on the cluster. It's in the editor, not saved.` : r.error)
+          setProblem(r.conflict ? t('code.proposed.changedOnCluster', { name: name ?? '' }) : r.error)
         }
       }
       onOpenFile?.(cluster, file.path)
@@ -62,27 +63,28 @@ export function ProposedFileView({ cluster, file, agent, languageFor, onOpenFile
       <div className="flex items-center gap-2">
         {file.is_new && <FilePlus2 size={16} className="text-accent-text" />}
         <p className="min-w-0 flex-1 truncate font-semibold">
-          {file.is_new ? `New file ${file.path}` : `${who} suggests ${left === 1 ? 'a change' : `${left} changes`} to ${name}`}
+          {file.is_new ? t('code.proposed.newFile', { path: file.path })
+            : tn('code.proposed.suggests', left, { who, name: name ?? '' })}
         </p>
       </div>
-      {changedSince && <p className="text-sm text-dim">You changed {name} since you asked. This compares with your version.</p>}
+      {changedSince && <p className="text-sm text-dim">{t('code.proposed.changedSince', { name: name ?? '' })}</p>}
       <Diff original={base} proposed={file.proposed} isNew={file.is_new} extensions={extensions} handle={handle}
         onChange={(_t, n) => setLeft(n)} />
-      {state === 'saved' && <p className="text-sm text-ok">Saved on the cluster.</p>}
-      {state === 'applied' && !problem && <p className="text-sm text-dim">In the editor. Save when you're ready.</p>}
+      {state === 'saved' && <p className="text-sm text-ok">{t('code.proposed.saved')}</p>}
+      {state === 'applied' && !problem && <p className="text-sm text-dim">{t('code.proposed.inEditor')}</p>}
       {problem && <p className="text-sm text-bad">{problem}</p>}
       {state !== 'saved' && (
         <div className="flex flex-wrap gap-2">
           {!file.is_new && (
             <>
               <button type="button" className={SECONDARY} disabled={state === 'busy' || left === 0}
-                onClick={() => handle.current?.rejectAll()}>Reject all</button>
+                onClick={() => handle.current?.rejectAll()}>{t('code.proposed.rejectAll')}</button>
               <button type="button" className={SECONDARY} disabled={state === 'busy'}
-                onClick={() => void apply(false)}>Put in editor</button>
+                onClick={() => void apply(false)}>{t('code.proposed.putInEditor')}</button>
             </>
           )}
           <button type="button" className={PRIMARY} disabled={state === 'busy'} onClick={() => void apply(true)}>
-            {file.is_new ? 'Add file' : left > 0 ? 'Accept and save' : 'Save'}
+            {file.is_new ? t('code.proposed.addFile') : left > 0 ? t('code.proposed.acceptAndSave') : t('common.save')}
           </button>
         </div>
       )}

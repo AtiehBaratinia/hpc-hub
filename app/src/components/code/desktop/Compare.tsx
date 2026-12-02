@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 
+import { t } from '../../../i18n'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
 import { Diff, type DiffHandle } from '../Diff'
@@ -22,8 +23,8 @@ export function CompareDialog({ title, path, base, mine, note, useLabel, onUse, 
   const [left, setLeft] = useState(-1)
   return (
     <Dialog title={title} onClose={onClose} width={900} actions={<>
-      <Button kind="ghost" onClick={onClose}>Cancel</Button>
-      <Button disabled={left === 0} onClick={() => handle.current?.rejectAll()}>Keep the cluster's</Button>
+      <Button kind="ghost" onClick={onClose}>{t('common.cancel')}</Button>
+      <Button disabled={left === 0} onClick={() => handle.current?.rejectAll()}>{t('code.compare.keepClusters')}</Button>
       <Button kind="primary" onClick={() => { onUse(handle.current?.text() ?? mine); onClose() }}>{useLabel}</Button>
     </>}>
       <p className="mb-3 text-sm text-dim">{note}</p>

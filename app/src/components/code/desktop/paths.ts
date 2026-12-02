@@ -1,3 +1,4 @@
+import { t } from '../../../i18n'
 import type { Project } from '../../../types/projects'
 
 /** path is folder or a file or folder in it. */
@@ -8,4 +9,4 @@ export const inside = (path: string, folder: string) =>
 export const tilde = (path: string, home: string) => (home && inside(path, home) ? '~' + path.slice(home.length) : path)
 
 export const folderName = (path: string, home: string, projects: Project[]) =>
-  projects.find((p) => p.path === path)?.name ?? (path === home ? 'Home' : path.split('/').filter(Boolean).pop() ?? '/')
+  projects.find((p) => p.path === path)?.name ?? (path === home ? t('code.paths.home') : path.split('/').filter(Boolean).pop() ?? '/')

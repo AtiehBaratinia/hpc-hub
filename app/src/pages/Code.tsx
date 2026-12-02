@@ -51,6 +51,7 @@ import { FolderPicker } from '../components/projects/FolderPicker'
 import { AlertDialog } from '../components/ui/AlertDialog'
 import { IconButton } from '../components/ui/IconButton'
 import { useToast } from '../components/useToast'
+import { t } from '../i18n'
 import { useGo, usePageParams } from '../nav'
 import { call } from '../rpc'
 import type { AskKind } from '../types/code'
@@ -147,9 +148,10 @@ export function Code() {
     const f = getFile(key)
     if (!f) return
     if (!isDirty(f)) { closeFile(key); dropBanner(key); return }
-    setDialog(<AlertDialog title={`Close ${f.name} without saving?`} keep="Keep it open" act="Close without saving"
+    setDialog(<AlertDialog title={t('code.page.closeUnsaved', { name: f.name })} keep={t('code.page.keepOpen')}
+      act={t('code.page.closeWithoutSaving')}
       onClose={close} onAct={() => { close(); closeFile(key); dropBanner(key); void discardDraft(f.cluster, f.path) }}>
-      Your edits are lost.</AlertDialog>)
+      {t('code.page.editsLost')}</AlertDialog>)
   }
 
   // Closing the project closes its files (asking first about unsaved ones) and its terminal tabs; then next opens
@@ -164,16 +166,16 @@ export function Code() {
       setRoot(next)
     }
     if (!unsaved.length) return finish()
-    setDialog(<AlertDialog title={`Close ${project} without saving?`} keep="Keep it open" act="Close without saving"
-      onClose={close} onAct={() => { close(); finish() }}>
-      Your edits to {andList(unsaved.map((f) => f.name))} are lost.</AlertDialog>)
+    setDialog(<AlertDialog title={t('code.page.closeUnsaved', { name: project })} keep={t('code.page.keepOpen')}
+      act={t('code.page.closeWithoutSaving')} onClose={close} onAct={() => { close(); finish() }}>
+      {t('code.page.editsToLost', { names: andList(unsaved.map((f) => f.name)) })}</AlertDialog>)
   }
   const openProject = (path: string) => { if (path !== root) closeProject(path) }
   const browse = () => active && setDialog(
     <FolderPicker cluster={{ id: cluster, name: active.name, connected }} start={root || '~'} onClose={close}
       projects={places.projects.map((p) => ({ label: p.name, path: p.path }))} onPick={openProject} />)
   const switcher = (
-    <Switcher name={project || 'Open a project'} open={root} home={places.home} projects={places.projects}
+    <Switcher name={project || t('code.page.openProject')} open={root} home={places.home} projects={places.projects}
       recent={places.recent} onOpen={openProject} onBrowse={browse} onClose={root ? () => closeProject() : undefined} />
   )
 
@@ -182,9 +184,10 @@ export function Code() {
     if (isDirty(file) && !(await save())) return
     try {
       const r = await call<{ job_id: string }>('jobs.submit', { cluster: file.cluster, path: file.path })
-      toast(`Submitted job ${r.job_id}`, { action: { label: 'Open Jobs', run: () => go('jobs', { cluster: file.cluster }) } })
+      toast(t('code.page.submitted', { id: r.job_id }),
+        { action: { label: t('code.page.openJobs'), run: () => go('jobs', { cluster: file.cluster }) } })
     } catch (e) {
-      toast(`Couldn't submit: ${(e as Error).message}`, { kind: 'error' })
+      toast(t('code.page.couldNotSubmit', { error: (e as Error).message }), { kind: 'error' })
     }
   }
 
@@ -236,7 +239,7 @@ export function Code() {
   const onLanguage = (l: Lang) => {
     setLang(l)
     const ind = file ? detectIndent(file.text, l.id) : { tabs: false, size: 4 }
-    setLook((x) => ({ ...x, lang: l.name, indent: ind.tabs ? 'Tabs' : `Spaces: ${ind.size}` }))
+    setLook((x) => ({ ...x, lang: l.name, indent: ind.tabs ? t('code.page.tabs') : t('code.page.spaces', { n: ind.size }) }))
   }
 
   const banner = file ? banners[file.key] : undefined
@@ -250,7 +253,7 @@ export function Code() {
         onOther={(p) => go('files', { cluster, path: parentDir(p) })}
         onBrowse={(p) => void toHere('browse', cluster, p)} onDownload={(p) => void toHere('download', cluster, p)} />
         : <div className="flex shrink-0 flex-col items-center border-r border-line px-1 py-2">
-            <IconButton icon={PanelLeftOpen} label="Show files" onClick={() => setTree(true)} />
+            <IconButton icon={PanelLeftOpen} label={t('code.page.showFiles')} onClick={() => setTree(true)} />
           </div>}
 
       <section className="flex min-w-0 flex-1 flex-col">
@@ -270,14 +273,15 @@ export function Code() {
           onCompare={() => void compare(file, 'merge')}
           onUndo={async (before) => {
             const ok = await undoAgentChange(file.key, before)
-            if (!ok) toast(`${file.name} changed again, so nothing was undone`)
+            if (!ok) toast(t('code.page.changedAgain', { name: file.name }))
             dropBanner(file.key)
           }}
           onSaveAgain={() => { dropBanner(file.key); void save(true) }}
           onRestore={(d) => { replaceText(file.key, d.text); dropBanner(file.key) }}
-          onCompareDraft={(d) => setDialog(<CompareDialog title={`${file.name}: your edits from ${time(d.at)}`}
-            path={file.path} base={file.text} mine={d.text} useLabel="Put in editor" onClose={close}
-            note="These edits were made on an older version. Pick the ones to keep."
+          onCompareDraft={(d) => setDialog(<CompareDialog
+            title={t('code.page.draftTitle', { name: file.name, time: time(d.at) })}
+            path={file.path} base={file.text} mine={d.text} useLabel={t('code.page.putInEditor')} onClose={close}
+            note={t('code.page.draftNote')}
             onUse={(text) => { replaceText(file.key, text); dropBanner(file.key) }} />)}
           onDiscardDraft={(d) => { void discardDraft(d.cluster, d.path); dropBanner(file.key) }} />}
         {file && <SizeHint advice={size.advice} onFix={(fix) => {
@@ -287,7 +291,7 @@ export function Code() {
         }} />}
         {file && !file.writable && !file.loading && !file.error && !file.viewer && (
           <p className="shrink-0 border-b border-line bg-window px-4 py-1.5 text-sm text-dim">
-            Read-only: {file.readonlyReason || 'this file can\'t be changed here'}.</p>
+            {t('code.page.readOnly', { reason: file.readonlyReason || t('code.page.cantChange') })}</p>
         )}
         {file && find !== null && <FindBar view={() => handle.current?.view() ?? null} editable={file.writable}
           start={find} onClose={() => { setFind(null); handle.current?.focus() }} />}

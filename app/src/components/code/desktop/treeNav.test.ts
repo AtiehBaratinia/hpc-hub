@@ -90,11 +90,12 @@ describe('PDFs and pictures open on the Code page', () => {
 
 describe("the tree's toolbar", () => {
   it('has Upload, New folder, Refresh and a hidden files eye that says when it is on', () => {
-    for (const l of ['label="Upload files here"', 'label="New folder"', 'label="Refresh"', 'aria-label="Show hidden files"'])
+    for (const l of ["label={t('code.treeBar.upload')}", "label={t('code.treeBar.newFolder')}", "label={t('common.refresh')}",
+      "aria-label={t('code.treeBar.showHidden')}"])
       expect(bar).toContain(l)
     expect(bar).toContain('aria-pressed={hidden}')
     expect(bar).toContain('{hidden ? <Eye size={16} /> : <EyeOff size={16} />}')
-    expect(tree).toContain('aria-label="Up one level"')
+    expect(tree).toContain("aria-label={t('code.tree.up')}")
   })
 })
 

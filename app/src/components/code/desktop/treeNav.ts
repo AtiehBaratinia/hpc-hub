@@ -1,6 +1,7 @@
 // 2026-12-01, owner: the Code page's file tree should work like Colab's Files pane. Go up a folder with "..", see
 // where you are, follow the file you open (a PDF opened and the tree "didn't change"), and right-click any file or
 // folder to copy, download and more.
+import { t, tn } from '../../../i18n'
 import type { Entry } from '../../../types/files'
 import type { MenuItem } from '../../files/ContextMenu'
 import { isDir, isText, kind, parent } from '../../files/format'
@@ -55,12 +56,14 @@ export type TreeActions = {
  *  page's menu, less what belongs to that page (Edit in Code, VS Code), with the tree's own Open first. */
 export function treeMenu(path: string, entry: Entry | null, canPaste: boolean, a: TreeActions): MenuItem[][] {
   const files = menuFor(entry, canPaste, { ...a, edit: () => {} })
-  if (!entry) return [[{ label: 'New file…', onClick: a.newFile }, ...files[0]], ...files.slice(1)]
-  const here = [{ label: 'New file…', onClick: a.newFile }, { label: 'New folder…', onClick: a.newFolder },
-    { label: 'Upload files here…', onClick: a.upload },
-    ...(canPaste ? [{ label: 'Paste here', onClick: a.paste }] : [])]
-  const first = isDir(entry) ? [{ label: "Open as the tree's folder", onClick: a.root }]
-    : [{ label: 'Open', onClick: a.open }, ...(isPage(path) ? [{ label: 'Open in browser', onClick: a.browse }] : [])]
+  const newFile = { label: t('code.treeMenu.newFileMenu'), onClick: a.newFile }
+  if (!entry) return [[newFile, ...files[0]], ...files.slice(1)]
+  const here = [newFile, { label: t('code.files.menu.newFolder'), onClick: a.newFolder },
+    { label: t('code.files.menu.uploadHere'), onClick: a.upload },
+    ...(canPaste ? [{ label: t('code.files.menu.pasteHere'), onClick: a.paste }] : [])]
+  const first = isDir(entry) ? [{ label: t('code.treeMenu.openAsRoot'), onClick: a.root }]
+    : [{ label: t('common.open'), onClick: a.open },
+      ...(isPage(path) ? [{ label: t('code.treeMenu.openInBrowser'), onClick: a.browse }] : [])]
   return [first, isDir(entry) ? here : [], ...files.slice(1)]
 }
 
@@ -88,9 +91,10 @@ export type ManyActions = { download: () => void; zip: () => void; copy: () => v
 /** The menu on several picked items: the Files page's, with Make a zip of them all. */
 export function manyMenu(count: number, a: ManyActions): MenuItem[][] {
   return [
-    [{ label: `Download ${count} items`, onClick: a.download }, { label: `Make a zip of ${count} items…`, onClick: a.zip },
-      { label: 'Copy, then paste on any cluster', onClick: a.copy },
-      { label: 'Move, then paste in another folder', onClick: a.move }],
-    [{ label: `Delete ${count} items…`, onClick: a.delete, danger: true }],
+    [{ label: tn('code.files.menu.downloadMany', count), onClick: a.download },
+      { label: tn('code.treeMenu.zipMany', count), onClick: a.zip },
+      { label: t('code.files.menu.copyThenPaste'), onClick: a.copy },
+      { label: t('code.files.menu.moveThenPaste'), onClick: a.move }],
+    [{ label: tn('code.files.menu.deleteMany', count), onClick: a.delete, danger: true }],
   ]
 }

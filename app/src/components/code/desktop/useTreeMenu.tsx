@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { useCallback, useState, type MouseEvent, type ReactNode } from 'react'
 
+import { t, tn, tx } from '../../../i18n'
 import { call } from '../../../rpc'
 import type { Clip, Entry } from '../../../types/files'
 import { useActiveCluster } from '../../clusters/active'
@@ -41,7 +42,7 @@ export function useTreeMenu({ cluster, root, load, expand, forget, upload, lande
   const { downloadAll } = useLocalFiles(cluster, here)
   const [dialog, setDialog] = useState<ReactNode>(null)
   const close = useCallback(() => setDialog(null), [])
-  const failed = (e: Error) => toast(`Failed: ${e.message}`)
+  const failed = (e: Error) => toast(t('code.files.ops.failed', { error: e.message }))
   // where Paste goes: the folder right-clicked (a file: its folder), else the tree's folder
   const into = menu ? (menu.entry && !isDir(menu.entry) ? parent(menu.path) : menu.path) : root
 
@@ -49,13 +50,14 @@ export function useTreeMenu({ cluster, root, load, expand, forget, upload, lande
     const dir = into
     call<{ id: string }>('files.copy', { src_cluster: c.cluster, src_path: c.path, dst_cluster: cluster, dst_dir: dir,
       skip, how, folder: c.folder, total })
-      .then(({ id }) => { landed(id, dir); expand(dir); toast(`Copying ${c.name} to ${basename(dir)}…`) })
-      .catch((e: Error) => toast(`Could not start: ${e.message}`))
+      .then(({ id }) => { landed(id, dir); expand(dir); toast(t('code.treeMenu.copying', { name: c.name, dir: basename(dir) })) })
+      .catch((e: Error) => toast(t('code.files.ops.couldNotStart', { error: e.message })))
   }
   const moveInto = (paths: string[], folder: string) => {
     call<string[]>('files.move', { cluster, paths, folder })
       .then((why) => {
-        toast(why.length ? `Not moved: ${why.join('; ')}` : `Moved ${paths.map(basename).join(', ')} to ${basename(folder)}`)
+        toast(why.length ? t('code.files.ops.notMoved', { why: why.join('; ') })
+          : t('code.files.ops.moved', { what: paths.map(basename).join(', '), dir: basename(folder) }))
         paths.forEach(forget)
         new Set([folder, ...paths.map(parent)]).forEach(load)
         expand(folder)
@@ -66,19 +68,23 @@ export function useTreeMenu({ cluster, root, load, expand, forget, upload, lande
     usePaste({ cluster, here, path: into, connected, sessions, start, moveInto, setDialog, close })
 
   const newFolder = (dir: string) => setDialog(
-    <NameDialog title="New folder" action="Create" onClose={close}
+    <NameDialog title={t('code.files.ops.newFolder')} action={t('code.files.ops.create')} onClose={close}
       onDone={(n) => call('files.mkdir', { cluster, path: dir, name: n })
-        .then(() => { toast(`Created ${n}`); load(dir); expand(dir) }).catch(failed)} />)
+        .then(() => { toast(t('code.files.ops.created', { name: n })); load(dir); expand(dir) }).catch(failed)} />)
   const newFile = (dir: string) => setDialog(
-    <NameDialog title="New file" action="Create" onClose={close}
+    <NameDialog title={t('code.treeMenu.newFile')} action={t('code.files.ops.create')} onClose={close}
       onDone={(n) => {
         const path = `${dir.replace(/\/+$/, '')}/${n}`
         call('code.new_file', { cluster, path })
-          .then(() => { toast(`Created ${n}`); load(dir); expand(dir); open(path, { name: n, kind: 'f', size: 0, mtime: 0 }) })
+          .then(() => {
+            toast(t('code.files.ops.created', { name: n })); load(dir); expand(dir)
+            open(path, { name: n, kind: 'f', size: 0, mtime: 0 })
+          })
           .catch(failed)
       }} />)
   const uploadInto = (dir: string) => {
-    pickFiles(`Upload to ${here}:${dir}`).then((paths) => { if (paths.length) { upload(paths, dir); expand(dir) } })
+    pickFiles(t('code.files.ops.uploadTo', { cluster: here, dir }))
+      .then((paths) => { if (paths.length) { upload(paths, dir); expand(dir) } })
       .catch(failed)
   }
 
@@ -92,34 +98,35 @@ export function useTreeMenu({ cluster, root, load, expand, forget, upload, lande
       download: () => { void downloadAll(paths); then() },
       zip: () => {
         then()
-        setDialog(<NameDialog title={`Make a zip of ${n} items`} action="Make zip" initial={basename(dir) || 'files'}
-          onClose={close} onDone={(name) => {
-            toast(`Zipping ${n} items on ${here}…`)
+        setDialog(<NameDialog title={tn('code.treeMenu.zipTitle', n)} action={t('code.treeMenu.makeZip')}
+          initial={basename(dir) || 'files'} onClose={close} onDone={(name) => {
+            toast(tn('code.treeMenu.zippingMany', n, { cluster: here }))
             call('files.zip_many', { cluster, paths, name })
-              .then(() => { toast(`Made ${name.replace(/\.zip$/, '')}.zip`); load(dir) }).catch(failed)
+              .then(() => { toast(t('code.treeMenu.made', { name: `${name.replace(/\.zip$/, '')}.zip` })); load(dir) })
+              .catch(failed)
           }} />)
       },
       copy: () => {
         hold(many.map((m) => m.entry), false, dir)
         then()
-        toast(`Copied ${n} items. Right-click a folder, then Paste here`)
+        toast(tn('code.treeMenu.copiedMany', n))
       },
       move: () => {
         hold(many.map((m) => m.entry), true, dir)
         then()
-        toast(`Moving ${n} items. Right-click a folder, then Move here`)
+        toast(tn('code.treeMenu.movingMany', n))
       },
       delete: () => {
         then()
-        setDialog(<ConfirmDialog title={`Delete ${n} items?`} action="Delete" onClose={close}
-          text={`This permanently deletes them on ${here}, and any folder with everything inside.`}
+        setDialog(<ConfirmDialog title={tn('code.files.ops.deleteMany', n)} action={t('common.delete')} onClose={close}
+          text={t('code.treeMenu.deleteManyText', { cluster: here })}
           onYes={() => {
             void (async () => {
               let gone = 0
               for (const p of paths) {
                 try { await call('files.delete', { cluster, path: p }); forget(p); gone++ } catch (e) { failed(e as Error) }
               }
-              toast(`Deleted ${gone} of ${n} items`)
+              toast(tn('code.treeMenu.deletedOf', n, { gone }))
               load(dir)
             })()
           }} />)
@@ -135,23 +142,25 @@ export function useTreeMenu({ cluster, root, load, expand, forget, upload, lande
       open: () => entry && open(path, entry),
       browse: () => onBrowse?.(path),
       root: () => onRoot(path),
-      copyPath: () => void copyText(path).then((ok) => toast(ok ? `Copied ${path}` : 'Could not copy')),
+      copyPath: () => void copyText(path).then((ok) => toast(ok ? t('code.files.ops.copiedPath', { path }) : t('common.couldNotCopy'))),
       download: () => onDownload?.(path),
-      rename: () => setDialog(<NameDialog title={`Rename ${name}`} action="Rename" initial={name} onClose={close}
+      rename: () => setDialog(<NameDialog title={t('code.files.ops.renameTitle', { name })} action={t('common.rename')}
+        initial={name} onClose={close}
         onDone={(n) => call('files.rename', { cluster, path, name: n })
-          .then(() => { forget(path); done(`Renamed to ${n}`)() }).catch(failed)} />),
+          .then(() => { forget(path); done(t('code.files.ops.renamed', { name: n }))() }).catch(failed)} />),
       zip: () => {
         const unzip = !!entry && isArchive(entry)
-        toast(unzip ? `Extracting ${name}…` : `Zipping ${name} on ${here}…`)
+        toast(unzip ? t('code.files.ops.extracting', { name }) : t('code.files.ops.zipping', { name, cluster: here }))
         call(unzip ? 'files.extract' : 'files.zip', { cluster, path })
-          .then(done(unzip ? `Extracted ${name}` : `Zipped ${name}`)).catch(failed)
+          .then(done(unzip ? t('code.files.ops.extracted', { name }) : t('code.files.ops.zipped', { name }))).catch(failed)
       },
       copy: () => entry && put(entry, path, false),
       move: () => entry && put(entry, path, true),
-      delete: () => setDialog(<ConfirmDialog title={`Delete ${name}?`} action="Delete" onClose={close}
-        text={`This permanently deletes it on ${here}${entry && isDir(entry) ? ' with everything inside.' : '.'}`}
+      delete: () => setDialog(<ConfirmDialog title={t('code.files.ops.deleteTitle', { name })} action={t('common.delete')}
+        onClose={close}
+        text={t(entry && isDir(entry) ? 'code.files.ops.deleteFolderText' : 'code.files.ops.deleteText', { cluster: here })}
         onYes={() => call('files.delete', { cluster, path })
-          .then(() => { forget(path); done(`Deleted ${name}`)() }).catch(failed)} />),
+          .then(() => { forget(path); done(t('code.files.ops.deleted', { name }))() }).catch(failed)} />),
       newFolder: () => newFolder(path),
       newFile: () => newFile(path),
       upload: () => uploadInto(path),
@@ -162,7 +171,7 @@ export function useTreeMenu({ cluster, root, load, expand, forget, upload, lande
   const put = (entry: Entry, path: string, move: boolean) => {
     hold([entry], move, parent(path))
     navigator.clipboard?.writeText(path).catch(() => {})
-    toast(`${move ? 'Moving' : 'Copied'} ${entry.name}. Right-click a folder, then Paste here`)
+    toast(t(move ? 'code.treeMenu.movingHint' : 'code.treeMenu.copiedHint', { name: entry.name }))
   }
 
   /** Right-click on one of several picked rows. */
@@ -182,14 +191,14 @@ export function useTreeMenu({ cluster, root, load, expand, forget, upload, lande
   const heldLine = held && (
     <div className="flex shrink-0 items-center gap-1 border-t border-line px-2 py-1 text-xs text-dim">
       <span className="min-w-0 flex-1 truncate" title={held.items.map((c) => c.path).join('\n')}>
-        {held.move ? 'Moving' : 'Copied'} <b className="text-text">
-          {held.items.length === 1 ? held.items[0].name : `${held.items.length} items`}</b>
+        {tx(held.move ? 'code.treeMenu.heldMoving' : 'code.treeMenu.heldCopied', { what: <b className="text-text">
+          {held.items.length === 1 ? held.items[0].name : tn('code.files.items', held.items.length)}</b> })}
       </span>
-      <button type="button" onClick={paste} disabled={!connected} title={`Paste into ${basename(root)}`}
+      <button type="button" onClick={paste} disabled={!connected} title={t('code.treeMenu.pasteInto', { dir: basename(root) })}
         className="h-6 shrink-0 rounded-md px-1.5 font-semibold text-accent hover:bg-hover disabled:opacity-45">
-        {held.move ? 'Move here' : 'Paste here'}</button>
-      <button type="button" onClick={drop} aria-label={held.move ? 'Cancel the move' : 'Forget the copy'}
-        title={held.move ? 'Cancel the move' : 'Forget the copy'}
+        {held.move ? t('code.files.clip.moveHere') : t('code.files.clip.pasteHere')}</button>
+      <button type="button" onClick={drop} aria-label={held.move ? t('code.files.clip.cancelMove') : t('code.files.clip.forgetCopy')}
+        title={held.move ? t('code.files.clip.cancelMove') : t('code.files.clip.forgetCopy')}
         className="grid size-6 shrink-0 place-items-center rounded-md hover:bg-hover hover:text-text"><X size={14} />
       </button>
     </div>

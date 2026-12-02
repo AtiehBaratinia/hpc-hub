@@ -2,6 +2,8 @@
 // pointer; a file's own folder when dropped on a file; the open folder anywhere else in the tree (2026-11-30
 // report: "I can't drag and drop here", the Files page took drops and Code didn't).
 
+import { t, tn } from '../../../i18n'
+
 /** Tauri gives the pointer in physical pixels; the page works in CSS pixels. */
 export const logical = (p: { x: number; y: number }, ratio: number) => ({ x: p.x / (ratio || 1), y: p.y / (ratio || 1) })
 
@@ -15,4 +17,5 @@ const base = (p: string) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p
 
 /** "Uploading notes.txt to sample" / "Uploading 3 items to sample". */
 export const uploading = (paths: string[], dir: string) =>
-  `Uploading ${paths.length === 1 ? base(paths[0]) : `${paths.length} items`} to ${base(dir)}`
+  t('code.treeDrop.uploading', { what: paths.length === 1 ? base(paths[0]) : tn('code.files.items', paths.length),
+    dir: base(dir) })
