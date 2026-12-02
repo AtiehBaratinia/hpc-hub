@@ -184,7 +184,7 @@ def test_explain_says_which_of_the_three_it_is(home, tmp_path):
     (home / "gh-signed-in").write_text("")
     e = github.explain(sh, str(r), "origin", err)
     assert e.details == {"gh": "no-access", "account": "octocat-example", "repo": "example/paper"}
-    assert "signed in to GitHub as octocat-example" in str(e) and "Write access to repository not granted" in str(e)
+    assert "signed in as octocat-example" in str(e) and "Write access to repository not granted" in str(e)
     assert "ghp_" not in str(e) and "gho_" not in str(e)  # no token, ever
     assert "\n" not in str(e)  # the app shows the last line
     assert github.explain(sh, str(r), "origin", "fatal: Could not resolve host: github.com") is None
