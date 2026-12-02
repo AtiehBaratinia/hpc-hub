@@ -264,7 +264,7 @@ export function GitDialog({ data, after, onClose, onDone }:
   return (
     <EDialog title={after ? t('terminals.research.git.signedIn') : t('terminals.research.gitName')} width={460} onClose={onClose}
       actions={<>
-        <EButton className="flex-1" onClick={onClose}>{after ? t('terminals.research.git.skip') : t('common.cancel')}</EButton>
+        <EButton className="flex-1" onClick={onClose}>{after ? t('terminals.research.git.later') : t('common.cancel')}</EButton>
         <EButton kind="primary" className="flex-1" disabled={busy || !name.trim() || !email.trim()} onClick={save}>
           {t('common.save')}</EButton>
       </>}>

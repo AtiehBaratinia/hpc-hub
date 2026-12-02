@@ -1,5 +1,5 @@
-// Every word people see in HPC Hub (the desktop app and the phone) comes from the English text in locales/, by key,
-// so the wording is reviewed in one place and another language later means translating that text, not the code
+// Every word people see in HPC Hub (the desktop app and the phone) comes from one file, locales/en.json, by key,
+// so the wording is reviewed in one place and another language later means translating that file, not the code
 // (2026-12-02, the owner: "right now is English only but we want to make our app easy to support different language").
 //
 // t('code.fileBar.save')                      a sentence or label
@@ -11,15 +11,9 @@
 // another language orders words differently. Keys are <area>.<component>.<what>, in camelCase.
 import { Fragment, type ReactNode } from 'react'
 
-import app from './locales/parts/app.json'
-import clusters from './locales/parts/clusters.json'
-import code from './locales/parts/code.json'
-import common from './locales/parts/common.json'
-import latex from './locales/parts/latex.json'
-import phone from './locales/parts/phone.json'
-import terminals from './locales/parts/terminals.json'
+import english from './locales/en.json'
 
-export const en = { common, app, clusters, code, latex, phone, terminals }
+export const en = english
 
 type Plural = { one: string; other: string }
 type Paths<T, P extends string = ''> = {

@@ -3,6 +3,7 @@ maybe run in background button?"). claude-shell-running.txt is a real Claude Cod
 runs, its folder made up: inside tmux, Claude says to press Ctrl+B twice (tmux takes the first); sent straight to
 the pane once is enough (tried on that Claude: the command went on in the background)."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -71,5 +72,7 @@ def test_the_chat_view_has_the_button_and_the_key():
     view = (ROOT / "app" / "src" / "components" / "chat" / "ChatView.tsx").read_text()
     hook = (ROOT / "app" / "src" / "components" / "chat" / "useChat.ts").read_text()
     assert "call('chat.background'" in hook
-    assert "{screen.background && (" in view and ">Run in background</button>" in view
+    assert "{screen.background && (" in view and "{t('terminals.chat.view.runInBackground')}</button>" in view
+    words = json.loads((ROOT / "app" / "src" / "locales" / "en.json").read_text(encoding="utf-8"))
+    assert words["terminals"]["chat"]["view"]["runInBackground"] == "Run in background"
     assert "e.key.toLowerCase() === 'b'" in view and "if (!shown || !canBackground) return" in view

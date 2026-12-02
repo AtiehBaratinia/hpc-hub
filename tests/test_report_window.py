@@ -2,6 +2,7 @@
 beside Close in the title bar, as on any window, and a picture pasted anywhere in the report becomes its screenshot.
 Read from the source: the app's unit tests run without a page to render in."""
 
+import json
 import re
 from pathlib import Path
 
@@ -10,7 +11,9 @@ SRC = Path(__file__).resolve().parents[1] / "app" / "src" / "components"
 
 def test_minimize_sits_right_beside_close():
     header = re.search(r"<header.*?</header>", (SRC / "e" / "EDialog.tsx").read_text(), re.S).group(0)
-    minimize, close = header.find('aria-label="Minimize this window"'), header.find('aria-label="Close"')
+    words = json.loads((SRC.parent / "locales" / "en.json").read_text(encoding="utf-8"))  # the app's words (i18n)
+    assert words["app"]["e"]["minimize"] == "Minimize this window" and words["common"]["close"] == "Close"
+    minimize, close = header.find("aria-label={t('app.e.minimize')}"), header.find("aria-label={t('common.close')}")
     assert 0 <= minimize < close  # in the title bar, just before Close
     between = header[minimize:close]
     assert between.count("<button") == 1  # nothing else in between: Minimize itself only

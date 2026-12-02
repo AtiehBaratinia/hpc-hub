@@ -2,12 +2,27 @@
 destructive button, no Skip, Release node (not End node), Sign in (not Log in), queue (not partition or QOS),
 no hostname under a cluster's name. Demo data and comments are not checked."""
 
+import json
 import re
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "app" / "src"
 FILES = [p for p in SRC.rglob("*.ts*")
          if "demo" not in p.parts and p.name != "loginStrings.ts" and ".test." not in p.name]
+
+LOCALE = SRC / "locales" / "en.json"  # the app's words, by key (i18n.tsx)
+
+
+def _texts(tree, at=""):
+    """Every text in the locale file, keyed by its dotted key."""
+    for k, v in tree.items():
+        if isinstance(v, str):
+            yield at + k, v
+        else:
+            yield from _texts(v, f"{at}{k}.")
+
+
+TEXTS = dict(_texts(json.loads(LOCALE.read_text(encoding="utf-8"))))
 
 STRING = re.compile(r"'((?:[^'\\\n]|\\.)*)'|\"((?:[^\"\\\n]|\\.)*)\"|`((?:[^`\\]|\\.)*)`")
 JSX_TEXT = re.compile(r">([^<>{}\n]*[A-Za-z][^<>{}\n]*)<")
@@ -38,6 +53,9 @@ def _hits(rule: str, flags=0) -> dict[str, list[str]]:
         bad = [w for w in _words(p) if re.search(rule, w, flags) and "className" not in w and not _classes(w)]
         if bad:
             out[p.relative_to(SRC).as_posix()] = bad
+    for key, text in TEXTS.items():  # most words live in the locale file now
+        if re.search(rule, text, flags):
+            out.setdefault(f"en.json:{key}", []).append(text)
     return out
 
 
@@ -67,6 +85,8 @@ def test_sign_in_not_log_in():
 def test_queue_not_partition_or_qos():
     found = _hits(r"\b(partition|partitions|QOS|QoS|salloc|sbatch)\b")
     found.pop("components/glossary.ts", None)  # the glossary tooltips name Slurm's word on purpose
+    for key in [k for k in found if k.startswith("en.json:app.glossary.")]:
+        found.pop(key)
     assert not found
 
 
@@ -88,7 +108,8 @@ def test_no_bare_gpu_count():
 def test_jobs_say_waiting_and_hours():
     """The desktop uses the phone's words: Waiting (not Pending), Hours (not a bare SU tab)."""
     fmt = (SRC / "components" / "jobs" / "format.ts").read_text(encoding="utf-8")
-    assert "PENDING: 'Waiting'" in fmt
+    assert "PENDING: 'clusters.jobs.format.states.pending'" in fmt
+    assert TEXTS["clusters.jobs.format.states.pending"] == "Waiting"
     assert "['su', 'SU'," not in (SRC / "pages" / "Usage.tsx").read_text(encoding="utf-8")
 
 
