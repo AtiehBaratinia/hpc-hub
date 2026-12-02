@@ -4,6 +4,7 @@ import { ArrowUp, ChevronDown, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 
 import { chipLabel } from '@shared/components/latex/history/agent/labels'
+import { t, tx } from '@shared/i18n'
 import type { AgentChoice, AgentLevel } from '@shared/types/history'
 import { Button } from '../../../ui'
 import { QuestionLevels } from './AgentDialog'
@@ -18,18 +19,19 @@ export function AskBox({ title, choice, onAsk, onClose }: { title: ReactNode; ch
     <div className="my-2.5 rounded-xl border-2 border-text bg-window px-3.5 pt-2.5 pb-2 select-none">
       <div className="flex items-center gap-2 text-sm">
         <span className="size-[18px] shrink-0 rounded-full border border-dashed border-line-strong" />
-        <span className="min-w-0 flex-1 truncate"><b>Ask about</b> <span className="text-dim">{title}</span></span>
-        <button onClick={onClose} aria-label="Close" className="grid size-7 place-items-center rounded-md text-dim active:bg-pressed">
+        <span className="min-w-0 flex-1 truncate">{tx('phone.history.askBox.line', { ask: <b>{t('phone.history.askBox.askAbout')}</b>,
+          title: <span className="text-dim">{title}</span> })}</span>
+        <button onClick={onClose} aria-label={t('common.close')} className="grid size-7 place-items-center rounded-md text-dim active:bg-pressed">
           <X size={14} /></button>
       </div>
       <div className="mt-2 flex items-center gap-2">
-        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask about this change"
-          aria-label="Your question" onKeyDown={(e) => e.key === 'Enter' && go()}
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('phone.history.askBox.placeholder')}
+          aria-label={t('phone.history.askBox.question')} onKeyDown={(e) => e.key === 'Enter' && go()}
           className="h-10 min-w-0 flex-1 rounded-lg bg-soft px-3 outline-none placeholder:text-faint focus:ring-1 focus:ring-accent" />
-        <Button kind="primary" icon={ArrowUp} disabled={!q.trim()} onClick={go}>Ask</Button>
+        <Button kind="primary" icon={ArrowUp} disabled={!q.trim()} onClick={go}>{t('phone.history.askBox.ask')}</Button>
       </div>
       <div className="mt-1 flex items-center gap-2">
-        <p className="min-w-0 flex-1 text-xs text-dim">Answers appear here while you keep reading.</p>
+        <p className="min-w-0 flex-1 text-xs text-dim">{t('phone.history.askBox.answersHere')}</p>
         {choice && <button onClick={() => setLevels(true)}
           className="flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-semibold active:bg-pressed">
           {chipLabel({ ...choice, ...pick }, choice.agents)} <ChevronDown size={12} className="text-dim" /></button>}

@@ -5,6 +5,7 @@ import { BookOpen, Copy, File, FilePlus, FileText, Folder, FolderPlus, Image, Mo
 import { useMemo, useState } from 'react'
 
 import { basename, dirname, ext, IMAGE_EXT, TEXT_EXT } from '@shared/components/latex/bits'
+import { t } from '@shared/i18n'
 import type { TreeEntry } from '@shared/types/latex'
 import { useBackLayer } from '../../nav'
 import { Button, ConfirmDialog, Dialog, Field, IconBtn, Menu, type MenuItem } from '../../ui'
@@ -57,26 +58,28 @@ export function FilesPanel({ entries, current, main, actions, onClose }: { entri
 
   const menu = (e: TreeEntry): MenuItem[][] => [
     [...(e.kind === 'd' ? [
-      { label: 'New file in it', icon: FilePlus, onClick: () => setAsk({ kind: 'file', into: e.path }) },
-      { label: 'New folder in it', icon: FolderPlus, onClick: () => setAsk({ kind: 'folder', into: e.path }) },
+      { label: t('phone.papers.files.newFileIn'), icon: FilePlus, onClick: () => setAsk({ kind: 'file', into: e.path }) },
+      { label: t('phone.papers.files.newFolderIn'), icon: FolderPlus,
+        onClick: () => setAsk({ kind: 'folder', into: e.path }) },
     ] : []),
     ...(e.kind === 'f' && ext(e.path) === '.tex' && e.path !== main
-      ? [{ label: 'Set as main file', icon: Star, onClick: () => actions.setMain(e.path) }] : []),
-    { label: 'Copy path', icon: Copy, onClick: () => actions.copyPath(e.path) },
-    { label: 'Rename', icon: Pencil, onClick: () => setAsk({ kind: 'rename', entry: e }) },
-    { label: 'Delete', icon: Trash2, danger: true, onClick: () => setAsk({ kind: 'delete', entry: e }) }],
+      ? [{ label: t('phone.papers.files.setMain'), icon: Star, onClick: () => actions.setMain(e.path) }] : []),
+    { label: t('phone.papers.files.copyPath'), icon: Copy, onClick: () => actions.copyPath(e.path) },
+    { label: t('common.rename'), icon: Pencil, onClick: () => setAsk({ kind: 'rename', entry: e }) },
+    { label: t('common.delete'), icon: Trash2, danger: true, onClick: () => setAsk({ kind: 'delete', entry: e }) }],
   ]
 
   return (
     <>
       <div className="dialog-scrim fixed inset-0 z-30 bg-scrim" onClick={onClose} />
-      <aside aria-label="Files" className="drawer-in fixed top-[var(--top)] bottom-[var(--bottom)] left-0 z-30 flex w-[300px]
-        max-w-[85%] flex-col border-r border-line bg-window shadow-[var(--shadow-menu)]">
+      <aside aria-label={t('phone.papers.files.title')} className="drawer-in fixed top-[var(--top)] bottom-[var(--bottom)]
+        left-0 z-30 flex w-[300px] max-w-[85%] flex-col border-r border-line bg-window shadow-[var(--shadow-menu)]">
         <div className="flex h-12 shrink-0 items-center gap-0.5 border-b border-line pr-1 pl-4">
-          <span className="flex-1 font-semibold">Files</span>
-          <IconBtn icon={FilePlus} label="New file" small onClick={() => setAsk({ kind: 'file', into: '' })} />
-          <IconBtn icon={FolderPlus} label="New folder" small onClick={() => setAsk({ kind: 'folder', into: '' })} />
-          <IconBtn icon={RefreshCw} label="Refresh" small onClick={actions.refresh} />
+          <span className="flex-1 font-semibold">{t('phone.papers.files.title')}</span>
+          <IconBtn icon={FilePlus} label={t('phone.papers.files.newFile')} small onClick={() => setAsk({ kind: 'file', into: '' })} />
+          <IconBtn icon={FolderPlus} label={t('phone.papers.files.newFolder')} small
+            onClick={() => setAsk({ kind: 'folder', into: '' })} />
+          <IconBtn icon={RefreshCw} label={t('common.refresh')} small onClick={actions.refresh} />
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto py-1">
           {list.map((e) => {
@@ -91,23 +94,28 @@ export function FilesPanel({ entries, current, main, actions, onClose }: { entri
                   <span className={`truncate ${e.path === main ? 'font-semibold' : ''} ${e.kind === 'f' && !text ? 'text-dim' : ''}`}>
                     {basename(e.path)}</span>
                 </button>
-                <Menu label={`More for ${basename(e.path)}`} trigger={<MoreVertical size={16} />} groups={menu(e)}
+                <Menu label={t('phone.papers.files.moreFor', { name: basename(e.path) })} trigger={<MoreVertical size={16} />} groups={menu(e)}
                   className="grid size-9 shrink-0 place-items-center rounded-md text-dim active:bg-pressed" />
               </div>
             )
           })}
-          {!list.length && <p className="px-4 py-6 text-center text-dim">No files yet.</p>}
+          {!list.length && <p className="px-4 py-6 text-center text-dim">{t('phone.papers.files.empty')}</p>}
         </div>
       </aside>
 
-      {ask?.kind === 'rename' && <NameDialog title={`Rename ${basename(ask.entry.path)}`} action="Rename"
-        initial={basename(ask.entry.path)} onClose={done} onDone={(name) => actions.rename(ask.entry.path, name)} />}
-      {ask?.kind === 'delete' && <ConfirmDialog title={`Delete ${basename(ask.entry.path)}?`} keep="Keep it" confirm="Delete" danger
-        text={ask.entry.kind === 'd' ? 'It is removed with everything inside. There is no trash.' : 'There is no trash, so it is gone for good.'}
+      {ask?.kind === 'rename' && <NameDialog title={t('phone.papers.files.renameTitle', { name: basename(ask.entry.path) })}
+        action={t('common.rename')} initial={basename(ask.entry.path)} onClose={done}
+        onDone={(name) => actions.rename(ask.entry.path, name)} />}
+      {ask?.kind === 'delete' && <ConfirmDialog title={t('phone.papers.files.deleteTitle', { name: basename(ask.entry.path) })}
+        keep={t('phone.papers.files.keep')} confirm={t('common.delete')} danger
+        text={ask.entry.kind === 'd' ? t('phone.papers.files.folderGone') : t('phone.papers.files.fileGone')}
         onConfirm={() => actions.remove(ask.entry.path)} onClose={done} />}
-      {ask?.kind === 'file' && <NameDialog title={ask.into ? `New file in ${ask.into}` : 'New file'} action="Create" placeholder="section.tex"
+      {ask?.kind === 'file' && <NameDialog title={ask.into ? t('phone.papers.files.newFileInFolder', { folder: ask.into })
+        : t('phone.papers.files.newFile')} action={t('phone.papers.files.create')} placeholder="section.tex"
         onClose={done} onDone={(name) => actions.newFile(ask.into, name)} />}
-      {ask?.kind === 'folder' && <NameDialog title={ask.into ? `New folder in ${ask.into}` : 'New folder'} action="Create" placeholder="figures"
+      {ask?.kind === 'folder' && <NameDialog title={ask.into ? t('phone.papers.files.newFolderInFolder', { folder: ask.into })
+        : t('phone.papers.files.newFolder')} action={t('phone.papers.files.create')}
+        placeholder={t('phone.papers.files.folderPlaceholder')}
         onClose={done} onDone={(name) => actions.newFolder(ask.into, name)} />}
     </>
   )
@@ -121,13 +129,13 @@ function NameDialog({ title, action, initial = '', placeholder, onDone, onClose 
   const go = () => { if (ok) { onClose(); onDone(name.trim()) } }
   return (
     <Dialog title={title} width={400} onClose={onClose} actions={<>
-      <Button className="flex-1" onClick={onClose}>Cancel</Button>
+      <Button className="flex-1" onClick={onClose}>{t('common.cancel')}</Button>
       <Button kind="primary" className="flex-1" disabled={!ok} onClick={go}>{action}</Button>
     </>}>
       <form className="px-5" onSubmit={(e) => { e.preventDefault(); go() }}>
-        <Field label="Name" value={name} placeholder={placeholder} autoFocus autoCapitalize="none" autoCorrect="off"
+        <Field label={t('phone.papers.files.name')} value={name} placeholder={placeholder} autoFocus autoCapitalize="none" autoCorrect="off"
           onChange={(e) => setName(e.target.value)} />
-        {name.includes('/') && <p className="pb-1 text-sm text-bad">A name can't have / in it.</p>}
+        {name.includes('/') && <p className="pb-1 text-sm text-bad">{t('phone.papers.files.noSlash')}</p>}
       </form>
     </Dialog>
   )

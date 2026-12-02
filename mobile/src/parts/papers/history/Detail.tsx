@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 
 import { remember, remembered } from '@shared/components/latex/storage'
 import type { Layout, PutBack, Target } from '@shared/components/latex/history/diff/types'
-import { fileName, fullDate, lastLine, plural, shortHash, when } from '@shared/components/latex/history/format'
+import { fileName, fullDate, lastLine, shortHash, when } from '@shared/components/latex/history/format'
 import { git, type Where } from '@shared/components/latex/history/git'
 import type { Sel } from '@shared/components/latex/history/list/CommitList'
 import type { CardSpot } from '@shared/components/latex/history/notes/SpotCard'
@@ -17,6 +17,7 @@ import type { Assist } from '@shared/components/latex/history/useAssist'
 import { VersionPicker } from '@shared/components/latex/history/versions/VersionPicker'
 import { Spinner } from '@shared/components/ui/Spinner'
 import { copyText } from '@shared/components/terminals/xterm'
+import { t, tn, tx } from '@shared/i18n'
 import type { About, Changes, GitState, HCommit, Refs, SavedVersion } from '@shared/types/history'
 import { Button, ConfirmDialog, Segments, useToast } from '../../../ui'
 import { DiffRows } from './DiffRows'
@@ -47,7 +48,7 @@ export type DetailProps = {
   onPin: (id: string) => void
 }
 
-const quote = (t: string) => t.length > 40 ? `${t.slice(0, 18)} ... ${t.slice(-14)}` : t
+const quote = (s: string) => s.length > 40 ? `${s.slice(0, 18)} ... ${s.slice(-14)}` : s
 
 export function Detail(p: DetailProps) {
   const { sel, where, state, commits, saved, assist } = p
@@ -75,40 +76,44 @@ export function Detail(p: DetailProps) {
   const putBack = async (b: PutBack) => {
     try {
       await git('put_back', where, { path: b.path, line: b.line, expect: b.expect, lines: b.lines })
-      toast(b.lines.length > 1 ? 'Lines put back' : b.lines.length ? 'Line put back' : 'Removed')
+      toast(b.lines.length > 1 ? t('phone.history.detail.linesPutBack') : b.lines.length ? t('phone.history.detail.linePutBack')
+        : t('phone.history.detail.removed'))
       p.onFiles()
       load()
     } catch (e) { toast(lastLine((e as Error).message), { kind: 'error' }) }
   }
   const at = sel.kind === 'commit' ? sel.hash : sel.kind === 'compare' ? sel.to : ''
-  const askOn = (t: Target) => p.onAsk({ about: { kind: 'lines', path: t.path, line: t.line, end: t.end, at, text: t.text,
-    diff: t.diff || undefined }, title: t.text ? `the selected text "${quote(t.text)}"`
-      : `the change in ${fileName(t.path)}` })
-  const noteOn = (t: Target) => p.onSpot({ id: `note-${Date.now()}`, mode: 'note', title: `${fileName(t.path)}, line ${t.line}`,
-    about: { kind: 'lines', path: t.path, line: t.line, end: t.end }, place: { path: t.path, line: t.line } })
+  const askOn = (g: Target) => p.onAsk({ about: { kind: 'lines', path: g.path, line: g.line, end: g.end, at, text: g.text,
+    diff: g.diff || undefined }, title: g.text ? t('phone.history.about.selectedQuote', { text: quote(g.text) })
+      : t('phone.history.about.changeIn', { file: fileName(g.path) }) })
+  const noteOn = (g: Target) => p.onSpot({ id: `note-${Date.now()}`, mode: 'note',
+    title: t('phone.history.about.fileLine', { file: fileName(g.path), line: g.line }),
+    about: { kind: 'lines', path: g.path, line: g.line, end: g.end }, place: { path: g.path, line: g.line } })
   const askHead = (about: About, title: string) => () => p.onAsk({ about, title })
 
-  const switcher = <Segments fit value={pane} onChange={setPane} options={[['latex', 'LaTeX'], ['pdf', 'PDF']]} />
+  const switcher = <Segments fit value={pane} onChange={setPane}
+    options={[['latex', 'LaTeX'], ['pdf', t('phone.papers.views.pdf')]]} />
   const pdfFrom = sel.kind === 'now' ? state.head : from
   const body = sel.kind === 'commit' && !commit ? null
     : failed ? <p className="px-5 py-10 text-center text-bad">{failed}</p>
     : !changes ? <div className="grid h-32 place-items-center"><Spinner size={22} /></div>
     : pane === 'pdf' ? <div className="phone-tips flex h-[75dvh] flex-col"><PdfView where={where} main={p.main} root={state.root} clusterName={p.clusterName}
-        current={p.pdf} from={pdfFrom} to={to} changes={changes} guard={(run) => p.guard('The PDF build', run)}
+        current={p.pdf} from={pdfFrom} to={to} changes={changes} guard={(run) => p.guard(t('phone.papers.paper.pdfBuild'), run)}
         onSource={(path, line) => p.onOpen(path, line)} notes={assist.notes?.notes ?? []} onPin={p.onPin} onSpot={p.onSpot} /></div>
     : <DiffRows changes={changes} layout={layout} onLayout={setLayout} onMore={more ? undefined : () => setMore(true)}
-        onOpen={(path, line) => p.onOpen(abs(path), line)} note={sel.kind === 'now' ? 'Build files are left out' : undefined}
+        onOpen={(path, line) => p.onOpen(abs(path), line)} note={sel.kind === 'now' ? t('phone.history.detail.buildFilesLeftOut') : undefined}
         onPutBack={sel.kind === 'saved' ? putBack : undefined}
         onAsk={sel.kind === 'saved' ? undefined : askOn} onNote={sel.kind === 'saved' ? undefined : noteOn} />
   return (
     <>
       {sel.kind === 'commit' && commit && <CommitHead commit={commit} switcher={switcher}
-        onAsk={askHead({ kind: 'commit', hash: commit.hash }, `commit ${commit.short}`)} />}
-      {sel.kind === 'commit' && !commit && <p className="p-5 text-dim">That commit is not in the last 300.</p>}
+        onAsk={askHead({ kind: 'commit', hash: commit.hash }, t('phone.history.about.commit', { short: commit.short }))} />}
+      {sel.kind === 'commit' && !commit && <p className="p-5 text-dim">{t('phone.history.detail.notInLast')}</p>}
       {sel.kind === 'now' && <NowHead p={p} switcher={switcher} />}
       {sel.kind === 'compare' && <CompareHead p={p} from={sel.from} to={sel.to} changes={changes} switcher={switcher}
-        onAsk={askHead({ kind: 'range', frm: sel.from, to: sel.to }, sel.to ? `the changes from ${shortHash(sel.from)} to ${
-          shortHash(sel.to)}` : `the changes since ${shortHash(sel.from)}`)} />}
+        onAsk={askHead({ kind: 'range', frm: sel.from, to: sel.to }, sel.to
+          ? t('phone.history.about.changesFromTo', { from: shortHash(sel.from), to: shortHash(sel.to) })
+          : t('phone.history.about.changesSince', { from: shortHash(sel.from) }))} />}
       {sel.kind === 'saved' && version && <SavedHead p={p} version={version} changes={changes} switcher={switcher}
         onRestored={() => { p.onFiles(); void p.onRefresh().then(() => p.onSel({ kind: 'now' })) }} />}
       {body}
@@ -135,31 +140,35 @@ function NowHead({ p, switcher }: { p: DetailProps; switcher: ReactNode }) {
   return (
     <div className={HEAD}>
       <div className="flex items-center gap-2">
-        <h3 className="min-w-0 flex-1 text-md font-semibold">Not committed yet</h3>
+        <h3 className="min-w-0 flex-1 text-md font-semibold">{t('phone.history.notCommitted')}</h3>
         {switcher}
       </div>
-      <p className="text-sm text-dim">{none ? 'Nothing changed since your last commit.' : <>Your changes since <code
-        className="rounded bg-pill px-1 font-mono text-xs">{shortHash(state.head)}</code>{state.saved_at
-        ? `, saved ${when(state.saved_at)}` : ''}. Co-authors see them after you commit and push.</>}</p>
+      <p className="text-sm text-dim">{none ? t('phone.history.detail.nothingChanged') : (() => {
+        const hash = <code className="rounded bg-pill px-1 font-mono text-xs">{shortHash(state.head)}</code>
+        return state.saved_at ? tx('phone.history.detail.changesSinceSaved', { hash, when: when(state.saved_at) })
+          : tx('phone.history.detail.changesSince', { hash })
+      })()}</p>
       {!none && draft && <DraftCard key={draft.n} assist={assist} draft={draft} state={state} saved={p.saved}
         headTime={p.commits.find((c) => c.hash === state.head)?.time ?? 0} onCommit={p.onCommit} onCommitSplit={p.onCommitSplit} />}
       {!none && !draft && <>
         <div className="flex items-start gap-2">
-          <textarea value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Say what changed and why"
-            aria-label="Commit message" rows={Math.min(5, Math.max(1, message.split('\n').length))}
+          <textarea value={message} onChange={(e) => setMessage(e.target.value)} placeholder={t('phone.history.detail.messagePlaceholder')}
+            aria-label={t('phone.history.detail.message')} rows={Math.min(5, Math.max(1, message.split('\n').length))}
             className="min-h-10 min-w-0 flex-1 resize-none rounded-lg bg-soft px-3 py-2.5 text-[13px] leading-5 outline-none
               placeholder:text-faint focus:ring-1 focus:ring-accent" />
           <Button disabled={!!job || waiting || !assist.choice} onClick={assist.write}>
-            {job ? <><Spinner size={14} /> Writing, <Seconds from={job.started} /></> : waiting ? <><Spinner size={14} /> Waiting for a node</>
-              : <><Sparkles size={16} /> Write message</>}</Button>
+            {job ? <><Spinner size={14} /> {tx('phone.history.detail.writing', { seconds: <Seconds from={job.started} /> })}</>
+              : waiting ? <><Spinner size={14} /> {t('phone.history.waitingNode')}</>
+              : <><Sparkles size={16} /> {t('phone.history.detail.writeMessage')}</>}</Button>
         </div>
         <div className="flex items-center gap-2">
           <Button kind="primary" disabled={!message.trim() || !!busy} onClick={() => void go(false)}>
-            {busy === 'commit' ? <Spinner size={16} /> : <Check size={16} />} Commit</Button>
+            {busy === 'commit' ? <Spinner size={16} /> : <Check size={16} />} {t('phone.history.detail.commit')}</Button>
           <Button kind="quiet" disabled={!message.trim() || !!busy || !state.remotes.length}
-            onClick={() => void go(true)}>{busy === 'push' ? <Spinner size={16} /> : <ArrowUp size={16} />} Commit and push</Button>
+            onClick={() => void go(true)}>{busy === 'push' ? <Spinner size={16} /> : <ArrowUp size={16} />}
+            {' '}{t('phone.history.detail.commitAndPush')}</Button>
         </div>
-        <p className="text-xs text-dim">The first line is the summary; a blank line, then the why.</p>
+        <p className="text-xs text-dim">{t('phone.history.detail.firstLine')}</p>
       </>}
     </div>
   )
@@ -182,15 +191,19 @@ function CommitHead({ commit, switcher, onAsk }: { commit: HCommit; switcher: Re
       {commit.body && <p className="whitespace-pre-line text-sm text-dim select-text">{commit.body}</p>}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-dim">
         <Avatar name={commit.author} size={20} />
-        <b className="text-text">{commit.author}</b> committed {Date.now() / 1000 - commit.time < 2 * 86400
-          ? `${when(commit.time)}, ${fullDate(commit.time)}` : fullDate(commit.time)}
-        <button onClick={() => copyText(commit.hash).then((ok) => toast(ok ? 'Commit id copied' : 'Could not copy'))}
-          aria-label="Copy the commit id" className="flex items-center gap-1 rounded bg-pill px-1.5 font-mono text-xs active:bg-pressed">
+        {/* no wrapper: the name and the rest stay separate items of the row, as before */}
+        {tx('phone.history.detail.committedBy', { author: <b className="text-text">{commit.author}</b>,
+          when: Date.now() / 1000 - commit.time < 2 * 86400
+            ? t('phone.history.detail.whenFull', { ago: when(commit.time), date: fullDate(commit.time) }) : fullDate(commit.time) })}
+        <button onClick={() => copyText(commit.hash).then((ok) => toast(ok ? t('phone.history.detail.idCopied')
+          : t('common.couldNotCopy')))}
+          aria-label={t('phone.history.detail.copyId')} className="flex items-center gap-1 rounded bg-pill px-1.5 font-mono text-xs active:bg-pressed">
           {commit.short} <Copy size={11} /></button>
-        <span>{plural(commit.files.length, 'file')}, {plural(lines, 'line')} changed</span>
-        {commit.tags.map((t) => <span key={t} className="rounded border border-line-strong px-1.5 text-xs">{t}</span>)}
+        <span>{t('phone.history.detail.changed', { files: tn('phone.history.files', commit.files.length),
+          lines: tn('phone.history.lines', lines) })}</span>
+        {commit.tags.map((tag) => <span key={tag} className="rounded border border-line-strong px-1.5 text-xs">{tag}</span>)}
       </div>
-      <AskHead label="Ask about this commit" onClick={onAsk} />
+      <AskHead label={t('phone.history.detail.askCommit')} onClick={onAsk} />
     </div>
   )
 }
@@ -202,12 +215,14 @@ function CompareHead({ p, from, to, changes, switcher, onAsk }: { p: DetailProps
   const hi = to === '' ? -1 : commits.findIndex((c) => c.hash === to)
   const between = lo >= 0 ? commits.slice(Math.max(0, hi), lo) : []
   const authors = [...new Set(between.map((c) => c.author))]
-  const names = authors.length > 1 ? `${authors.slice(0, -1).join(', ')} and ${authors[authors.length - 1]}` : authors[0]
+  const names = authors.length > 1
+    ? t('phone.history.detail.andLast', { list: authors.slice(0, -1).join(', '), last: authors[authors.length - 1] }) : authors[0]
   return (
     <div className={HEAD}>
       <div className="flex items-center gap-2">
-        <h3 className="min-w-0 flex-1 text-md font-semibold">Compare</h3>
-        {to !== '' && <button onClick={() => p.onSel({ kind: 'compare', from: to, to: from })} aria-label="Swap"
+        <h3 className="min-w-0 flex-1 text-md font-semibold">{t('phone.history.detail.compare')}</h3>
+        {to !== '' && <button onClick={() => p.onSel({ kind: 'compare', from: to, to: from })}
+          aria-label={t('phone.history.detail.swap')}
           className="grid size-9 place-items-center rounded-md text-dim active:bg-pressed"><ArrowLeftRight size={15} /></button>}
         {switcher}
       </div>
@@ -219,11 +234,14 @@ function CompareHead({ p, from, to, changes, switcher, onAsk }: { p: DetailProps
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-dim">
         <span className="flex -space-x-1">{authors.slice(0, 4).map((a) => <Avatar key={a} name={a} size={20} />)}</span>
-        {(between.length > 0 || to === '') && <span>{between.length > 0 ? `${plural(between.length, 'commit')} by ${names}${
-          to === '' && state.changes.length ? ', plus your changes' : ''}` : 'Your changes not committed yet'} ·</span>}
-        {changes && <span>{plural(changes.files.length, 'file')} <Counts added={changes.added} removed={changes.removed} /></span>}
+        {(between.length > 0 || to === '') && <span>{between.length > 0
+          ? tn(to === '' && state.changes.length ? 'phone.history.detail.commitsByPlus' : 'phone.history.detail.commitsBy',
+            between.length, { names })
+          : t('phone.history.detail.notCommittedChanges')} ·</span>}
+        {changes && <span>{tn('phone.history.files', changes.files.length)} <Counts added={changes.added}
+          removed={changes.removed} /></span>}
       </div>
-      <AskHead label="Ask about these changes" onClick={onAsk} />
+      <AskHead label={t('phone.history.detail.askChanges')} onClick={onAsk} />
     </div>
   )
 }
@@ -239,13 +257,14 @@ function SavedHead({ p, version, changes, switcher, onRestored }: { p: DetailPro
     if (!path) return
     try {
       const { text } = await git<{ text: string }>('file', where, { at: version.hash, path })
-      toast(await copyText(text) ? `Copied ${fileName(path)} as it was at ${when(version.time, true)}` : 'Could not copy')
+      toast(await copyText(text) ? t('phone.history.detail.copiedAt', { file: fileName(path), when: when(version.time, true) })
+        : t('common.couldNotCopy'))
     } catch (e) { toast(lastLine((e as Error).message), { kind: 'error' }) }
   }
   const restore = async () => {
     try {
       await git('restore', where, { version: version.hash })
-      toast('Restored. What you had is a saved version now.')
+      toast(t('phone.history.detail.restored'))
       onRestored()
     } catch (e) { toast(lastLine((e as Error).message), { kind: 'error' }) }
   }
@@ -253,20 +272,21 @@ function SavedHead({ p, version, changes, switcher, onRestored }: { p: DetailPro
   return (
     <div className={HEAD}>
       <div className="flex items-center gap-2">
-        <h3 className="min-w-0 flex-1 text-md font-semibold">Saved version, {at}</h3>
+        <h3 className="min-w-0 flex-1 text-md font-semibold">{t('phone.history.detail.savedVersion', { at })}</h3>
         {switcher}
       </div>
-      <p className="text-sm text-dim">{version.kind === 'Saved' || version.kind === 'Compiled' ? 'Saved automatically.'
-        : `${version.kind}.`} Not a commit, never pushed with your work. Kept 30 days.</p>
-      <p className="text-sm text-dim">Comparing with <b className="text-text">Now</b>
-        {changes && <> · {files.length ? `${files.map((f) => fileName(f.path)).slice(0, 3).join(', ')}, ${plural(
-          changes.added + changes.removed, 'line')} differ` : 'the same as now'}</>}</p>
+      <p className="text-sm text-dim">{version.kind === 'Saved' || version.kind === 'Compiled'
+        ? t('phone.history.detail.savedAuto') : t('phone.history.detail.savedKind', { kind: version.kind })}</p>
+      <p className="text-sm text-dim">{tx('phone.history.detail.comparingWith',
+        { now: <b className="text-text">{t('phone.history.detail.now')}</b> })}
+        {changes && <> · {files.length ? tn('phone.history.detail.linesDiffer', changes.added + changes.removed,
+          { files: files.map((f) => fileName(f.path)).slice(0, 3).join(', ') }) : t('phone.history.detail.sameAsNow')}</>}</p>
       <div className="flex items-center gap-2">
-        <Button small icon={Copy} onClick={copy}>Copy text</Button>
-        <Button small icon={RotateCcw} onClick={() => setAsking(true)}>Restore this version</Button>
+        <Button small icon={Copy} onClick={copy}>{t('phone.history.detail.copyText')}</Button>
+        <Button small icon={RotateCcw} onClick={() => setAsking(true)}>{t('phone.history.detail.restoreVersion')}</Button>
       </div>
-      {asking && <ConfirmDialog title={`Restore the paper as it was at ${at}?`} keep="Keep it as it is" confirm="Restore"
-        text="Your files go back to this version. What you have now is saved as a version first, so you can come back to it. Nothing is committed."
+      {asking && <ConfirmDialog title={t('phone.history.detail.restoreTitle', { at })} keep={t('phone.history.detail.keepAsIs')}
+        confirm={t('phone.history.detail.restore')} text={t('phone.history.detail.restoreText')}
         onConfirm={() => void restore()} onClose={() => setAsking(false)} />}
     </div>
   )

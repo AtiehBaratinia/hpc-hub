@@ -5,11 +5,12 @@ import { useState } from 'react'
 
 import { AgentIcon } from '@shared/components/latex/history/agent/AgentIcon'
 import { agentOf, shortLabel } from '@shared/components/latex/history/agent/labels'
-import { clock, fileName, plural } from '@shared/components/latex/history/format'
+import { clock, fileName } from '@shared/components/latex/history/format'
 import { Counts } from '@shared/components/latex/history/ui/Counts'
 import { commitMessage, editedSince } from '@shared/components/latex/history/write/draft'
 import type { Assist, Job } from '@shared/components/latex/history/useAssist'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t, tn, tx } from '@shared/i18n'
 import type { GitState, SavedVersion, Suggested, Written } from '@shared/types/history'
 import { Button, Segments } from '../../../ui'
 
@@ -46,24 +47,27 @@ export function DraftCard({ assist, draft, state, saved, headTime, onCommit, onC
     <div className="rounded-xl px-3 pt-2.5 pb-3 ring-1 ring-line-strong">
       <div className="flex items-start gap-2">
         <AgentIcon agent={agentOf(draft.job.label)} />
-        <span className="min-w-0 flex-1 text-sm"><b>{shortLabel(draft.job.label)}</b> <span className="text-dim">wrote this
-          in {Math.max(1, draft.job.seconds)} s. Check it and edit it, then commit.</span></span>
-        <button onClick={assist.clearDraft} aria-label="Put it away"
+        <span className="min-w-0 flex-1 text-sm text-dim">{tx('phone.history.draft.wrote', {
+          agent: <b className="text-text">{shortLabel(draft.job.label)}</b>, seconds: Math.max(1, draft.job.seconds) })}</span>
+        <button onClick={assist.clearDraft} aria-label={t('phone.history.draft.putAway')}
           className="grid size-7 shrink-0 place-items-center rounded-md text-dim active:bg-pressed"><X size={14} /></button>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        {split && <Segments fit value={mode} onChange={setMode} options={[['one', 'One commit'],
-          ['split', `${parts.length === 2 ? 'Two' : parts.length === 3 ? 'Three' : parts.length} commits`]]} />}
-        <Button small kind="quiet" icon={RotateCcw} disabled={writing} onClick={assist.write} className="ml-auto">Write again</Button>
+        {split && <Segments fit value={mode} onChange={setMode} options={[['one', t('phone.history.draft.oneCommit')],
+          ['split', parts.length === 2 ? t('phone.history.draft.twoCommits') : parts.length === 3
+            ? t('phone.history.draft.threeCommits') : t('phone.history.draft.nCommits', { n: parts.length })]]} />}
+        <Button small kind="quiet" icon={RotateCcw} disabled={writing} onClick={assist.write} className="ml-auto">
+          {t('phone.history.draft.writeAgain')}</Button>
       </div>
       <div className="mt-2">
         {rows.map((c, i) => (
           <div key={i} className="border-t border-line py-2.5">
             {n > 1 && <span className="mb-1 grid size-[18px] place-items-center rounded-full bg-pill text-[11px] font-semibold">{i + 1}</span>}
             <div className="rounded-lg bg-soft px-3 py-1.5 focus-within:ring-1 focus-within:ring-accent">
-              <input value={c.subject} onChange={(e) => set(i, { subject: e.target.value })} aria-label="Summary"
+              <input value={c.subject} onChange={(e) => set(i, { subject: e.target.value })} aria-label={t('phone.history.draft.summary')}
                 className="w-full bg-transparent font-semibold outline-none" />
-              <textarea value={c.body} onChange={(e) => set(i, { body: e.target.value })} aria-label="Why" placeholder="Why (optional)"
+              <textarea value={c.body} onChange={(e) => set(i, { body: e.target.value })} aria-label={t('phone.history.draft.why')}
+                placeholder={t('phone.history.draft.whyPlaceholder')}
                 rows={Math.max(1, Math.min(4, c.body.split('\n').length))}
                 className="mt-0.5 block w-full resize-none bg-transparent text-sm text-dim outline-none placeholder:text-faint" />
             </div>
@@ -72,25 +76,37 @@ export function DraftCard({ assist, draft, state, saved, headTime, onCommit, onC
                 <span key={p} className="flex h-6 items-center gap-1.5 rounded-md bg-pill px-1.5 font-mono text-xs">
                   {fileName(p)} {stat(p) && <Counts added={stat(p)!.added} removed={stat(p)!.removed} />}</span>
               ))}
-              {c.files.length > 4 && <span className="self-center text-xs text-dim">and {c.files.length - 4} more</span>}
+              {c.files.length > 4 && <span className="self-center text-xs text-dim">
+                {t('phone.history.draft.andMore', { n: c.files.length - 4 })}</span>}
             </div>
           </div>
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2.5">
         <Button kind="primary" disabled={!!busy || blocked} onClick={() => void go(false)}>
-          {busy === 'commit' ? <Spinner size={16} /> : <Check size={16} />} {n === 1 ? 'Commit' : n === 2 ? 'Commit both' : `Commit all ${n}`}</Button>
+          {busy === 'commit' ? <Spinner size={16} /> : <Check size={16} />} {n === 1 ? t('phone.history.draft.commit')
+            : n === 2 ? t('phone.history.draft.commitBoth') : t('phone.history.draft.commitAll', { n })}</Button>
         <Button kind="quiet" disabled={!!busy || !state.remotes.length || blocked} onClick={() => void go(true)}>
-          {busy === 'push' ? <Spinner size={16} /> : <ArrowUp size={16} />} {n === 1 ? 'Commit and push' : n === 2 ? 'Commit both and push' : `Commit all ${n} and push`}</Button>
+          {busy === 'push' ? <Spinner size={16} /> : <ArrowUp size={16} />} {n === 1 ? t('phone.history.draft.commitAndPush')
+            : n === 2 ? t('phone.history.draft.commitBothAndPush') : t('phone.history.draft.commitAllAndPush', { n })}</Button>
       </div>
-      <p className="mt-2 text-xs text-dim">Nothing is committed until you press Commit.{covers.length > 0 && <> Covers {plural(covers.length, 'saved version')}{covers.length > 1
-        ? `, ${clock(covers[0].time)} to ${clock(covers[covers.length - 1].time)}` : `, ${clock(covers[0].time)}`}.</>}</p>
+      <p className="mt-2 text-xs text-dim">{t('phone.history.draft.nothingUntil')}{covers.length > 0 && <>{' '}{(() => {
+        const versions = tn('phone.history.savedVersions', covers.length)
+        return covers.length > 1
+          ? t('phone.history.draft.coversRange', { versions, from: clock(covers[0].time), to: clock(covers[covers.length - 1].time) })
+          : t('phone.history.draft.coversOne', { versions, at: clock(covers[0].time) })
+      })()}</>}</p>
       {edited.length > 0 && (
         <p className="mt-2 flex items-start gap-2 text-[12.5px] text-warn">
           <CircleAlert size={14} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 flex-1">You edited {edited.slice(0, 2).map(fileName).join(' and ')}{edited.length > 2 ? ` and ${edited.length - 2} more` : ''} after it started.
-            {' '}{mode === 'one' ? 'That edit is in the commit' : `That edit goes into commit ${within(edited[0]) + 1}`} but not in its message.
-            {' '}<button onClick={assist.write} disabled={writing} className="text-text underline underline-offset-2">Write again</button></span>
+          <span className="min-w-0 flex-1">{edited.length === 1
+            ? t('phone.history.draft.editedOne', { a: fileName(edited[0]) })
+            : edited.length === 2 ? t('phone.history.draft.editedTwo', { a: fileName(edited[0]), b: fileName(edited[1]) })
+            : t('phone.history.draft.editedMany', { a: fileName(edited[0]), b: fileName(edited[1]), n: edited.length - 2 })}
+            {' '}{mode === 'one' ? t('phone.history.draft.inCommit')
+              : t('phone.history.draft.intoCommit', { n: within(edited[0]) + 1 })}
+            {' '}<button onClick={assist.write} disabled={writing} className="text-text underline underline-offset-2">
+              {t('phone.history.draft.writeAgain')}</button></span>
         </p>
       )}
     </div>

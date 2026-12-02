@@ -4,6 +4,7 @@ import { useState } from 'react'
 
 import { SelectField } from '@shared/components/e/SelectField'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { Settings } from '@shared/types/latex'
 import { Button, Dialog, Field, ToggleRow, useToast } from '../../ui'
@@ -20,27 +21,27 @@ export function BuildDialog({ cluster, clusterName, settings, auto, onAuto, onSa
   const save = () => {
     setBusy(true)
     call<Settings>('latex.save_settings', { cluster, ...draft })
-      .then((s) => { onSaved(s); toast('Build settings saved'); onClose() })
-      .catch((e: Error) => { toast(`Could not save: ${e.message}`); setBusy(false) })
+      .then((s) => { onSaved(s); toast(t('phone.papers.build.saved')); onClose() })
+      .catch((e: Error) => { toast(t('phone.papers.build.couldNotSave', { error: e.message })); setBusy(false) })
   }
   return (
-    <Dialog title="Build settings" width={440} onClose={onClose} actions={<>
-      <Button className="flex-1" onClick={onClose}>Cancel</Button>
+    <Dialog title={t('phone.papers.build.title')} width={440} onClose={onClose} actions={<>
+      <Button className="flex-1" onClick={onClose}>{t('common.cancel')}</Button>
       <Button kind="primary" className="flex-1" disabled={busy} onClick={save}>
-        {busy && <Spinner size={16} />} Save settings</Button>
+        {busy && <Spinner size={16} />} {t('phone.papers.build.save')}</Button>
     </>}>
       <div className="border-t border-line">
-        <ToggleRow label="Build each time you save" checked={auto} onChange={onAuto} />
+        <ToggleRow label={t('phone.papers.build.onSave')} checked={auto} onChange={onAuto} />
       </div>
-      <p className="px-5 pt-3 text-sm font-semibold">Build on {clusterName}</p>
+      <p className="px-5 pt-3 text-sm font-semibold">{t('phone.papers.build.on', { cluster: clusterName })}</p>
       <div className="px-5">
-        <SelectField label="Engine" value={draft.engine} options={ENGINES}
+        <SelectField label={t('phone.papers.build.engine')} value={draft.engine} options={ENGINES}
           onChange={(engine) => setDraft({ ...draft, engine })} />
-        <Field label="Before the build" value={draft.setup} placeholder="module load texlive" autoCapitalize="none"
+        <Field label={t('phone.papers.build.before')} value={draft.setup} placeholder="module load texlive" autoCapitalize="none"
           autoCorrect="off" onChange={(e) => setDraft({ ...draft, setup: e.target.value })} />
       </div>
       <div className="mt-1 border-t border-line">
-        <ToggleRow label="Build on my compute node" checked={draft.on_node}
+        <ToggleRow label={t('phone.papers.build.onNode')} checked={draft.on_node}
           onChange={(on) => setDraft({ ...draft, on_node: on })} />
       </div>
     </Dialog>

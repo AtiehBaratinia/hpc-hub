@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { SelectField } from '@shared/components/e/SelectField'
 import { openPath } from '@shared/components/latex/picker/papers'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { LatexCluster } from '@shared/types/latex'
 import { Button, Dialog, Field, ToggleRow, useToast } from '../../ui'
@@ -25,22 +26,22 @@ export function NewPaperDialog({ clusters, start, onClose, onMade }: { clusters:
       .catch((e: Error) => { toast(e.message); setBusy(false) })
   }
   return (
-    <Dialog title="New paper" width={440} onClose={onClose} actions={<>
-      <Button className="flex-1" onClick={onClose}>Cancel</Button>
+    <Dialog title={t('phone.papers.newPaper.title')} width={440} onClose={onClose} actions={<>
+      <Button className="flex-1" onClick={onClose}>{t('common.cancel')}</Button>
       <Button kind="primary" className="flex-1" disabled={!name.trim() || busy} onClick={create}>
-        {busy && <Spinner size={16} />} Create</Button>
+        {busy && <Spinner size={16} />} {t('phone.papers.newPaper.create')}</Button>
     </>}>
       <form className="px-5" onSubmit={(e) => { e.preventDefault(); create() }}>
-        <Field label="Name" value={name} placeholder="my-paper" autoFocus autoCapitalize="none" autoCorrect="off"
+        <Field label={t('phone.papers.newPaper.name')} value={name} placeholder={t('phone.papers.newPaper.namePlaceholder')} autoFocus autoCapitalize="none" autoCorrect="off"
           onChange={(e) => setName(e.target.value)} />
-        <SelectField label="Cluster" value={cluster} onChange={setCluster}
-          options={clusters.map((c) => [c.id, `${c.name}${c.connected ? '' : ' (not connected)'}`] as const)} />
-        <Field label="In the folder" value={parent} autoCapitalize="none" autoCorrect="off"
+        <SelectField label={t('phone.papers.newPaper.cluster')} value={cluster} onChange={setCluster}
+          options={clusters.map((c) => [c.id, c.connected ? c.name : t('phone.papers.newPaper.notConnected', { name: c.name })] as const)} />
+        <Field label={t('phone.papers.newPaper.inFolder')} value={parent} autoCapitalize="none" autoCorrect="off"
           onChange={(e) => setParent(e.target.value)} />
       </form>
       <div className="mt-1 border-t border-line">
-        <ToggleRow label="Start a git repository" checked={git} onChange={setGit}
-          sub="Makes main.tex and a .gitignore for LaTeX build files." />
+        <ToggleRow label={t('phone.papers.newPaper.git')} checked={git} onChange={setGit}
+          sub={t('phone.papers.newPaper.gitSub')} />
       </div>
     </Dialog>
   )

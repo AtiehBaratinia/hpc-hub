@@ -6,11 +6,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { lastLine, type Where } from '@shared/components/latex/git/where'
 import { copyText } from '@shared/components/terminals/xterm'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t, tn, type TextKey } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { Commit, GitInfo } from '@shared/types/latex'
 import { Button, Dialog, Field, MainButton, Row, Section, useToast } from '../../ui'
 
-const DONE = { commit: 'Committed', pull: 'Pulled', push: 'Pushed' }
+const DONE: Record<'commit' | 'pull' | 'push', TextKey> = { commit: 'phone.papers.git.committed',
+  pull: 'phone.papers.git.pulled', push: 'phone.papers.git.pushed' }
 export type SafeGit = { push: () => void; pull: () => void; timeline: () => void }
 
 export function GitDialog({ where, before, onPulled, safe, onClose }: { where: Where; before: () => Promise<boolean>
@@ -19,12 +21,14 @@ export function GitDialog({ where, before, onPulled, safe, onClose }: { where: W
   if (details) return <RepoDialog where={where} before={before} onPulled={onPulled} onClose={onClose} />
   const go = (fn: () => void) => () => { onClose(); fn() }
   return (
-    <Dialog title="Git" width={420} onClose={onClose}>
+    <Dialog title={t('phone.papers.git.title')} width={420} onClose={onClose}>
       <div className="border-t border-line">
-        <Row icon={ArrowDown} label="Get the latest" sub="from the remote" onPress={go(safe.pull)} />
-        <Row icon={ArrowUp} label="Push" sub="pulls first" onPress={go(safe.push)} />
-        <Row icon={History} label="Timeline" sub="compare any two" onPress={go(safe.timeline)} />
-        <Row icon={GitCommitHorizontal} label="Commit, history and remote" opens onPress={() => setDetails(true)} />
+        <Row icon={ArrowDown} label={t('phone.papers.git.getLatest')} sub={t('phone.papers.git.fromRemote')}
+          onPress={go(safe.pull)} />
+        <Row icon={ArrowUp} label={t('phone.papers.git.push')} sub={t('phone.papers.git.pullsFirst')} onPress={go(safe.push)} />
+        <Row icon={History} label={t('phone.papers.git.timeline')} sub={t('phone.papers.git.compareAny')}
+          onPress={go(safe.timeline)} />
+        <Row icon={GitCommitHorizontal} label={t('phone.papers.git.details')} opens onPress={() => setDetails(true)} />
       </div>
     </Dialog>
   )
@@ -49,63 +53,67 @@ function RepoDialog({ where, before, onPulled, onClose }:
     setBusy(what)
     try {
       await call(`latex.git_${what}`, what === 'commit' ? { ...where, message } : where)
-      toast(DONE[what])
+      toast(t(DONE[what]))
       if (what === 'commit') setMessage('')
       if (what === 'pull') onPulled()
       load()
     } catch (e) {
-      toast(`Git: ${lastLine((e as Error).message)}`)
+      toast(t('phone.papers.git.failed', { error: lastLine((e as Error).message) }))
     } finally { setBusy('') }
   }
 
   return (
-    <Dialog title="Git" width={520} onClose={onClose}>
+    <Dialog title={t('phone.papers.git.title')} width={520} onClose={onClose}>
       {error ? <p className="px-5 py-8 text-center text-bad">{error}</p>
         : !info ? <div className="grid h-40 place-items-center"><Spinner size={24} /></div>
-        : !info.root ? <p className="px-5 py-8 text-center text-dim">{where.folder} is not a git repository.</p>
+        : !info.root ? <p className="px-5 py-8 text-center text-dim">
+            {t('phone.papers.git.notRepo', { folder: where.folder })}</p>
         : <>
           <div className="border-t border-line">
-            <Row label="Branch" value={info.branch || 'Detached'} />
+            <Row label={t('phone.papers.git.branch')} value={info.branch || t('phone.papers.git.detached')} />
             {info.remotes.length ? info.remotes.map((r) => (
-              <Row key={r.name} label={r.name === 'origin' ? 'Remote' : `Remote ${r.name}`}
+              <Row key={r.name} label={r.name === 'origin' ? t('phone.papers.git.remote')
+                : t('phone.papers.git.remoteNamed', { name: r.name })}
                 sub={<span className="[overflow-wrap:anywhere]">{r.url}</span>}>
-                <button aria-label="Copy address" onClick={() => copyText(r.url)
-                  .then((ok) => toast(ok ? 'Copied' : 'Could not copy'))}
+                <button aria-label={t('phone.papers.git.copyAddress')} onClick={() => copyText(r.url)
+                  .then((ok) => toast(ok ? t('common.copied') : t('common.couldNotCopy')))}
                   className="grid size-9 shrink-0 place-items-center rounded-md text-dim active:bg-pressed"><Copy size={16} /></button>
               </Row>
-            )) : <Row label="Remote" value="None" />}
+            )) : <Row label={t('phone.papers.git.remote')} value={t('phone.papers.git.none')} />}
           </div>
           <div className="flex gap-2 px-5 pt-3">
             <Button className="flex-1" disabled={!!busy} onClick={() => run('pull')}>
-              {busy === 'pull' ? <Spinner size={16} /> : <ArrowDown size={16} />} Pull</Button>
+              {busy === 'pull' ? <Spinner size={16} /> : <ArrowDown size={16} />} {t('phone.papers.git.pull')}</Button>
             <Button className="flex-1" disabled={!!busy || !info.remotes.length} onClick={() => run('push')}>
-              {busy === 'push' ? <Spinner size={16} /> : <ArrowUp size={16} />} Push</Button>
+              {busy === 'push' ? <Spinner size={16} /> : <ArrowUp size={16} />} {t('phone.papers.git.push')}</Button>
           </div>
 
-          <Section title={info.changes.length ? `${info.changes.length} changed ${info.changes.length === 1 ? 'file' : 'files'}`
-            : 'Nothing to commit'}>
+          <Section title={info.changes.length ? tn('phone.papers.git.changed', info.changes.length)
+            : t('phone.papers.git.nothingToCommit')}>
             {info.changes.slice(0, 40).map((c) => (
               <div key={c.path} className="flex min-h-11 items-center gap-3 border-b border-line px-5 py-2">
-                <span className="w-9 shrink-0 font-mono text-sm font-semibold text-dim">{c.status === '??' ? 'new' : c.status}</span>
+                <span className="w-9 shrink-0 font-mono text-sm font-semibold text-dim">
+                  {c.status === '??' ? t('phone.papers.git.new') : c.status}</span>
                 <span className="min-w-0 flex-1 font-mono text-sm break-all">{c.path}</span>
               </div>
             ))}
           </Section>
           {info.changes.length > 0 && (
             <form className="px-5 pt-1" onSubmit={(e) => { e.preventDefault(); if (message.trim()) void run('commit') }}>
-              <Field label="Commit message" value={message} placeholder="What changed" onChange={(e) => setMessage(e.target.value)} />
+              <Field label={t('phone.papers.git.message')} value={message} placeholder={t('phone.papers.git.messagePlaceholder')}
+                onChange={(e) => setMessage(e.target.value)} />
               <MainButton icon={busy === 'commit' ? undefined : GitCommitHorizontal} disabled={!message.trim() || !!busy}
-                onClick={() => void run('commit')}>{busy === 'commit' && <Spinner size={16} />} Commit</MainButton>
-              <p className="mt-1.5 text-xs text-dim">Commit takes every change except LaTeX build files.</p>
+                onClick={() => void run('commit')}>{busy === 'commit' && <Spinner size={16} />} {t('phone.papers.git.commit')}</MainButton>
+              <p className="mt-1.5 text-xs text-dim">{t('phone.papers.git.commitTakes')}</p>
             </form>
           )}
 
-          <Section title={`History · last ${info.history.length} commits`}>
+          <Section title={t('phone.papers.git.history', { n: info.history.length })}>
             {info.history.map((c) => (
               <Row key={c.hash} label={c.subject} sub={`${c.hash} · ${c.date} · ${c.author}`} opens
                 onPress={() => setShown(c)} />
             ))}
-            {!info.history.length && <p className="border-b border-line px-5 py-3 text-dim">No commits yet.</p>}
+            {!info.history.length && <p className="border-b border-line px-5 py-3 text-dim">{t('phone.papers.git.noCommits')}</p>}
           </Section>
         </>}
       {shown && <CommitShown where={where} commit={shown} onClose={() => setShown(null)} />}

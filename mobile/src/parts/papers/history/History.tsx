@@ -8,7 +8,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { AgentIcon } from '@shared/components/latex/history/agent/AgentIcon'
 import { chipLabel } from '@shared/components/latex/history/agent/labels'
 import { branchStatus } from '@shared/components/latex/history/branches/status'
-import { clock, fileName, group, lastLine, plural, when } from '@shared/components/latex/history/format'
+import { clock, fileName, group, lastLine, when } from '@shared/components/latex/history/format'
 import { git, type Where } from '@shared/components/latex/history/git'
 import type { Go } from '@shared/components/latex/history/go'
 import type { Sel } from '@shared/components/latex/history/list/CommitList'
@@ -23,6 +23,7 @@ import { useCompare } from '@shared/components/latex/history/useCompare'
 import { useRepo } from '@shared/components/latex/history/useRepo'
 import { useSync } from '@shared/components/latex/history/useSync'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t, tn } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { GitState, HCommit, SavedVersion } from '@shared/types/history'
 import { Button, useToast } from '../../../ui'
@@ -86,12 +87,12 @@ export function History(p: Props) {
     if (!(await onSave())) return false
     try {
       await call('latex.git_commit', { ...where, message })
-      toast('Committed')
+      toast(t('phone.history.list.committed'))
       await refresh()
       if (push) void sync.start(true)
       return true
     } catch (e) {
-      toast(`Could not commit: ${lastLine((e as Error).message)}`, { kind: 'error' })
+      toast(t('phone.history.list.commitFailed', { error: lastLine((e as Error).message) }), { kind: 'error' })
       return false
     }
   }
@@ -99,12 +100,12 @@ export function History(p: Props) {
     if (!(await onSave())) return false
     try {
       const r = await git<{ commits: number }>('commit_split', where, { commits: parts })
-      toast(`Made ${plural(r.commits, 'commit')}`)
+      toast(tn('phone.history.list.made', r.commits))
       await refresh()
       if (push) void sync.start(true)
       return true
     } catch (e) {
-      toast(`Could not commit: ${lastLine((e as Error).message)}`, { kind: 'error' })
+      toast(t('phone.history.list.commitFailed', { error: lastLine((e as Error).message) }), { kind: 'error' })
       await refresh()
       return false
     }
@@ -134,7 +135,7 @@ export function History(p: Props) {
   }, [ask, root])  // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) return <div className="flex h-full flex-col items-center justify-center gap-3 p-6"><p className="text-bad">{error}</p>
-    <Button small onClick={refresh}>Try again</Button></div>
+    <Button small onClick={refresh}>{t('common.retry')}</Button></div>
   if (!state) return <div className="grid h-full place-items-center"><Spinner size={24} /></div>
   if (!state.root) return <NotInGit />
   const selCommit = sel.kind === 'commit' ? commits.find((c) => c.hash === sel.hash) ?? null : null
@@ -151,23 +152,24 @@ export function History(p: Props) {
         <div className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2">
           <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg bg-soft px-3">
             <Search size={16} className="shrink-0 text-dim" />
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search commits" aria-label="Search commits"
-              className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-dim" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('phone.history.list.search')}
+              aria-label={t('phone.history.list.search')} className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-dim" />
           </label>
           <Button small icon={GitCompareArrows} onClick={() => sel.kind === 'compare' ? undefined
-            : select({ kind: 'compare', from: selCommit?.parents[0] ?? commits[0]?.hash ?? '', to: selCommit?.hash ?? '' })}>Compare</Button>
-          <button onClick={() => onAssist(true)} aria-label="Notes" className="relative grid size-8 shrink-0 place-items-center rounded-md active:bg-pressed">
+            : select({ kind: 'compare', from: selCommit?.parents[0] ?? commits[0]?.hash ?? '', to: selCommit?.hash ?? '' })}>{t('phone.history.list.compare')}</Button>
+          <button onClick={() => onAssist(true)} aria-label={t('phone.history.notes.title')} className="relative grid size-8 shrink-0 place-items-center rounded-md active:bg-pressed">
             <StickyNote size={16} />
             {openNotes > 0 && <span className="absolute -top-1 -right-1 grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1
               text-[10px] font-semibold text-on-accent">{openNotes}</span>}</button>
         </div>
-        {compare.picking && <p className="mx-3 mt-1.5 rounded-lg bg-accent-soft px-3 py-1.5 text-sm">Pick the {compare.picking === 'from' ? 'From' : 'To'} version in the list. <button
-          className="underline" onClick={() => compare.setPicking(null)}>Cancel</button></p>}
+        {compare.picking && <p className="mx-3 mt-1.5 rounded-lg bg-accent-soft px-3 py-1.5 text-sm">{compare.picking === 'from'
+          ? t('phone.history.list.pickFrom') : t('phone.history.list.pickTo')} <button
+          className="underline" onClick={() => compare.setPicking(null)}>{t('common.cancel')}</button></p>}
         <div className="min-h-0 flex-1 overflow-y-auto">
           <CommitRows state={state} commits={commits} saved={saved} sel={sel} query={query} pulled={sync.pulled} all={all} onAll={() => setAll(true)}
             aside={paused ? paused.changes : 0} open={open} onOpen={setOpen} onSelect={select} />
           <div className="flex items-center gap-2 border-y border-line px-3 py-1.5 text-sm">
-            <GitBranch size={14} className="shrink-0 text-dim" /><b className="max-w-[140px] truncate">{state.branch || 'no branch'}</b>
+            <GitBranch size={14} className="shrink-0 text-dim" /><b className="max-w-[140px] truncate">{state.branch || t('phone.history.list.noBranch')}</b>
             <span className="min-w-0 flex-1 truncate text-dim">{busy ? busy.label : branchStatus(state)}</span>
             {assist.choice && <button onClick={() => { assist.loadInstalled(); setAgent(true) }}
               className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1 text-dim active:bg-pressed">
@@ -222,7 +224,8 @@ function CommitRows({ state, commits, saved, sel, query, pulled, all, onAll, asi
       ))}
       {list.length > rows.length && (
         <button onClick={() => onOpen(new Set(open).add(key))} className="flex h-9 w-full items-center gap-2 pr-3 pl-5 text-left text-sm text-dim active:bg-pressed">
-          <span className="tracking-[2px] text-faint">•••</span> {plural(list.length - rows.length, 'saved version')} · {label} <ChevronRight size={13} /></button>
+          <span className="tracking-[2px] text-faint">•••</span> {tn('phone.history.savedVersions', list.length - rows.length)} · {label}
+          {' '}<ChevronRight size={13} /></button>
       )}
     </>
   }
@@ -231,12 +234,15 @@ function CommitRows({ state, commits, saved, sel, query, pulled, all, onAll, asi
       {!q && <>
         <Item selected={now} onClick={() => onSelect({ kind: 'now' })}
           icon={<span className="grid size-[22px] place-items-center rounded-full border border-dashed border-line-strong text-dim"><Pencil size={11} /></span>}
-          title={<span className={now ? 'font-semibold' : 'italic text-dim'}>Not committed yet</span>}
-          meta={aside ? <><Archive size={12} className="inline" /> Put aside for the push · {plural(aside, 'file')}</>
-            : state.changes.length ? `You · ${state.saved_at ? `saved ${when(state.saved_at)}` : 'not saved as a version'} · ${plural(state.changes.length, 'file')}`
-            : 'Nothing changed since your last commit'}
+          title={<span className={now ? 'font-semibold' : 'italic text-dim'}>{t('phone.history.notCommitted')}</span>}
+          meta={aside ? <><Archive size={12} className="inline" /> {t('phone.history.list.putAside')} · {tn('phone.history.files', aside)}</>
+            : state.changes.length ? `${t('phone.history.you')} · ${state.saved_at
+              ? t('phone.history.list.saved', { when: when(state.saved_at) }) : t('phone.history.list.notSaved')} · ${
+              tn('phone.history.files', state.changes.length)}`
+            : t('phone.history.list.nothingChanged')}
           counts={state.changes.length ? <Counts added={changed[0]} removed={changed[1]} /> : null} />
-        {fold('now', saved.filter((v) => v.base === state.head), `since ${clock(saved.filter((v) => v.base === state.head).slice(-1)[0]?.time ?? 0)}`, 3)}
+        {fold('now', saved.filter((v) => v.base === state.head),
+          t('phone.history.list.since', { time: clock(saved.filter((v) => v.base === state.head).slice(-1)[0]?.time ?? 0) }), 3)}
       </>}
       {shown.map((c) => {
         const i = commits.indexOf(c)
@@ -246,18 +252,19 @@ function CommitRows({ state, commits, saved, sel, query, pulled, all, onAll, asi
             {heads.has(c.hash) && <div className="px-4 pt-2.5 pb-0.5 text-xs font-semibold text-dim">{group(c.time)}</div>}
             <Item selected={sel.kind === 'commit' && sel.hash === c.hash} onClick={() => onSelect({ kind: 'commit', hash: c.hash })}
               icon={<Avatar name={c.author} />}
-              title={<>{c.subject}{c.tags.map((t) => <span key={t} className="ml-1.5 inline-flex h-5 items-center gap-1 rounded border border-line-strong px-1.5 align-[1px] text-xs font-normal text-dim"><Tag size={10} /> {t}</span>)}</>}
-              meta={<>{c.author} · {when(c.time)} · {plural(c.files.length, 'file')}
-                {toPush && <Chip><ArrowUp size={10} /> to push</Chip>}
-                {pulled.has(c.hash) && <Chip><ArrowDown size={10} /> just pulled</Chip>}</>}
+              title={<>{c.subject}{c.tags.map((tag) => <span key={tag} className="ml-1.5 inline-flex h-5 items-center gap-1 rounded border border-line-strong px-1.5 align-[1px] text-xs font-normal text-dim"><Tag size={10} /> {tag}</span>)}</>}
+              meta={<>{c.author} · {when(c.time)} · {tn('phone.history.files', c.files.length)}
+                {toPush && <Chip><ArrowUp size={10} /> {t('phone.history.list.toPush')}</Chip>}
+                {pulled.has(c.hash) && <Chip><ArrowDown size={10} /> {t('phone.history.list.justPulled')}</Chip>}</>}
               counts={<Counts added={c.added} removed={c.removed} />} />
-            {fold(c.hash, saved.filter((v) => c.parents[0] && v.base === c.parents[0]), 'before this commit')}
+            {fold(c.hash, saved.filter((v) => c.parents[0] && v.base === c.parents[0]), t('phone.history.list.beforeCommit'))}
           </Fragment>
         )
       })}
       {!all && !q && matched.length > limit && <button onClick={onAll} className="flex h-10 w-full items-center justify-center text-sm font-semibold text-dim active:bg-pressed">
-        Show {matched.length - limit} more</button>}
-      {!shown.length && <p className="px-4 py-6 text-center text-sm text-dim">{q ? 'No commit matches.' : 'No commits yet.'}</p>}
+        {t('phone.history.list.showMore', { n: matched.length - limit })}</button>}
+      {!shown.length && <p className="px-4 py-6 text-center text-sm text-dim">
+        {q ? t('phone.history.list.noMatch') : t('phone.history.list.noCommits')}</p>}
     </div>
   )
 }

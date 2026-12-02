@@ -30,6 +30,7 @@ import { useDoc } from '@shared/components/latex/useDoc'
 import type { PdfTarget } from '@shared/components/pdf'
 import { copyText } from '@shared/components/terminals/xterm'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { BuildDone, Issue, Opened, Settings, SourceSpot, Spot, TreeEntry } from '@shared/types/latex'
 import { useBackLayer } from '../../nav'
@@ -115,7 +116,7 @@ export function Paper({ paper, onClose }: { paper: Opened; onClose: () => void }
     if (message) toast(message)
   }
   const builder = useBuild({ cluster, main, save, onDone: built,
-    guard: (run) => settings.on_node ? nodeFirst.guard(cluster, 'The PDF build', run) : run() })
+    guard: (run) => settings.on_node ? nodeFirst.guard(cluster, t('phone.papers.paper.pdfBuild'), run) : run() })
   const { build, last } = builder
   const saveNow = async () => { if (await save() && auto) build() }
   // the built PDF into Downloads/HPC Hub as thesis.pdf; the menu has no greyed items, so it says why not yet
@@ -131,7 +132,7 @@ export function Paper({ paper, onClose }: { paper: Opened; onClose: () => void }
     if (!d) return
     call<Spot | null>('latex.sync_view', { cluster, main, path: d.path, line })
       .then((s) => {
-        if (!s) { toast('This line is not in the PDF'); return }
+        if (!s) { toast(t('phone.papers.paper.notInPdf')); return }
         setView('pdf')
         setTarget({ ...s, n: Date.now() })
       })
@@ -140,7 +141,7 @@ export function Paper({ paper, onClose }: { paper: Opened; onClose: () => void }
   const fromPdf = (page: number, x: number, y: number) => {
     call<SourceSpot | null>('latex.sync_edit', { cluster, main, page, x, y })
       .then((s) => {
-        if (!s) { toast('No source for that spot'); return }
+        if (!s) { toast(t('phone.papers.paper.noSource')); return }
         setView('editor')
         void switchTo(s.path, s.line)
       })
@@ -149,7 +150,7 @@ export function Paper({ paper, onClose }: { paper: Opened; onClose: () => void }
   const goIssue = (i: Issue) => {
     const files = tree.filter((e) => e.kind === 'f').map((e) => e.path)
     const hit = issueFile(i, files, folder, main, docRef.current?.path ?? null)
-    if (!hit) { toast(`${i.file} is not in the project`); return }
+    if (!hit) { toast(t('phone.papers.paper.notInProject', { file: i.file })); return }
     setOpen(null)
     setView('editor')
     void switchTo(inFolder(folder, hit), i.line || 1)
@@ -161,7 +162,8 @@ export function Paper({ paper, onClose }: { paper: Opened; onClose: () => void }
     setView('history')
   }
   const assist = useAssist({ where, clusterName: paper.cluster_name,
-    guard: (detail, run) => nodeFirst.guard(cluster, 'The agent', run, detail), waiting: nodeFirst.waiting === 'The agent',
+    guard: (detail, run) => nodeFirst.guard(cluster, t('phone.papers.paper.agent'), run, detail),
+    waiting: nodeFirst.waiting === t('phone.papers.paper.agent'),
     inHistory: view === 'history', showHistory: () => send('now') })
   const root = assist.notes?.root ?? ''
   const docRel = doc ? rel(folder, doc.path) : ''
@@ -181,8 +183,11 @@ export function Paper({ paper, onClose }: { paper: Opened; onClose: () => void }
   const fromEditor = (mode: CardSpot['mode']) => {
     const s = editor.current?.selection()
     if (!s || !repoRel) return
-    const lines = s.from === s.to ? `line ${s.from}` : `lines ${s.from} to ${s.to}`
-    setSpot({ id: `ed-${Date.now()}`, mode, title: s.text ? `the selected text in ${fileName(repoRel)}` : `${fileName(repoRel)}, ${lines}`,
+    const file = fileName(repoRel)
+    const title = s.text ? t('phone.history.about.selectedIn', { file })
+      : s.from === s.to ? t('phone.history.about.fileLine', { file, line: s.from })
+      : t('phone.history.about.fileLines', { file, from: s.from, to: s.to })
+    setSpot({ id: `ed-${Date.now()}`, mode, title,
       about: { kind: 'lines', path: repoRel, line: s.from, end: s.to, text: s.text || undefined },
       place: { path: repoRel, line: s.from }, here: repoRel })
   }
@@ -200,23 +205,23 @@ export function Paper({ paper, onClose }: { paper: Opened; onClose: () => void }
   const files: FileActions = {
     open: (r) => {
       if (TEXT_EXT.includes(ext(r))) { setView('editor'); void switchTo(abs(r)) }
-      else toast(`Open ${basename(r)} from Files`)
+      else toast(t('phone.papers.paper.openFromFiles', { name: basename(r) }))
     },
     newFile: (into, name) => call<string>('latex.new_file', { ...where, into: abs(into), name })
       .then((p) => { refresh(); if (TEXT_EXT.includes(ext(p))) { setView('editor'); void switchTo(p) } }).catch(failed),
     newFolder: (into, name) => call('latex.mkdir', { ...where, into: abs(into), name })
-      .then(() => { refresh(); toast(`Created ${name}`) }).catch(failed),
+      .then(() => { refresh(); toast(t('phone.papers.paper.created', { name })) }).catch(failed),
     rename: (r, name) => call<string>('latex.rename', { ...where, path: abs(r), name })
-      .then((to) => { movedTo(abs(r), to); refresh(); toast(`Renamed to ${name}`) }).catch(failed),
+      .then((to) => { movedTo(abs(r), to); refresh(); toast(t('phone.papers.paper.renamed', { name })) }).catch(failed),
     remove: (r) => call('latex.delete', { ...where, path: abs(r) }).then(() => {
       refresh()
-      toast(`Deleted ${basename(r)}`)
+      toast(t('phone.papers.paper.deleted', { name: basename(r) }))
       const d = docRef.current
       if (d && under(d.path, abs(r))) load(main)
     }).catch(failed),
     setMain: (r) => call('latex.set_main', { ...where, main: abs(r) })
-      .then(() => { setMain(abs(r)); toast(`Main file: ${basename(r)}`) }).catch(failed),
-    copyPath: (r) => void copyText(abs(r)).then((ok) => toast(ok ? `Copied ${abs(r)}` : 'Could not copy')),
+      .then(() => { setMain(abs(r)); toast(t('phone.papers.paper.mainFile', { name: basename(r) })) }).catch(failed),
+    copyPath: (r) => void copyText(abs(r)).then((ok) => toast(ok ? t('phone.papers.paper.copied', { path: abs(r) }) : t('common.couldNotCopy'))),
     refresh,
   }
 
@@ -228,7 +233,7 @@ export function Paper({ paper, onClose }: { paper: Opened; onClose: () => void }
   const labels = useMemo(() => doc ? labelsIn(doc.text) : [], [doc])
   const lang = doc ? detect(doc.path).id : 'latex'
   const { errors, warnings } = counts(last?.issues ?? [])
-  const status = saving ? 'Saving' : dirty ? 'Not saved' : 'Saved'
+  const status = saving ? t('phone.papers.paper.saving') : dirty ? t('phone.papers.paper.notSaved') : t('phone.papers.paper.saved')
   const showEditor = view === 'editor' || view === 'split'
   const showPdf = view === 'pdf' || view === 'reader' || view === 'split'
   const latex = useMemo(() => ({ cluster, main }), [cluster, main])
@@ -238,7 +243,7 @@ export function Paper({ paper, onClose }: { paper: Opened; onClose: () => void }
 
   return (
     <div className="flex h-full flex-col">
-      {!keyboard && <Header title="Papers" />}
+      {!keyboard && <Header title={t('phone.papers.title')} />}
       {!keyboard && <ProjectBar name={paper.name} where={`${paper.cluster_name} · ${rel(folder, main)}`} status={status}
         view={view} onView={setView} running={builder.running} onBuild={build} onFiles={() => setOpen('files')}
         onBuildSettings={() => setOpen('build')} onDownloadPdf={downloadPdf} onLogs={() => setOpen('logs')} logCount={errors + warnings}
@@ -250,10 +255,10 @@ export function Paper({ paper, onClose }: { paper: Opened; onClose: () => void }
           {!keyboard && (
             <div className="flex h-10 shrink-0 items-center gap-0.5 border-b border-line px-2">
               <span className="min-w-0 flex-1 truncate font-mono text-xs">{docRel || basename(main)}</span>
-              {dirty && <Button small kind="quiet" icon={Save} onClick={saveNow}>Save</Button>}
-              <Button small kind="quiet" disabled={!repoRel} onClick={() => fromEditor('ask')}>Ask</Button>
-              <Button small kind="quiet" icon={StickyNote} disabled={!repoRel} onClick={() => fromEditor('note')}>Note</Button>
-              <Button small kind="quiet" onClick={() => editor.current && toPdf(editor.current.line())}>To PDF</Button>
+              {dirty && <Button small kind="quiet" icon={Save} onClick={saveNow}>{t('common.save')}</Button>}
+              <Button small kind="quiet" disabled={!repoRel} onClick={() => fromEditor('ask')}>{t('phone.papers.paper.ask')}</Button>
+              <Button small kind="quiet" icon={StickyNote} disabled={!repoRel} onClick={() => fromEditor('note')}>{t('phone.papers.paper.note')}</Button>
+              <Button small kind="quiet" onClick={() => editor.current && toPdf(editor.current.line())}>{t('phone.papers.paper.toPdf')}</Button>
             </div>
           )}
           <div className="min-h-0 flex-1">
@@ -273,8 +278,8 @@ export function Paper({ paper, onClose }: { paper: Opened; onClose: () => void }
         </div>
         {showPdf && <div className="min-h-0 flex-1"><PdfPane data={pdf.data} memory={`latex:${cluster}:${main}`}
           target={target} onSync={fromPdf} loading={!pdf.none && !pdf.error} progress={progress} reflow={view === 'reader'} latex={latex}
-          message={pdf.none ? <Empty title="No PDF yet" text="Press Recompile to build it on the cluster." />
-            : pdf.error ? <Empty title="Could not read the PDF" text={pdf.error} /> : undefined} /></div>}
+          message={pdf.none ? <Empty title={t('phone.papers.paper.noPdf')} text={t('phone.papers.paper.noPdfText')} />
+            : pdf.error ? <Empty title={t('phone.papers.paper.cannotRead')} text={pdf.error} /> : undefined} /></div>}
         {historyOpened && <div className={view === 'history' ? 'min-h-0 flex-1' : 'hidden'}>
           <History where={where} clusterName={paper.cluster_name} main={main} pdf={pdf.data} active={view === 'history'} ask={ask}
             top={top} guard={(what, run) => settings.on_node ? nodeFirst.guard(cluster, what, run) : run()} onBuild={build}
@@ -298,7 +303,7 @@ export function Paper({ paper, onClose }: { paper: Opened; onClose: () => void }
         onAuto={(on) => { setAuto(on); remember('latex.auto', on ? '1' : '0') }} />}
       {open === 'logs' && <LogPane running={builder.running} log={builder.log} last={last} onGo={goIssue}
         onStop={builder.stop} onClose={() => setOpen(null)} />}
-      {open === 'open' && <Dialog title={`Open ${paper.name}`} onClose={() => setOpen(null)}>
+      {open === 'open' && <Dialog title={t('phone.papers.openNamed', { name: paper.name })} onClose={() => setOpen(null)}>
         <div className="border-t border-line">
           {openIn({ cluster, clusterName: paper.cluster_name, folder }, toast).map((a) => (
             <Row key={a.label} icon={a.icon} label={a.label} opens onPress={() => { setOpen(null); a.onPick() }} />))}

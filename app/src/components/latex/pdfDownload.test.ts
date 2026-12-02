@@ -71,7 +71,7 @@ describe('the menu item and the toolbar button', () => {
 
 describe('on the phone', () => {
   it("Download PDF is in Recompile's menu and saves thesis.pdf in Downloads/HPC Hub", () => {
-    expect(phoneBar).toContain("{ label: 'Download PDF', icon: Download, onClick: onDownloadPdf }")
+    expect(phoneBar).toContain("{ label: t('phone.papers.bar.downloadPdf'), icon: Download, onClick: onDownloadPdf }")
     expect(phonePaper).toContain("download(cluster, pdf.path, 'save', pdfName(folder, main))")
     expect(phonePaper).toContain('else toast(can.why)')
     expect(phoneLocal).toContain('local_dir: CACHE, name: as')

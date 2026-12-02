@@ -5,14 +5,15 @@ import { useEffect, useRef, useState } from 'react'
 
 import { counts } from '@shared/components/latex/issues'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t, tn } from '@shared/i18n'
 import type { BuildDone, Issue } from '@shared/types/latex'
 import { Button, Dialog } from '../../ui'
 
 const LOOK = {
-  error: { icon: CircleX, bar: 'border-l-bad', text: 'text-bad', label: 'Error' },
-  warning: { icon: AlertTriangle, bar: 'border-l-line-strong', text: 'text-dim', label: 'Warning' },
-  box: { icon: Info, bar: 'border-l-line', text: 'text-dim', label: 'Bad box' },
-}
+  error: { icon: CircleX, bar: 'border-l-bad', text: 'text-bad', label: 'phone.papers.log.error' },
+  warning: { icon: AlertTriangle, bar: 'border-l-line-strong', text: 'text-dim', label: 'phone.papers.log.warning' },
+  box: { icon: Info, bar: 'border-l-line', text: 'text-dim', label: 'phone.papers.log.badBox' },
+} as const
 
 export function LogPane({ running, log, last, onGo, onStop, onClose }:
   { running: boolean; log: string; last: BuildDone | null; onGo: (i: Issue) => void; onStop: () => void; onClose: () => void }) {
@@ -24,22 +25,23 @@ export function LogPane({ running, log, last, onGo, onStop, onClose }:
   useEffect(() => { if (raw && running) end.current?.scrollIntoView({ block: 'end' }) }, [log, raw, running])
 
   return (
-    <Dialog title="Logs and issues" onClose={onClose}>
+    <Dialog title={t('phone.papers.log.title')} onClose={onClose}>
       <div className="px-5">
       <div className="mb-2 flex min-h-10 items-center gap-2">
-        {running ? <span className="flex flex-1 items-center gap-2 text-dim"><Spinner size={16} /> Building</span>
+        {running ? <span className="flex flex-1 items-center gap-2 text-dim"><Spinner size={16} /> {t('phone.papers.log.building')}</span>
           : last ? <span className={`flex-1 font-semibold ${last.ok ? '' : 'text-bad'}`}>
-              {last.stopped ? 'Stopped' : last.ok ? `Built in ${last.seconds} s` : 'Build failed'}</span>
-          : <span className="flex-1 text-dim">Nothing built yet. Press Recompile.</span>}
-        {running && <Button icon={Square} small onClick={onStop}>Stop</Button>}
+              {last.stopped ? t('phone.papers.log.stopped') : last.ok ? t('phone.papers.log.builtIn', { seconds: last.seconds })
+                : t('phone.papers.log.failed')}</span>
+          : <span className="flex-1 text-dim">{t('phone.papers.log.nothing')}</span>}
+        {running && <Button icon={Square} small onClick={onStop}>{t('phone.papers.log.stop')}</Button>}
       </div>
       {!running && last && (
         <div className="mb-3 flex gap-2 text-sm">
           <span className={`rounded-full border px-3 py-1 font-semibold ${errors ? 'border-bad text-bad'
             : 'border-line-strong text-dim'}`}>
-            {errors} {errors === 1 ? 'error' : 'errors'}</span>
+            {tn('phone.papers.log.errors', errors)}</span>
           <span className="rounded-full border border-line-strong px-3 py-1 font-semibold text-dim">
-            {warnings} {warnings === 1 ? 'warning' : 'warnings'}</span>
+            {tn('phone.papers.log.warnings', warnings)}</span>
         </div>
       )}
       <div className="-mx-5 border-t border-line">
@@ -53,7 +55,10 @@ export function LogPane({ running, log, last, onGo, onStop, onClose }:
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold [overflow-wrap:anywhere]">{i.message}</span>
                 <span className="block text-sm text-dim">
-                  {L.label}{i.file ? ` · ${i.file}` : ''}{i.line ? `, line ${i.line}` : ''}</span>
+                  {(() => {
+                    const where = `${t(L.label)}${i.file ? ` · ${i.file}` : ''}`
+                    return i.line ? t('phone.papers.log.atLine', { where, line: i.line }) : where
+                  })()}</span>
               </span>
             </button>
           )
@@ -62,7 +67,7 @@ export function LogPane({ running, log, last, onGo, onStop, onClose }:
       {(log || running) && (
         <div className="mt-3">
           <button onClick={() => setRaw(!raw)} className="flex min-h-10 items-center gap-1 font-semibold text-dim">
-            <ChevronRight size={16} className={raw ? 'rotate-90' : ''} /> Raw log</button>
+            <ChevronRight size={16} className={raw ? 'rotate-90' : ''} /> {t('phone.papers.log.raw')}</button>
           {raw && <pre className="mt-1 whitespace-pre-wrap rounded-[10px] bg-soft p-3 font-mono text-xs leading-[17px]
             select-text [overflow-wrap:anywhere]">{log || ' '}</pre>}
           <div ref={end} />

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { Spinner } from '@shared/components/ui/Spinner'
 import { useCall, useEvent } from '@shared/hooks'
+import { t } from '@shared/i18n'
 import { usePageParams } from '@shared/nav'
 import { call } from '@shared/rpc'
 import type { Choices, Opened, Picker } from '@shared/types/latex'
@@ -47,15 +48,15 @@ export function Papers() {
   const data = picker.data
   return (
     <div className="flex h-full flex-col">
-      <Header title="Papers" />
+      <Header title={t('phone.papers.title')} />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {picker.error && !data && <EmptyState icon={FileX} title="Could not load your papers" text={picker.error}
-          action={<Button onClick={reload}>Try again</Button>} />}
+        {picker.error && !data && <EmptyState icon={FileX} title={t('phone.papers.couldNotLoad')} text={picker.error}
+          action={<Button onClick={reload}>{t('common.retry')}</Button>} />}
         {!data && !picker.error && <div className="grid h-40 place-items-center"><Spinner size={24} /></div>}
         {data && <PaperList data={data} onOpen={open} onReload={reload} />}
       </div>
       {opening && <div className="fixed inset-0 z-30 grid place-items-center bg-scrim"><Spinner size={24} /></div>}
-      {choices && <PickDialog title="Which file builds the PDF?" onClose={() => setChoices(null)}
+      {choices && <PickDialog title={t('phone.papers.whichMain')} onClose={() => setChoices(null)}
         onPick={(c) => open(choices.cluster, choices.folder, c)}
         options={choices.choices.map((c) => ({ value: c, label: c }))} />}
     </div>

@@ -5,6 +5,7 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 
+import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import { playOnce } from '@shared/components/pdf/audio'
 import { SPEEDS, type Box, type Narrator, type Spot } from '@shared/components/pdf/narrator'
@@ -298,7 +299,7 @@ export class PhoneReader implements Narrator {
   private prepare(): Promise<boolean> {
     if (this.list.length) return Promise.resolve(true)
     if (!this.doc) {
-      this.set({ phase: 'error', text: 'The PDF is still opening. Try again in a moment.' })
+      this.set({ phase: 'error', text: t('phone.readAloud.stillOpening') })
       return Promise.resolve(false)
     }
     this.preparing ??= this.load(this.doc, this.round)
@@ -307,18 +308,18 @@ export class PhoneReader implements Narrator {
 
   private async load(doc: PDFDocumentProxy, round: number) {
     const pages = doc.numPages
-    this.set({ phase: 'preparing', text: 'Reading the PDF…' })
+    this.set({ phase: 'preparing', text: t('phone.readAloud.reading') })
     try {
       const [list] = await Promise.all([
         pdfWords(doc, (p) => {
-          if (round === this.round && pages > 4) this.set({ text: `Reading the PDF, page ${p} of ${pages}` })
+          if (round === this.round && pages > 4) this.set({ text: t('phone.readAloud.readingPage', { page: p, pages }) })
         }, () => round !== this.round),
         this.pickVoice(),
       ])
       if (round !== this.round) return false
       if (!list.some((w) => w.say)) {
         this.preparing = null
-        this.set({ phase: 'error', text: 'This PDF has no text to read' })
+        this.set({ phase: 'error', text: t('phone.readAloud.noText') })
         return false
       }
       this.list = list
@@ -421,7 +422,7 @@ export class PhoneReader implements Narrator {
       if (Number(s) === this.last && this.ahead + 1 >= this.starts.length) this.finished()
     } else if (e.kind === 'error') {
       this.quiet()
-      this.set({ playing: false, text: 'The voice stopped. Press play to go on, or pick another voice.' })
+      this.set({ playing: false, text: t('phone.readAloud.voiceStopped') })
     }
   }
 
