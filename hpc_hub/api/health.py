@@ -1,5 +1,8 @@
 """Checks connected clusters every 30 s and right after the computer wakes up (VPN and SSH rarely survive sleep).
-Waking up comes from logind over D-Bus, else from the wall clock jumping ahead of the monotonic one."""
+Waking up comes from logind over D-Bus, else from the wall clock jumping ahead of the monotonic one.
+
+While the phone app is out of sight (api/away.py) there are no checks every 30 s, for the battery: one when you come
+back (and the terminals attach again), and one a moment after the phone moves to another network."""
 
 import threading
 import time
@@ -11,6 +14,9 @@ EVERY = 30.0  # seconds between checks
 TICK = 5.0  # how often the loop looks at the clocks
 AFTER_WAKE = 5.0  # the network needs a moment after waking up
 JUMP = 20.0  # wall clock this far ahead of the monotonic clock: the computer slept
+SETTLE = 20.0  # after the phone changed networks, the VPN's moment to get back in before the check
+
+_current: "Health | None" = None  # the one python -m hpc_hub.api runs (start)
 
 
 class Health:
@@ -19,8 +25,13 @@ class Health:
         self.sessions, self.every, self.tick, self.after_wake = sessions, every, tick, after_wake
         self.on_awake = on_awake  # a cluster's login answered after waking: its terminals may attach again
         self.jumps = True  # watch the clocks (off once logind tells us instead)
+        self.away = False  # the phone app is out of sight: no checks of its own (back, network_changed)
+        self.settle = SETTLE
         self.stop = threading.Event()
-        self._wake = threading.Event()
+        self._wake = threading.Event()  # something below changed: look now
+        self._woke = False  # the computer woke up (resumed), or you came back to the phone app (set_away)
+        self._now = False  # that check goes at once, not after_wake later
+        self._net_at: float | None = None  # monotonic time of the check due after a network change
         self._busy: set[str] = set()
         self._lock = threading.Lock()
 
@@ -51,24 +62,46 @@ class Health:
 
     def resumed(self) -> None:
         """The computer woke up (any thread)."""
+        self._woke = True
+        self._wake.set()
+
+    def set_away(self, away: bool) -> None:
+        """The phone app went out of sight, or came back: then every cluster is checked at once, and the ones that
+        answer get their terminals back (on_awake)."""
+        self.away = away
+        if not away:
+            self._now = self._woke = True
+            self._wake.set()
+
+    def network_changed(self) -> None:
+        """The phone moved to another network: a check once the VPN had a moment to get back in, even out of
+        sight, so a login that didn't survive is noticed (and picked up again, api/reconnect.py)."""
+        self._net_at = time.monotonic() + self.settle
         self._wake.set()
 
     def run(self) -> None:
         wall, mono = time.time(), time.monotonic()
         last = mono
         while not self.stop.is_set():
-            woke = self._wake.wait(self.tick)
+            due = self._net_at
+            self._wake.wait(self.tick if due is None else max(0.0, min(self.tick, due - time.monotonic())))
+            self._wake.clear()
             now_wall, now_mono = time.time(), time.monotonic()
-            slept = self.jumps and (now_wall - wall) - (now_mono - mono) > JUMP
+            # a phone out of sight sleeps between its wake-ups all the time: that is no reason to check
+            slept = self.jumps and not self.away and (now_wall - wall) - (now_mono - mono) > JUMP
             wall, mono = now_wall, now_mono
-            if woke or slept:
-                self._wake.clear()
-                if self.stop.wait(self.after_wake):
+            if self._woke or slept:
+                self._woke, now, self._now = False, self._now, False
+                if not now and self.stop.wait(self.after_wake):
                     return
                 wall, mono = time.time(), time.monotonic()
                 self.check_all(woke=True)
                 last = mono
-            elif now_mono - last >= self.every:
+            elif self._net_at is not None and now_mono >= self._net_at:
+                self._net_at = None
+                self.check_all()
+                last = now_mono
+            elif not self.away and now_mono - last >= self.every:
                 self.check_all()
                 last = now_mono
 
@@ -106,9 +139,11 @@ def watch_sleep(on_resume: Callable[[], None]) -> bool:
 
 def start() -> Health:
     """Start watching the hub's sessions (python -m hpc_hub.api calls this once)."""
+    global _current
     from . import sleep_watch
     from .hub import hub
-    h = Health(lambda: hub().sessions.values(), on_awake=lambda cluster: hub().emit("awake", {"cluster": cluster}))
+    h = _current = Health(lambda: hub().sessions.values(),
+                          on_awake=lambda cluster: hub().emit("awake", {"cluster": cluster}))
     # logind through jeepney (the app), else through PyGObject (run from the repository), else the clocks
     h.jumps = not (sleep_watch.start(hub().before_sleep, h.resumed) or watch_sleep(h.resumed))
     threading.Thread(target=h.run, name="health", daemon=True).start()

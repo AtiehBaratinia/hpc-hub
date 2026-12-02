@@ -40,7 +40,7 @@ vi.mock('./makeTab', () => ({
 }))
 
 import { getState } from './tabStore'
-import { openSession } from './tabs'
+import { openSession, sleepNow } from './tabs'
 import { call } from '../../rpc'
 import { ptyClose } from './pty'
 import type { TmuxSession } from '../../types/terminals'
@@ -113,5 +113,20 @@ describe('a terminal while the laptop sleeps', () => {
     h.listeners.sleeping({})
     await flush()
     expect(vi.mocked(ptyClose).mock.calls.length).toBe(closes)
+  })
+
+  it('the phone app pauses them in its own words while out of sight, and they come back the same way', async () => {
+    getState().tabs.splice(0)  // the tab the last test ended: a fresh one
+    const tab = await opened()
+    expect(tab.pty).not.toBeNull()
+    sleepNow(undefined, 'Paused while HPC Hub is in the background. It comes back when you open it.')
+    await flush()
+    expect(tab.pty).toBeNull()
+    expect(tab.banners.at(-1)?.text).toContain('in the background')
+    expect(call).not.toHaveBeenCalledWith('app.ready_to_sleep')  // nothing waits on the phone
+    const before = h.opened.length
+    h.listeners.awake({ cluster: 'wulver' })
+    await flush()
+    expect(h.opened.length).toBe(before + 1)
   })
 })

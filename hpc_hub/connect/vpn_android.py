@@ -24,6 +24,10 @@ OCPROXY = "libhpchub_ocproxy.so"
 UP_TIMEOUT = 60  # seconds from starting openconnect to the cluster answering through it
 RESUME_TIMEOUT = 30  # the same, when it starts again with the sign-in it had (resume)
 KEEPALIVE = 30  # ocproxy's TCP keepalive, seconds
+# On the phone it stays out of the way of the SSH login's own keepalives (ssh_async: every 15 s, or 3 minutes while
+# the app is out of sight), which go down the same connection: a 30 s one would wake the radio every 30 s anyway.
+PHONE_KEEPALIVE = 300
+RECONNECT = 3600  # seconds openconnect keeps trying to get back in after the network dropped (its default is 300)
 NO_VPN = "This copy of HPC Hub has no VPN. Use campus Wi-Fi, then connect again."
 
 _started: dict[str, subprocess.Popen] = {}  # cluster id -> openconnect, started by this backend
@@ -74,10 +78,10 @@ def ssh_answers(port: int, timeout: float = 5) -> bool:
         return False
 
 
-def forward_args(cfg: ClusterConfig, port: int) -> list[str]:
+def forward_args(cfg: ClusterConfig, port: int, keepalive: int = KEEPALIVE) -> list[str]:
     """What the forwarder (ocproxy, or hpc-hub-vpn-tunnel on Windows) is told: 127.0.0.1:port leads to the
     cluster's SSH port."""
-    return ["-L", f"{port}:{cfg.host}:{cfg.port}", "-k", str(KEEPALIVE)]
+    return ["-L", f"{port}:{cfg.host}:{cfg.port}", "-k", str(keepalive)]
 
 
 def tunnel_argv(cfg: ClusterConfig, auth: dict[str, str], openconnect: str, script: str,
@@ -108,6 +112,9 @@ class AndroidVpn(Vpn):
         cafile = os.environ.get("SSL_CERT_FILE")  # the phone's certificate authorities (PythonSetup.kt)
         if cafile and os.path.isfile(cafile):
             self.extra_args = ["--cafile", cafile]
+        # after the network drops (Wi-Fi to cellular, a tunnel, airplane mode) openconnect gets back in with the
+        # sign-in it has for this long, so the SSH login through it goes on without Duo (network_changed hurries it)
+        self.extra_args = [*self.extra_args, "--reconnect-timeout", str(RECONNECT)]
 
     def ensure_profile(self) -> None:
         if not self.cfg.vpn.gateway:
@@ -119,7 +126,7 @@ class AndroidVpn(Vpn):
 
     def script(self, port: int) -> str:
         """--script: the forwarder's command line (openconnect runs it with /bin/sh)."""
-        return shlex.join([self.ocproxy, *forward_args(self.cfg, port)])
+        return shlex.join([self.ocproxy, *forward_args(self.cfg, port, PHONE_KEEPALIVE)])
 
     def _spawn(self, argv: list[str]) -> subprocess.Popen:
         return subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
@@ -230,6 +237,23 @@ class AndroidVpn(Vpn):
             pass
 
 
+def network_changed() -> int:
+    """The phone moved to another network (api/away.py, from Android's network callback): each tunnel this backend
+    started reconnects now, with the sign-in it has, instead of noticing the dead link a minute later. SIGUSR2 is
+    openconnect's "disconnect and reconnect at once, to recover from an IP address change"; it ends no sign-in.
+    How many were told."""
+    with _lock:
+        procs = [proc for proc in _started.values() if proc.poll() is None]
+    told = 0
+    for proc in procs:
+        try:
+            os.kill(proc.pid, signal.SIGUSR2)
+            told += 1
+        except (OSError, AttributeError):  # gone meanwhile; Windows has no SIGUSR2
+            pass
+    return told
+
+
 def stop(pid: int, proc: subprocess.Popen | None = None, timeout: float = 5) -> None:
     """SIGTERM: openconnect logs out of the VPN; SIGKILL if it takes too long. ocproxy stops by itself a second
     after openconnect is gone."""
@@ -253,9 +277,11 @@ def stop(pid: int, proc: subprocess.Popen | None = None, timeout: float = 5) -> 
 
 @atexit.register
 def _stop_all(everywhere: bool = False) -> None:
-    """The phone app is quitting: the tunnels it started go with it. On a computer they stay, like the SSH login
-    and NetworkManager's VPN: HPC Hub opened again picks them up (is_active), with no new sign-in or Duo; Disconnect
-    (or Disconnect all and quit) still ends them (2026-12-01)."""
+    """The phone app is quitting: the tunnels it started go with it, signed out. On a computer they stay, like the
+    SSH login and NetworkManager's VPN: HPC Hub opened again picks them up (is_active), with no new sign-in or Duo;
+    Disconnect (or Disconnect all and quit) still ends them (2026-12-01). On the phone nothing could pick them up:
+    Android ends an app's leftover processes with it (they share its cgroup), and the SSH login lived in this
+    backend, so a tunnel left behind would only hold a sign-in on the VPN server until it timed out."""
     if sys.platform != "android" and not everywhere:
         return
     with _lock:

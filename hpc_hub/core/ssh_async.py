@@ -16,6 +16,7 @@ import secrets
 import subprocess
 import threading
 import uuid
+import weakref
 from collections.abc import Awaitable, Callable
 from concurrent.futures import wait
 from pathlib import Path
@@ -33,6 +34,13 @@ TOKEN = os.environ.setdefault(ssh_bridge.TOKEN_ENV, secrets.token_hex(16))  # ch
 AUTH = "publickey,keyboard-interactive,password"
 SHELL = "exec bash --norc --noprofile"
 TRIES = 3
+# keepalives (seconds, unanswered ones before giving up): 3 minutes, as OpenSSH's ServerAlive* on the desktop. While
+# the phone app is out of sight (api/away.py) every 3 minutes, 3 times: each one wakes the phone's radio for seconds.
+NEAR = (15, 12)
+AWAY = (180, 3)
+
+_pace = NEAR
+_masters: "weakref.WeakSet[AsyncSshMaster]" = weakref.WeakSet()
 
 _loop: asyncio.AbstractEventLoop | None = None
 _loop_lock = threading.Lock()
@@ -260,6 +268,15 @@ class Channel:
         soon(self.proc.close)
 
 
+def set_pace(away: bool) -> None:
+    """The phone app went out of sight (away) or came back: every login, and the next ones, keep alive at that
+    pace."""
+    global _pace
+    _pace = AWAY if away else NEAR
+    for master in list(_masters):
+        master.pace(_pace)
+
+
 class AsyncSshMaster(SshMaster):
     def __init__(self, cfg: ClusterConfig, username: str, env: dict, log: Callable[[str], None],
                  ask: Callable[[str], str | None] | None = None):
@@ -271,6 +288,7 @@ class AsyncSshMaster(SshMaster):
         self._bridge: asyncio.Server | None = None
         self._port = 0
         self._listeners: list = []
+        _masters.add(self)
 
     def start(self, timeout: float = 180, cancelled: Callable[[], bool] = lambda: False) -> None:
         if self.alive():
@@ -317,7 +335,8 @@ class AsyncSshMaster(SshMaster):
         async def connect(**more):
             return await asyncssh.create_connection(
                 lambda: _Client(self), self.cfg.host, self.cfg.port, username=self.username,
-                known_hosts=str(KNOWN_HOSTS), preferred_auth=AUTH, keepalive_interval=15, keepalive_count_max=12,
+                known_hosts=str(KNOWN_HOSTS), preferred_auth=AUTH,
+                keepalive_interval=_pace[0], keepalive_count_max=_pace[1],
                 connect_timeout=30, login_timeout=timeout, **{**options, **more})
         try:
             conn, _ = await connect()
@@ -336,6 +355,12 @@ class AsyncSshMaster(SshMaster):
             raise
         self._port = self._bridge.sockets[0].getsockname()[1]
         self._conn = conn
+
+    def pace(self, keepalive: tuple[int, int]) -> None:
+        """How often this login says it is there (NEAR or AWAY)."""
+        conn = self._conn
+        if conn is not None and not self._lost:
+            loop().call_soon_threadsafe(conn.set_keepalive, *keepalive)
 
     def _log_lines(self, text: str) -> None:
         for line in text.splitlines():

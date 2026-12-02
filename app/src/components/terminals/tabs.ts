@@ -262,7 +262,10 @@ export function update(key: string, fields: Partial<Pick<Tab, 'title' | 'color'>
  * output waiting, 30 or more without; then waking needs a new login and Duo). The sessions run on. */
 const napping = new WeakSet<Tab>()
 
-export function sleepNow(tabs: Tab[] = getState().tabs) {
+const SLEEP_NOTE = 'Paused while the laptop sleeps. It comes back when you do.'
+
+/** note: what the paused tab says (the phone app pauses them while it is out of sight, mobile/src/parts/away.ts). */
+export function sleepNow(tabs: Tab[] = getState().tabs, note: string = SLEEP_NOTE) {
   for (const tab of tabs) {
     if (!tab.session || tab.pty === null || tab.ended) continue
     const id = tab.pty
@@ -271,7 +274,7 @@ export function sleepNow(tabs: Tab[] = getState().tabs) {
     tab.ended = true
     tab.input.splice(0).forEach((h) => h.dispose())
     ptyClose(id).catch(() => {})
-    lostNote(tab, 'Paused while the laptop sleeps. It comes back when you do.')
+    lostNote(tab, note)
   }
 }
 

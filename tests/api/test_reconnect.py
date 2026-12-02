@@ -33,8 +33,9 @@ class Fake:
         self.waiting = on
         self.waits.append(on)
 
-    def connect(self, ssh, vpn, vpn_only=False, auto=False):
+    def connect(self, ssh, vpn, vpn_only=False, auto=False, quiet=False):
         self.connects.append((ssh, vpn, vpn_only, auto))
+        self.quiet = quiet
         self.state, self.detail = State.SIGNING_IN, ""
         self.connected.set()
 
@@ -47,8 +48,9 @@ def no_blocker(s):
     return None
 
 
-def go(s, back=lambda cfg: True, on=lambda: True, logins=logins, blocker=no_blocker, wait=5.0, poll=0.01):
-    return reconnect.start(s, logins, blocker, on=on, back=back, wait=wait, poll=poll)
+def go(s, back=lambda cfg: True, on=lambda: True, logins=logins, blocker=no_blocker, wait=5.0, poll=0.01,
+       quiet=lambda: False):
+    return reconnect.start(s, logins, blocker, on=on, back=back, wait=wait, poll=poll, quiet=quiet)
 
 
 def finished(s, timeout=5.0):
@@ -302,4 +304,4 @@ def test_ssh_keeps_a_quiet_login_long_enough_for_the_network_to_come_back():
     opts = dict(ssh.COMMON[i + 1].split("=") for i in range(0, len(ssh.COMMON), 2))
     assert int(opts["ServerAliveInterval"]) * int(opts["ServerAliveCountMax"]) >= 150
     src = open(ssh.__file__.replace("ssh.py", "ssh_async.py"), encoding="utf-8").read()
-    assert "keepalive_interval=15, keepalive_count_max=12" in src  # Windows: the same 3 minutes
+    assert "NEAR = (15, 12)" in src and "keepalive_interval=_pace[0]" in src  # Windows: the same 3 minutes

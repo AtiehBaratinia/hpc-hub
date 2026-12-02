@@ -95,9 +95,103 @@ SSH goes through it, so Wulver and Yale can be up at the same time, each with it
   Disconnect stops openconnect (it logs out); ocproxy stops by itself.
 - **Logins:** the same saved logins as the laptop. A VPN with a login of its own (Yale's) has it under Server and
   VPN in the cluster's settings, and the desktop's QR code brings it along.
-- **In the background:** "Keep connected in the background" (`KeepAliveService.kt`) keeps the tunnels up with the
-  SSH sessions: they are the app's own processes, and Android lets an app with that service use the network in
-  Doze.
+- **In the background:** see Staying connected below. openconnect runs with `--reconnect-timeout 3600`, so after a
+  network drop it gets back in with its sign-in for an hour, and the SSH login through it goes on.
+
+## Staying connected
+
+Owner, 2026-12-01: the desktop keeps SSH and the VPN up through sleeps and network changes; the phone should too,
+without costing much battery. The Python side is the desktop's (`api/reconnect.py`, `session._login_still_open`, the
+VPN's resume); what only the phone needs is `api/away.py`, `mobile/src/parts/away.ts` and `KeepAliveService.kt`.
+
+**What happens**
+
+- **While a cluster is connected** (or connecting, or waiting for the network to connect again by itself) a foreground
+  service runs, with a quiet notification: "Connected to Wulver", tap to open, Disconnect. It stops when nothing is
+  connected. Settings > On the phone > "Stay connected in the background" turns it off (on by default; someone who
+  said no to the old first-time question keeps their no). Off: Android may freeze or end HPC Hub in the
+  background, and it connects again when you open it.
+- **Out of sight** (another app in front, or the screen off; the page's visibility): the backend is told (`app.away`).
+  The SSH login keeps alive every 3 minutes, 3 times, instead of every 15 s, 12 times (`ssh_async.AWAY`); the VPN's
+  forwarder stays out of their way (ocproxy `-k 300` on the phone). The health check stops its checks every 30 s.
+  Jobs and node time are looked at every 5 minutes instead of every minute (`app/watch.ts`). After a minute out of
+  sight the terminals stop showing their tmux sessions ("Paused while HPC Hub is in the background"), as the desktop
+  does before a sleep: a cluster pushing output wakes the phone with every packet, and output nobody receives makes
+  the cluster give up on the login sooner. The sessions run on in tmux.
+- **Coming back** checks every cluster at once; the ones that answer get their terminals back.
+- **Another network** (Wi-Fi to cellular, airplane mode off): Android's network callback (`registerDefaultNetworkCallback`
+  in `KeepAlivePlugin`, no polling) tells the backend (`app.network`). Each tunnel gets SIGUSR2, openconnect's
+  "disconnect and reconnect at once, to recover from an IP address change": it gets back in with the cookie it has,
+  and the same tunnel address, so the SSH login inside it goes on. The reconnect waits look at once, and the logins
+  are checked 20 s later, even out of sight.
+- **A login that dropped** is picked up as on the desktop: once the network is back, the old login is waited for
+  (no Duo if it answers), then a new sign-in, once. Out of sight that try is quiet: it only waits for the old login.
+  A new sign-in, which would push Duo to the phone in your pocket, waits until you open HPC Hub (`session._hold`,
+  `hub.come_back`), and then signs in once while you are there to approve it. A Duo push you didn't start is also
+  what push-fatigue phishing looks like, so the app never sends one by itself.
+- **Quitting** (Android ends the app, or you swipe it away) still stops the tunnels, signed out (`vpn_android._stop_all`):
+  unlike on a computer nothing could pick them up, since Android ends an app's leftover processes with it and the SSH
+  login lived in the backend.
+
+**Battery, in plain words.** Nothing holds the phone awake: no wake lock, no alarm, no loop. With the screen off the
+phone sleeps between packets as usual. It wakes when the VPN server checks on the tunnel (its own interval, the same
+as for Cisco's app), when the cluster sends something (rare, with the terminals paused), and when the phone is
+awake anyway. The app's own timers use the clock that stops while the phone sleeps, so a 3-minute keepalive means
+3 minutes of awake time: in deep sleep it sends nothing. When something else keeps the phone awake (music, a
+download), HPC Hub sends a keepalive every 3 minutes per cluster and looks at jobs every 5 minutes. On screen the
+desktop's pace is back: keepalives every 15 s and a check every 30 s.
+
+**Decisions, with reasons**
+
+- *Foreground service, type `specialUse`.* The service keeps HPC Hub's processes (backend, openconnect, ocproxy) out
+  of the cached apps freezer and on the network in Doze: "App process is running a foreground service: Network: No
+  restrictions" ([power details](https://developer.android.com/topic/performance/power/power-details)); AOSP allows
+  the network to any process at foreground service level or above
+  ([NetworkPolicyManager](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/net/NetworkPolicyManager.java)).
+  `dataSync` would stop after 6 hours a day on Android 15+ (`onTimeout`)
+  ([timeout](https://developer.android.com/develop/background-work/services/fgs/timeout)); `connectedDevice` is for
+  external devices, `remoteMessaging` for text messages, and `systemExempted` for VPN apps set up in Settings (a
+  `VpnService`, which this isn't) ([types](https://developer.android.com/develop/background-work/services/fgs/service-types)).
+  `specialUse` has no time limit; Play reviews its subtype text and wants a video of the user starting it
+  ([Play](https://support.google.com/googleplay/android-developer/answer/13392821)). ConnectBot uses
+  `remoteMessaging`, a stretch we don't need.
+- *Started only from the app on screen; updated, not restarted.* Android 12+ refuses to start a foreground service
+  from the background ([restrictions](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start)),
+  so new words ("Connected to Wulver and Yale") go to the notification that is up (`KeepAliveService.update`), and a
+  cluster waiting to connect again keeps the service up rather than starting it later.
+- *No wake lock, no alarm.* A foreground service doesn't keep the CPU awake, and Google's advice is to use no wake
+  lock unless the work must happen with the screen off ([keep awake](https://developer.android.com/develop/background-work/background-tasks/awake)).
+  Android vitals flags 2 hours of wake locks a day, foreground services included, and since March 2026 Play warns
+  about it ([wake locks](https://developer.android.com/topic/performance/vitals/wakelock)). Incoming packets wake
+  the phone ([packet filter](https://source.android.com/docs/core/connect/android-packet-filter)), so the VPN
+  server's checks and the cluster's keepalives are answered. Messaging apps without push (Conversations, ntfy) add an
+  alarm every 5 minutes with a short wake lock; that is the next step if phones turn out to drop the login with the
+  screen off, not the first one (an idle alarm fires at most about 7 times an hour without the battery exemption).
+- *Slower keepalives out of sight.* Every transfer keeps the radio up for many seconds after it
+  ([network access](https://developer.android.com/develop/connectivity/network-ops/network-access-optimization)),
+  so a 15 s keepalive alone would keep it up. Android's `SocketKeepalive` offload only takes IPsec NAT-T sockets, not
+  asyncssh's ([SocketKeepalive](https://developer.android.com/reference/android/net/SocketKeepalive)).
+- *Network callback, not polling.* `registerDefaultNetworkCallback` says when the default network changes; on a switch
+  "all remaining connections on the previous default network are forcefully terminated"
+  ([network state](https://developer.android.com/develop/connectivity/network-ops/reading-network-state)), which
+  is why the VPN is told to reconnect at once (SIGUSR2,
+  [openconnect manual](https://www.infradead.org/openconnect/manual.html); its `--reconnect-timeout` default is 300 s,
+  raised to an hour). The callback lives in the plugin, with the page that acts on it.
+- *Out of sight from the page's visibility.* `WebView.onPause()` doesn't pause JavaScript, and Tauri's activity never
+  calls `pauseTimers()` ([WryActivity](https://github.com/tauri-apps/wry/blob/dev/src/android/kotlin/WryActivity.kt)),
+  so the page can say so and pause the terminals. The screen going off stops the activity too, so one signal covers
+  both. Keepalives themselves stay in the backend, never in page timers.
+- *No battery exemption asked for by itself.* The foreground service already has the network in Doze; Play allows
+  `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` only where the core function needs it and doesn't list SSH clients
+  ([Doze](https://developer.android.com/training/monitoring-device-state/doze-standby)). Settings still offers
+  "Run without battery limits" for phones whose makers close apps anyway; a Play build may have to open the list
+  (`ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`) instead.
+- *Child processes.* Android 12+ kills child processes beyond 32 in all, and ones using much CPU in the background
+  ([Termux](https://github.com/termux/termux-app/blob/master/README.md)); the CPU check skips apps at foreground
+  service level (AOSP `checkExcessivePowerUsage`), and HPC Hub runs three or four per cluster.
+
+**Not yet checked on a phone:** how long a login lasts with the screen off over cellular, and whether a phone maker's
+own battery saver ends the service anyway (dontkillmyapp.com lists the usual ones).
 
 ## Builds
 

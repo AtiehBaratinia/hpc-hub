@@ -1,4 +1,5 @@
 // The phone's notifications and its stay-connected service, for the whole app (mounted once in App.tsx).
+// Staying connected is on unless you turned it off (docs/design/android.md, "Staying connected").
 // What to tell you comes from the shared code: Duo and connected (app/notify.ts), node time, jobs that end and
 // copies (app/watch.ts), plus agent answers (code/ask.ts). This file decides how: only the kinds you keep on in
 // Settings, nothing while you're already looking at the place it's about, and tapping one opens that place.
@@ -13,28 +14,30 @@ import { agentName, isRunning, useAsks } from '@shared/components/code/ask'
 import { useClusters } from '@shared/components/clusters/store'
 import { placeOf, usePhoneNav, type Place } from '../nav'
 import { ConfirmSheet } from '../ui'
-import { askBatteryUnrestricted, keepAlive } from './native'
+import { watchAway } from './away'
+import { keepAlive } from './native'
 
 // -- your choices, kept on this phone ----------------------------------------------------------------------------
 export const KINDS: [NoticeKind, string][] = [['duo', 'Duo is waiting'], ['connected', 'A cluster connected'],
   ['node', "Your node's time is almost up"], ['job', 'A job ended'], ['copy', 'A copy finished'],
   ['ask', 'An agent answered'], ['backup', 'Scratch files are about to be deleted'], ['backup_done', 'A backup finished']]
 
+// keepAsked: you chose keep yourself (Settings, or the old first-time question); until then it is on
 export type PhonePrefs = { notify: boolean; kinds: Record<NoticeKind, boolean>; keep: boolean; asked: boolean
   keepAsked: boolean }
 
 const KEY = 'hpchub.phone'
-const KEEP_EXPLAIN = "Android can close HPC Hub's connection when you lock the phone or switch apps. This keeps it open and "
-  + 'uses a little more battery. Android will then ask you to let HPC Hub run without battery limits.'
-const OLD_KEEP = 'hpchub.keep-connected'  // before this file: the stay-connected switch alone
+const STOP_AFTER_MS = 5_000  // nothing connected this long: the stay-connected service stops
 
 function load(): PhonePrefs {
   const kinds = Object.fromEntries(KINDS.map(([k]) => [k, true])) as Record<NoticeKind, boolean>
-  const base: PhonePrefs = { notify: true, kinds, keep: false, asked: false, keepAsked: false }
+  const base: PhonePrefs = { notify: true, kinds, keep: true, asked: false, keepAsked: false }
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<PhonePrefs> | null
-    if (saved) return { ...base, ...saved, kinds: { ...kinds, ...saved.kinds } }
-    return { ...base, keep: localStorage.getItem(OLD_KEEP) === '1' }
+    if (!saved) return base
+    // before it was on by default, a "no" was only a no when you were asked (or chose it)
+    const keep = saved.keepAsked ? saved.keep !== false : true
+    return { ...base, ...saved, keep, kinds: { ...kinds, ...saved.kinds } }
   } catch {
     return base  // private storage: the defaults, for this run
   }
@@ -127,19 +130,31 @@ function useAskNotifications() {
   }, [asks])
 }
 
-/** The stay-connected service: on while you want it and a cluster is connected, naming the clusters. */
+/** The stay-connected service: on while you want it and a cluster is connected (or connecting, or waiting for the
+ *  network to connect again by itself), naming the clusters. Nothing connected: it stops, and so does the
+ *  notification. */
 function useKeepAlive(keep: boolean) {
   const { clusters, sessions } = useClusters()
   const names = Object.fromEntries((clusters ?? []).map((c) => [c.id, shortName(c)]))
-  const up = Object.values(sessions).filter((s) => s.state !== 'Disconnected' && s.state !== 'Error')
+  const up = Object.values(sessions)
+    .filter((s) => s.state !== 'Disconnected' && (s.state !== 'Error' || s.reconnecting))
   const connected = up.filter((s) => s.connected).map((s) => names[s.id] ?? s.id)
+  const back = up.every((s) => s.state === 'Error')  // only drops, waiting for the network
   const list = (connected.length ? connected : up.map((s) => names[s.id] ?? s.id))
-  const text = !up.length ? '' : `${connected.length ? 'Connected to' : 'Connecting to'} ${
+  const verb = connected.length ? 'Connected to' : back ? 'Reconnecting to' : 'Connecting to'
+  const text = !up.length ? '' : `${verb} ${
     list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0]}`
   const on = keep && !!text
   useEffect(() => {
     if (!inApp) return
-    keepAlive(on, text || undefined).catch(() => {})  // Settings shows the error when you turn it on
+    if (on) {
+      keepAlive(true, text).catch(() => {})  // Settings shows the error when you turn it on
+      return
+    }
+    // a drop is "Error" for a moment before it waits to connect again: stopping then would mean starting again from
+    // the background, which Android refuses
+    const stop = setTimeout(() => keepAlive(false).catch(() => {}), STOP_AFTER_MS)
+    return () => clearTimeout(stop)
   }, [on, text])
 }
 
@@ -149,11 +164,11 @@ export function PhoneWatch() {
   const p = usePhonePrefs()
   const { sessions } = useClusters()
   const [explain, setExplain] = useState(false)
-  const [offerKeep, setOfferKeep] = useState(false)
   shownPlace = place
 
   useEffect(() => {
     setNotifier(phoneNotify)
+    watchAway()  // out of sight, the network, the notification's Disconnect (parts/away.ts)
     return () => setNotifier(null)
   }, [])
   useSessionNotifications()
@@ -181,18 +196,6 @@ export function PhoneWatch() {
       .catch(() => {})
   }, [anyUp, p.notify, p.asked])
 
-  // then, once, what keeps the connection open while you use other apps
-  useEffect(() => {
-    if (anyUp && p.asked && !p.keep && !p.keepAsked && inApp) setOfferKeep(true)
-  }, [anyUp, p.asked, p.keep, p.keepAsked])
-
-  if (offerKeep && !explain) {
-    return createElement(ConfirmSheet, {
-      title: 'Stay connected in the background?', text: KEEP_EXPLAIN, keep: 'Not now', confirm: 'Turn on',
-      onConfirm: () => { setPhonePrefs({ keep: true }); askBatteryUnrestricted().catch(() => {}) },
-      onClose: () => { setOfferKeep(false); setPhonePrefs({ keepAsked: true }) },
-    })
-  }
   if (!explain) return null
   return createElement(ConfirmSheet, {
     title: 'Get notifications?', text: EXPLAIN, keep: 'Not now', confirm: 'Allow',

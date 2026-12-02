@@ -67,6 +67,8 @@ class ClusterSession(NodesMixin):
         self.pick_node = False  # connected and waiting for you to pick a node (cfg.ask_node)
         self.auto = False  # this sign-in was started by HPC Hub itself after the connection dropped (api/reconnect)
         self.waiting = False  # dropped, and will connect again by itself once the network is back
+        self.quiet = False  # that try asks nothing: the phone app is out of sight (api/reconnect, api/away)
+        self.held = False  # a quiet try needed a new sign-in: it goes on when you open the phone app again
         self.wrong_password = False  # the last sign-in failed because the password was refused
 
     @property
@@ -128,10 +130,13 @@ class ClusterSession(NodesMixin):
         confirm = getattr(self.listener, "confirm", None)
         return bool(confirm and confirm(self, title, text))
 
-    def connect(self, ssh_login: Login, vpn_login: Login | None, vpn_only: bool = False, auto: bool = False) -> None:
+    def connect(self, ssh_login: Login, vpn_login: Login | None, vpn_only: bool = False, auto: bool = False,
+                quiet: bool = False) -> None:
         if self.state.busy:
             return
         self.auto = auto
+        self.quiet = auto and quiet
+        self.held = False
         if auto:
             self._log("Connecting again by itself after the connection dropped")
         self._cancel.clear()
@@ -267,6 +272,9 @@ class ClusterSession(NodesMixin):
                 self._log("Still signed in to the cluster, so no Duo this time")
                 self._after_login()
                 return
+        if self.quiet:  # nothing that could ask for Duo while you aren't looking at HPC Hub
+            self._hold()
+            return
         if self.ssh:
             self.ssh.stop()
             self.ssh = None
@@ -330,6 +338,19 @@ class ClusterSession(NodesMixin):
             if link_works(live):
                 return True
         return False
+
+    def _hold(self) -> None:
+        """A quiet try (the phone app out of sight) found the login gone: signing in again is left for when you open
+        HPC Hub, so a Duo push never comes while the phone is in your pocket. The card says dropped meanwhile."""
+        self._log("Signing in again needs you, so it waits until you open HPC Hub")
+        if self.ssh:
+            self.ssh.stop()
+            self.ssh = None
+        self.held = True
+        self._set(State.ERROR, LOST)
+        held = getattr(self.listener, "held", None)  # you may have come back meanwhile (api/hub.py)
+        if held:
+            held(self)
 
     def _vpn_gone(self) -> bool:
         """The login went through a VPN that is down now (on Linux, NetworkManager ends it when the laptop sleeps),

@@ -6,6 +6,7 @@ import socket
 import sys
 import textwrap
 import threading
+import time
 
 import pytest
 
@@ -49,6 +50,7 @@ if os.environ.get("FAKE_VPN_FAIL"):
     sys.stderr.write(os.environ["FAKE_VPN_FAIL"] + "\\n")
     sys.exit(1)
 signal.signal(signal.SIGTERM, lambda *a: (log.write("SIGTERM\\n"), log.flush(), os._exit(0)))
+signal.signal(signal.SIGUSR2, lambda *a: (log.write("SIGUSR2\\n"), log.flush()))
 server = socket.create_server(("127.0.0.1", int(port)))
 sys.stderr.write("Connected as 10.0.0.2, using SSL\\n")
 sys.stderr.flush()
@@ -363,3 +365,30 @@ def test_a_dead_tunnel_on_connect_is_started_again_without_signing_in(fake_vpn, 
         assert done.wait(30)
     finally:
         server.stop()
+
+
+# -- staying connected on the phone (docs/design/android.md, "Staying connected") ---------------------------------
+
+@needs_proc
+def test_after_a_network_change_each_tunnel_reconnects_at_once_with_its_sign_in(fake_vpn):
+    """Wi-Fi to cellular: openconnect is told to get back in now (SIGUSR2), not a minute later when it notices,
+    and for an hour rather than 5 minutes, so the SSH login through it goes on without Duo."""
+    vpn = vpn_android.AndroidVpn(cluster(), print)
+    vpn.up(AUTH)
+    log = fake_vpn / "vpn.log"
+    assert "--reconnect-timeout 3600" in log.read_text()
+    assert vpn_android.network_changed() == 1
+    deadline = time.monotonic() + 5
+    while "SIGUSR2" not in log.read_text() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert "SIGUSR2" in log.read_text() and "SIGTERM" not in log.read_text()  # no sign-out
+    assert vpn.is_active()
+    vpn.down()
+    assert vpn_android.network_changed() == 0  # nothing left to tell
+
+
+def test_on_the_phone_the_forwarder_keeps_out_of_the_way_of_the_ssh_keepalives(fake_vpn):
+    vpn = vpn_android.AndroidVpn(cluster(), print)
+    assert vpn.script(4242).endswith(f"-L 4242:login.example.edu:22 -k {vpn_android.PHONE_KEEPALIVE}")
+    assert vpn_android.PHONE_KEEPALIVE > 180  # longer than the SSH login's keepalive out of sight (ssh_async.AWAY)
+    assert vpn.extra_args[-2:] == ["--reconnect-timeout", str(vpn_android.RECONNECT)]

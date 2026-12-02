@@ -17,6 +17,11 @@ import { askBatteryUnrestricted, batteryUnrestricted } from '../parts/native'
 import { askForNotifications, EXPLAIN, KINDS, notificationsAllowed, setPhonePrefs, usePhonePrefs } from '../parts/watchPhone'
 import { BackLayer, ConfirmSheet, Dialog, Row, Section, ToggleRow, useToast } from '../ui'
 
+// the battery trade-off in plain words (docs/design/android.md, "Staying connected")
+const KEEP_SUB = 'Keeps your clusters connected while you use other apps or the screen is off, with a quiet '
+  + 'notification. It uses a little battery: HPC Hub checks the connection less often then, and pauses terminal '
+  + 'output. When off, the connection may drop in the background, and HPC Hub connects again when you open it.'
+
 export function Settings({ onClose }: { onClose: () => void }) {
   const toast = useToast()
   const { sessions } = useClusters()
@@ -103,10 +108,10 @@ export function Settings({ onClose }: { onClose: () => void }) {
         </Section>
 
         <Section title="On the phone">
-          <ToggleRow label="Stay connected in the background" sub="Uses a little more battery while a cluster is connected."
-            checked={phone.keep} onChange={(keep) => setPhonePrefs({ keep })} />
-          {battery !== null && <Row label="Run without battery limits" value={battery ? 'On' : 'Turn on'}
-            sub="So Android doesn't close your connections to save battery."
+          <ToggleRow label="Stay connected in the background" sub={KEEP_SUB}
+            checked={phone.keep} onChange={(keep) => setPhonePrefs({ keep, keepAsked: true })} />
+          {battery !== null && phone.keep && <Row label="Run without battery limits" value={battery ? 'On' : 'Turn on'}
+            sub="Only if your connection still drops in the background. Some phones close apps to save battery."
             onPress={battery ? undefined : () => askBatteryUnrestricted().catch((e: Error) => toast(e.message))} />}
           <ToggleRow label="Monitoring bar" sub="CPU, memory and network of the host, under each terminal."
             checked={prefs?.monitor_bar ?? true} onChange={(on) => save({ monitor_bar: on })} />

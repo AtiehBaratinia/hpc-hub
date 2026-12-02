@@ -43,3 +43,17 @@ def ready_to_sleep() -> None:
     """The window closed its terminals' views for the laptop's sleep (hub.before_sleep)."""
     from ..hub import hub
     hub().ready_to_sleep()
+
+
+@method("app.away")
+def away(away: bool) -> None:
+    """The phone app went out of sight (another app, the screen off) or came back (api/away.py)."""
+    from .. import away as phone
+    phone.set_away(bool(away))
+
+
+@method("app.network")
+def network(network: str = "") -> None:
+    """The phone's default network, from Android's network callback ("" none; api/away.py)."""
+    from .. import away as phone
+    phone.network(str(network or ""))

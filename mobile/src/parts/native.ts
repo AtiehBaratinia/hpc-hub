@@ -39,13 +39,10 @@ export async function share(what: { path?: string; text?: string; title?: string
   await native('share_file', what)
 }
 
-/** Keeps the app's connections alive in the background, with a "Connected to Wulver" notification. Asks for the
- *  notification permission first (Android 13+), so the notification can show. */
+/** Keeps the app's connections alive in the background, with a "Connected to Wulver" notification. It asks for
+ *  nothing: the notification permission (Android 13+) comes from the first-time question in watchPhone.ts, and without
+ *  it the service still runs, its notification shown only in Android's list of active apps. */
 export async function keepAlive(on: boolean, text?: string): Promise<void> {
-  if (on) {
-    const n = await import('@tauri-apps/plugin-notification')
-    if (!(await n.isPermissionGranted())) await n.requestPermission()
-  }
   await native('keep_alive', { on, text })
 }
 

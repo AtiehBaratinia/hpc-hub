@@ -8,6 +8,7 @@ import { useClusters } from '../clusters/store'
 import { notify } from './notify'
 
 const EVERY_MS = 60_000
+let hiddenEvery = EVERY_MS  // the phone app looks less often while out of sight (setHiddenPace)
 const WARN_SECONDS = 15 * 60
 const LIVE = new Set(['RUNNING', 'PENDING', 'CONFIGURING', 'COMPLETING', 'SUSPENDED'])
 
@@ -31,6 +32,12 @@ export function leftText(seconds: number): string {
   if (m < 60) return `${m} min left`
   const h = Math.floor(m / 60)
   return h < 48 ? `${h} h ${m % 60} min left` : `${Math.floor(h / 24)} days left`
+}
+
+/** How often to look while the page is hidden: the phone app makes it 5 minutes, for the battery (each look wakes
+ *  the radio). The desktop keeps looking every minute. */
+export function setHiddenPace(ms: number) {
+  hiddenEvery = Math.max(EVERY_MS, ms)
 }
 
 export function useWatch() {
@@ -76,8 +83,14 @@ export function useWatch() {
         }).catch(() => {})
       }
     }
-    look()
-    const timer = setInterval(look, EVERY_MS)
+    let last = 0
+    const due = () => {
+      if (document.hidden && Date.now() - last < hiddenEvery - 1000) return
+      last = Date.now()
+      look()
+    }
+    due()
+    const timer = setInterval(due, EVERY_MS)
     return () => clearInterval(timer)
   }, [up])  // eslint-disable-line react-hooks/exhaustive-deps -- names only label the notifications
 

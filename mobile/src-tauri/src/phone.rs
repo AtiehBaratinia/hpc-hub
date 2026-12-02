@@ -128,6 +128,19 @@ pub async fn keep_alive<R: Runtime>(app: AppHandle<R>, on: bool, text: Option<St
 #[derive(Serialize)]
 struct NoArgs {}
 
+#[derive(Serialize)]
+struct KeepAliveListenArgs {
+    channel: Channel<Value>,
+}
+
+/// Where the phone's events go: {kind: "network", network, type} when the default network changes (Android's
+/// network callback; the first one is the network there is now), {kind: "disconnect"} from the notification.
+#[tauri::command]
+pub async fn keep_alive_listen<R: Runtime>(app: AppHandle<R>, channel: Channel<Value>) -> Result<Value, String> {
+    let handle = app.try_state::<KeepAlive<R>>().ok_or(NOT_HERE)?.0.clone();
+    call(handle, "listen", KeepAliveListenArgs { channel }).await
+}
+
 #[tauri::command]
 pub async fn battery_status<R: Runtime>(app: AppHandle<R>) -> Result<Value, String> {
     let handle = app.try_state::<KeepAlive<R>>().ok_or(NOT_HERE)?.0.clone();

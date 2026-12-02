@@ -39,7 +39,7 @@ NO_LOCAL = "This HPC Hub has no VPN without administrator yet. Update it, or set
 ONLY_HPC_HUB = ("HPC Hub's own VPN only carries HPC Hub's connections, so VPN only has nothing to do. For your "
                 "other programs, turn off VPN without administrator in Settings: HPC Hub then sets up its VPN "
                 "helper, which asks for permission once.")
-RECONNECT = 3600  # seconds openconnect keeps trying to get back in after the network dropped
+RECONNECT = vpn_android.RECONNECT  # seconds openconnect keeps trying to get back in after the network dropped
 CREATE_NEW_PROCESS_GROUP = 0x0000_0200
 CREATE_NO_WINDOW = 0x0800_0000
 

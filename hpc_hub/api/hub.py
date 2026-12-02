@@ -11,7 +11,7 @@ from concurrent.futures import TimeoutError as Timeout
 
 from ..connect import chrome_window
 from ..connect.askpass_server import AskpassServer
-from ..connect.session import SSO_PASS, SSO_USER, ClusterSession
+from ..connect.session import LOST, SSO_PASS, SSO_USER, ClusterSession
 from ..connect.state import State
 from ..core import config, credentials, paths, single, ssh
 
@@ -161,6 +161,20 @@ class Hub:
         from .methods.clusters import _blocker, _logins
         if reconnect.start(s, _logins, _blocker):
             self.log(s, "Connection lost; HPC Hub connects again by itself once the network is back")
+
+    def come_back(self) -> None:
+        """You opened the phone app again: a cluster whose quiet try (out of sight) needed a new sign-in signs in
+        now, once, while you are there to approve Duo (reconnect.py, session._hold)."""
+        for s in list(self.sessions.values()):
+            if s.held and s.state == State.ERROR and s.detail == LOST:
+                s.held = False
+                self.lost(s)
+
+    def held(self, s: ClusterSession) -> None:
+        """A quiet try ended waiting for you, but you came back while it waited for the old login: sign in now."""
+        from . import away
+        if not away.is_away():
+            self.come_back()
 
     def log(self, s: ClusterSession, line: str) -> None:
         self.emit("log", {"id": s.cfg.id, "line": line})
