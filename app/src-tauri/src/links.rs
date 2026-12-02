@@ -24,9 +24,7 @@ pub async fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> 
             let link = url.clone();
             // GTK only on its own thread; this command runs elsewhere (async), so waiting here is fine
             app.run_on_main_thread(move || {
-                let done = w.gtk_window().map_err(|e| e.to_string()).and_then(|win| {
-                    gtk::show_uri_on_window(Some(&win), &link, gtk::current_event_time()).map_err(|e| e.to_string())
-                });
+                let done = w.gtk_window().map_err(|e| e.to_string()).and_then(|win| in_front(&win, &link));
                 let _ = tx.send(done);
             })
             .map_err(|e| e.to_string())?;
@@ -38,6 +36,30 @@ pub async fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> 
     }
     let _ = &app;
     tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// The browser, given GNOME's focus token. GTK 3 announces a startup id to the shell (gtk-shell), which GNOME takes as
+/// a Wayland activation token; newer GLib passes it to the browser as XDG_ACTIVATION_TOKEN by itself, but the
+/// AppImage's GLib (2.72, from the Ubuntu it is built on) only sets DESKTOP_STARTUP_ID, which a Wayland browser
+/// doesn't read, so Chrome opened the tab behind HPC Hub (2026-12-02). The token is set here, whatever the GLib.
+#[cfg(target_os = "linux")]
+fn in_front(win: &gtk::ApplicationWindow, url: &str) -> Result<(), String> {
+    use gtk::gio::prelude::*;
+    use gtk::prelude::*;
+    let scheme = url.split(':').next().unwrap_or("https").to_ascii_lowercase();
+    let Some(browser) = gtk::gio::AppInfo::default_for_uri_scheme(&scheme) else {
+        // no browser registered with GIO: GTK's own way, as before
+        return gtk::show_uri_on_window(Some(win), url, gtk::current_event_time()).map_err(|e| e.to_string());
+    };
+    let Some(ctx) = WidgetExt::display(win).app_launch_context() else {
+        return gtk::show_uri_on_window(Some(win), url, gtk::current_event_time()).map_err(|e| e.to_string());
+    };
+    ctx.set_timestamp(gtk::current_event_time());
+    if let Some(token) = ctx.startup_notify_id(&browser, &[gtk::gio::File::for_uri(url)]) {
+        ctx.setenv("XDG_ACTIVATION_TOKEN", token.as_str());
+        ctx.setenv("DESKTOP_STARTUP_ID", token.as_str());
+    }
+    browser.launch_uris(&[url], Some(&ctx)).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
