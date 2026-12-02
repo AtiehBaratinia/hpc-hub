@@ -1,6 +1,7 @@
 import { RotateCw } from 'lucide-react'
 import { useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { GlobusCluster } from '../../types/globus'
 import { shortName } from '../clusters/loginCopy'
@@ -14,12 +15,12 @@ export function RestartRow({ cluster: c }: { cluster: GlobusCluster }) {
   const restart = () => {
     if (busy) return
     setBusy(true)
-    toast(`Restarting Globus Connect on ${shortName(c)}…`)
+    toast(t('clusters.globus.restart.restarting', { cluster: shortName(c) }))
     call('globus.start_personal', { cluster: c.id, restart: true })
-      .then(() => toast(`Globus Connect is running on ${shortName(c)}`))
-      .catch((e: Error) => toast(`Could not restart it: ${e.message}`))
+      .then(() => toast(t('clusters.globus.restart.running', { cluster: shortName(c) })))
+      .catch((e: Error) => toast(t('clusters.globus.restart.couldNotRestart', { error: e.message })))
       .finally(() => setBusy(false))
   }
-  return <Row icon={RotateCw} label={busy ? `Restarting on ${shortName(c)}…` : `Restart on ${shortName(c)}`}
-    onPress={restart} />
+  const label = busy ? 'clusters.globus.restart.restartingOn' : 'clusters.globus.restart.restartOn'
+  return <Row icon={RotateCw} label={t(label, { cluster: shortName(c) })} onPress={restart} />
 }

@@ -560,5 +560,152 @@
       "wholeNodes": "You always get whole nodes, even if you ask for fewer cores",
       "canBeStopped": "Other jobs can stop yours"
     }
+  },
+  "globus": {
+    "help": "Register a free app at app.globus.org → Settings → Developers → Register an app. Choose the one for “native applications that are distributed to users”, name it HPC Hub, and add the redirect {url}. Paste its Client ID here.",
+    "board": {
+      "openFolderFirst": "Open a folder on the other side first",
+      "sent": "Sent {name} to Globus",
+      "transferFailed": "Transfer failed: {error}",
+      "transferCancelled": "Transfer cancelled",
+      "cancelFailed": "Cancel failed: {error}",
+      "starting": "Starting Globus Connect on {cluster}…",
+      "running": "Globus Connect is running on {cluster}",
+      "couldNotStart": "Could not start Globus Connect: {error}",
+      "closeWhileCopying": "You can close the app or your laptop while files copy.",
+      "settings": "Globus settings",
+      "sendSelected": "Send the selected item",
+      "transfer": "Transfer"
+    },
+    "clientId": {
+      "couldNotSave": "Could not save: {error}",
+      "placeholder": "Client ID"
+    },
+    "collectionPicker": {
+      "uses": "{cluster} uses {collection}",
+      "couldNotSave": "Could not save: {error}",
+      "title": "Globus collection for {cluster}",
+      "search": "Search by name",
+      "searchFailed": "Search failed",
+      "nothingFound": "Nothing found",
+      "tryAnother": "Try another word",
+      "noOwner": "No owner",
+      "bestMatch": "Best match",
+      "yours": "Yours"
+    },
+    "login": {
+      "domainTitle": "Sign in with your {domain} account, then click Allow",
+      "domainText": "{what} only lets in {domain} accounts. Globus links it to your account",
+      "thisCluster": "This cluster",
+      "freshTitle": "Sign in and click Allow",
+      "freshText": "Pick your university or ACCESS CI, whichever your clusters use",
+      "allowTitle": "Click Allow",
+      "allowText": "Lets HPC Hub reach {what} through Globus. One time for all of them; Globus remembers it",
+      "yourClusters": "your clusters",
+      "signInTitle": "Sign in to Globus",
+      "allowAccessTitle": "Allow Globus access",
+      "signIn": "Sign in",
+      "openTitle": "Open the Globus page",
+      "openText": "With the button below, or copy the link into your browser",
+      "copyTitle": "Copy the code Globus shows",
+      "copyText": "It fills in below when you come back here. Or paste it",
+      "codeLabel": "Code from Globus",
+      "codePlaceholder": "Paste the code, or the whole page address"
+    },
+    "newFolder": {
+      "title": "New folder",
+      "create": "Create",
+      "placeholder": "Folder name"
+    },
+    "pane": {
+      "mkdirFailed": "Failed: {error}",
+      "couldNotOpen": "Could not open folder",
+      "noCollection": "No collection for {cluster}",
+      "pickCollection": "Pick the Globus collection that holds its files.",
+      "chooseCollection": "Choose collection",
+      "wantsAccount": "{cluster} wants your {domain} account",
+      "onlyLetsIn": "{collection} only lets in {domains} accounts. Sign in with it once.",
+      "or": "or",
+      "signIn": "Sign in",
+      "needsPermission": "Globus needs your permission",
+      "allowUse": "Allow HPC Hub to use {collection}.",
+      "allow": "Allow",
+      "notRunning": "Globus Connect is not running on {cluster}",
+      "notRunningText": "Your {collection} collection only works while it runs there. Start it on the login node? It shares your home, project and scratch folders, only with your own Globus account.",
+      "startIt": "Start it",
+      "cantOpenYet": "Globus can't open this folder yet",
+      "letItUse": "Let it use all your Project and Scratch folders on {cluster}, only with your own Globus account.",
+      "emptyFolder": "Empty folder",
+      "name": "Name",
+      "size": "Size",
+      "modified": "Modified",
+      "cluster": "Cluster",
+      "up": "Up",
+      "home": "Home",
+      "goTo": "Go to a folder",
+      "newFolder": "New folder",
+      "items": {
+        "one": "{n} items",
+        "other": "{n} items"
+      }
+    },
+    "places": {
+      "home": "Home"
+    },
+    "restart": {
+      "restarting": "Restarting Globus Connect on {cluster}…",
+      "running": "Globus Connect is running on {cluster}",
+      "couldNotRestart": "Could not restart it: {error}",
+      "restartingOn": "Restarting on {cluster}…",
+      "restartOn": "Restart on {cluster}"
+    },
+    "settings": {
+      "signedOut": "Signed out of Globus",
+      "couldNotSignOut": "Could not sign out: {error}",
+      "clientIdSaved": "Client ID saved",
+      "couldNotSave": "Could not save: {error}",
+      "advanced": "Advanced",
+      "saveClientId": "Save client ID",
+      "clientIdLabel": "Client ID of your Globus app",
+      "title": "Globus",
+      "signOut": "Sign out of Globus",
+      "signIn": "Sign in to Globus",
+      "collections": "Collections",
+      "collectionsNote": "Where Globus finds each cluster's files.",
+      "notSet": "Not set",
+      "connect": "Globus Connect",
+      "connectNote": "Shares your home, project and scratch folders with your own Globus account.",
+      "advancedSub": "Your own Globus app"
+    },
+    "setUp": {
+      "title": "Set up Globus"
+    },
+    "signIn": {
+      "title": "Sign in to Globus",
+      "text": "Use your university login. Globus then moves files between clusters for you.",
+      "button": "Sign in"
+    },
+    "task": {
+      "counting": "Counting files",
+      "files": {
+        "one": "{n} file",
+        "other": "{n} files"
+      },
+      "filesDone": "{done} of {all} files",
+      "rate": "{size}/s",
+      "failed": "Failed: {reason}",
+      "cancel": "Cancel transfer",
+      "openInGlobus": "Open in Globus",
+      "done": "Done",
+      "cancelled": "Cancelled",
+      "failedState": "Failed",
+      "paused": "Paused",
+      "running": "Running",
+      "noReason": "Globus did not say why"
+    },
+    "transfers": {
+      "title": "Recent transfers",
+      "none": "No transfers yet"
+    }
   }
 }

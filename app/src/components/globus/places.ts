@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Place, Places, ProjectList } from '../../types/projects'
 
@@ -21,5 +22,5 @@ export function usePlaces(cluster: string) {
       .catch(() => {})
   }, [cluster])
   const fix = (xs: Place[]) => xs.map((x) => ({ ...x, path: globusPath(x.path) }))
-  return { places: [{ label: 'Home', path: '' }, ...fix(storage)], projects: fix(projects) }
+  return { places: [{ label: t('clusters.globus.places.home'), path: '' }, ...fix(storage)], projects: fix(projects) }
 }

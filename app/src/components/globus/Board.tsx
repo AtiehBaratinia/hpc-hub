@@ -1,5 +1,6 @@
 import { ArrowLeft, ArrowRight, Settings } from 'lucide-react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { GlobusCluster, GlobusStatus, Task } from '../../types/globus'
 import { shortName } from '../clusters/loginCopy'
@@ -21,41 +22,44 @@ export function Board({ status, left, right, tasks, tasksError, loadTasks, check
   const transfer = (src: PaneState, dst: PaneState) => {
     const it = src.selected
     if (!it) return
-    if (!dst.path) { toast('Open a folder on the other side first'); return }
+    if (!dst.path) { toast(t('clusters.globus.board.openFolderFirst')); return }
     call('globus.transfer', { src_cluster: src.cluster, src_path: join(src.path, it.name),
       dst_cluster: dst.cluster, dst_path: join(dst.path, it.name), recursive: it.is_dir })
-      .then(() => { toast(`Sent ${it.name} to Globus`); loadTasks() })
-      .catch((e: Error) => { toast(`Transfer failed: ${e.message}`); check() })
+      .then(() => { toast(t('clusters.globus.board.sent', { name: it.name })); loadTasks() })
+      .catch((e: Error) => { toast(t('clusters.globus.board.transferFailed', { error: e.message })); check() })
   }
 
   const cancel = (id: string) => call('globus.cancel', { task_id: id })
-    .then(() => toast('Transfer cancelled')).catch((e: Error) => toast(`Cancel failed: ${e.message}`))
+    .then(() => toast(t('clusters.globus.board.transferCancelled')))
+    .catch((e: Error) => toast(t('clusters.globus.board.cancelFailed', { error: e.message })))
     .finally(loadTasks)
 
   const startPersonal = async (c: GlobusCluster) => {
-    toast(`Starting Globus Connect on ${c.name}…`)
+    toast(t('clusters.globus.board.starting', { cluster: c.name }))
     try {
       await call('globus.start_personal', { cluster: c.id })
-      toast(`Globus Connect is running on ${c.name}`)
+      toast(t('clusters.globus.board.running', { cluster: c.name }))
     } catch (e) {
-      toast(`Could not start Globus Connect: ${(e as Error).message}`)
+      toast(t('clusters.globus.board.couldNotStart', { error: (e as Error).message }))
     }
   }
 
   return (
     <div className="flex h-full min-h-[560px] flex-col gap-3 px-4 py-4 [color-scheme:light_dark]">
       <div className="flex items-center gap-2 pl-1">
-        <p className="flex-1 text-sm text-dim">You can close the app or your laptop while files copy.</p>
-        <IconButton icon={Settings} label="Globus settings" size={16} onClick={onSettings} />
+        <p className="flex-1 text-sm text-dim">{t('clusters.globus.board.closeWhileCopying')}</p>
+        <IconButton icon={Settings} label={t('clusters.globus.board.settings')} size={16} onClick={onSettings} />
       </div>
       <div className="flex min-h-[340px] flex-1 gap-3">
         <Pane pane={left} clusters={status.clusters} onChoose={onChoose} onStart={startPersonal}
           onConsent={onConsent} />
         <div className="flex shrink-0 flex-col items-center justify-center gap-2">
-          <Button kind={left.selected ? 'primary' : 'secondary'} disabled={!left.selected} title="Send the selected item"
-            onClick={() => transfer(left, right)}>Transfer<ArrowRight size={16} /></Button>
+          <Button kind={left.selected ? 'primary' : 'secondary'} disabled={!left.selected}
+            title={t('clusters.globus.board.sendSelected')} onClick={() => transfer(left, right)}>
+            {t('clusters.globus.board.transfer')}<ArrowRight size={16} /></Button>
           <Button kind={right.selected ? 'primary' : 'secondary'} disabled={!right.selected}
-            title="Send the selected item" onClick={() => transfer(right, left)}><ArrowLeft size={16} />Transfer</Button>
+            title={t('clusters.globus.board.sendSelected')} onClick={() => transfer(right, left)}>
+            <ArrowLeft size={16} />{t('clusters.globus.board.transfer')}</Button>
         </div>
         <Pane pane={right} clusters={status.clusters} onChoose={onChoose} onStart={startPersonal}
           onConsent={onConsent} />
