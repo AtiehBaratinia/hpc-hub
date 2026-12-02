@@ -32,10 +32,18 @@ export async function pickProfile(url: string): Promise<void> {
   else await openSystem(url)
 }
 
+/** In the system browser, in front of HPC Hub: open_url (src-tauri/src/links.rs) hands the browser the window's
+ *  focus token, which Wayland needs (2026-12-02, owner: "the tab will be open in background"); the opener if that
+ *  command isn't there (an older window). */
 export async function openSystem(url: string): Promise<void> {
   if (!inTauri) { window.open(url, '_blank', 'noopener'); return }
-  const { openUrl } = await import('@tauri-apps/plugin-opener')
-  await openUrl(url)
+  try {
+    const { invoke } = await import('@tauri-apps/api/core')
+    await invoke('open_url', { url })
+  } catch {
+    const { openUrl } = await import('@tauri-apps/plugin-opener')
+    await openUrl(url)
+  }
 }
 
 /** In that Chrome profile ("" is the system browser), or the system browser when Chrome can't. */

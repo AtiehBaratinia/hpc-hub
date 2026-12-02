@@ -1,6 +1,7 @@
 //! HPC Hub's window. The Python backend runs as a child process (backend.rs) and talks JSON-RPC with the UI;
 //! terminals run in PTYs (pty.rs). See docs/design/tauri.md.
 
+mod links;
 mod app_menu;
 mod hostenv;
 mod backend;
@@ -89,6 +90,7 @@ pub fn run() {
             sso::sso_show,
             sso::sso_close,
             app_menu::set_app_menu,
+            links::open_url,
             update_ready,
             check_beta_update,
             quickfix::quick_fix_started,

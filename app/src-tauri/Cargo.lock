@@ -1598,6 +1598,7 @@ version = "0.2.6"
 dependencies = [
  "base64 0.23.1",
  "dirs",
+ "gtk",
  "minisign-verify",
  "portable-pty",
  "serde",

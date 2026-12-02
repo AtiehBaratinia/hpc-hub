@@ -38,6 +38,8 @@ tauri-plugin-single-instance = "2"
 # the window comes back when the process drawing it dies (window_crash.rs); the versions wry already uses
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = "=2.0.2"
+# links open with HPC Hub's window, so the browser comes to the front (links.rs); the version tauri already uses
+gtk = "=0.18.2"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
