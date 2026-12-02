@@ -12,6 +12,7 @@ import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 
+import { t } from '../../i18n'
 import { openLink, openSystem } from '../app/openLink'
 import type { Spot } from '../chat/paths'
 import { CodeBlock, type Look } from './CodeBlock'
@@ -72,35 +73,37 @@ function MarkdownViewInner({ text, look = 'page', source, lines = false, find = 
         const spot = node?.properties?.dataSpot
         if (typeof spot === 'string' && onSpot) {
           const s = JSON.parse(spot) as Spot
-          return <a {...rest} href="#" data-spot={spot} title={`Open ${s.path} in Code`} className="md-path"
+          return <a {...rest} href="#" data-spot={spot} title={t('code.markdown.openInCode', { path: s.path })} className="md-path"
             onClick={go(() => onSpot(s))}>{children}</a>
         }
-        const t = linkTarget(href, source?.dir)
-        if (!t) return <span className="md-dead" title="This link can't open here">{children}</span>
-        if (t.kind === 'web' || t.kind === 'mail') {
+        const to = linkTarget(href, source?.dir)
+        if (!to) return <span className="md-dead" title={t('code.markdown.deadLink')}>{children}</span>
+        if (to.kind === 'web' || to.kind === 'mail') {
           // on a page a web link has an arrow; a short one keeps it on its line (a long address may wrap)
-          const arrow = t.kind === 'web' && look === 'page'
-          return <a {...rest} href={t.url} data-url={t.url}
-            title={t.kind === 'web' && look !== 'chat' ? `Opens in your browser: ${t.url}` : t.url}
+          const arrow = to.kind === 'web' && look === 'page'
+          return <a {...rest} href={to.url} data-url={to.url}
+            title={to.kind === 'web' && look !== 'chat' ? t('code.markdown.opensInBrowser', { url: to.url }) : to.url}
             style={arrow && textOf(node).length <= 32 ? { whiteSpace: 'nowrap' } : undefined}
-            onClick={go(() => void (t.kind === 'web' ? openLink(t.url) : openSystem(t.url)))}>
+            onClick={go(() => void (to.kind === 'web' ? openLink(to.url) : openSystem(to.url)))}>
             {children}{arrow && <ExternalLink size={12} className="md-ext" aria-hidden />}</a>
         }
-        if (t.kind === 'anchor') {
-          return <a {...rest} href={`#${t.id}`} onClick={go(() => {
-            const el = document.getElementById(t.id) ?? document.getElementById(slug(t.id))
+        if (to.kind === 'anchor') {
+          return <a {...rest} href={`#${to.id}`} onClick={go(() => {
+            const el = document.getElementById(to.id) ?? document.getElementById(slug(to.id))
             el?.scrollIntoView({ block: 'start' })
           })}>{children}</a>
         }
-        if (!onOpenFile) return <span className="md-dead" title={t.path}>{children}</span>
-        return <a {...rest} href="#" title={`Open ${t.path} in Code`} onClick={go(() => onOpenFile(t.path, t.line))}>
+        if (!onOpenFile) return <span className="md-dead" title={to.path}>{children}</span>
+        return <a {...rest} href="#" title={t('code.markdown.openInCode', { path: to.path })}
+          onClick={go(() => onOpenFile(to.path, to.line))}>
           {children}</a>
       },
       img({ src, alt = '', title }) {
         const s = imageSource(typeof src === 'string' ? src : '', source?.dir)
         if (s?.kind === 'file' && source) return <RemoteImage cluster={source.cluster} path={s.path} alt={alt} title={title} />
         if (s?.kind === 'web') {
-          return <a href={s.url} data-url={s.url} title={`A picture on the web: ${s.url}`} onClick={go(() => void openLink(s.url))}>
+          return <a href={s.url} data-url={s.url} title={t('code.markdown.webPicture', { url: s.url })}
+            onClick={go(() => void openLink(s.url))}>
             {alt || s.url}</a>
         }
         return <span className="md-img-missing">{alt}</span>

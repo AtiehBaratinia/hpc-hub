@@ -1,6 +1,7 @@
 import { Check, Copy } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 
+import { t } from '../../i18n'
 import { copyText } from '../app/clipboard'
 import type { Token } from './highlight'
 
@@ -9,10 +10,10 @@ export type Look = 'page' | 'compact' | 'chat'
 function paint(code: string, tokens: Token[]): ReactNode[] {
   const out: ReactNode[] = []
   let at = 0
-  for (const t of tokens) {
-    if (t.from > at) out.push(code.slice(at, t.from))
-    out.push(<span key={t.from} className={t.cls}>{code.slice(t.from, t.to)}</span>)
-    at = t.to
+  for (const tok of tokens) {
+    if (tok.from > at) out.push(code.slice(at, tok.from))
+    out.push(<span key={tok.from} className={tok.cls}>{code.slice(tok.from, tok.to)}</span>)
+    at = tok.to
   }
   if (at < code.length) out.push(code.slice(at))
   return out
@@ -33,8 +34,8 @@ export function CodeBlock({ code, info, look, phone, marked, children }: { code:
   }, [code, info])
   useEffect(() => {
     if (!copied) return
-    const t = setTimeout(() => setCopied(false), 1500)
-    return () => clearTimeout(t)
+    const timer = setTimeout(() => setCopied(false), 1500)
+    return () => clearTimeout(timer)
   }, [copied])
 
   const copy = () => void copyText(code).then(() => setCopied(true)).catch(() => {})
@@ -46,10 +47,10 @@ export function CodeBlock({ code, info, look, phone, marked, children }: { code:
     return (
       <div className="md-code group/code relative">
         {pre}
-        <button type="button" aria-label="Copy the code" title="Copy the code" onClick={copy}
+        <button type="button" aria-label={t('code.markdown.copyCode')} title={t('code.markdown.copyCode')} onClick={copy}
           className={`absolute top-1.5 right-1.5 rounded-md border border-line-strong bg-window text-xs text-dim ${phone
             ? 'h-8 px-2.5 active:bg-pressed' : 'hidden px-2 py-0.5 group-hover/code:block hover:text-text'}`}>
-          {copied ? 'Copied' : 'Copy'}</button>
+          {copied ? t('common.copied') : t('common.copy')}</button>
       </div>
     )
   }
@@ -58,7 +59,8 @@ export function CodeBlock({ code, info, look, phone, marked, children }: { code:
       {look === 'page' && (
         <div className="md-code-bar">
           <span>{lang}</span>
-          <button type="button" aria-label="Copy the code" title={copied ? 'Copied' : 'Copy the code'} onClick={copy}>
+          <button type="button" aria-label={t('code.markdown.copyCode')}
+            title={copied ? t('common.copied') : t('code.markdown.copyCode')} onClick={copy}>
             {copied ? <Check size={13} /> : <Copy size={13} />}</button>
         </div>
       )}

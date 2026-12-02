@@ -30,7 +30,7 @@ describe("the chat's right-click menu", () => {
   })
   it('the paths and links carry what the menu needs, and the view uses it', () => {
     expect(page).toContain('data-spot={spot}')
-    expect(page).toContain('data-url={t.url}')
+    expect(page).toContain('data-url={to.url}')
     expect(view).toContain('chatMenu(')
   })
 })

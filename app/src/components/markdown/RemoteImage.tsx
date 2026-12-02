@@ -1,6 +1,7 @@
 import { ImageOff } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { FileData } from '../../types/files'
 
@@ -13,7 +14,7 @@ function picture(cluster: string, path: string): Promise<string> {
   let p = read.get(key)
   if (!p) {
     p = call<FileData>('files.read', { cluster, path }).then((d) => {
-      if (d.kind !== 'image' || !d.data) throw new Error('Not a picture')
+      if (d.kind !== 'image' || !d.data) throw new Error(t('code.markdown.notPicture'))
       return `data:${d.mime};base64,${d.data}`
     })
     p.catch(() => read.delete(key))  // a failed read is tried again next time

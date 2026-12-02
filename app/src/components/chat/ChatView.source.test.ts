@@ -14,7 +14,7 @@ describe('the chat view can be read, copied and followed', () => {
   it("Claude's replies and code blocks have a Copy button", () => {
     expect(view).toContain('<CopyButton text={text}')
     expect(code).toContain('copyText(code)')
-    expect(code).toContain('aria-label="Copy the code"')
+    expect(code).toContain("aria-label={t('code.markdown.copyCode')}")
   })
   // 2026-11-29 reports: a path in a reply opens in Code, on the chat's cluster and from its folder
   it('a path in a reply is a link that opens it in Code', () => {
@@ -24,7 +24,7 @@ describe('the chat view can be read, copied and followed', () => {
     expect(view).toContain('openSpot(o.cluster, o.cwd, s, o.go')
   })
   it('a link opens in the browser the app uses for links, not inside the window', () => {
-    expect(page).toContain("onClick={go(() => void (t.kind === 'web' ? openLink(t.url) : openSystem(t.url)))}")
+    expect(page).toContain("onClick={go(() => void (to.kind === 'web' ? openLink(to.url) : openSystem(to.url)))}")
   })
 })
 
