@@ -5,6 +5,8 @@
 // one). A Claude tab's name ends in the chat id's first 8 characters; a ChatGPT tab's in those when it resumed a
 // chat, or in the time it started one (Codex picks its own id: agents/codex_where.py).
 
+import { t } from '../../i18n'
+
 const CLAUDE_TAB = /^hpchub-claude-\d*-?[0-9a-f]{8}$/  // as agents/chat_view.py TAG
 const CODEX_TAB = /^hpchub-codex-(?:\d+-)?(?:[0-9a-f]{8}|\d{6})$/  // as agents/codex_where.py TAB
 
@@ -26,7 +28,6 @@ const NAMES = { claude: 'Claude', codex: 'ChatGPT' }
 export function endedNote(session: string): { text: string; button?: string } {
   const agent = chatAgent(session)
   return agent
-    ? { text: `This ${NAMES[agent]} session has ended. Continue the chat where it stopped, or close this tab.`,
-        button: 'Continue' }
-    : { text: 'This session has ended. Close this tab, or start a new one from the list.' }
+    ? { text: t('terminals.ended.agent', { agent: NAMES[agent] }), button: t('common.continue') }
+    : { text: t('terminals.ended.plain') }
 }

@@ -3,6 +3,7 @@
 import { Copy, Pencil, X } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 
+import { t } from '../../../i18n'
 import type { Mark } from '../../../types/terminals'
 import { Button } from '../../ui/Button'
 import { IconButton } from '../../ui/IconButton'
@@ -15,8 +16,8 @@ export function useOutside(ref: React.RefObject<HTMLElement | null>, onOutside: 
   useEffect(() => {
     if (!active) return
     const down = (e: PointerEvent) => {
-      const t = e.target as Element
-      if (!ref.current?.contains(t) && !t.closest('[data-panel-toggle]')) onOutside()
+      const el = e.target as Element
+      if (!ref.current?.contains(el) && !el.closest('[data-panel-toggle]')) onOutside()
     }
     document.addEventListener('pointerdown', down, true)
     return () => document.removeEventListener('pointerdown', down, true)
@@ -28,7 +29,7 @@ export function MarkRows({ marks, onOpen, onRename, onRemove, note, phone }: {
   marks: Mark[]; onOpen: (m: Mark) => void; onRename: (m: Mark) => void; onRemove: (m: Mark) => void; note: Note
   phone: boolean
 }) {
-  if (!marks.length) return <p className="p-2.5 text-sm text-dim">Nothing marked yet.</p>
+  if (!marks.length) return <p className="p-2.5 text-sm text-dim">{t('terminals.history.nothingMarked')}</p>
   const size = phone ? undefined : 'small'
   const button = (icon: typeof Copy, label: string, fn: () => void) => (
     <IconButton icon={icon} label={label} size={14} small={size === 'small'} onClick={fn} />
@@ -40,12 +41,12 @@ export function MarkRows({ marks, onOpen, onRename, onRemove, note, phone }: {
           className="grid cursor-pointer grid-cols-[1fr_auto] items-start gap-x-1.5 rounded-lg px-2 py-1.5 hover:bg-hover active:bg-pressed">
           <div className="flex min-w-0 items-center gap-1.5 text-sm font-semibold">
             <span className="truncate">{m.name}</span>
-            {!m.live && <span className="shrink-0 rounded-sm bg-warn-bg px-1.5 text-[10px] leading-[14px] font-semibold text-warn">Saved copy</span>}
+            {!m.live && <span className="shrink-0 rounded-sm bg-warn-bg px-1.5 text-[10px] leading-[14px] font-semibold text-warn">{t('terminals.history.savedCopy')}</span>}
           </div>
           <div className="flex" onClick={(e) => e.stopPropagation()}>
-            {button(Copy, 'Copy', () => void copyText(m.text).then((ok) => note(ok ? `Copied ${m.name}` : 'Could not copy')))}
-            {button(Pencil, 'Rename', () => onRename(m))}
-            {button(X, 'Remove', () => onRemove(m))}
+            {button(Copy, t('common.copy'), () => void copyText(m.text).then((ok) => note(ok ? t('terminals.history.copiedName', { name: m.name }) : t('common.couldNotCopy'))))}
+            {button(Pencil, t('common.rename'), () => onRename(m))}
+            {button(X, t('common.remove'), () => onRemove(m))}
           </div>
           <div className="col-span-full mt-0.5 truncate font-mono text-[11px] leading-[15px] text-dim">{firstLine(m.text)}</div>
         </div>
@@ -75,8 +76,8 @@ export function MarkName({ mark, phone, title, y, onSave, onRemove, onClose }: {
         {mark.text.split('\n').slice(0, 3).join('\n')}
       </pre>
       <div className="flex justify-end gap-1.5">
-        <Button type="button" size="sm" kind="ghost" onClick={onRemove}>Remove mark</Button>
-        <Button size="sm" kind="primary">Save</Button>
+        <Button type="button" size="sm" kind="ghost" onClick={onRemove}>{t('terminals.history.removeMark')}</Button>
+        <Button size="sm" kind="primary">{t('common.save')}</Button>
       </div>
     </form>
   )
@@ -96,15 +97,15 @@ export function SavedCopy({ mark, ended, phone, onClose, note }: { mark: Mark; e
     <>
       <h3 className="flex items-center gap-1.5 px-3 pt-2.5 pb-1 text-base font-semibold">
         <span className="min-w-0 truncate">{mark.name}</span>
-        <span className="shrink-0 rounded-sm bg-warn-bg px-1.5 text-[10px] leading-[14px] font-semibold text-warn">Saved copy</span>
+        <span className="shrink-0 rounded-sm bg-warn-bg px-1.5 text-[10px] leading-[14px] font-semibold text-warn">{t('terminals.history.savedCopy')}</span>
       </h3>
       <p className="px-3 pb-1.5 text-xs text-dim">
-        {ended ? 'This session has ended.' : 'This spot is no longer in tmux\'s history.'} This is the text saved with the mark.
+        {ended ? t('terminals.history.savedEnded') : t('terminals.history.savedGone')}
       </p>
       <pre className={`min-h-0 flex-1 overflow-auto px-3 py-2 font-mono whitespace-pre ${phone ? 'text-[10px] leading-[14px]' : 'text-xs leading-4'}`}>{mark.text}</pre>
       <div className="flex justify-end gap-1.5 p-2.5 pt-2">
-        <Button size="sm" onClick={() => void copyText(mark.text).then((ok) => note(ok ? 'Copied' : 'Could not copy'))}>Copy</Button>
-        <Button size="sm" kind="primary" onClick={onClose}>Close</Button>
+        <Button size="sm" onClick={() => void copyText(mark.text).then((ok) => note(ok ? t('common.copied') : t('common.couldNotCopy')))}>{t('common.copy')}</Button>
+        <Button size="sm" kind="primary" onClick={onClose}>{t('common.close')}</Button>
       </div>
     </>
   )

@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { Link } from '../../types/terminals'
 
 // copy: the button copies the code instead of opening the link; forward: it brings a page on the cluster here first;
@@ -8,17 +9,19 @@ export const mayHaveLinks = (text: string) => /https?:\/\/|pairing\s*code|\.html
 
 export function linkBanner(link: Link, copied: boolean, where = ''): LinkBanner | null {
   switch (link.kind) {
-    case 'tunnel': return { text: `VS Code is ready (tunnel ${link.tunnel})`, button: 'Open in browser' }
+    case 'tunnel': return { text: t('terminals.links.tunnel', { tunnel: link.tunnel ?? '' }), button: t('terminals.links.openInBrowser') }
     case 'device-login':
-      return { text: `Sign in with code ${link.code}${copied ? ' (copied)' : ''}`, button: 'Open sign-in page' }
-    case 'remote': return { text: 'Remote control is on', button: 'Open' }
+      return { text: t(copied ? 'terminals.links.signInCopied' : 'terminals.links.signIn', { code: link.code }),
+        button: t('terminals.links.openSignIn') }
+    case 'remote': return { text: t('terminals.links.remote'), button: t('common.open') }
     case 'local-web': return {  // Jupyter, TensorBoard, a website's dev server...: open it in this computer's browser
-      text: `A web page is running on ${where || 'the cluster'}${link.port ? `:${link.port}` : ''}`,
-      button: 'Open on this computer', forward: true }
+      text: link.port ? t('terminals.links.webPagePort', { where: where || t('terminals.links.theCluster'), port: link.port })
+        : t('terminals.links.webPage', { where: where || t('terminals.links.theCluster') }),
+      button: t('terminals.links.openHere'), forward: true }
     case 'pair': return {
-      text: `ChatGPT pairing code ${link.code}. In the ChatGPT app: Codex, connect a machine, enter the code.`,
-      button: 'Copy code', copy: true }
-    case 'page': return { text: `Web page ${pageName(link.url)}`, button: 'Open in browser', file: true }
+      text: t('terminals.links.pair', { code: link.code }),
+      button: t('terminals.links.copyCode'), copy: true }
+    case 'page': return { text: t('terminals.links.page', { name: pageName(link.url) }), button: t('terminals.links.openInBrowser'), file: true }
     default: return null
   }
 }

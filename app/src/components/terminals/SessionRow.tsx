@@ -1,6 +1,7 @@
 import { Folder } from 'lucide-react'
 import { Fragment } from 'react'
 
+import { t } from '../../i18n'
 import type { TmuxSession } from '../../types/terminals'
 import { openLink } from '../app/openLink'
 import { useToast } from '../useToast'
@@ -21,10 +22,10 @@ export function SessionRow({ cluster, s, nodes, homes, open, selected, onRefresh
   const remoteAction = () => {
     if (!code) return openLink(s.remote)
     copyText(s.remote.slice(5)).then(() =>
-      toast(`Pairing code ${s.remote.slice(5)} copied. In the ChatGPT app: Codex, connect a machine.`))
+      toast(t('terminals.row.pairingCopied', { code: s.remote.slice(5) })))
   }
   return (
-    <div onClick={() => openSession(cluster, s)} title={`${s.name} (${s.kind})${s.path ? ` in ${s.path}` : ''}`}
+    <div onClick={() => openSession(cluster, s)} title={s.path ? t('terminals.row.tipIn', { name: s.name, kind: s.kind, path: s.path }) : t('terminals.row.tip', { name: s.name, kind: s.kind })}
       className={`flex min-h-12 items-center gap-3 border-b border-line py-1.5 pr-1.5 pl-4 ${
         selected ? 'bg-selected' : 'hover:bg-hover active:bg-pressed'}`}>
       <SessionIcon agent={s.agent} session={s.name} />
@@ -38,9 +39,9 @@ export function SessionRow({ cluster, s, nodes, homes, open, selected, onRefresh
       </div>
       {(code || s.remote.startsWith('http')) && (
         <button onClick={(e) => { e.stopPropagation(); remoteAction() }}
-          title={code ? `Copy pairing code ${s.remote.slice(5)}` : `Open remote: ${s.remote}`}
+          title={code ? t('terminals.row.copyCodeTip', { code: s.remote.slice(5) }) : t('terminals.row.openRemote', { url: s.remote })}
           className="h-8 shrink-0 rounded-md border border-line-strong px-2.5 text-sm font-semibold hover:bg-hover">
-          {code ? 'Copy code' : 'Open'}</button>
+          {code ? t('terminals.links.copyCode') : t('common.open')}</button>
       )}
       <SessionMenu target={{ cluster, name: s.name, kind: s.kind, node: s.node, title: s.title }} onChanged={onRefresh} />
     </div>

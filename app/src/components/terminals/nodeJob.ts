@@ -2,6 +2,7 @@
 // we can check if job really finish or not"). An agent's tab names its job: hpchub-<agent>-<job>-<tag>. Another
 // terminal on a compute node runs in your job on that node. Your jobs come from jobs.list (squeue): a job that
 // isn't there any more has ended.
+import { t } from '../../i18n'
 import type { Job } from '../../types/jobs'
 
 // agents and Ask all (hpchub-ask-<job>-<time>); not plain terminals, named hpchub-term-<date>-<time>
@@ -43,20 +44,20 @@ export function nodeJob(session: string, node: string, jobs: Job[] | null): Node
 
 /** "job 1621596", then how it stands. */
 export function jobText(j: NodeJob, time: (seconds: number) => string): string {
-  if (j.state === 'ended') return `job ${j.id} ended`
-  if (j.state === 'waiting') return `job ${j.id} waiting`
-  if (j.state === 'running' && j.left !== null) return `job ${j.id} · ${time(j.left)} left`
-  return `job ${j.id}`
+  if (j.state === 'ended') return t('terminals.job.ended', { id: j.id })
+  if (j.state === 'waiting') return t('terminals.job.waiting', { id: j.id })
+  if (j.state === 'running' && j.left !== null) return t('terminals.job.left', { id: j.id, left: time(j.left) })
+  return t('terminals.job.id', { id: j.id })
 }
 
 export function jobTip(j: NodeJob, node: string, time: (seconds: number) => string): string {
-  const on = node ? ` on ${node}` : ''
-  if (j.state === 'ended') {
-    return `Slurm job ${j.id} has ended: it is no longer in your jobs, and what ran in it stopped with it.`
-  }
-  if (j.state === 'waiting') return `Slurm job ${j.id} is waiting in the queue.`
+  const id = j.id
+  if (j.state === 'ended') return t('terminals.job.tipEnded', { id })
+  if (j.state === 'waiting') return t('terminals.job.tipWaiting', { id })
   if (j.state === 'running') {
-    return `Slurm job ${j.id}${on} is running${j.left !== null ? `, ${time(j.left)} before its time limit` : ''}.`
+    if (j.left === null) return node ? t('terminals.job.tipRunningOn', { id, node }) : t('terminals.job.tipRunning', { id })
+    const left = time(j.left)
+    return node ? t('terminals.job.tipRunningOnLeft', { id, node, left }) : t('terminals.job.tipRunningLeft', { id, left })
   }
-  return `Slurm job ${j.id}${on}`
+  return node ? t('terminals.job.tipOn', { id, node }) : t('terminals.job.tip', { id })
 }

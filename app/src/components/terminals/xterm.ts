@@ -1,5 +1,6 @@
 import type { ITheme } from '@xterm/xterm'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import { copyText as appCopy, readClipboard, readImage } from '../app/clipboard'
 import { isDark } from '../../theme'
@@ -42,7 +43,7 @@ export async function copyText(text: string): Promise<boolean> {
 
 export function copy(tab: Tab, notify: (text: string) => void) {
   if (tab.term.hasSelection()) {
-    copyText(tab.term.getSelection()).then((ok) => notify(ok ? 'Copied' : 'Could not copy'))
+    copyText(tab.term.getSelection()).then((ok) => notify(ok ? t('common.copied') : t('common.couldNotCopy')))
   } else if (tab.session && tab.kind === 'tmux') {
     copyTmux(tab, notify)
   }
@@ -52,14 +53,14 @@ export async function paste(tab: Tab, notify: (text: string) => void) {
   const image = await readImage()
   if (image) return pasteImage(tab, image, notify)
   const text = await readClipboard()
-  if (text === null) notify('Could not read the clipboard. Report a bug to send why.')
+  if (text === null) notify(t('terminals.view.cantReadClipboard'))
   else if (text) tab.term.paste(text)
 }
 
 /** A drag inside tmux (mouse on) selects in tmux, not here: its copy buffer has the text. */
 function copyTmux(tab: Tab, notify: (text: string) => void) {
   call<string>('terminals.buffer', { cluster: tab.cluster, node: tab.node })
-    .then(async (text) => { if (text && await copyText(text)) notify('Copied') })
+    .then(async (text) => { if (text && await copyText(text)) notify(t('common.copied')) })
     .catch(() => {})
 }
 

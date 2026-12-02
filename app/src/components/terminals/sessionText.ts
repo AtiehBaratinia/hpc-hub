@@ -1,3 +1,4 @@
+import { t, tn } from '../../i18n'
 import { sessionKind, type TmuxSession } from '../../types/terminals'
 import type { Tab } from './tabs'
 
@@ -5,7 +6,8 @@ import type { Tab } from './tabs'
 export function ago(ts: number, now = Date.now() / 1000): string {
   if (!ts) return ''
   const m = Math.floor(Math.max(0, now - ts) / 60)
-  return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} days`
+  return m < 60 ? t('terminals.time.minutes', { minutes: m }) : m < 48 * 60 ? t('terminals.time.hours', { hours: Math.floor(m / 60) })
+    : tn('terminals.time.days', Math.floor(m / 1440))
 }
 
 /** The folder a session works in, with your home as ~ ("~/thesis"); a long one keeps its last folders. */
@@ -36,11 +38,12 @@ export function withOpened(sessions: TmuxSession[], tabs: Tab[], cluster: string
 
 /** A session row's title and its grey line: what runs, where, since when and whether it is open. */
 export function sessionLines(s: TmuxSession, open: boolean, nodes: Record<string, string> | null, now?: number) {
-  let state = open ? 'open' : s.attached ? 'open elsewhere' : 'running'
+  let state = open ? t('terminals.session.open') : s.attached ? t('terminals.session.openElsewhere') : t('terminals.session.running')
   let node = s.node
   if (!node && s.job && nodes) {
-    node = nodes[s.job] ?? 'node released'
-    if (node === 'node released' && state === 'running') state = ''
+    const at = nodes[s.job]
+    node = at ?? t('terminals.session.nodeReleased')
+    if (at == null && !open && !s.attached) state = ''
   }
   const what = sessionKind(s)
   const title = s.title.startsWith(`${what} · `) ? s.title.slice(what.length + 3) : s.title

@@ -1,6 +1,7 @@
 import { MoreVertical } from 'lucide-react'
 import { useRef, useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import { AlertDialog } from '../ui/AlertDialog'
 import { IconButton } from '../ui/IconButton'
@@ -29,7 +30,7 @@ export function SessionMenu({ target, onChanged }: { target: Target; onChanged: 
   const run = (method: string, extra: Record<string, unknown>, after: () => void = () => {}) => {
     call(method, { ...params, ...extra })
       .then(after)
-      .catch((e: Error) => toast(`Failed: ${e.message}`))
+      .catch((e: Error) => toast(t('terminals.menu.failed', { error: e.message })))
       .finally(onChanged)
   }
 
@@ -37,15 +38,15 @@ export function SessionMenu({ target, onChanged }: { target: Target; onChanged: 
     // Clicks in the menu and its dialogs are not clicks on the row it sits in
     <span className="contents" onClick={(e) => e.stopPropagation()}>
       <span ref={button}>
-        <IconButton icon={MoreVertical} label="Session" size={16} onClick={() => {
+        <IconButton icon={MoreVertical} label={t('terminals.menu.session')} size={16} onClick={() => {
           const r = button.current!.getBoundingClientRect()
           setAt({ x: r.left, y: r.bottom + 4 })
         }} />
       </span>
       {at && (
         <Popover x={at.x} y={at.y} onClose={() => setAt(null)}>
-          <MenuItem onClick={() => { setAt(null); setDialog('rename') }}>Rename…</MenuItem>
-          <MenuItem danger onClick={() => { setAt(null); setDialog('stop') }}>Stop session…</MenuItem>
+          <MenuItem onClick={() => { setAt(null); setDialog('rename') }}>{t('terminals.menu.rename')}</MenuItem>
+          <MenuItem danger onClick={() => { setAt(null); setDialog('stop') }}>{t('terminals.menu.stop')}</MenuItem>
         </Popover>
       )}
       {dialog === 'rename' && (
@@ -54,13 +55,13 @@ export function SessionMenu({ target, onChanged }: { target: Target; onChanged: 
             () => update(key, { title: label }))} />
       )}
       {dialog === 'stop' && (
-        <AlertDialog title={`Stop ${target.title}?`} keep="Keep it running" act="Stop session"
+        <AlertDialog title={t('terminals.menu.stopTitle', { title: target.title })} keep={t('terminals.menu.keep')} act={t('terminals.menu.stopAct')}
           onClose={() => setDialog(null)} onAct={() => {
             setDialog(null)
             if (getTab(key)) close(key)
             run('terminals.stop', { kind: target.kind })
           }}>
-          <p>Everything running in it stops.</p>
+          <p>{t('terminals.menu.stopsAll')}</p>
         </AlertDialog>
       )}
     </span>

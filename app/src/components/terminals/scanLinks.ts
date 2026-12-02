@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Link } from '../../types/terminals'
 import { openLink } from '../app/openLink'
@@ -14,10 +15,10 @@ import { copyText } from './xterm'
 function openHere(tab: Tab, url: string) {
   const known = forwarded.get(tab.key + url)
   if (known) return openLink(known)
-  tabNotify('Opening it on this computer…')
+  tabNotify(t('terminals.links.opening'))
   call<string>('tools.forward', { cluster: tab.cluster, url, node: tab.node })
     .then((here) => { forwarded.set(tab.key + url, here); openLink(here) })
-    .catch((e: Error) => tabNotify(`Could not open it: ${e.message}`))
+    .catch((e: Error) => tabNotify(t('terminals.links.couldNotOpen', { error: e.message })))
 }
 
 const forwarded = new Map<string, string>()
@@ -25,13 +26,13 @@ const forwarded = new Map<string, string>()
 /** An .html file the terminal named comes here with the files it uses (Downloads/HPC Hub/<cluster>/pages), fresh
  * each time, and opens in this computer's browser. A relative path is in the session's folder. */
 async function openPage(tab: Tab, path: string) {
-  tabNotify('Opening it on this computer…')
+  tabNotify(t('terminals.links.opening'))
   try {
     const here = await call<string>('terminals.page', { cluster: tab.cluster, path, session: tab.session, node: tab.node })
-    if (!inTauri) return tabNotify(`Saved to ${here}`)
+    if (!inTauri) return tabNotify(t('terminals.links.savedTo', { path: here }))
     await openSaved(here)
   } catch (e) {
-    tabNotify(`Could not open it: ${(e as Error).message ?? e}`)
+    tabNotify(t('terminals.links.couldNotOpen', { error: (e as Error).message ?? String(e) }))
   }
 }
 
@@ -63,10 +64,10 @@ export async function scanLinks(tab: Tab, text: string) {
     if (tab.seen.has(id)) continue
     tab.seen.add(id)
     const copied = link.kind === 'device-login' && link.code ? await copyText(link.code) : false
-    const b = linkBanner(link, copied, tab.node || 'the login node')
+    const b = linkBanner(link, copied, tab.node || t('terminals.links.theLoginNode'))
     if (b) {
       banner(tab, b.text, b.button, b.copy
-        ? () => copyText(link.code).then((ok) => tabNotify(ok ? 'Code copied' : 'Could not copy'))
+        ? () => copyText(link.code).then((ok) => tabNotify(ok ? t('terminals.links.codeCopied') : t('common.couldNotCopy')))
         : b.forward ? () => openHere(tab, link.url)
         : b.file ? () => openPage(tab, pagesOf(tab).get(pageName(link.url)) ?? link.url)
         : () => openLink(link.url))

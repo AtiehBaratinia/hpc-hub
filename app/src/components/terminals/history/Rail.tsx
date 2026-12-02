@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { isDark, onThemeChange } from '../../../theme'
+import { t } from '../../../i18n'
 import type { Mark } from '../../../types/terminals'
 import type { HistoryView } from './view'
 
@@ -99,7 +100,7 @@ export function Rail({ view, phone, onOpenMark }: { view: HistoryView; phone: bo
     const H = host.current?.clientHeight || 1
     if (near) { setTip({ y, text: near.mark.name, sub: near.mark.text.split('\n').find((l) => l.trim())?.trim().slice(0, 40) }); return }
     const line = Math.round((y / H) * view.total)
-    setTip({ y, text: `Line ${line.toLocaleString()} of ${view.total.toLocaleString()}` })
+    setTip({ y, text: t('terminals.history.lineOf', { line: line.toLocaleString(), total: view.total.toLocaleString() }) })
   }
 
   const down = (e: React.PointerEvent) => {
@@ -127,7 +128,7 @@ export function Rail({ view, phone, onOpenMark }: { view: HistoryView; phone: bo
   }
 
   return (
-    <div ref={host} role="slider" aria-label="Position in the session history" tabIndex={0} aria-orientation="vertical"
+    <div ref={host} role="slider" aria-label={t('terminals.history.position')} tabIndex={0} aria-orientation="vertical"
       aria-valuemin={0} aria-valuemax={view.total} aria-valuenow={view.reading ? view.top : view.total}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up}
       onPointerEnter={() => view.touchRail()} onPointerLeave={() => setTip(null)} onKeyDown={key}

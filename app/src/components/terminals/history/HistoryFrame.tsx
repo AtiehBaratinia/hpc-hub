@@ -3,6 +3,7 @@
 import { ArrowDownToLine, ArrowDown, ArrowUp, Bookmark, ChevronDown, ChevronUp } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { t } from '../../../i18n'
 import type { Mark } from '../../../types/terminals'
 import { IconButton } from '../../ui/IconButton'
 import { useToast } from '../../useToast'
@@ -25,30 +26,30 @@ function Bar({ view, phone, onList, count }: { view: HistoryView; phone: boolean
     <IconButton icon={icon} label={label} small={!phone} onClick={fn} />
   )
   const prompt = (dir: 1 | -1) => {
-    if (view.jumpPrompt(dir) === undefined) toast(view.prompts.length ? (dir > 0 ? 'This is the last prompt' : 'This is the first prompt') : 'No prompts found in this session')
+    if (view.jumpPrompt(dir) === undefined) toast(view.prompts.length ? (dir > 0 ? t('terminals.history.lastPrompt') : t('terminals.history.firstPrompt')) : t('terminals.history.noPrompts'))
   }
   const mark = (dir: 1 | -1) => {
-    if (!view.liveMarks().length) { toast('No marks yet'); return }
-    if (!view.jumpMark(dir)) toast(dir > 0 ? 'No more marks below' : 'No more marks above')
+    if (!view.liveMarks().length) { toast(t('terminals.history.noMarks')); return }
+    if (!view.jumpMark(dir)) toast(dir > 0 ? t('terminals.history.noMoreBelow') : t('terminals.history.noMoreAbove'))
   }
-  const hint = view.ended ? 'This session has ended. Its marks keep their saved text.'
-    : view.reading ? 'Click the gutter to mark, or press M' : 'Scroll up or drag the map to read back'
+  const hint = view.ended ? t('terminals.history.hintEnded')
+    : view.reading ? t('terminals.history.hintReading') : t('terminals.history.hintLive')
   return (
-    <div role="toolbar" aria-label="History" className={`flex shrink-0 items-center gap-0.5 border-b border-line bg-window
+    <div role="toolbar" aria-label={t('terminals.history.history')} className={`flex shrink-0 items-center gap-0.5 border-b border-line bg-window
       ${phone ? 'h-10 px-1.5' : 'h-[38px] px-2'}`}>
-      {ib(ArrowUp, 'Previous prompt', () => prompt(-1))}
-      {ib(ArrowDown, 'Next prompt', () => prompt(1))}
-      {!phone && <span className="text-sm text-dim">Prompts</span>}
+      {ib(ArrowUp, t('terminals.history.previousPrompt'), () => prompt(-1))}
+      {ib(ArrowDown, t('terminals.history.nextPrompt'), () => prompt(1))}
+      {!phone && <span className="text-sm text-dim">{t('terminals.history.prompts')}</span>}
       <span className="mx-1 h-[18px] w-px shrink-0 bg-line-strong" />
-      {ib(ChevronUp, 'Previous mark', () => mark(-1))}
-      {ib(ChevronDown, 'Next mark', () => mark(1))}
-      {!phone && <span className="text-sm text-dim">Marks</span>}
+      {ib(ChevronUp, t('terminals.history.previousMark'), () => mark(-1))}
+      {ib(ChevronDown, t('terminals.history.nextMark'), () => mark(1))}
+      {!phone && <span className="text-sm text-dim">{t('terminals.history.marks')}</span>}
       <span className="min-w-0 flex-1" />
       {!phone && <span className="truncate text-sm text-dim">{hint}</span>}
       {!phone && <span className="mx-1 h-[18px] w-px shrink-0 bg-line-strong" />}
       <button data-panel-toggle onClick={onList} className={`inline-flex shrink-0 items-center gap-1.5 rounded-md bg-control px-2.5 font-semibold
         hover:bg-pressed ${phone ? 'h-8 text-sm' : 'h-7 text-sm'}`}>
-        <Bookmark size={14} /><span>Marks</span>
+        <Bookmark size={14} /><span>{t('terminals.history.marks')}</span>
         <span className="min-w-[17px] rounded-full bg-pill px-1 text-center text-[11px] leading-[17px]">{count}</span>
       </button>
     </div>
@@ -99,11 +100,11 @@ export function HistoryFrame({ tab, shown, phone = false, useBack = noBack, chil
 
   const markRow = (row: number, y?: number) => {
     const block = view.blockAt(row)
-    if (!block) return toast('Nothing to mark on that line')
-    const name = block.text.split('\n').find((l) => /[a-z0-9]/i.test(l))?.trim().slice(0, 40) ?? 'Mark'
+    if (!block) return toast(t('terminals.history.nothingToMark'))
+    const name = block.text.split('\n').find((l) => /[a-z0-9]/i.test(l))?.trim().slice(0, 40) ?? t('terminals.history.mark')
     view.addMark(name, block)
       .then((mark) => setPanel({ kind: 'name', mark, fresh: true, y }))
-      .catch((e: Error) => toast(`Could not mark it: ${e.message}`, { kind: 'error' }))
+      .catch((e: Error) => toast(t('terminals.history.couldNotMark', { error: e.message }), { kind: 'error' }))
   }
 
   const openMark = (m: Mark) => {
@@ -113,11 +114,11 @@ export function HistoryFrame({ tab, shown, phone = false, useBack = noBack, chil
   }
   const remove = (m: Mark) => {
     close()
-    view.removeMark(m).catch((e: Error) => toast(`Could not remove it: ${e.message}`, { kind: 'error' }))
+    view.removeMark(m).catch((e: Error) => toast(t('terminals.history.couldNotRemove', { error: e.message }), { kind: 'error' }))
   }
   const rename = (m: Mark, name: string) => {
     close()
-    if (name !== m.name) view.renameMark(m, name).catch((e: Error) => toast(`Could not rename it: ${e.message}`, { kind: 'error' }))
+    if (name !== m.name) view.renameMark(m, name).catch((e: Error) => toast(t('terminals.history.couldNotRename', { error: e.message }), { kind: 'error' }))
   }
 
   const list = panel?.kind === 'list' && (
@@ -134,13 +135,13 @@ export function HistoryFrame({ tab, shown, phone = false, useBack = noBack, chil
           {view.reading && <ReadingView view={view} tab={tab} phone={phone}
             onMark={(r) => markRow(r, (r - view.top) * rowHeight(phone) + 36)} />}
           {view.reading && view.error && (
-            <div className="absolute inset-x-0 top-0 z-[6] bg-warn-bg px-3 py-1 text-xs">Could not read the history: {view.error}</div>
+            <div className="absolute inset-x-0 top-0 z-[6] bg-warn-bg px-3 py-1 text-xs">{t('terminals.history.couldNotRead', { error: view.error })}</div>
           )}
           {view.reading && (
             <button onClick={() => view.back()} className={`absolute bottom-3.5 left-1/2 z-[6] flex -translate-x-1/2 items-center
               gap-1.5 rounded-full bg-accent px-3.5 font-semibold text-on-accent shadow-[var(--shadow-menu)]
               ${phone ? 'h-10' : 'h-8 text-sm'}`}>
-              <ArrowDownToLine size={16} /><span>Back to live</span>
+              <ArrowDownToLine size={16} /><span>{t('terminals.history.backToLive')}</span>
               {view.newLines > 0 && <span className="font-normal opacity-90">+{view.newLines}</span>}
             </button>
           )}
@@ -148,12 +149,12 @@ export function HistoryFrame({ tab, shown, phone = false, useBack = noBack, chil
         <Rail view={view} phone={phone} onOpenMark={openMark} />
       </div>
       {list && (phone
-        ? <Sheet onClose={close}><h3 className="flex items-center px-3.5 pt-3 pb-1.5 text-md font-semibold">Marks</h3>
+        ? <Sheet onClose={close}><h3 className="flex items-center px-3.5 pt-3 pb-1.5 text-md font-semibold">{t('terminals.history.marks')}</h3>
           <div className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-3">{list}</div></Sheet>
         : <div ref={pop} className="absolute top-[44px] right-2 z-20 w-[300px] rounded-xl bg-raised p-1.5 shadow-[var(--shadow-menu)]">
-          <div className="px-2 pt-1 pb-1.5 text-xs font-semibold text-dim">Marks</div>{list}</div>)}
+          <div className="px-2 pt-1 pb-1.5 text-xs font-semibold text-dim">{t('terminals.history.marks')}</div>{list}</div>)}
       {panel?.kind === 'name' && (
-        <MarkName mark={panel.mark} phone={phone} y={panel.y} title={panel.fresh ? 'Name this mark' : 'Rename mark'}
+        <MarkName mark={panel.mark} phone={phone} y={panel.y} title={panel.fresh ? t('terminals.history.nameMark') : t('terminals.history.renameMark')}
           onSave={(n) => rename(panel.mark, n)} onRemove={() => remove(panel.mark)} onClose={close} />
       )}
       {panel?.kind === 'saved' && <SavedCopy mark={panel.mark} ended={view.ended} phone={phone} onClose={close} note={toast} />}

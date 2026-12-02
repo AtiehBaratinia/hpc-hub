@@ -1,3 +1,5 @@
+import { t } from '../../i18n'
+
 // in the app's units: kB, "2 h 47 min"
 const UNITS = ['B', 'kB', 'MB', 'GB', 'TB']
 
@@ -13,7 +15,8 @@ export function duration(seconds: number): string {
   const days = Math.floor(seconds / 86400)
   const hours = Math.floor((seconds % 86400) / 3600)
   const minutes = Math.floor((seconds % 3600) / 60)
-  return days ? `${days} d ${hours} h` : hours ? `${hours} h ${minutes} min` : `${minutes} min`
+  return days ? t('terminals.time.daysHours', { days, hours }) : hours ? t('terminals.time.hoursMinutes', { hours, minutes })
+    : t('terminals.time.minutes', { minutes })
 }
 
 export type Level = '' | 'warn' | 'high'

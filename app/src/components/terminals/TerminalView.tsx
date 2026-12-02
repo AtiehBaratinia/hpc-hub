@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import '@xterm/xterm/css/xterm.css'
 
+import { t } from '../../i18n'
 import { useGo } from '../../nav'
 import { ChatTitle } from '../chat/ChatTitle'
 import { ChatView } from '../chat/ChatView'
@@ -68,11 +69,11 @@ export function TerminalView({ tab, shown, rail = false, plain = false }: { tab:
   useLayoutEffect(() => park(tab.el, !shown || chat), [shown, tab, chat])
 
   const toggle = chats && (
-    <div role="group" aria-label="View" className="flex shrink-0 rounded-lg border border-line-strong p-0.5">
+    <div role="group" aria-label={t('terminals.view.view')} className="flex shrink-0 rounded-lg border border-line-strong p-0.5">
       {(['chat', 'terminal'] as const).map((v) => (
         <button key={v} aria-pressed={view === v} onClick={() => setView(v)}
           className={`h-7 rounded-md px-3 text-sm ${view === v ? 'bg-selected font-semibold' : 'text-dim hover:bg-hover'}`}>
-          {v === 'chat' ? 'Chat' : 'Terminal'}</button>
+          {v === 'chat' ? t('terminals.view.chat') : t('terminals.view.terminal')}</button>
       ))}
     </div>
   )
@@ -91,7 +92,7 @@ export function TerminalView({ tab, shown, rail = false, plain = false }: { tab:
           <span className="min-w-0 flex-1 text-center text-sm">{b.text}</span>
           {b.button && <Button kind="suggested" onClick={b.cluster
             ? () => { setActiveCluster(b.cluster!); go('clusters') } : b.action}>{b.button}</Button>}
-          <IconButton icon={X} label="Dismiss" size={14} onClick={() => dismiss(tab, b.id)} />
+          <IconButton icon={X} label={t('terminals.view.dismiss')} size={14} onClick={() => dismiss(tab, b.id)} />
         </div>
       ))}
       {chats && !chat && (
@@ -105,9 +106,9 @@ export function TerminalView({ tab, shown, rail = false, plain = false }: { tab:
         shown={shown} />}
       {menu && (
         <Popover x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
-          <MenuItem onClick={() => { setMenu(null); copy(tab, toast) }}>Copy</MenuItem>
-          <MenuItem onClick={() => { setMenu(null); paste(tab, toast); tab.term.focus() }}>Paste</MenuItem>
-          <MenuItem onClick={() => { setMenu(null); tab.term.selectAll() }}>Select all</MenuItem>
+          <MenuItem onClick={() => { setMenu(null); copy(tab, toast) }}>{t('common.copy')}</MenuItem>
+          <MenuItem onClick={() => { setMenu(null); paste(tab, toast); tab.term.focus() }}>{t('terminals.view.paste')}</MenuItem>
+          <MenuItem onClick={() => { setMenu(null); tab.term.selectAll() }}>{t('terminals.view.selectAll')}</MenuItem>
         </Popover>
       )}
     </div>

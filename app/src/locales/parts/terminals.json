@@ -127,5 +127,182 @@
     "openSpot": {
       "nothingAt": "No file or folder at {path}"
     }
+  },
+  "page": {
+    "connectFirst": "Connect a cluster first",
+    "showSessions": "Show sessions",
+    "nothingOpen": "Nothing open",
+    "emptyWithList": "Click a session on the left, or start a new terminal.",
+    "empty": "Start a new terminal."
+  },
+  "sessions": {
+    "title": "Sessions",
+    "hide": "Hide sessions",
+    "connect": "Connect a cluster to see its sessions.",
+    "keepRunning": "Sessions keep running when you close a tab.",
+    "tip": "Sessions are kept by tmux, so they survive closing the app. Agents run tmux on their compute node and end with its job; older sessions may still be on {host}.",
+    "noTmux": "tmux is not installed here.",
+    "none": "No sessions yet."
+  },
+  "session": {
+    "open": "open",
+    "openElsewhere": "open elsewhere",
+    "running": "running",
+    "nodeReleased": "node released"
+  },
+  "time": {
+    "minutes": "{minutes} min",
+    "hours": "{hours} h",
+    "hoursMinutes": "{hours} h {minutes} min",
+    "daysHours": "{days} d {hours} h",
+    "days": { "one": "{n} day", "other": "{n} days" }
+  },
+  "tabs": {
+    "stillRunning": "{title} is still running. Reopen it from Sessions.",
+    "closeKeeps": "Close (keeps running)"
+  },
+  "row": {
+    "pairingCopied": "Pairing code {code} copied. In the ChatGPT app: Codex, connect a machine.",
+    "tip": "{name} ({kind})",
+    "tipIn": "{name} ({kind}) in {path}",
+    "copyCodeTip": "Copy pairing code {code}",
+    "openRemote": "Open remote: {url}"
+  },
+  "rename": {
+    "title": "Rename session",
+    "chatToo": "Rename the {agent} chat too",
+    "chatTooNote": "Types {command} into {agent}, so its resume list shows this name."
+  },
+  "newTerminal": {
+    "title": "New terminal",
+    "defaultName": "Terminal {time}",
+    "name": "Terminal",
+    "couldNotOpen": "Could not open the terminal: {error}",
+    "loginNode": "Login node",
+    "node": "Node {node}",
+    "open": "Open terminal",
+    "nameLabel": "Name",
+    "cluster": "Cluster",
+    "runOn": "Run on",
+    "hintNode": "Your own compute node. Best for builds, scripts and heavy work.",
+    "hintLogin": "Shared with everyone on the cluster. Best for editing files and submitting jobs.",
+    "hintNoNode": "You have no compute node yet, so this opens on the shared login node. It's best for editing files and submitting jobs.",
+    "startIn": "Start in",
+    "startInPlaceholder": "~ (your home folder)"
+  },
+  "menu": {
+    "failed": "Failed: {error}",
+    "session": "Session",
+    "rename": "Rename…",
+    "stop": "Stop session…",
+    "stopTitle": "Stop {title}?",
+    "keep": "Keep it running",
+    "stopAct": "Stop session",
+    "stopsAll": "Everything running in it stops."
+  },
+  "view": {
+    "view": "View",
+    "chat": "Chat",
+    "terminal": "Terminal",
+    "dismiss": "Dismiss",
+    "paste": "Paste",
+    "selectAll": "Select all",
+    "cantReadClipboard": "Could not read the clipboard. Report a bug to send why.",
+    "pastingImage": "Pasting the image…",
+    "couldNotPasteImage": "Could not paste the image"
+  },
+  "monitor": {
+    "loginNode": "login node",
+    "host": "{host}: the whole machine, all users. Not just this terminal.",
+    "cpuWaiting": "CPU: waiting for a second sample",
+    "cpu": "CPU: {percent}% of all cores in use, by everyone on {host}",
+    "memory": "Memory",
+    "memoryUsed": "Memory: {used} of {total} in use",
+    "memoryPercent": "Memory: {used} of {total} in use ({percent}%)",
+    "upload": "Upload: {rate}",
+    "uploadOn": "Upload: {rate} ({nets})",
+    "download": "Download: {rate}",
+    "downloadOn": "Download: {rate} ({nets})",
+    "upFor": "Up for {time}",
+    "uptime": "Uptime",
+    "signedIn": { "one": "{n} person signed in", "other": "{n} people signed in" },
+    "peopleSignedIn": "People signed in",
+    "disk": "Disk {mount}: {used} of {total} used"
+  },
+  "job": {
+    "ended": "job {id} ended",
+    "waiting": "job {id} waiting",
+    "left": "job {id} · {left} left",
+    "id": "job {id}",
+    "tipEnded": "Slurm job {id} has ended: it is no longer in your jobs, and what ran in it stopped with it.",
+    "tipWaiting": "Slurm job {id} is waiting in the queue.",
+    "tipRunning": "Slurm job {id} is running.",
+    "tipRunningOn": "Slurm job {id} on {node} is running.",
+    "tipRunningLeft": "Slurm job {id} is running, {left} before its time limit.",
+    "tipRunningOnLeft": "Slurm job {id} on {node} is running, {left} before its time limit.",
+    "tip": "Slurm job {id}",
+    "tipOn": "Slurm job {id} on {node}"
+  },
+  "links": {
+    "opening": "Opening it on this computer…",
+    "couldNotOpen": "Could not open it: {error}",
+    "savedTo": "Saved to {path}",
+    "theLoginNode": "the login node",
+    "theCluster": "the cluster",
+    "codeCopied": "Code copied",
+    "copyCode": "Copy code",
+    "tunnel": "VS Code is ready (tunnel {tunnel})",
+    "openInBrowser": "Open in browser",
+    "signIn": "Sign in with code {code}",
+    "signInCopied": "Sign in with code {code} (copied)",
+    "openSignIn": "Open sign-in page",
+    "remote": "Remote control is on",
+    "webPage": "A web page is running on {where}",
+    "webPagePort": "A web page is running on {where}:{port}",
+    "openHere": "Open on this computer",
+    "pair": "ChatGPT pairing code {code}. In the ChatGPT app: Codex, connect a machine, enter the code.",
+    "page": "Web page {name}"
+  },
+  "ended": {
+    "agent": "This {agent} session has ended. Continue the chat where it stopped, or close this tab.",
+    "plain": "This session has ended. Close this tab, or start a new one from the list."
+  },
+  "history": {
+    "history": "History",
+    "lastPrompt": "This is the last prompt",
+    "firstPrompt": "This is the first prompt",
+    "noPrompts": "No prompts found in this session",
+    "noMarks": "No marks yet",
+    "noMoreBelow": "No more marks below",
+    "noMoreAbove": "No more marks above",
+    "hintEnded": "This session has ended. Its marks keep their saved text.",
+    "hintReading": "Click the gutter to mark, or press M",
+    "hintLive": "Scroll up or drag the map to read back",
+    "previousPrompt": "Previous prompt",
+    "nextPrompt": "Next prompt",
+    "prompts": "Prompts",
+    "previousMark": "Previous mark",
+    "nextMark": "Next mark",
+    "marks": "Marks",
+    "nothingToMark": "Nothing to mark on that line",
+    "mark": "Mark",
+    "couldNotMark": "Could not mark it: {error}",
+    "couldNotRemove": "Could not remove it: {error}",
+    "couldNotRename": "Could not rename it: {error}",
+    "couldNotRead": "Could not read the history: {error}",
+    "backToLive": "Back to live",
+    "nameMark": "Name this mark",
+    "renameMark": "Rename mark",
+    "nothingMarked": "Nothing marked yet.",
+    "savedCopy": "Saved copy",
+    "copiedName": "Copied {name}",
+    "removeMark": "Remove mark",
+    "savedEnded": "This session has ended. This is the text saved with the mark.",
+    "savedGone": "This spot is no longer in tmux's history. This is the text saved with the mark.",
+    "lineOf": "Line {line} of {total}",
+    "position": "Position in the session history",
+    "markThis": "Mark this",
+    "sessionHistory": "Session history",
+    "reading": "Reading the history"
   }
 }

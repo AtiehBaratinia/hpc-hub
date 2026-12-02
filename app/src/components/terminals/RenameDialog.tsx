@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { t } from '../../i18n'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { Switch } from '../ui/Switch'
@@ -29,20 +30,19 @@ export function RenameDialog({ target, onClose, onRename }:
     try { localStorage.setItem(CHAT_KEY, on ? 'on' : 'off') } catch { /* only a convenience */ }
   }
   return (
-    <Dialog title="Rename session" onClose={onClose} width={400} actions={<>
-      <Button onClick={onClose}>Cancel</Button>
-      <Button kind="primary" disabled={!ok} onClick={done}>Rename</Button>
+    <Dialog title={t('terminals.rename.title')} onClose={onClose} width={400} actions={<>
+      <Button onClick={onClose}>{t('common.cancel')}</Button>
+      <Button kind="primary" disabled={!ok} onClick={done}>{t('common.rename')}</Button>
     </>}>
       <p className="mb-3 text-sm text-dim">{target.name}</p>
       <input autoFocus value={label} onChange={(e) => setLabel(e.target.value)} className={inputClass}
         onKeyDown={(e) => e.key === 'Enter' && done()} />
       {agent && <div className="mt-4 flex items-center gap-3">
         <span className="min-w-0 flex-1">
-          <span className="block">Rename the {agent} chat too</span>
-          <span className="block text-sm text-dim">Types /rename into {agent}, so its resume list shows this
-            name.</span>
+          <span className="block">{t('terminals.rename.chatToo', { agent })}</span>
+          <span className="block text-sm text-dim">{t('terminals.rename.chatTooNote', { command: '/rename', agent })}</span>
         </span>
-        <Switch on={chat} onChange={pick} label={`Rename the ${agent} chat too`} />
+        <Switch on={chat} onChange={pick} label={t('terminals.rename.chatToo', { agent })} />
       </div>}
     </Dialog>
   )

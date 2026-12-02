@@ -12,6 +12,7 @@ import { Button } from '../components/ui/Button'
 import { EmptyState } from '../components/ui/EmptyState'
 import { IconButton } from '../components/ui/IconButton'
 import { useToast } from '../components/useToast'
+import { t } from '../i18n'
 import { usePageParams } from '../nav'
 
 let listShown = true  // kept while you visit other pages
@@ -26,7 +27,7 @@ export function Terminals() {
   const setList = (on: boolean) => { listShown = on; setListState(on) }
   const params = usePageParams()  // { cluster, new: '1', folder? }: a cluster card's or a project's Terminal
   const [creating, setCreating] = useState(params.new === '1')
-  const newTerminal = () => (live.length ? setCreating(true) : toast('Connect a cluster first'))
+  const newTerminal = () => (live.length ? setCreating(true) : toast(t('terminals.page.connectFirst')))
 
   return (
     <div className="flex h-full">
@@ -37,7 +38,7 @@ export function Terminals() {
         </aside>
       ) : (
         <div className="flex shrink-0 flex-col items-center border-r border-line px-1 py-2">
-          <IconButton icon={PanelLeftOpen} label="Show sessions" onClick={() => setList(true)} />
+          <IconButton icon={PanelLeftOpen} label={t('terminals.page.showSessions')} onClick={() => setList(true)} />
         </div>
       )}
       <section className="flex min-w-0 flex-1 flex-col">
@@ -45,9 +46,9 @@ export function Terminals() {
         <div className="relative min-h-0 flex-1">
           {tabs.map((t) => <TerminalView key={t.key} tab={t} shown={t.key === current} rail />)}
           {!tabs.length && (
-            <EmptyState icon={SquareTerminal} title="Nothing open"
-              text={list ? 'Click a session on the left, or start a new terminal.' : 'Start a new terminal.'}
-              action={<Button kind="primary" onClick={newTerminal}>New terminal</Button>} />
+            <EmptyState icon={SquareTerminal} title={t('terminals.page.nothingOpen')}
+              text={list ? t('terminals.page.emptyWithList') : t('terminals.page.empty')}
+              action={<Button kind="primary" onClick={newTerminal}>{t('terminals.newTerminal.title')}</Button>} />
           )}
         </div>
       </section>

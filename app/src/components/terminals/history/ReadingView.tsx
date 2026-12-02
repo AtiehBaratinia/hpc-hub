@@ -2,6 +2,7 @@
 // scroll and mark without touching the running session. The terminal underneath keeps going.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
+import { t } from '../../../i18n'
 import { onThemeChange } from '../../../theme'
 import type { Tab } from '../tabs'
 import { theme } from '../xterm'
@@ -32,7 +33,7 @@ function Line({ row, y, top, phone, marked, first, last, name, onGutter, flashAt
     <div ref={el} data-y={y} className={`group absolute left-0 whitespace-pre ${marked ? 'bg-accent-soft' : ''}`}
       style={{ top, height: h, lineHeight: `${h}px`, right: 0, paddingLeft: phone ? 8 : 20, paddingRight: 8, boxShadow: box }}>
       {onGutter && row?.plain.trim() && (
-        <button aria-label="Mark this" tabIndex={-1} onClick={() => onGutter(y)}
+        <button aria-label={t('terminals.history.markThis')} tabIndex={-1} onClick={() => onGutter(y)}
           className={`absolute top-0 left-0 grid h-full w-[18px] place-items-center text-[10px] leading-none
             ${marked ? 'text-accent' : 'text-transparent group-hover:text-dim hover:text-accent!'}`}>
           {first || !marked ? '●' : ''}
@@ -133,18 +134,18 @@ export function ReadingView({ view, tab, phone, onMark }: { view: HistoryView; t
   const lines: number[] = []
   for (let y = first; y <= last; y++) lines.push(y)
   const flashAt = view.flash && Date.now() - view.flash.at < 1200 ? view.flash.row : null
-  const t = theme()
+  const colors = theme()
   const anyLoaded = lines.some((y) => view.rowAt(y))
   const live = view.marks.filter((m) => m.live)
 
   return (
-    <div ref={box} tabIndex={0} role="region" aria-label="Session history" onScroll={onScroll} onKeyDown={key} onWheel={wheel}
+    <div ref={box} tabIndex={0} role="region" aria-label={t('terminals.history.sessionHistory')} onScroll={onScroll} onKeyDown={key} onWheel={wheel}
       onTouchMove={() => { moved.current = Date.now() }}
       onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={cancelPress} onPointerCancel={cancelPress}
       onContextMenu={(e) => { if (phone) e.preventDefault() }}
       className={`absolute inset-0 z-[5] overflow-auto overscroll-contain outline-none [scrollbar-width:none]
         ${phone ? 'select-none [touch-action:pan-x_pan-y]' : 'select-text'}`}
-      style={{ background: t.background as string, color: t.foreground as string, outline: 'none',
+      style={{ background: colors.background as string, color: colors.foreground as string, outline: 'none',
         fontFamily: tab.term.options.fontFamily, fontSize }}>
       <div className="relative" style={{ height: Math.max(view.total * h, 1) }}>
         {lines.map((y) => {
@@ -155,7 +156,7 @@ export function ReadingView({ view, tab, phone, onMark }: { view: HistoryView; t
         })}
       </div>
       {!anyLoaded && (
-        <div className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-dim">Reading the history</div>
+        <div className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-dim">{t('terminals.history.reading')}</div>
       )}
     </div>
   )
