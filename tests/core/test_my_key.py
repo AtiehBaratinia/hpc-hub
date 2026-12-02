@@ -5,7 +5,6 @@ import stat
 
 import pytest
 
-from hpc_hub.core import login_copy as C
 from hpc_hub.core import my_key
 
 
@@ -100,4 +99,4 @@ def test_sentences():
 
 def test_no_vpn_no_vpn_question():
     assert my_key.verdict("ssh: Could not resolve hostname x", 255, "SDSC").reason == "unreachable"
-    assert C.TEST["unreachable"].format(who="SDSC") == "Can't get through to SDSC from this network."
+    assert my_key.Result("unreachable", "SDSC").text == "Can't get through to SDSC from this network."

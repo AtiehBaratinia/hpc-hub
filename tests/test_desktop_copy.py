@@ -8,7 +8,7 @@ from pathlib import Path
 
 SRC = Path(__file__).resolve().parents[1] / "app" / "src"
 FILES = [p for p in SRC.rglob("*.ts*")
-         if "demo" not in p.parts and p.name != "loginStrings.ts" and ".test." not in p.name]
+         if "demo" not in p.parts and ".test." not in p.name]
 
 LOCALE = SRC.parents[1] / "hpc_hub" / "locales" / "en.json"  # the words of the app and the backend, by key
 

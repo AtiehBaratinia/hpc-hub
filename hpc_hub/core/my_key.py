@@ -11,7 +11,6 @@ import time
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
-from . import login_copy as C
 from .text import t
 
 NAMES = ("id_ed25519", "id_ecdsa", "id_rsa")  # the ones ssh tries by itself, best first
@@ -151,9 +150,15 @@ def test_argv(key: MyKey, user: str, host: str, port: int = 22) -> list[str]:
             "-p", str(port), "-l", user, "--", host, "true"]
 
 
+# what the sign-in test found, by reason: its words in hpc_hub/locales/en.json (the app shows them by reason too)
+TEST = {"ok": "clusters.login.test.ok", "not_yet": "clusters.login.test.notYet", "no_vpn": "clusters.login.test.noVpn",
+        "unreachable": "clusters.login.test.unreachable", "host_key": "clusters.login.test.hostKey",
+        "unfinished": "clusters.login.test.unfinished", "no_ssh": "clusters.login.test.noSsh"}
+
+
 @dataclass
 class Result:
-    reason: str  # a key of login_copy.TEST: ok, not_yet, no_vpn, unreachable, host_key, unfinished, no_ssh
+    reason: str  # a key of TEST: ok, not_yet, no_vpn, unreachable, host_key, unfinished, no_ssh
     who: str = ""  # "Yale", for the sentence
     last: str = ""  # ssh's last words, for "unfinished"
 
@@ -168,7 +173,8 @@ class Result:
 
     @property
     def text(self) -> str:
-        return C.TEST[self.reason].format(who=self.who, last=self.last).strip()
+        said = t(TEST[self.reason], who=self.who, last=self.last)
+        return said if said == said.strip() else said.strip()  # "That didn't finish:" with nothing after it
 
     def json(self) -> dict:
         return {"ok": self.ok, "text": self.text, "kind": self.kind, "reason": self.reason, "last": self.last}

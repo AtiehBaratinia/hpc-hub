@@ -1,4 +1,4 @@
-import { S } from '../components/clusters/loginStrings'
+import { t } from '../i18n'
 
 export type Profile = {
   cpus: number
@@ -173,8 +173,9 @@ export const BUSY: State[] = ['Connecting VPN', 'Signing in', 'Approve Duo on yo
   'Disconnecting']
 export const DUO: State = 'Approve Duo on your phone'
 
+/** What the second step asks for: a code says so; Duo needs no words, its push explains itself. */
 export function secondStep(c: Pick<Cluster, 'second_factor'>) {
-  return c.second_factor === 'code' ? S.SECOND_CODE : S.SECOND_DUO
+  return c.second_factor === 'code' ? t('clusters.login.secondCode') : ''
 }
 
 /** This computer's SSH key (keys.mine). */

@@ -7,23 +7,18 @@ import { useEffect, useState } from 'react'
 import { inTauri } from '@shared/components/app/platform'
 import { KeyStep } from '@shared/components/clusters/KeyStep'
 import { KeyTestResult } from '@shared/components/clusters/KeyTestResult'
-import { copy, fill, who } from '@shared/components/clusters/loginCopy'
-import { S } from '@shared/components/clusters/loginStrings'
+import { copy, keyLine as keyLineOf, keyTestText, who } from '@shared/components/clusters/loginCopy'
 import { pickKeyFile } from '@shared/components/clusters/pickKeyFile'
 import { useKeySignIn, type PanelProps } from '@shared/components/clusters/useKeySignIn'
 import { Spinner } from '@shared/components/ui/Spinner'
 import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
-import type { KeyTest, MyKey } from '@shared/types/clusters'
+import type { MyKey } from '@shared/types/clusters'
 import { Button, useToast } from '../../ui'
 import { pickFiles } from '../native'
 
 const KEY = 0, ADD = 1, TEST = 2
 
-const here = (text: string) => text.replace('this computer', 'this phone')
-const said = (test: KeyTest, org: string) =>
-  here(fill((S.TEST as Record<string, string>)[test.reason ?? ''] ?? test.text, { who: org, last: test.last ?? '' })
-    .trim())
 
 /** Asked here so the backend draws it (hpc_hub/vendor/qrcodegen.py), dark on white for the camera. */
 function PublicKeyQr({ cluster, keyLine }: { cluster: string; keyLine: string }) {
@@ -54,7 +49,7 @@ function Steps({ onPicked, ...props }: PanelProps & { onPicked: () => void }) {
   const state = (n: number) => (n === at ? 'open' : n < reached ? 'done' : 'later')
   const org = who(c)
   const file = s.key?.file ?? ''
-  const keyLine = here(fill(s.how === 'made' ? S.KEY_MADE : s.how === 'picked' ? S.KEY_PICKED : S.KEY_FOUND, { file }))
+  const keyLine = keyLineOf(s.how, file, true)
   const toTest = () => { s.setAdded(true); setOpen(null) }
 
   async function useMine() {
@@ -71,39 +66,39 @@ function Steps({ onPicked, ...props }: PanelProps & { onPicked: () => void }) {
 
   return (
     <div className="flex flex-col">
-      <KeyStep n={1} state={state(KEY)} title={state(KEY) === 'done' ? S.STEP_KEY_DONE : S.STEP_KEY} done={keyLine}
-        change={S.CHANGE} onOpen={() => setOpen(KEY)}>
+      <KeyStep n={1} state={state(KEY)} title={state(KEY) === 'done' ? t('clusters.login.stepKeyDone') : t('clusters.login.stepKey')} done={keyLine}
+        change={t('clusters.login.change')} onOpen={() => setOpen(KEY)}>
         {s.key === undefined ? <Spinner /> : (
           <>
             {s.key && <p className="text-sm text-dim">{keyLine}</p>}
             <div className="flex flex-wrap items-center gap-2">
               {!s.key && <Button icon={s.busy ? undefined : KeyRound} onClick={s.make}
-                disabled={s.busy}>{s.busy && <Spinner />}{S.CREATE_KEY}</Button>}
-              <Button icon={FolderOpen} onClick={useMine}>{S.USE_MINE}</Button>
+                disabled={s.busy}>{s.busy && <Spinner />}{t('clusters.login.createKey')}</Button>}
+              <Button icon={FolderOpen} onClick={useMine}>{t('clusters.login.useMine')}</Button>
             </div>
           </>
         )}
       </KeyStep>
-      <KeyStep n={2} state={state(ADD)} title={fill(S.STEP_ADD, { who: org })} done={S.PASTED} change={S.CHANGE}
+      <KeyStep n={2} state={state(ADD)} title={t('clusters.login.stepAdd', { who: org })} done={t('clusters.login.pasted')} change={t('clusters.login.change')}
         onOpen={() => setOpen(ADD)}>
         {s.key && <>
           <PublicKeyQr cluster={c.id} keyLine={s.key.public} />
           <div className="flex h-10 items-center gap-2 rounded-lg border border-line-strong pr-1 pl-3">
             <code className="min-w-0 flex-1 truncate font-mono text-xs text-dim">{s.key.public}</code>
             <Button kind="quiet" small icon={s.copied ? Check : Copy} onClick={s.copyKey}>
-              {s.copied ? S.COPIED : S.COPY_KEY}</Button>
+              {s.copied ? t('clusters.login.copied') : t('clusters.login.copyKey')}</Button>
           </div>
-          <p>{fill(S.PASTE_IT, { who: org })}</p>
+          <p>{t('clusters.login.pasteIt', { who: org })}</p>
           <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={s.openPage}>{S.OPEN_PAGE}<ExternalLink size={16} /></Button>
-            <Button onClick={toTest}>{S.PASTED_IT}</Button>
+            <Button onClick={s.openPage}>{t('clusters.login.openPage')}<ExternalLink size={16} /></Button>
+            <Button onClick={toTest}>{t('clusters.login.pastedIt')}</Button>
           </div>
           {c.key_page_note && <p className="flex gap-2 text-sm text-dim">
             <Info size={14} className="mt-[3px] shrink-0" />{c.key_page_note}</p>}
         </>}
       </KeyStep>
-      <KeyStep n={3} state={state(TEST)} title={S.STEP_TEST} done={fill(S.SIGNED_IN_AS, { user: user.trim() })}
-        change={S.CHANGE} onOpen={() => setOpen(TEST)} last>
+      <KeyStep n={3} state={state(TEST)} title={t('clusters.login.stepTest')} done={t('clusters.login.signedInAs', { user: user.trim() })}
+        change={t('clusters.login.change')} onOpen={() => setOpen(TEST)} last>
         <div className="flex flex-col gap-1.5">
           <label htmlFor="key-user" className="text-sm text-dim">{c.username_label || t('phone.clusters.login.username')}</label>
           <div className="flex gap-2">
@@ -114,11 +109,11 @@ function Steps({ onPicked, ...props }: PanelProps & { onPicked: () => void }) {
               className="h-10 min-w-0 flex-1 rounded-lg border border-line-strong bg-window px-3 outline-none
                 placeholder:text-faint focus:border-accent focus:ring-1 focus:ring-accent" />
             <Button onClick={s.check} disabled={!user.trim() || s.busy}>
-              {s.busy && <Spinner />}{s.test && !works ? S.TRY_AGAIN : S.TRY}</Button>
+              {s.busy && <Spinner />}{s.test && !works ? t('clusters.login.tryAgain') : t('clusters.login.try')}</Button>
           </div>
         </div>
-        {s.busy && c.second_factor !== 'code' && <p className="text-sm text-dim">{S.DUO_NOW}</p>}
-        {s.test && !works && <KeyTestResult test={s.test} text={said(s.test, org)} />}
+        {s.busy && c.second_factor !== 'code' && <p className="text-sm text-dim">{t('clusters.login.duoNow')}</p>}
+        {s.test && !works && <KeyTestResult test={s.test} text={keyTestText(s.test, org)} />}
         {s.test?.reason === 'no_vpn' && c.vpn.enabled && (
           <div><Button onClick={() => call('clusters.connect', { cluster: c.id, vpn_only: true, switch: true })
             .catch(() => {})}>{copy.connectVpn(c)}</Button></div>

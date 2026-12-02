@@ -1,6 +1,6 @@
 // ?nokey: no SSH key yet. ?keytest=not_yet|no_vpn|unreachable|host_key: what "Try it" finds. ?keywait=ms: a slow test.
-import { fill } from '../components/clusters/loginCopy'
-import { S } from '../components/clusters/loginStrings'
+import { KEY_TEST } from '../components/clusters/loginCopy'
+import { t } from '../i18n'
 import type { KeyTest, MyKey } from '../types/clusters'
 
 const sample: MyKey = { path: '/home/jdoe/.ssh/id_ed25519', file: 'id_ed25519', kind: 'ed25519', made: 1793000000, made_on: 'Oct 2026',
@@ -9,9 +9,9 @@ const q = new URLSearchParams(location.search)
 let mine: MyKey | null = q.has('nokey') ? null : sample
 
 function result(): KeyTest {
-  const reason = (q.get('keytest') ?? 'ok') as keyof typeof S.TEST
+  const reason = (q.get('keytest') ?? 'ok') as keyof typeof KEY_TEST
   const kind = reason === 'ok' ? 'ok' : reason === 'not_yet' ? 'wait' : 'error'
-  return { ok: reason === 'ok', kind, reason, last: '', text: fill(S.TEST[reason] ?? S.TEST.ok, { who: 'Yale' }) }
+  return { ok: reason === 'ok', kind, reason, last: '', text: t(KEY_TEST[reason] ?? KEY_TEST.ok, { who: 'Yale', last: '' }) }
 }
 
 // A real QR code of the sample key (its rows in hex), so the demo's key screen can be scanned too.

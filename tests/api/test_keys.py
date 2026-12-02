@@ -9,7 +9,7 @@ import pytest
 from hpc_hub.api import hub as hub_mod
 from hpc_hub.api.hub import Hub
 from hpc_hub.api.methods import keys
-from hpc_hub.core import config, login_copy, my_key
+from hpc_hub.core import config, my_key, text
 
 
 class Session:
@@ -89,7 +89,7 @@ def test_test_needs_a_key_and_a_name_then_asks_the_cluster(home, monkeypatch):
         return my_key.Result("ok", who)
     monkeypatch.setattr(my_key, "test", fake)
     got = keys.test("yale", " jdoe ")
-    assert (got["ok"], got["kind"], got["reason"], got["text"]) == (True, "ok", "ok", login_copy.TEST["ok"])
+    assert (got["ok"], got["kind"], got["reason"], got["text"]) == (True, "ok", "ok", text.lookup("clusters.login.test.ok"))
     assert asked == [("jdoe", "bouchet.ycrc.yale.edu", 22, "Yale", True)]
 
 
@@ -180,4 +180,4 @@ def test_it_answers_from_a_real_socket(home):
 
 def test_the_screen_asks_every_second():
     assert keys.PAGE_WAIT <= 1.0
-    assert login_copy.VPN_WATCH and not hasattr(login_copy, "ON_CAMPUS")
+    assert text.lookup("clusters.login.vpnWatch") and not text.lookup("clusters.login.onCampus")
