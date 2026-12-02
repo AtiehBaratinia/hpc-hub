@@ -258,6 +258,14 @@ def test_the_backup_check_is_a_scheduled_job():
     assert st[0].schedule.runner == "backup"
 
 
+def test_home_is_found_by_kind_or_by_an_older_summary_label():
+    assert Destination("/home/jdoe", "Home", kind="home").home
+    assert Destination("/home/jdoe", "Home").home  # saved by an older version: no kind
+    assert not Destination("/project/mygroup/jdoe", "Project", kind="project").home
+    assert [storage.Storage(label, 1).kind for label in ("Home", "mygroup project", "mygroup scratch", "work")] == \
+        ["home", "project", "scratch", ""]
+
+
 def test_the_demo_shows_the_fixtures():
     text = (Path(__file__).parents[2] / "app/src/demo/backup_data.ts").read_text()
     found = dict(re.findall(r"^export const (\w+): \w+ = (.*)$", text, re.M))

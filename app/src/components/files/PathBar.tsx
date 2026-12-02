@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { t, tn } from '../../i18n'
 import type { Place } from '../../types/files'
 import { Segments } from '../e/Segments'
+import { placeLabel } from './placeWords'
 import { IconButton } from '../ui/IconButton'
 import { Spinner } from '../ui/Spinner'
 
@@ -62,7 +63,7 @@ export function PathBar(p: Props) {
         {p.places.length > 0 && <div className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
           <div className="w-max"><Segments label={t('code.files.pathBar.places')} value={here?.path ?? ''} fit
             onChange={(path) => p.onGo(path)}
-            options={p.places.map((pl) => [pl.path, pl.label] as const)} /></div></div>}
+            options={p.places.map((pl) => [pl.path, placeLabel(pl)] as const)} /></div></div>}
         <span className="ml-auto shrink-0 pl-2 text-sm text-dim">
           {p.count === null ? '' : tn('code.files.items', p.count)}
         </span>

@@ -58,7 +58,8 @@ def test_people_storage_load(fake):
     rows = m.storage("wulver", "mygroup")
     assert rows["raw"] == "" and rows["rows"][0] == {"label": "mygroup project", "used": 1463, "quota": 2048,
                                                      "mine": 31, "people": {}, "files": 0, "file_limit": 0,
-                                                     "backup": "", "purged": 0, "account": "mygroup"}
+                                                     "backup": "", "purged": 0, "account": "mygroup",
+                                                     "kind": "project"}
     part = m.load("wulver")[0]
     assert (part["name"], part["cpus_used"], part["running"], part["pending"]) == ("general", 11682, 211, 102)
 

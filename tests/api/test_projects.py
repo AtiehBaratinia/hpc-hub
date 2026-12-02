@@ -152,7 +152,7 @@ def test_browse_lists_folders_only(hub, tmp_path):
     assert browse.browse("wulver", "~/a")["folders"] == ["new"]
     with pytest.raises(RuntimeError, match="Connect"):
         browse.browse("sdsc", "~")
-    assert browse.places("wulver")["storage"][0] == {"label": "Home", "path": "~"}
+    assert browse.places("wulver")["storage"][0] == {"label": "Home", "path": "~", "kind": "home", "group": ""}
 
 
 def _project(tmp_path):

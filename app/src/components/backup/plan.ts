@@ -1,13 +1,14 @@
 import { t } from '../../i18n'
 import type { BackupPolicy, Folder, Plan, Summary } from '../../types/backup'
 import type { Place } from '../../types/files'
+import { placeKind } from '../files/placeWords'
 import { risk } from './copy'
 
 /** The space facts and the trial run state, worked out once for both screens. */
 export function spaceFacts(plan: Plan, policy: BackupPolicy | null) {
   const s = plan.space
   const dest = policy?.destinations.find((d) => plan.dest.startsWith(d.path)) ?? policy?.destinations[0]
-  const home = policy?.destinations.find((d) => d.backed_up && d !== dest && /home/i.test(d.label))
+  const home = policy?.destinations.find((d) => d.backed_up && d !== dest && (d.kind ? d.kind === 'home' : /home/i.test(d.label)))
   const adds = Math.max(0, s.files_after - (dest?.files ?? s.files_after - plan.files))
   return {
     s, dest, adds,
@@ -18,9 +19,9 @@ export function spaceFacts(plan: Plan, policy: BackupPolicy | null) {
   }
 }
 
-/** True when path is in the cluster's scratch place (files.places labels it Scratch). */
+/** True when path is in the cluster's scratch place (files.places gives its kind). */
 export function inScratch(path: string, places: Place[]): boolean {
-  return places.some((p) => /scratch/i.test(p.label) && (path === p.path || path.startsWith(`${p.path}/`)))
+  return places.some((p) => placeKind(p) === 'scratch' && (path === p.path || path.startsWith(`${p.path}/`)))
 }
 
 export type Group = { title: string; files: number; bytes: number; folders: Folder[] }

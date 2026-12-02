@@ -287,7 +287,7 @@ def start_personal(cluster: str, restart: bool = False) -> None:
     """Your own collection (Wulver): start Globus Connect Personal on the login node, sharing your storage; restart:
     stop it first even when it runs with those folders."""
     s = hub().connected(cluster)
-    folders = [p.path for p in remote_fs.storage(remote_fs.places(s.ssh)) if p.label != "Home"]
+    folders = [p.path for p in remote_fs.storage(remote_fs.places(s.ssh)) if p.kind != "home"]
     res = s.ssh.on_login(personal.start_command(folders, restart), timeout=90)  # outlasts any job
     if res.returncode != 0:
         raise RuntimeError(res.stderr.strip() or t("backend.globus.couldNotStart"))

@@ -10,6 +10,7 @@ import { shortName } from '../clusters/loginCopy'
 import { EDialog } from '../e/EDialog'
 import { MainButton } from '../e/MainButton'
 import { size } from '../files/format'
+import { placeKind } from '../files/placeWords'
 import { Spinner } from '../ui/Spinner'
 import { CopyChats } from './CopyChats'
 import { CopyParts } from './CopyParts'
@@ -59,7 +60,7 @@ export function FromLaptopDialog({ clusters, onClose, onStarted }: {
   const info: CopyTargets = { name: plan?.name ?? '', copy_to: '', copy_into: '', targets }
   const dst = targets.find((t) => t.id === to)
   const spots = useStoragePlaces(dst)
-  const project = spots.find((s) => s.label.startsWith('Project'))
+  const project = spots.find((s) => placeKind(s) === 'project')
   const intoPath = (into ?? project?.path ?? '~').trim() || '~'
   const files = (plan?.parts ?? []).filter((x) => keep[x.name]).reduce((n, x) => n + x.size, 0)
   const picked = (plan?.chats ?? []).filter((c) => chats[c.id])

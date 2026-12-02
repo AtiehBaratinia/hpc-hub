@@ -50,6 +50,13 @@ class Storage:
     backup: str = ""  # Yes or No as the quota tool says, "" = not said
     purged: int = 0  # days before files are deleted, 0 = never or not said (Yale's getquota)
     account: str = ""  # the account it belongs to, when the quota tool says (its filesets end in _<account>)
+    kind: str = ""  # home, project or scratch ("" = not known): what the app compares; label is the tool's name
+
+    def __post_init__(self):
+        if not self.kind:
+            low = self.label.lower()
+            self.kind = ("home" if self.label == "Home" else "scratch" if "scratch" in low
+                         else "project" if "project" in low else "")
 
 
 def parse_getquota(lines: list[str]) -> list[Storage]:

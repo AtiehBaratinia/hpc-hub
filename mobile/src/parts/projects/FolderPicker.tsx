@@ -3,6 +3,7 @@
 import { ArrowUp, Eye, EyeOff, Folder, FolderPlus, Pencil } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
+import { placeLabel } from '@shared/components/files/placeWords'
 import { Spinner } from '@shared/components/ui/Spinner'
 import { t, tn } from '@shared/i18n'
 import { call } from '@shared/rpc'
@@ -52,7 +53,7 @@ export function FolderPicker({ cluster, start, onPick, onClose, projects = [] }:
   }
 
   // chips: the cluster's places, then your projects on it; picking one goes there
-  const jumps = [...places, ...projects]
+  const jumps = [...places.map((p) => ({ ...p, label: placeLabel(p) })), ...projects]
   const folders = (at?.folders ?? []).filter((f) => hidden || !f.startsWith('.'))
 
   return (

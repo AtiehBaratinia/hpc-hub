@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Place, Places, ProjectList } from '../../types/projects'
+import { placeKind, placeLabel } from '../files/placeWords'
 
 const globusPath = (path: string) =>
   path === '~' || path === '~/' ? '' : path.startsWith('~/') ? `/~/${path.slice(2)}` : path
@@ -15,12 +16,13 @@ export function usePlaces(cluster: string) {
     setStorage([])
     setProjects([])
     call<Places>('projects.places', { cluster })
-      .then((p) => setStorage(p.storage.filter((x) => x.label !== 'Home'))).catch(() => {})
+      .then((p) => setStorage(p.storage.filter((x) => placeKind(x) !== 'home'))).catch(() => {})
     call<ProjectList>('projects.list')
       .then((l) => setProjects(l.projects.filter((p) => p.cluster === cluster)
         .map((p) => ({ label: p.name, path: p.path }))))
       .catch(() => {})
   }, [cluster])
   const fix = (xs: Place[]) => xs.map((x) => ({ ...x, path: globusPath(x.path) }))
-  return { places: [{ label: t('clusters.globus.places.home'), path: '' }, ...fix(storage)], projects: fix(projects) }
+  const named = (xs: Place[]) => xs.map((x) => ({ ...x, label: placeLabel(x) }))
+  return { places: [{ label: t('clusters.globus.places.home'), path: '' }, ...named(fix(storage))], projects: fix(projects) }
 }

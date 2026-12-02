@@ -15,7 +15,8 @@ def _job(kind: str, cluster: str, scan_id: str, p: plan.Plan) -> str:
     s = hub().connected(cluster)
     data = _cached_summary(cluster, scan_id)
     to_home = any(r.get("to") == "home" and r.get("keep") for r in p.rules)
-    home = next((plan.dest_path(d["path"]) for d in data.get("destinations", []) if d.get("label") == "Home"), "")
+    home = next((plan.dest_path(d["path"]) for d in data.get("destinations", [])
+                 if d.get("kind") == "home" or not d.get("kind") and d.get("label") == "Home"), "")
     return copy.script(kind, scan_id, data.get("scratch", ""), p.dest, home if to_home else "", p.hash,
                        s.cfg.profile, cluster_id=s.cfg.id, hardlinks=bool(data.get("hardlinks")),
                        total_bytes=p.bytes)

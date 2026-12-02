@@ -4,6 +4,7 @@ import { t, tn } from '../../i18n'
 import type { Cluster, Session } from '../../types'
 import type { Storage } from '../../types/usage'
 import { SessionDot } from '../clusters/SessionDot'
+import { rowLabel } from '../files/placeWords'
 import { Skeleton } from '../ui/Skeleton'
 import { Bar } from './Bar'
 import { CARD } from './card'
@@ -30,7 +31,7 @@ export function StorageCard({ c, s, got, onOpen }: { c: Cluster; s?: Session; go
         {t('clusters.usage.storageCard.noQuotas')}</p>}
       {rows.map((r) => (
         <div key={r.label} className="py-[9px]">
-          <div className="mb-1.5 flex gap-2 text-sm"><span className="min-w-0 flex-1 truncate">{r.label}</span>
+          <div className="mb-1.5 flex gap-2 text-sm"><span className="min-w-0 flex-1 truncate">{rowLabel(r)}</span>
             <span className="whitespace-nowrap tabular-nums">{storageSize(r)}</span></div>
           {r.quota > 0 && <Bar value={r.used / r.quota} mine={r.mine != null ? r.mine / r.quota : null}
             className="w-full" />}

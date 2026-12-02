@@ -22,6 +22,7 @@ export type Destination = {
   file_limit: number
   shared_with: number
   backed_up: boolean
+  kind?: 'home' | 'project' | ''  // missing from an older backend
 }
 
 export type BackupPolicy = {

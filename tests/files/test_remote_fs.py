@@ -85,6 +85,18 @@ def test_storage_names():
     assert [p.label for p in remote_fs.storage(expanse)] == ["Home", "Project (abc123)", "Project (abc)", "Scratch"]
 
 
+def test_storage_places_have_a_kind_for_the_app():
+    """The app compares the kind and shows its own words for it; the English label stays for older apps."""
+    P = remote_fs.Place
+    found = remote_fs.storage([P("Home", "/home/jdoe"), P("projects/abc123", "/expanse/lustre/projects/abc123/jdoe"),
+                               P("projects/abc", "/expanse/lustre/projects/abc/jdoe"),
+                               P("scratch/jdoe", "/expanse/lustre/scratch/jdoe/temp_project")])
+    assert [(p.kind, p.group) for p in found] == [("home", ""), ("project", "abc123"), ("project", "abc"),
+                                                  ("scratch", "")]
+    assert (P("Project (mygroup)", "/p").kind, P("Project (mygroup)", "/p").group) == ("project", "mygroup")
+    assert P("project/mygroup", "/project/mygroup/jdoe").kind == ""  # the cluster's own name: no kind
+
+
 class HomeShell:
     """A login that prints home for $HOME and counts the trips."""
 

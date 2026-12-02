@@ -17,9 +17,9 @@ def places(cluster: str) -> dict:
     if cluster not in _places:
         _places[cluster] = remote_fs.places(s.ssh)
     found = _places[cluster]
-    return {"home": _home(cluster), "places": [{"label": p.label, "path": p.path} for p in found],
-            "storage": [{"label": p.label, "path": "~" if p.label == "Home" else p.path}
-                        for p in remote_fs.storage(found)]}
+    return {"home": _home(cluster), "places": [{"label": p.label, "path": p.path, "kind": p.kind} for p in found],
+            "storage": [{"label": p.label, "path": "~" if p.kind == "home" else p.path, "kind": p.kind,
+                         "group": p.group} for p in remote_fs.storage(found)]}
 
 
 @method("projects.browse")

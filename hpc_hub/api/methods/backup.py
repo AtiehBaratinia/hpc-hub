@@ -48,14 +48,14 @@ def _fetch_json(cluster: str, scan_id: str, name: str) -> dict:
 
 def _row_for(rows: list[quotas.Storage], kind: str) -> quotas.Storage | None:
     for r in rows:
-        if kind == "home" and r.label == "Home" or kind != "home" and kind in r.label.lower():
+        if r.kind == kind:
             return r
     return None
 
 
 def _destination(p: remote_fs.Place, r: quotas.Storage | None) -> Destination:
     used, quota = (float(r.used), float(r.quota)) if r else (0.0, 0.0)
-    return Destination(path=p.path, label=p.label, used_gb=used, quota_gb=quota,
+    return Destination(path=p.path, label=p.label, kind=p.kind, used_gb=used, quota_gb=quota,
                        free_gb=max(quota - used, 0.0) if quota else 0.0,
                        files=r.files if r else 0, file_limit=r.file_limit if r else 0,
                        shared_with=len(r.people) if r else 0, backed_up=bool(r and r.backup == "Yes"))
@@ -70,12 +70,8 @@ def _policy(cluster: str) -> dict:
     purge = policy.resolve(s.cfg.id)
     if scratch_row and scratch_row.purged:
         purge.days, purge.from_cluster = scratch_row.purged, True
-    scratch = next((p.path for p in found if p.label.startswith("Scratch")), "")
-    dests = []
-    for p in found:
-        kind = "project" if p.label.startswith("Project") else "home" if p.label == "Home" else ""
-        if kind:
-            dests.append(_destination(p, _row_for(rows, kind)))
+    scratch = next((p.path for p in found if p.kind == "scratch"), "")
+    dests = [_destination(p, _row_for(rows, p.kind)) for p in found if p.kind in ("project", "home")]
     fill = int(100 * scratch_row.used / scratch_row.quota) if scratch_row and scratch_row.quota else 0
     return {"scratch": scratch, "destinations": [asdict(d) for d in dests], "purge": asdict(purge),
             "scratch_fill_pct": fill, "files_in_scratch": scratch_row.files if scratch_row else 0,

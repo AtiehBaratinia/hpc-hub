@@ -818,6 +818,13 @@
       "connectFirst": "Connect to a cluster first, then get a compute node on it.",
       "hasNode": "{cluster} has a compute node already: {node}.",
       "newest": "You have the newest version."
+    },
+    "places": {
+      "home": "Home",
+      "project": "Project",
+      "scratch": "Scratch",
+      "projectOf": "Project ({group})",
+      "scratchOf": "Scratch ({group})"
     }
   },
   "clusters": {

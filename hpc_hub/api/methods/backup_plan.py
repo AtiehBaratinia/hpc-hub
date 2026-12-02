@@ -46,7 +46,7 @@ def _target(dests: list[Destination], dest: str, scratch: str) -> Destination:
     if dest:
         plan.check_dest(dest, dests, scratch)
         return next(d for d in dests if plan.dest_path(d.path) == dest)
-    return ([d for d in dests if d.label != "Home"] or dests)[0]
+    return ([d for d in dests if not d.home] or dests)[0]
 
 
 @method("backup.plan")
@@ -60,7 +60,7 @@ def make_plan(cluster: str, id: str, horizon_days: int | None = None, scope: str
     if not dests:
         raise RuntimeError(t("backend.backup.noProjectFolder"))
     target = _target(dests, dest, data.get("scratch", ""))
-    home = next((d for d in dests if d.label == "Home"), None)
+    home = next((d for d in dests if d.home), None)
     choices = _choices(cluster)
     if changes:
         choices = _merge_choices(choices, changes)

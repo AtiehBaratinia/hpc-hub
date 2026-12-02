@@ -1,4 +1,5 @@
 import type { Billing } from './clusters'
+import type { PlaceKind } from './files'
 
 export type Account = {
   account: string
@@ -22,6 +23,7 @@ export type StorageRow = {
   file_limit?: number
   backup?: string // Yes or No, as the quota tool says
   purged?: number // days before files are deleted, 0 = never or not said
+  kind?: PlaceKind // home, project, scratch; missing from an older backend
 }
 export type Storage = { rows: StorageRow[]; raw: string }
 

@@ -9,6 +9,7 @@ import { EButton } from '../e/EButton'
 import { EDialog } from '../e/EDialog'
 import { IconBtn } from '../e/IconBtn'
 import { SearchField } from '../e/SearchField'
+import { placeKind, placeLabel } from '../files/placeWords'
 import { Spinner } from '../ui/Spinner'
 import { Crumbs } from './Crumbs'
 
@@ -29,7 +30,7 @@ export function FolderPicker({ cluster, start, onPick, onClose, projects: given 
     projects?: Place[] }) {
   const [saved, setSaved] = useState<Place[]>([])
   const projects = given ?? saved
-  const [places, setPlaces] = useState<Place[]>([{ label: 'Home', path: '~' }])
+  const [places, setPlaces] = useState<Place[]>([{ label: 'Home', path: '~', kind: 'home' }])
   const [at, setAt] = useState<FolderList | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -76,13 +77,13 @@ export function FolderPicker({ cluster, start, onPick, onClose, projects: given 
     <div className="mb-3">
       <div className="px-2 pb-1 text-xs font-semibold tracking-wide text-dim uppercase">{title}</div>
       {items.map((p) => {
-        const Icon = p.label === 'Home' ? House : project ? Folder : HardDrive
+        const Icon = placeKind(p) === 'home' ? House : project ? Folder : HardDrive
         const here = at && (p.path === at.path || (p.path === '~' && at.path === at.home))
         return (
           <button key={title + p.path} title={p.path} onClick={() => go(p.path)}
             className={`flex h-9 w-full items-center gap-2.5 rounded-md px-2 text-left hover:bg-hover ${here
               ? 'bg-selected font-semibold' : ''}`}>
-            <Icon size={16} className="shrink-0 text-dim" /><span className="truncate">{p.label}</span>
+            <Icon size={16} className="shrink-0 text-dim" /><span className="truncate">{project ? p.label : placeLabel(p)}</span>
           </button>
         )
       })}

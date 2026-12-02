@@ -17,7 +17,9 @@ export type ProjectCluster = { id: string; name: string; connected: boolean }
 
 export type ProjectList = { experimental: boolean; clusters: ProjectCluster[]; projects: Project[] }
 
-export type Place = { label: string; path: string }
+import type { Place } from './files'
+
+export type { Place }
 
 export type Places = { home: string; places: Place[]; storage: Place[] }
 

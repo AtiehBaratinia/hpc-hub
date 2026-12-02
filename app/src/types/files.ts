@@ -7,7 +7,11 @@ export type Entry = {
 
 export type Listing = { path: string; entries: Entry[] }
 
-export type Place = { label: string; path: string }
+/** home, project or scratch: the kind of a storage place (hpc_hub/files/remote_fs.py Place.kind). */
+export type PlaceKind = 'home' | 'project' | 'scratch' | ''
+/** label: the cluster's or the backend's English name (the app shows placeLabel); group: "mygroup" in
+ * "Project (mygroup)". kind and group are missing from an older backend. */
+export type Place = { label: string; path: string; kind?: PlaceKind; group?: string }
 
 export type FileData = {
   kind: 'text' | 'image' | 'pdf' | 'binary'

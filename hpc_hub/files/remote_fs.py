@@ -121,8 +121,22 @@ find "$HOME" -mindepth 1 -maxdepth 1 -type l -xtype d -printf '%f
 
 @dataclass
 class Place:
+    """A folder people keep work in. label: the cluster's name for it, or Home, Project, Scratch (English, for
+    logs); kind: home, project or scratch ("" for others), what the app compares and shows in its words; group:
+    the group in "Project (mygroup)" when there are several."""
     label: str
     path: str
+    kind: str = ""
+    group: str = ""
+
+    def __post_init__(self):
+        if not self.kind:  # a place made with only its label (older code, tests): its kind from the label
+            word, _, rest = self.label.partition(" (")
+            if word in KINDS and (not rest or rest.endswith(")")):
+                self.kind, self.group = KINDS[word], self.group or rest[:-1]
+
+
+KINDS = {"Home": "home", "Project": "project", "Scratch": "scratch"}
 
 
 def parse_places(text: str) -> list[Place]:
@@ -149,11 +163,15 @@ def storage(found: list[Place]) -> list[Place]:
     picked = []
     for p in found:
         low = p.path.lower()  # scratch first: Expanse scratch is .../scratch/you/temp_project
-        kind = "Home" if p.label == "Home" else "Scratch" if "scratch" in low else "Project" if "project" in low else ""
+        kind = "Home" if p.kind == "home" else "Scratch" if "scratch" in low else "Project" if "project" in low else ""
         if kind:
             picked.append((kind, p))
     kinds = [k for k, _ in picked]
-    return [Place(k if kinds.count(k) == 1 else f"{k} ({p.label.rsplit('/', 1)[-1]})", p.path) for k, p in picked]
+    out = []
+    for k, p in picked:
+        group = "" if kinds.count(k) == 1 else p.label.rsplit("/", 1)[-1]
+        out.append(Place(f"{k} ({group})" if group else k, p.path, KINDS[k], group))
+    return out
 
 
 def head_bytes(ssh: SshMaster, path: str, n: int) -> bytes:

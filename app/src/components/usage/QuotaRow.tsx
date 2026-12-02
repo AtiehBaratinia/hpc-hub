@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { t } from '../../i18n'
 import type { StorageRow } from '../../types/usage'
 import { banner } from '../backup/copy'
+import { rowKind, rowLabel } from '../files/placeWords'
 import { Bar } from './Bar'
 import { n, pct } from './format'
 import { purgeDays } from './summary'
@@ -11,7 +12,7 @@ import { purgeDays } from './summary'
 export function QuotaRow({ r, onBackup }: { r: StorageRow; onBackup?: () => void }) {
   const [open, setOpen] = useState(false)
   const people = Object.entries(r.people).sort((a, b) => b[1] - a[1])
-  const yours = r.mine != null && r.label !== 'Home' ? ` · ${t('clusters.usage.quotaRow.yours', { gb: n(r.mine) })}` : ''
+  const yours = r.mine != null && rowKind(r) !== 'home' ? ` · ${t('clusters.usage.quotaRow.yours', { gb: n(r.mine) })}` : ''
   const size = r.quota
     ? t('clusters.usage.quotaRow.ofQuota', { used: n(r.used), quota: n(r.quota), pct: pct(r.used, r.quota) })
     : t('clusters.usage.quotaRow.noQuota', { used: n(r.used) })
@@ -21,7 +22,7 @@ export function QuotaRow({ r, onBackup }: { r: StorageRow; onBackup?: () => void
       <div onClick={() => people.length && setOpen(!open)}
         className={`flex min-h-[56px] items-center gap-3 px-4 py-2 ${people.length ? 'hover:bg-hover' : ''}`}>
         <div className="min-w-0 flex-1">
-          <div className="truncate">{r.label}</div>
+          <div className="truncate">{rowLabel(r)}</div>
           <div className="truncate text-sm text-dim">{size}{yours}</div>
           {onBackup && purge !== 0 && (
             <div className="flex flex-wrap items-center gap-x-2 text-sm text-dim">

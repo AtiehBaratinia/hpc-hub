@@ -1,6 +1,7 @@
 import { t } from '../../i18n'
 import type { Cluster } from '../../types'
 import type { Account, Partition, StorageRow } from '../../types/usage'
+import { rowKind } from '../files/placeWords'
 import { n } from './format'
 
 /** "Wulver (NJIT)" -> "Wulver" */
@@ -29,4 +30,4 @@ export function queueText(parts: Partition[]): string {
 }
 
 /** Scratch rows without a stated purge get -1: files go, but nobody said when. */
-export const purgeDays = (r: StorageRow): number => r.purged ?? (/scratch/i.test(r.label) ? -1 : 0)
+export const purgeDays = (r: StorageRow): number => r.purged ?? (rowKind(r) === 'scratch' ? -1 : 0)

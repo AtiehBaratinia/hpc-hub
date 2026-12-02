@@ -4,6 +4,7 @@ import { Check } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 
 import { size as formatSize } from '@shared/components/files/format'
+import { placeKind, placeLabel } from '@shared/components/files/placeWords'
 import { Spinner } from '@shared/components/ui/Spinner'
 import { useEvent } from '@shared/hooks'
 import { t } from '@shared/i18n'
@@ -139,12 +140,12 @@ export function CopySheet({ p, onClose, onStarted }:
               </div>
               {spots.length > 0 && (
                 <div className="px-5 pt-3">
-                  <Segments label={t('phone.projects.copy.into')} value={spot?.label ?? ''} options={spots.map((s) => [s.label, s.label] as const)}
-                    onChange={(label) => {
-                      const s = spots.find((x) => x.label === label)
+                  <Segments label={t('phone.projects.copy.into')} value={spot?.path ?? ''} options={spots.map((s) => [s.path, placeLabel(s)] as const)}
+                    onChange={(path) => {
+                      const s = spots.find((x) => x.path === path)
                       if (s && !inside(intoPath, s.path)) setInto(s.path)
                     }} />
-                  {spot?.label.startsWith('Scratch') && (
+                  {spot && placeKind(spot) === 'scratch' && (
                     <p className="pt-2 text-sm text-dim">{t('phone.projects.copy.scratchNote')}</p>
                   )}
                 </div>

@@ -29,6 +29,11 @@ class Destination:
     file_limit: int = 0
     shared_with: int = 0  # people in the group sharing it
     backed_up: bool = False
+    kind: str = ""  # home or project (files.remote_fs.Place.kind); "" in a summary saved by an older version
+
+    @property
+    def home(self) -> bool:
+        return self.kind == "home" or not self.kind and self.label == "Home"
 
 
 @dataclass

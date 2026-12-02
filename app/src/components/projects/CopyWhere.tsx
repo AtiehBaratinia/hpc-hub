@@ -7,6 +7,7 @@ import { ChoiceRow } from '../e/ChoiceRow'
 import { Field } from '../e/Field'
 import { List } from '../e/List'
 import { Segments } from '../e/Segments'
+import { placeKind, placeLabel } from '../files/placeWords'
 import { Spinner } from '../ui/Spinner'
 import { inside } from './copyInto'
 
@@ -37,14 +38,14 @@ export function CopyWhere({ info, to, onTo, dst, spots, spot, into, intoPath, on
       <div className="px-5 pt-3">
         {dst && !dst.connected
           ? <p className="text-sm text-dim">{t('app.projects.copy.connectToChoose', { name: dstName })}</p>
-          : spots.length > 0 ? <Segments label={t('app.projects.copy.into')} value={spot?.label ?? ''}
-              options={spots.map((s) => [s.label, s.label] as const)}
-              onChange={(label) => {
-                const s = spots.find((x) => x.label === label)
+          : spots.length > 0 ? <Segments label={t('app.projects.copy.into')} value={spot?.path ?? ''}
+              options={spots.map((s) => [s.path, placeLabel(s)] as const)}
+              onChange={(path) => {
+                const s = spots.find((x) => x.path === path)
                 if (s && !inside(intoPath, s.path)) onInto(s.path)
               }} />
             : <Spinner />}
-        {spot?.label.startsWith('Scratch') && (
+        {spot && placeKind(spot) === 'scratch' && (
           <p className="pt-2 text-sm text-dim">{t('app.projects.copy.scratch')}</p>
         )}
         <div className="flex items-end gap-2 pt-1">

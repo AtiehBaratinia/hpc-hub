@@ -48,6 +48,7 @@ def test_scan_plan_try_and_copy(env):
     pol = backup.get_policy("wulver")
     assert pol["purge"]["days"] == 30 and pol["scratch"] == str(env.scratch)
     assert [d["label"] for d in pol["destinations"]] == ["Home", "Project"]
+    assert [d["kind"] for d in pol["destinations"]] == ["home", "project"]  # what the app compares
     assert pol["destinations"][1]["free_gb"] == 90.0 and pol["destinations"][1]["shared_with"] == 2
 
     started = backup.start_scan("wulver", horizon_days=14)
