@@ -14,7 +14,7 @@ import type { Tab } from '../terminals/tabs'
 import { chatAgentOf, CHAT_AGENTS } from './agents'
 import { arrive, rises, type Arrivals } from './arrivals'
 import { isEcho, loadDraft, saveDraft, type Sent } from './draft'
-import { blocks, EFFORTS, gaveBack, hookBlocked, inline, isHookNote, items, MODELS, MODES, needsTerminal, sameItem, starting, toolHolds, type Item, type Mode, type Piece } from './model'
+import { blocks, EFFORTS, gaveBack, hookBlocked, inline, isHookNote, items, MODELS, MODES, modelFamily, needsTerminal, sameItem, starting, toolHolds, type Item, type Mode, type Piece } from './model'
 import { pend, pendingNote, pends, settle, type Pending } from './pending'
 import { openSpot } from './openSpot'
 import type { Spot } from './paths'
@@ -203,7 +203,7 @@ function Menu<T extends string>({ label, value, choices, onPick, note }: { label
     window.addEventListener('mousedown', away)
     return () => window.removeEventListener('mousedown', away)
   }, [open])
-  const shown = choices.find((c) => c.value === value)?.label ?? 'As started'
+  const shown = choices.find((c) => c.value === value)?.label ?? 'Default'
   return (
     <div ref={box} className="relative">
       <button onClick={() => setOpen(!open)} aria-expanded={open}
@@ -240,8 +240,10 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
   const [switching, setSwitching] = useState<Mode | null>(null)  // a mode switch on its way (a few presses)
   const [draft, setDraft] = useState(() => loadDraft(tab))  // what you typed comes back with the view
   const [slash, setSlash] = useState(false)
-  const [model, setModel] = useState('')
+  const [model, setModel] = useState('')  // what you just picked, until Claude's next answer says what it used
   const [effort, setEffort] = useState('')
+  const used = state.using  // read from Claude's latest answer (chat_view.using): the menus show what it really uses
+  useEffect(() => { setModel(''); setEffort('') }, [used.model, used.effort])
   const list = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
   const area = useRef<HTMLDivElement>(null)
@@ -429,9 +431,9 @@ export function ChatView({ tab, shown, title, toggle, onTerminal }: { tab: Tab; 
         {title}
         <span className="flex-1" />
         {agent.controls && <>
-        <Menu label="Model" value={model} choices={MODELS} note="Sends /model to Claude."
+        <Menu label="Model" value={model || modelFamily(used.model)} choices={MODELS} note="Sends /model to Claude."
           onPick={(v) => { setModel(v); send(`/model ${v}`).catch(fail) }} />
-        <Menu label="Effort" value={effort} choices={EFFORTS} note="Sends /effort to Claude."
+        <Menu label="Effort" value={effort || used.effort} choices={EFFORTS} note="Sends /effort to Claude."
           onPick={(v) => { setEffort(v); send(`/effort ${v}`).catch(fail) }} />
         <div role="group" aria-label="Permission mode" className="flex rounded-lg border border-line-strong p-0.5">
           {MODES.map((m) => (

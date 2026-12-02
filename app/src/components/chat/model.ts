@@ -11,7 +11,8 @@ export type ChatEvent = (
   | { kind: 'result'; id: string; tool: string; text: string; error: boolean }) & { line?: string }
 
 export type ReadAnswer = { waiting?: boolean; unknown?: boolean; file?: string; offset?: number; size?: number
-  trimmed?: boolean; reset?: boolean; cwd?: string; events?: ChatEvent[]; links?: [string, string][] }
+  trimmed?: boolean; reset?: boolean; cwd?: string; events?: ChatEvent[]; links?: [string, string][]
+  now?: { model?: string; effort?: string } }  // what Claude's latest answer in this read used
 
 export type Ask = { question: string; detail: string; options: { key: string; label: string }[]; permission: boolean
   menu?: boolean }  // menu: one of the agent's own (/auto-mode-setup, /config) only the terminal can work
@@ -319,7 +320,8 @@ export function inline(text: string): Piece[] {
 }
 
 export const MODELS = [
-  { value: 'opus', label: 'Opus', note: 'Most capable, for hard problems' },
+  { value: 'fable', label: 'Fable', note: 'Newest, for the hardest problems' },
+  { value: 'opus', label: 'Opus', note: 'Very capable, for hard problems' },
   { value: 'sonnet', label: 'Sonnet', note: 'Fast and strong, for most work' },
   { value: 'haiku', label: 'Haiku', note: 'Quickest, for small edits' },
 ]
@@ -393,4 +395,10 @@ export function toolHolds(t: { detail?: string | null; result: string | null; di
   const low = q.trim().toLowerCase()
   if (!low) return false
   return [t.detail ?? '', t.result ?? '', ...(t.diff ?? []).map((d) => d.text)].some((x) => x.toLowerCase().includes(low))
+}
+
+/** The menu's model for a model id from Claude's file: claude-opus-5-5 -> opus, fable -> fable; '' if none fits. */
+export function modelFamily(id: string | undefined): string {
+  const low = (id ?? '').toLowerCase()
+  return MODELS.find((m) => low.includes(m.value))?.value ?? ''
 }

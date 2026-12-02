@@ -330,3 +330,15 @@ def test_a_press_enter_page_gets_a_continue_button():
     ask = chat_view.parse_screen(screen)["ask"]
     assert ask and ask["question"] == "Security notes:" and ask["options"] == [{"key": "enter", "label": "Continue"}]
     assert "prompt injection" in ask["detail"]
+
+
+# 2026-12-01: the Chat view's menus said "Effort: As started" and had no Fable; Claude's answers carry both
+
+def test_the_latest_answer_says_which_model_and_effort_claude_uses():
+    lines = [{"type": "assistant", "effort": "high", "message": {"model": "claude-opus-5-5", "content": []}},
+             {"type": "user", "message": {"content": "use fable"}},
+             {"type": "assistant", "effort": "max", "message": {"model": "fable", "content": []}},
+             {"type": "assistant", "message": {"model": "<synthetic>", "content": []}}]
+    assert chat_view.using(lines) == {"model": "fable", "effort": "max"}
+    assert chat_view.using(lines[:1]) == {"model": "claude-opus-5-5", "effort": "high"}
+    assert chat_view.using([{"type": "user"}]) == {}

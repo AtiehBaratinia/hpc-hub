@@ -276,7 +276,22 @@ def read(ssh: SshMaster, session: str, file: str = "", offset: int = -1, since: 
     lines = data.get("lines") or []
     cwd = next((d["cwd"] for d in reversed(lines) if isinstance(d, dict) and isinstance(d.get("cwd"), str)), "")
     return {"file": data["file"], "offset": data["offset"], "size": data["size"], "trimmed": data["trimmed"],
-            "reset": data.get("reset", False), "cwd": cwd, "events": events(lines), "links": links(lines)}
+            "reset": data.get("reset", False), "cwd": cwd, "events": events(lines), "links": links(lines),
+            "now": using(lines)}
+
+
+def using(lines: list[dict]) -> dict:
+    """The model and effort of Claude's latest answer in these lines (each answer's line carries them: message.model,
+    effort), so the Chat view shows what Claude really uses, not "As started" (2026-12-01 report). {} if none."""
+    for d in reversed(lines):
+        if not isinstance(d, dict) or d.get("type") != "assistant":
+            continue
+        msg = d.get("message") if isinstance(d.get("message"), dict) else {}
+        model = msg.get("model") if isinstance(msg.get("model"), str) and not msg["model"].startswith("<") else ""
+        effort = d.get("effort") if isinstance(d.get("effort"), str) else ""
+        if model or effort:
+            return {k: v for k, v in (("model", model), ("effort", effort)) if v}
+    return {}
 
 
 # -- what waits on you, from the screen -----------------------------------------------------------------
