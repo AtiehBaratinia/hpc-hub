@@ -5,10 +5,12 @@ import { useRef } from 'react'
 
 import { FileIcon } from '@shared/components/files/FileIcon'
 import { isDir, size, when } from '@shared/components/files/format'
+import { t, type TextKey } from '@shared/i18n'
 import type { Entry, Sort, SortKey } from '@shared/types/files'
 
-const COLUMNS: [SortKey, string, string][] = [
-  ['name', 'Name', 'min-w-0 flex-1'], ['size', 'Size', 'w-[68px] justify-end'], ['mtime', 'Modified', 'w-20 justify-end'],
+const COLUMNS: [SortKey, TextKey, string][] = [
+  ['name', 'phone.files.columns.name', 'min-w-0 flex-1'], ['size', 'phone.files.columns.size', 'w-[68px] justify-end'],
+  ['mtime', 'phone.files.columns.modified', 'w-20 justify-end'],
 ]
 
 /** A long press (half a second without moving) calls onLong instead of the tap. */
@@ -64,7 +66,7 @@ export function FileList({ entries, sort, onSort, selected, onSelect, onOpen, on
         {COLUMNS.map(([k, title, cls]) => (
           <button key={k} type="button" onClick={() => onSort({ key: k, desc: sort.key === k ? !sort.desc : false })}
             className={`flex h-full items-center gap-1 ${cls} ${sort.key === k ? 'text-text' : ''}`}>
-            {title}{sort.key === k && (sort.desc ? <ChevronDown size={14} /> : <ChevronUp size={14} />)}
+            {t(title)}{sort.key === k && (sort.desc ? <ChevronDown size={14} /> : <ChevronUp size={14} />)}
           </button>
         ))}
       </div>

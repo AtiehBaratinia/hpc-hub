@@ -6,6 +6,7 @@ import { Clock, Eye, Pencil, Play, RefreshCw, Save, Search, Send } from 'lucide-
 import { isDirty, type OpenFile } from '@shared/components/code/store'
 import { Button } from '@shared/components/ui/Button'
 import { IconButton } from '@shared/components/ui/IconButton'
+import { t } from '@shared/i18n'
 import { Menu, type MenuItem } from '../../ui'
 
 // A Markdown file shows as its page (page): Edit shows the text to type in, and Page goes back to the page.
@@ -19,28 +20,31 @@ export function FileBar({ file, slurm, following, asking, badge, canEdit, menu, 
   const dirty = isDirty(file)
   return (
     <div className="flex h-10 shrink-0 items-center gap-0.5 border-b border-line px-2">
-      <Menu label={`${file.path}, more`} groups={menu}
+      <Menu label={t('phone.code.fileBar.more', { path: file.path })} groups={menu}
         trigger={<span className="block truncate font-mono text-xs text-dim">{file.path}</span>}
         className="flex h-full min-w-0 flex-1 items-center text-left pr-1" />
-      {slurm && file.writable && <Button size="sm" kind="ghost" onClick={onSubmit}><Send size={14} />Submit job</Button>}
+      {slurm && file.writable && <Button size="sm" kind="ghost" onClick={onSubmit}><Send size={14} />
+        {t('phone.code.fileBar.submitJob')}</Button>}
       {log && (
         <Button size="sm" kind={following ? 'secondary' : 'ghost'} onClick={onFollow}>
-          {following ? <Clock size={14} /> : <Play size={14} />}{following ? 'Following' : 'Follow'}</Button>
+          {following ? <Clock size={14} /> : <Play size={14} />}
+          {following ? t('phone.code.fileBar.following') : t('phone.code.fileBar.follow')}</Button>
       )}
-      <IconButton icon={RefreshCw} label="Reload" size={14} className="!size-8" onClick={onReload} />
-      {!log && !page && <IconButton icon={Search} label="Find" size={14} className="!size-8" onClick={onFind} />}
-      {markdown && !page && onPage && <IconButton icon={Eye} label="Show as a page" size={14} className="!size-8"
-        onClick={onPage} />}
-      <button type="button" onClick={onAsk} aria-pressed={asking} aria-label="Ask an agent about this file"
+      <IconButton icon={RefreshCw} label={t('phone.code.fileBar.reload')} size={14} className="!size-8" onClick={onReload} />
+      {!log && !page && <IconButton icon={Search} label={t('phone.code.fileBar.find')} size={14} className="!size-8"
+        onClick={onFind} />}
+      {markdown && !page && onPage && <IconButton icon={Eye} label={t('phone.code.fileBar.showAsPage')} size={14}
+        className="!size-8" onClick={onPage} />}
+      <button type="button" onClick={onAsk} aria-pressed={asking} aria-label={t('phone.code.fileBar.askAbout')}
         className={`relative flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-semibold
           ${asking ? 'bg-selected' : 'active:bg-pressed'}`}>
-        Ask{badge > 0 && <span className="grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[11px]
+        {t('phone.code.ask')}{badge > 0 && <span className="grid min-w-4 place-items-center rounded-full bg-accent px-1 text-[11px]
           text-white">{badge}</span>}
       </button>
       {!canEdit || (file.editing && !page)
         ? <Button size="sm" kind={dirty ? 'primary' : 'ghost'} disabled={!dirty || !file.writable} onClick={onSave}>
-            <Save size={14} /> Save</Button>
-        : <Button size="sm" kind="ghost" onClick={onEdit}><Pencil size={14} /> Edit</Button>}
+            <Save size={14} /> {t('common.save')}</Button>
+        : <Button size="sm" kind="ghost" onClick={onEdit}><Pencil size={14} /> {t('common.edit')}</Button>}
     </div>
   )
 }

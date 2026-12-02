@@ -22,6 +22,7 @@ import { isMarkdown } from '@shared/components/markdown/viewMode'
 import { copyText } from '@shared/components/terminals/xterm'
 import { EmptyState } from '@shared/components/ui/EmptyState'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t } from '@shared/i18n'
 import { useGo, usePageParams } from '@shared/nav'
 import { call } from '@shared/rpc'
 import type { Entry, Sort } from '@shared/types/files'
@@ -62,13 +63,13 @@ export function FilesManager({ tabs }: { tabs?: ReactNode }) {
   const entry = entries.find((e) => e.name === selected) ?? null
   const refresh = () => go(path)
   const done = (msg: string) => () => { toast(msg); refresh() }
-  const failed = (e: Error) => toast(`Failed: ${e.message}`)
+  const failed = (e: Error) => toast(t('phone.files.failed', { error: e.message }))
 
   useLayoutEffect(() => setLocalNotify(toast), [toast])
-  const transfers = useTransfers((t) => {
-    if (!t.error && path) refresh()  // it may have landed here
-    if (t.error || t.title.includes('this computer')) return  // uploads and downloads speak for themselves (local.ts)
-    toast(`Copied ${t.title.split(':')[0]}`)
+  const transfers = useTransfers((x) => {
+    if (!x.error && path) refresh()  // it may have landed here
+    if (x.error || x.title.includes('this computer')) return  // uploads and downloads speak for themselves (local.ts)
+    toast(t('phone.files.copyDone', { name: x.title.split(':')[0] }))
   })
   const running = transfers.items.filter((t) => !t.finished)
   const [stopCopy, stopDialog] = useStopCopy(transfers.x)
@@ -84,35 +85,36 @@ export function FilesManager({ tabs }: { tabs?: ReactNode }) {
   // a Markdown file opens ready to type in (it shows as its page until then)
   const edit = (e: Entry) => goPage('code', { cluster, path: join(path, e.name), ...(isMarkdown(e.name) ? { md: 'edit' } : {}) })
   const rename = (e: Entry) => layer(
-    <NameDialog title={`Rename ${e.name}`} action="Rename" initial={e.name} onClose={close}
-      onDone={(n) => call('files.rename', { cluster, path: join(path, e.name), name: n })
-        .then(done(`Renamed to ${n}`)).catch(failed)} />)
+    <NameDialog title={t('phone.files.renameTitle', { name: e.name })} action={t('common.rename')} initial={e.name}
+      onClose={close} onDone={(n) => call('files.rename', { cluster, path: join(path, e.name), name: n })
+        .then(done(t('phone.files.renamed', { name: n }))).catch(failed)} />)
   const newFolder = () => {
     if (!connected || !path) return
-    layer(<NameDialog title="New folder" action="Create" onClose={close}
-      onDone={(n) => call('files.mkdir', { cluster, path, name: n }).then(done(`Created ${n}`)).catch(failed)} />)
+    layer(<NameDialog title={t('phone.files.newFolder')} action={t('phone.files.create')} onClose={close}
+      onDone={(n) => call('files.mkdir', { cluster, path, name: n })
+        .then(done(t('phone.files.created', { name: n }))).catch(failed)} />)
   }
   const remove = (e: Entry) => layer(
-    <ConfirmDialog title={`Delete ${e.name}?`} action="Delete" onClose={close}
-      text={`This permanently deletes it on ${here}${isDir(e) ? ' with everything inside.' : '.'}`}
+    <ConfirmDialog title={t('phone.files.deleteTitle', { name: e.name })} action={t('common.delete')} onClose={close}
+      text={t(isDir(e) ? 'phone.files.deleteFolder' : 'phone.files.deleteFile', { cluster: here })}
       onYes={() => call('files.delete', { cluster, path: join(path, e.name) })
-        .then(done(`Deleted ${e.name}`)).catch(failed)} />)
+        .then(done(t('phone.files.deleted', { name: e.name }))).catch(failed)} />)
   const zip = (e: Entry) => {
     const p = join(path, e.name)
     if (kind(e) === 'archive') {
-      toast(`Extracting ${e.name}…`)
-      call('files.extract', { cluster, path: p }).then(done(`Extracted ${e.name}`)).catch(failed)
+      toast(t('phone.files.extracting', { name: e.name }))
+      call('files.extract', { cluster, path: p }).then(done(t('phone.files.extracted', { name: e.name }))).catch(failed)
     } else {
-      toast(`Zipping ${e.name} on ${here}…`)
-      call('files.zip', { cluster, path: p }).then(done(`Zipped ${e.name}`)).catch(failed)
+      toast(t('phone.files.zipping', { name: e.name, cluster: here }))
+      call('files.zip', { cluster, path: p }).then(done(t('phone.files.zipped', { name: e.name }))).catch(failed)
     }
   }
   const copyPath = (e: Entry | null) => {
     const p = e ? join(path, e.name) : path
-    copyText(p).then((ok) => toast(ok ? `Copied ${p}` : 'Could not copy'))
+    copyText(p).then((ok) => toast(ok ? t('phone.files.pathCopied', { path: p }) : t('common.couldNotCopy')))
   }
   const copy = (e: Entry) => setClip({ cluster, clusterName: here, path: join(path, e.name), name: e.name, folder: isDir(e) })
-  const notHere = () => toast('Moving files is in the desktop app for now. Copy, then delete, works here')
+  const notHere = () => toast(t('phone.files.moveNotHere'))
   const folderOf = (e: Entry | null) => (e && isDir(e) ? join(path, e.name) : path)
   const tool = (start: 'vscode' | 'claude', folder: string) => goPage('agents', { cluster, folder, start })
 
@@ -122,14 +124,17 @@ export function FilesManager({ tabs }: { tabs?: ReactNode }) {
     setClip(null)
     call('files.copy', { src_cluster: c.cluster, src_path: c.path, dst_cluster: cluster, dst_dir: path, skip, how,
       folder: c.folder, total })
-      .then(() => toast(c.cluster === cluster ? `Copying ${c.name}…` : how === 'globus' ? 'Sent to Globus. Progress is in Transfers'
-        : 'Copying. Progress is below'))
-      .catch((e: Error) => toast(`Could not start: ${e.message}`))
+      .then(() => toast(c.cluster === cluster ? t('phone.files.copying', { name: c.name })
+        : how === 'globus' ? t('phone.files.sentToGlobus') : t('phone.files.copyingBelow')))
+      .catch((e: Error) => toast(t('phone.files.couldNotStart', { error: e.message })))
   }
   const paste = () => {
     if (!clip) return
-    if (!connected || !path) { toast('Open a folder to paste into first'); return }
-    if (!sessions[clip.cluster]?.connected) { toast(`Connect to ${clip.clusterName} first, the copy comes from there`); return }
+    if (!connected || !path) { toast(t('phone.files.openFolderFirst')); return }
+    if (!sessions[clip.cluster]?.connected) {
+      toast(t('phone.files.connectFirst', { cluster: clip.clusterName }))
+      return
+    }
     if (clip.cluster === cluster) startCopy([], 'laptop', 0)
     else setDialog(<PasteSheet clip={clip} dstName={here} dstDir={path} onClose={close} onGo={startCopy} />)
   }
@@ -141,32 +146,37 @@ export function FilesManager({ tabs }: { tabs?: ReactNode }) {
     actions[a](e)
   }
   const on = menu?.entry ?? null  // what was pressed; null: the folder itself
+  const downloadOn = () => act('download', on)  // Share goes after this item (found by its action, not its words)
   const items: SheetAction[] = menu ? menuFor(on, !!clip, {
     open: () => act('open', on), edit: () => on && edit(on), copyPath: () => copyPath(on),
-    download: () => act('download', on), rename: () => act('rename', on), zip: () => act('zip', on),
+    download: downloadOn, rename: () => act('rename', on), zip: () => act('zip', on),
     copy: () => act('copy', on), move: notHere, delete: () => act('delete', on), newFolder,
     upload: () => upload(cluster, path), paste,
     vscode: () => tool('vscode', folderOf(on)), claude: () => tool('claude', folderOf(on)),
     code: () => goPage('code', { cluster, folder: folderOf(on) }),
   }).flat().flatMap((m): SheetAction[] => [{ label: m.label, danger: m.danger, onPick: m.onClick },
-    ...(m.label === 'Download' && on && !isDir(on)
-      ? [{ label: 'Share', onPick: () => download(cluster, join(path, on.name), 'share') }] : [])]) : []
+    ...(m.onClick === downloadOn && on && !isDir(on)
+      ? [{ label: t('phone.files.share'), onPick: () => download(cluster, join(path, on.name), 'share') }] : [])]) : []
 
   let body
   if (clusters && !clusters.length) body = <NoClusters />
-  else if (clustersError && !clusters) body = <p className="p-8 text-bad">Could not load clusters: {clustersError}</p>
+  else if (clustersError && !clusters) {
+    body = <p className="p-8 text-bad">{t('phone.files.couldNotLoadClusters', { error: clustersError })}</p>
+  }
   else if (!clusters || !active) body = <div className="grid h-full place-items-center"><Spinner size={24} /></div>
-  else if (!connected) body = <NotConnected cluster={active} session={session} what="files" />
+  else if (!connected) body = <NotConnected cluster={active} session={session} what={t('phone.files.what')} />
   else if (!listing) {
-    body = error ? <EmptyState icon={FolderX} title="Could not open folder" text={error} />
+    body = error ? <EmptyState icon={FolderX} title={t('phone.files.couldNotOpen')} text={error} />
       : <div className="grid h-full place-items-center"><Spinner size={24} /></div>
-  } else if (!entries.length) body = <div className="h-full" {...folderPress}><EmptyState icon={FolderOpen} title="Empty folder" /></div>
+  } else if (!entries.length) {
+    body = <div className="h-full" {...folderPress}><EmptyState icon={FolderOpen} title={t('phone.files.empty')} /></div>
+  }
   else body = <FileList entries={entries} sort={sort} onSort={setSort} selected={selected} onSelect={setSelected}
     onOpen={open} onMenu={(e) => setMenu({ entry: e })} />
 
   return (
     <div className="flex h-full flex-col bg-window">
-      <Header title="Files" chip={<ClusterPicker />} />
+      <Header title={t('phone.files.title')} chip={<ClusterPicker />} />
       {tabs}
       {connected && <div className="[&_[aria-label=Preview]]:hidden">
         <PathBar path={path} connected={connected} loading={loading} places={places}

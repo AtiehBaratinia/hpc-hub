@@ -2,6 +2,7 @@
 // files.upload sends them. Download: files.download into the cache, then, once the copy is done, into
 // Downloads/HPC Hub, or opened or shared from there. Progress shows with the other copies (`transfer` events);
 // the finish is watched here, outside React, so leaving the Files screen doesn't lose it.
+import { t, tn } from '@shared/i18n'
 import { call, on } from '@shared/rpc'
 import type { Transfer } from '@shared/types/files'
 import { openWith, pickFiles, saveToDownloads, share } from '../native'
@@ -18,25 +19,25 @@ export const setLocalNotify = (fn: (text: string) => void) => { notify = fn }
 
 const failed = (e: unknown) => String((e as Error)?.message ?? e)
 
-async function landed(t: Transfer, w: { path: string; name: string; then: Then }) {
-  if (t.error) {
-    notify(t.error === 'Cancelled' ? 'Download cancelled' : `Download failed: ${t.error}`)
+async function landed(x: Transfer, w: { path: string; name: string; then: Then }) {
+  if (x.error) {
+    notify(x.error === 'Cancelled' ? t('phone.files.local.cancelled') : t('phone.files.local.failed', { error: x.error }))
     return
   }
   try {
     if (w.then === 'share') await share({ path: w.path, title: w.name })
     else if (w.then === 'open') await openWith(w.path)
-    else notify(`Saved ${w.name} in ${await saveToDownloads(w.path, w.name)}`)
+    else notify(t('phone.files.local.saved', { name: w.name, folder: (await saveToDownloads(w.path, w.name)).place }))
   } catch (e) {
     notify(failed(e))
   }
 }
 
 const stop = on('transfer', (d) => {
-  const t = d as Transfer
-  if (!t.finished) return
-  const w = waiting.get(t.id)
-  if (w) { waiting.delete(t.id); landed(t, w) } else early.set(t.id, t)
+  const x = d as Transfer
+  if (!x.finished) return
+  const w = waiting.get(x.id)
+  if (w) { waiting.delete(x.id); landed(x, w) } else early.set(x.id, x)
 })
 import.meta.hot?.dispose(stop)
 
@@ -48,11 +49,11 @@ export async function download(cluster: string, path: string, then: Then = 'save
     const got = await call<{ id: string; path: string }>('files.download',
       { cluster, remote_path: path, local_dir: CACHE, name: as })
     const w = { path: got.path, name, then }
-    const t = early.get(got.id)
-    if (t) { early.delete(got.id); landed(t, w) } else waiting.set(got.id, w)
-    notify(then === 'save' ? `Downloading ${name}` : `Getting ${name} first`)
+    const x = early.get(got.id)
+    if (x) { early.delete(got.id); landed(x, w) } else waiting.set(got.id, w)
+    notify(then === 'save' ? t('phone.files.local.downloading', { name }) : t('phone.files.local.getting', { name }))
   } catch (e) {
-    notify(`Could not download ${name}: ${failed(e)}`)
+    notify(t('phone.files.local.couldNotDownload', { name, error: failed(e) }))
   }
 }
 
@@ -62,7 +63,8 @@ export async function upload(cluster: string, dir: string) {
     const picked = await pickFiles({ multiple: true })
     if (!picked.length) return
     await call('files.upload', { cluster, local_paths: picked.map((p) => p.path), remote_dir: dir })
-    notify(`Uploading ${picked.length === 1 ? picked[0].name : `${picked.length} files`}`)
+    notify(picked.length === 1 ? t('phone.files.local.uploading', { name: picked[0].name })
+      : tn('phone.files.local.uploadingCount', picked.length))
   } catch (e) {
     notify(failed(e))
   }

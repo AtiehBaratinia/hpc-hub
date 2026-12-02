@@ -28,6 +28,7 @@ import { isMarkdown } from '@shared/components/markdown/viewMode'
 import { NotConnected } from '@shared/components/clusters/NotConnected'
 import { copyText } from '@shared/components/terminals/xterm'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t, tn } from '@shared/i18n'
 import { useGo, usePageParams } from '@shared/nav'
 import { call } from '@shared/rpc'
 import type { Limits } from '@shared/types/clusters'
@@ -124,7 +125,7 @@ export function Code() {
     const stopEvents = onWatch((e) => {
       if (e.kind === 'reloaded') {
         const file = getFile(e.key)
-        if (file && !isLog(file.path)) toast(`${file.name} was updated from ${clusterName(file.cluster)}`)
+        if (file && !isLog(file.path)) toast(t('phone.code.updatedFrom', { name: file.name, cluster: clusterName(file.cluster) }))
         setEvents((all) => { const { [e.key]: _, ...rest } = all; return rest })
       } else setEvents((all) => ({ ...all, [e.key]: e }))
     })
@@ -195,7 +196,7 @@ export function Code() {
     if (!file) return false
     const r = await saveFile(file.key)
     if (r.saved) {
-      toast('Saved')
+      toast(t('phone.code.saved'))
       void discardDraft(file.cluster, file.path)
       setEvents((all) => { const { [file.key]: _, ...rest } = all; return rest })
       return true
@@ -228,7 +229,7 @@ export function Code() {
   }
   const openProject = (path: string) => { setTree(false); if (path !== root) closeProject(path) }
   const switcher = (
-    <Switcher name={project || 'Open a project'} open={root} home={places.home} projects={places.projects}
+    <Switcher name={project || t('phone.code.openProject')} open={root} home={places.home} projects={places.projects}
       recent={places.recent} onOpen={openProject} onBrowse={() => setBrowsing(true)}
       onClose={root ? () => { setTree(false); closeProject() } : undefined} />
   )
@@ -237,9 +238,10 @@ export function Code() {
     if (isDirty(file) && !(await save(file))) return
     try {
       const r = await call<{ job_id: string }>('jobs.submit', { cluster: file.cluster, path: file.path })
-      toast(`Submitted job ${r.job_id}`, { action: { label: 'Open Jobs', run: () => go('jobs', { cluster: file.cluster }) } })
+      toast(t('phone.code.submitted', { id: r.job_id }),
+        { action: { label: t('phone.code.openJobs'), run: () => go('jobs', { cluster: file.cluster }) } })
     } catch (e) {
-      toast(`Couldn't submit: ${(e as Error).message}`, { kind: 'error' })
+      toast(t('phone.code.couldNotSubmit', { error: (e as Error).message }), { kind: 'error' })
     }
   }
 
@@ -249,34 +251,36 @@ export function Code() {
     const name = clusterName(f.cluster)
     const e = events[f.key]
     if (!connected(f.cluster)) {
-      banners.push({ id: 'offline', tone: 'warn', text: `Not connected to ${name}. Connect to save.`,
-        actions: [{ label: 'Connect', primary: true, run: () => void call('clusters.connect', { cluster: f.cluster, switch: true })
-          .catch((err: Error) => toast(err.message)) }] })
+      banners.push({ id: 'offline', tone: 'warn', text: t('phone.code.banner.notConnected', { cluster: name }),
+        actions: [{ label: t('phone.code.banner.connect'), primary: true,
+          run: () => void call('clusters.connect', { cluster: f.cluster, switch: true })
+            .catch((err: Error) => toast(err.message)) }] })
     }
     if (e?.kind === 'changed') {
-      banners.push({ id: 'changed', tone: 'warn', text: `${f.name} changed on ${name} while you were editing.`,
+      banners.push({ id: 'changed', tone: 'warn', text: t('phone.code.banner.changed', { name: f.name, cluster: name }),
         actions: [
-          { label: 'Compare', primary: true, run: () => setCompare({ kind: 'cluster', file: f }) },
-          { label: `Use ${name}'s`, run: () => setConfirm({ kind: 'theirs', file: f }) },
-          { label: 'Save mine', run: () => void saveFile(f.key, true).then((r) => {
-            toast(r.saved ? 'Saved' : r.conflict ? 'It changed again. Try once more.' : r.error)
+          { label: t('phone.code.conflict.compare'), primary: true, run: () => setCompare({ kind: 'cluster', file: f }) },
+          { label: t('phone.code.conflict.useTheirs', { cluster: name }), run: () => setConfirm({ kind: 'theirs', file: f }) },
+          { label: t('phone.code.conflict.saveMine'), run: () => void saveFile(f.key, true).then((r) => {
+            toast(r.saved ? t('phone.code.saved') : r.conflict ? t('phone.code.conflict.changedAgain') : r.error)
             if (r.saved) setEvents((all) => { const { [f.key]: _, ...rest } = all; return rest })
           }) },
         ] })
     }
     if (e?.kind === 'agent-changed') {
-      banners.push({ id: 'agent', tone: 'info', text: `${e.agent} changed ${f.name}.`,
+      banners.push({ id: 'agent', tone: 'info', text: t('phone.code.banner.agentChanged', { agent: e.agent, name: f.name }),
         actions: [
-          { label: 'Keep', primary: true, run: () => setEvents((all) => { const { [f.key]: _, ...rest } = all; return rest }) },
-          { label: 'Undo', run: () => void undoAgentChange(f.key, e.before).then((ok) => {
-            toast(ok ? 'Put back as it was' : `${f.name} changed again, so it was left as is`)
+          { label: t('phone.code.banner.keep'), primary: true,
+            run: () => setEvents((all) => { const { [f.key]: _, ...rest } = all; return rest }) },
+          { label: t('phone.code.banner.undo'), run: () => void undoAgentChange(f.key, e.before).then((ok) => {
+            toast(ok ? t('phone.code.banner.putBack') : t('phone.code.banner.changedAgainLeft', { name: f.name }))
             setEvents((all) => { const { [f.key]: _, ...rest } = all; return rest })
           }) },
         ] })
     }
     if (e?.kind === 'deleted') {
-      banners.push({ id: 'deleted', tone: 'bad', text: `${f.name} is gone from ${name}. Save to put it back.`,
-        actions: [{ label: 'Close', run: () => closeFile(f.key) }] })
+      banners.push({ id: 'deleted', tone: 'bad', text: t('phone.code.banner.deleted', { name: f.name, cluster: name }),
+        actions: [{ label: t('common.close'), run: () => closeFile(f.key) }] })
     }
     const d = drafts[f.key]
     if (d) {
@@ -286,20 +290,22 @@ export function Code() {
         setDrafts((all) => { const { [f.key]: _, ...rest } = all; return rest })
       }
       banners.push(d.base_sha === f.sha
-        ? { id: 'draft', text: `You have edits from ${when} that weren't saved.`, actions: [
-            { label: 'Restore', primary: true, run: () => { setCompare({ kind: 'draft', file: f, draft: d.text }); drop() } },
-            { label: 'Discard', run: drop }] }
-        : { id: 'draft', tone: 'warn', text: `You have edits from ${when}, but the file changed on ${name} since.`, actions: [
-            { label: 'Compare', primary: true, run: () => { setCompare({ kind: 'draft', file: f, draft: d.text }); drop() } },
-            { label: 'Discard', run: drop }] })
+        ? { id: 'draft', text: t('phone.code.banner.draft', { when }), actions: [
+            { label: t('phone.code.banner.restore'), primary: true,
+              run: () => { setCompare({ kind: 'draft', file: f, draft: d.text }); drop() } },
+            { label: t('phone.code.banner.discard'), run: drop }] }
+        : { id: 'draft', tone: 'warn', text: t('phone.code.banner.draftChanged', { when, cluster: name }), actions: [
+            { label: t('phone.code.conflict.compare'), primary: true,
+              run: () => { setCompare({ kind: 'draft', file: f, draft: d.text }); drop() } },
+            { label: t('phone.code.banner.discard'), run: drop }] })
     }
     if (isLog(f.path)) {
       if (lastError(f.text)) {
-        banners.push({ id: 'error', tone: 'bad', text: 'This ends with an error.', actions: [
-          { label: 'Fix this error', primary: true, run: () => setAsk({ kind: 'fix', id: null }) }] })
+        banners.push({ id: 'error', tone: 'bad', text: t('phone.code.banner.logError'), actions: [
+          { label: t('phone.code.banner.fixError'), primary: true, run: () => setAsk({ kind: 'fix', id: null }) }] })
       }
     } else if (locked(f) && f.readonlyReason) {
-      banners.push({ id: 'readonly', text: `Read only: ${f.readonlyReason}.` })
+      banners.push({ id: 'readonly', text: t('phone.code.banner.readOnly', { reason: f.readonlyReason }) })
     }
     for (const a of size.advice) {  // what earlier runs of this job used: advice only, Submit works either way
       const fix = a.fix
@@ -318,7 +324,7 @@ export function Code() {
     try { localStorage.setItem(PREFS, JSON.stringify(next)) } catch { /* private window */ }
   }
 
-  const copy = (text: string, done: string) => void copyText(text).then((ok) => toast(ok ? done : "Couldn't copy"))
+  const copy = (text: string, done: string) => void copyText(text).then((ok) => toast(ok ? done : t('phone.code.couldNotCopy')))
   const log = !!f && isLog(f.path)
   const editable = !!f && !f.loading && !f.error && !locked(f)
   // a Markdown file shows as its page until you tap Edit (the phone is too narrow for Split)
@@ -326,15 +332,17 @@ export function Code() {
 
   // what tapping the path offers: the desktop has these on right clicks and menus
   const fileMenu: MenuItem[][] = !f ? [] : [
-    [{ label: 'Copy path', icon: Copy, onClick: () => copy(f.path, 'Path copied') },
-      ...(log ? [] : [{ label: 'Copy path with the line', icon: Hash,
-        onClick: () => copy(`${f.path}:${editor.current?.line() ?? f.cursor.line}`, 'Copied with the line') }]),
-      { label: 'Show in Files', icon: Folder, onClick: () => go('files', { cluster: f.cluster, path: folderOf(f.path) }) }],
-    [...(log ? [] : [{ label: 'Go to line', onClick: () => { setLineText(''); setGotoLine(true) } }]),
-      { label: view.wrap ? "Don't wrap long lines" : 'Wrap long lines', onClick: () => changeView({ wrap: !view.wrap }) },
-      { label: 'Bigger text', onClick: () => changeView({ fontSize: Math.min(22, view.fontSize + 1) }) },
-      { label: 'Smaller text', onClick: () => changeView({ fontSize: Math.max(10, view.fontSize - 1) }) }],
-    [{ label: 'Close file', onClick: () => close(f) }],
+    [{ label: t('phone.code.menu.copyPath'), icon: Copy, onClick: () => copy(f.path, t('phone.code.menu.pathCopied')) },
+      ...(log ? [] : [{ label: t('phone.code.menu.copyPathLine'), icon: Hash,
+        onClick: () => copy(`${f.path}:${editor.current?.line() ?? f.cursor.line}`, t('phone.code.menu.copiedLine')) }]),
+      { label: t('phone.code.menu.showInFiles'), icon: Folder,
+        onClick: () => go('files', { cluster: f.cluster, path: folderOf(f.path) }) }],
+    [...(log ? [] : [{ label: t('phone.code.menu.goToLine'), onClick: () => { setLineText(''); setGotoLine(true) } }]),
+      { label: view.wrap ? t('phone.code.menu.noWrap') : t('phone.code.menu.wrap'),
+        onClick: () => changeView({ wrap: !view.wrap }) },
+      { label: t('phone.code.menu.bigger'), onClick: () => changeView({ fontSize: Math.min(22, view.fontSize + 1) }) },
+      { label: t('phone.code.menu.smaller'), onClick: () => changeView({ fontSize: Math.max(10, view.fontSize - 1) }) }],
+    [{ label: t('phone.code.menu.closeFile'), onClick: () => close(f) }],
   ]
 
   const goLine = () => {
@@ -346,7 +354,7 @@ export function Code() {
   const treeTop = (close?: () => void) => <TreeTop canGoTo={connected(cluster) && !!root} onGoTo={() => setGoTo(true)}
     onClose={close} />
   const treeBody = !active ? spinner
-    : !connected(cluster) ? <NotConnected cluster={active} session={sessions[cluster]} what="files" />
+    : !connected(cluster) ? <NotConnected cluster={active} session={sessions[cluster]} what={t('phone.code.what')} />
     : root ? <div className="flex min-h-0 flex-1 flex-col [&_.h-7]:h-8">
         <Tree cluster={cluster} root={root} home={places.home} head={switcher}
           current={f?.cluster === cluster ? f.path : null} onOpen={openPath}
@@ -356,7 +364,7 @@ export function Code() {
 
   return (
     <div className="flex h-full flex-col bg-window">
-      {!keyboard && <Header title="Code" />}
+      {!keyboard && <Header title={t('phone.code.title')} />}
       <div className="relative flex min-h-0 flex-1 flex-col">
         {f ? (
           <>
@@ -368,7 +376,7 @@ export function Code() {
               onSave={() => void save()} onEdit={() => { setEditing(f.key, true); editor.current?.setEditable(true) }}
               onSubmit={() => void submit(f)} onFollow={() => setFollow((x) => !x)} />}
             {searching && <SearchBar editor={editor} canReplace={editable && f.editing} tick={tick}
-              onClose={() => setSearching(false)} onReplaced={(n) => toast(n === 1 ? 'Replaced 1' : `Replaced ${n}`)} />}
+              onClose={() => setSearching(false)} onReplaced={(n) => toast(tn('phone.code.replaced', n))} />}
             <Banners banners={banners} />
             <div className="relative flex min-h-0 flex-1 flex-col">
               <div className="min-h-0 flex-1 bg-view">
@@ -377,8 +385,8 @@ export function Code() {
                   <div className="flex flex-col items-start gap-3 p-4">
                     <p className="text-bad">{f.error}</p>
                     <div className="flex gap-2">
-                      <Button onClick={() => { const { cluster: c, path } = f; closeFile(f.key); void open(c, path) }}>Try again</Button>
-                      <Button onClick={() => closeFile(f.key)}>Close</Button>
+                      <Button onClick={() => { const { cluster: c, path } = f; closeFile(f.key); void open(c, path) }}>{t('common.retry')}</Button>
+                      <Button onClick={() => closeFile(f.key)}>{t('common.close')}</Button>
                     </div>
                   </div>
                 )}
@@ -387,7 +395,7 @@ export function Code() {
                     onSpot={(s) => void open(f.cluster, s.path, s.line)} />
                 )}
                 {page && (
-                  <div className="h-full overflow-auto" aria-label={`${f.name} as a page`}>
+                  <div className="h-full overflow-auto" aria-label={t('phone.code.asPage', { name: f.name })}>
                     <Suspense fallback={spinner}>
                       <MarkdownView text={f.text} phone source={{ cluster: f.cluster, dir: parentDir(f.path) }}
                         onOpenFile={(p, line) => void open(f.cluster, p, line)} className="!px-4 !pt-[18px] !pb-20" />
@@ -404,13 +412,14 @@ export function Code() {
                       onLanguage={(l) => {
                         setLang(l.id)
                         const ind = detectIndent(f.text, l.id)
-                        setLook((x) => ({ ...x, lang: l.name, indent: ind.tabs ? 'Tabs' : `Spaces: ${ind.size}` }))
+                        setLook((x) => ({ ...x, lang: l.name, indent: ind.tabs ? t('phone.code.status.tabs')
+                          : t('phone.code.status.spaces', { size: ind.size }) }))
                       }}
                       onEditable={(on) => setEditing(f.key, on)}
                       onSelection={(s) => {
                         cursorAt.current = { key: f.key, line: s.fromLine }
                         setSelection(s.empty ? null : s)
-                        setTick((t) => t + 1)
+                        setTick((n) => n + 1)
                         const v = editor.current?.view()
                         if (v) {
                           const head = v.state.selection.main.head
@@ -424,9 +433,10 @@ export function Code() {
               </div>
             </div>
             {selection && (
-              <SelectionBar selection={selection} onCopy={() => copy(selection.text, 'Copied')}
+              <SelectionBar selection={selection} onCopy={() => copy(selection.text, t('common.copied'))}
                 onAsk={() => setAsk({ kind: 'free', id: null })} onExplain={() => setAsk({ kind: 'explain', id: null })}
-                onReference={() => copy(reference(f.path, selection.fromLine, selection.toLine), 'Copied where it is')} />
+                onReference={() => copy(reference(f.path, selection.fromLine, selection.toLine),
+                  t('phone.code.copiedWhere'))} />
             )}
             {!keyboard && !f.loading && <StatusLine file={f} look={look} folder={root || undefined} page={page} />}
             {keyboard && f.editing && !log && <KeyRow lang={lang} editor={editor} />}
@@ -444,8 +454,8 @@ export function Code() {
 
         {tree && (
           <>
-            <button aria-label="Close" className="absolute inset-0 z-10" onClick={() => setTree(false)} />
-            <aside aria-label="File tree" className="drawer-in absolute inset-y-0 left-0 z-20 flex w-[300px] max-w-[85%] flex-col
+            <button aria-label={t('common.close')} className="absolute inset-0 z-10" onClick={() => setTree(false)} />
+            <aside aria-label={t('phone.code.fileTree')} className="drawer-in absolute inset-y-0 left-0 z-20 flex w-[300px] max-w-[85%] flex-col
               bg-window shadow-[var(--shadow-menu)]">
               {treeTop(() => setTree(false))}
               {treeBody}
@@ -454,7 +464,7 @@ export function Code() {
         )}
         {ask && (
           <>
-            <button aria-label="Close" className="absolute inset-0 z-10" onClick={() => setAsk(null)} />
+            <button aria-label={t('common.close')} className="absolute inset-0 z-10" onClick={() => setAsk(null)} />
             <div className="drawer-in absolute inset-y-0 right-0 z-20 flex w-[330px] max-w-[92%] [&>aside]:w-full">
               <AskPanel kind={ask.kind} askId={ask.id} onAsk={(id) => setAsk({ kind: ask.kind, id })}
                 onClose={() => setAsk(null)} logText={() => f?.text ?? ''}
@@ -472,27 +482,32 @@ export function Code() {
         start={root || '~'} projects={places.projects.map((p) => ({ label: p.name, path: p.path }))}
         onPick={openProject} onClose={() => setBrowsing(false)} />}
       {gotoLine && f && (
-        <Dialog title="Go to line" width={320} onClose={() => setGotoLine(false)}
-          actions={<MainButton onClick={goLine}>Go</MainButton>}>
+        <Dialog title={t('phone.code.menu.goToLine')} width={320} onClose={() => setGotoLine(false)}
+          actions={<MainButton onClick={goLine}>{t('phone.code.goToLine.go')}</MainButton>}>
           <div className="px-5">
-            <Field label="Line" value={lineText} placeholder="42" inputMode="numeric" autoFocus
+            <Field label={t('phone.code.goToLine.line')} value={lineText} placeholder="42" inputMode="numeric" autoFocus
               onChange={(e) => setLineText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && goLine()} />
           </div>
         </Dialog>
       )}
       {closing && (
-        <ConfirmDialog title={`Close ${project} without saving?`} keep="Keep it open" confirm="Close without saving" danger
-          text={`Your edits to ${closing.unsaved.map((x) => x.name).join(', ')} are lost.`} onClose={() => setClosing(null)}
+        <ConfirmDialog title={t('phone.code.closeProject.title', { project })} keep={t('phone.code.closeProject.keep')}
+          confirm={t('phone.code.closeWithoutSaving')} danger
+          text={t('phone.code.closeProject.text', { files: closing.unsaved.map((x) => x.name).join(', ') })}
+          onClose={() => setClosing(null)}
           onConfirm={() => finishClose(closing.next, files.filter((x) => x.cluster === cluster && inside(x.path, root)),
             closing.unsaved)} />
       )}
       {confirm && (
-        <ConfirmDialog title={confirm.kind === 'close' ? `Close ${confirm.file.name}?`
-          : confirm.kind === 'theirs' ? `Use the copy on ${clusterName(confirm.file.cluster)}?` : `Reload ${confirm.file.name}?`}
-          text={confirm.kind === 'close' ? "Your edits aren't saved. They'll be lost."
-            : `Your edits are replaced by the version on ${clusterName(confirm.file.cluster)}.`}
-          keep="Keep editing" danger onClose={() => setConfirm(null)}
-          confirm={{ close: 'Close without saving', reload: 'Reload', theirs: `Use ${clusterName(confirm.file.cluster)}'s` }[confirm.kind]}
+        <ConfirmDialog title={confirm.kind === 'close' ? t('phone.code.confirm.closeTitle', { name: confirm.file.name })
+          : confirm.kind === 'theirs' ? t('phone.code.confirm.theirsTitle', { cluster: clusterName(confirm.file.cluster) })
+          : t('phone.code.confirm.reloadTitle', { name: confirm.file.name })}
+          text={confirm.kind === 'close' ? t('phone.code.confirm.closeText')
+            : t('phone.code.confirm.theirsText', { cluster: clusterName(confirm.file.cluster) })}
+          keep={t('phone.code.confirm.keep')} danger onClose={() => setConfirm(null)}
+          confirm={confirm.kind === 'close' ? t('phone.code.closeWithoutSaving')
+            : confirm.kind === 'reload' ? t('phone.code.confirm.reload')
+            : t('phone.code.conflict.useTheirs', { cluster: clusterName(confirm.file.cluster) })}
           onConfirm={() => {
             const file = confirm.file
             void discardDraft(file.cluster, file.path)

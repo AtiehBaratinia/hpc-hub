@@ -4,6 +4,7 @@
 import { useEffect, useRef } from 'react'
 
 import { getFile, reloadFile, type OpenFile } from '@shared/components/code/store'
+import { tn } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { FileState } from '@shared/types/code'
 import { folderOf, spotIn, type Spot } from './util'
@@ -44,7 +45,7 @@ export function LogFollow({ file, follow, fontSize, onSpot }: Props) {
       const el = e.currentTarget
       atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
     }} className="h-full min-h-0 overflow-auto bg-view px-3 py-2 font-mono select-text" style={{ fontSize }}>
-      {cut > 0 && <p className="pb-2 font-sans text-sm text-dim">The first {cut.toLocaleString()} lines are left out.</p>}
+      {cut > 0 && <p className="pb-2 font-sans text-sm text-dim">{tn('phone.code.log.cut', cut)}</p>}
       {lines.map((line, i) => {
         const spot = spotIn(line, dir)
         return spot

@@ -4,6 +4,8 @@ import { acceptChunk, getChunks, rejectChunk } from '@codemirror/merge'
 import { RangeSetBuilder, StateField, type EditorState } from '@codemirror/state'
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view'
 
+import { t } from '@shared/i18n'
+
 class Bar extends WidgetType {
   readonly at: number
   constructor(at: number) { super(); this.at = at }
@@ -11,7 +13,7 @@ class Bar extends WidgetType {
   toDOM(view: EditorView) {
     const bar = document.createElement('div')
     bar.className = 'cm-hub-bar'
-    for (const [label, act] of [['Reject', rejectChunk], ['Accept', acceptChunk]] as const) {
+    for (const [label, act] of [[t('phone.code.chunk.reject'), rejectChunk], [t('phone.code.chunk.accept'), acceptChunk]] as const) {
       const b = bar.appendChild(document.createElement('button'))
       b.type = 'button'
       b.textContent = label

@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 import { openSystem } from '@shared/components/app/openLink'
 import { looksLikeCode, pastedCode } from '@shared/components/globus/format'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { GlobusStatus, Login } from '@shared/types/globus'
 import { Button, Dialog, Field, MainButton } from '../../ui'
@@ -14,12 +15,13 @@ const read = () => navigator.clipboard.readText().catch(() => '')
 
 function steps(login: Login): [string, string][] {
   const second: [string, string] = login.domain
-    ? [`Sign in with your ${login.domain} account, then tap Allow`,
-      `${login.what || 'This cluster'} only lets in ${login.domain} accounts.`]
-    : login.fresh ? ['Sign in and tap Allow', 'Pick your university or ACCESS CI, whichever your clusters use.']
-      : ['Tap Allow', `Lets HPC Hub reach ${login.what || 'your clusters'} through Globus. Globus remembers it.`]
-  return [['Open the Globus page', 'It opens in your browser.'], second,
-    ['Copy the code Globus shows', 'Come back here and it fills in, or tap Paste.']]
+    ? [t('phone.globus.signIn.domainTitle', { domain: login.domain }),
+      t('phone.globus.signIn.domainText', { what: login.what || t('phone.globus.signIn.thisCluster'), domain: login.domain })]
+    : login.fresh ? [t('phone.globus.signIn.freshTitle'), t('phone.globus.signIn.freshText')]
+      : [t('phone.globus.signIn.allowTitle'),
+        t('phone.globus.signIn.allowText', { what: login.what || t('phone.globus.signIn.yourClusters') })]
+  return [[t('phone.globus.signIn.openTitle'), t('phone.globus.signIn.openText')], second,
+    [t('phone.globus.signIn.copyTitle'), t('phone.globus.signIn.copyText')]]
 }
 
 /** start: globus.login_url (a fresh sign-in) or globus.consent_url (what the collections want). */
@@ -36,7 +38,7 @@ export function SignInSheet({ start, onClose, onDone }:
   useEffect(() => {
     const back = () => {
       if (document.visibilityState !== 'visible' || code) return
-      read().then((t) => looksLikeCode(t) && setCode(t.trim()))
+      read().then((got) => looksLikeCode(got) && setCode(got.trim()))
     }
     document.addEventListener('visibilitychange', back)
     return () => document.removeEventListener('visibilitychange', back)
@@ -53,9 +55,9 @@ export function SignInSheet({ start, onClose, onDone }:
   const fresh = !login || login.fresh || !!login.domain
 
   return (
-    <Dialog title={fresh ? 'Sign in to Globus' : 'Allow Globus'} onClose={onClose} actions={
-      <MainButton disabled={!clean || busy} onClick={finish}>
-        {busy && <Spinner size={16} />}{fresh ? 'Sign in' : 'Done'}</MainButton>}>
+    <Dialog title={fresh ? t('phone.globus.signIn.signInTitle') : t('phone.globus.signIn.allowGlobus')} onClose={onClose}
+      actions={<MainButton disabled={!clean || busy} onClick={finish}>
+        {busy && <Spinner size={16} />}{fresh ? t('phone.globus.signIn.signIn') : t('common.done')}</MainButton>}>
       <div className="px-5">
       {!login ? (
         <div className="grid h-40 place-items-center">{error ? <p className="text-bad">{error}</p> : <Spinner size={28} />}</div>
@@ -71,14 +73,14 @@ export function SignInSheet({ start, onClose, onDone }:
               </li>
             ))}
           </ol>
-          <Button icon={ExternalLink} onClick={() => openSystem(login.url)}>Open the Globus page</Button>
+          <Button icon={ExternalLink} onClick={() => openSystem(login.url)}>{t('phone.globus.signIn.openTitle')}</Button>
           <div className="flex items-end gap-2">
             <div className="min-w-0 flex-1">
-              <Field label="Code from Globus" value={code} placeholder="Paste the code"
+              <Field label={t('phone.globus.signIn.code')} value={code} placeholder={t('phone.globus.signIn.placeholder')}
                 autoCapitalize="none" autoCorrect="off" spellCheck={false} onChange={(e) => setCode(e.target.value)} />
             </div>
-            <Button icon={ClipboardPaste} className="mb-2" onClick={() => read().then((t) => t && setCode(t.trim()))}>
-              Paste</Button>
+            <Button icon={ClipboardPaste} className="mb-2" onClick={() => read().then((got) => got && setCode(got.trim()))}>
+              {t('phone.globus.signIn.paste')}</Button>
           </div>
           {error && <p className="text-sm text-bad">{error}</p>}
         </div>

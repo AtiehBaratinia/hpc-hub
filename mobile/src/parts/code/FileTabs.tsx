@@ -5,6 +5,7 @@ import { useState } from 'react'
 
 import { closeOthers, isDirty, selectFile, type OpenFile } from '@shared/components/code/store'
 import { copyText } from '@shared/components/terminals/xterm'
+import { t } from '@shared/i18n'
 import { ActionSheet, useToast } from '../../ui'
 import { useLongPress } from '../terminal/useLongPress'
 
@@ -15,18 +16,19 @@ export function FileTabs({ files, current, onClose, onTree }: {
   const toast = useToast()
   return (
     <div className="flex h-9 shrink-0 items-end border-b border-line pr-1 pl-1">
-      <div role="tablist" aria-label="Open files" className="flex h-full min-w-0 flex-1 items-end overflow-x-auto
-        [scrollbar-width:none]">
+      <div role="tablist" aria-label={t('phone.code.tabs.openFiles')} className="flex h-full min-w-0 flex-1 items-end
+        overflow-x-auto [scrollbar-width:none]">
         {files.map((f) => <FileTab key={f.key} file={f} on={f.key === current} onMenu={() => setMenu(f)}
           onClose={() => onClose(f)} />)}
       </div>
-      <button aria-label="Files" onClick={onTree} className="grid size-8 shrink-0 place-items-center self-center
+      <button aria-label={t('phone.code.tabs.files')} onClick={onTree} className="grid size-8 shrink-0 place-items-center self-center
         rounded-md text-dim active:bg-pressed"><FolderTree size={16} /></button>
       {menu && (
         <ActionSheet title={menu.name} onClose={() => setMenu(null)} actions={[
-          { label: 'Close', onPick: () => onClose(menu) },
-          { label: 'Close the others', onPick: () => closeOthers(menu.key) },
-          { label: 'Copy path', onPick: () => void copyText(menu.path).then((ok) => toast(ok ? 'Path copied' : "Couldn't copy")) },
+          { label: t('common.close'), onPick: () => onClose(menu) },
+          { label: t('phone.code.tabs.closeOthers'), onPick: () => closeOthers(menu.key) },
+          { label: t('phone.code.menu.copyPath'), onPick: () => void copyText(menu.path)
+            .then((ok) => toast(ok ? t('phone.code.menu.pathCopied') : t('phone.code.couldNotCopy'))) },
         ]} />
       )}
     </div>
@@ -42,9 +44,9 @@ function FileTab({ file, on, onMenu, onClose }: { file: OpenFile; on: boolean; o
       <button {...press} className="flex h-full min-w-0 items-center gap-1.5 pl-3 whitespace-nowrap">
         <span className="truncate">{file.name}</span>
       </button>
-      <button aria-label={`Close ${file.name}`} onClick={onClose} className="grid size-6 shrink-0 place-items-center rounded
-        active:bg-pressed">
-        {dirty ? <span className="size-2 rounded-full bg-text" aria-label="Unsaved" /> : on ? <X size={14} /> : null}
+      <button aria-label={t('phone.code.tabs.closeName', { name: file.name })} onClick={onClose}
+        className="grid size-6 shrink-0 place-items-center rounded active:bg-pressed">
+        {dirty ? <span className="size-2 rounded-full bg-text" aria-label={t('phone.code.tabs.unsaved')} /> : on ? <X size={14} /> : null}
       </button>
     </div>
   )

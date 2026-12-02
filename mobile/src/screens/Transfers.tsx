@@ -18,6 +18,7 @@ import { Button as UiButton } from '@shared/components/ui/Button'
 import { EmptyState } from '@shared/components/ui/EmptyState'
 import { List } from '@shared/components/ui/List'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { CheckResult, GlobusCluster, GlobusStatus } from '@shared/types/globus'
 import { TransferRow, useStopCopy } from '../parts/files/TransferRow'
@@ -32,16 +33,16 @@ const TITLE = 'text-xs font-semibold tracking-wide text-dim uppercase'
 /** Copies that went through this phone; Globus copies are in Globus's own list below. */
 function PhoneCopies() {
   const toast = useToast()
-  const transfers = useTransfers((t) => {
-    if (!t.error && !t.title.includes('this computer')) toast(`Copied ${t.title.split(':')[0]}`)
+  const transfers = useTransfers((x) => {
+    if (!x.error && !x.title.includes('this computer')) toast(t('phone.files.copyDone', { name: x.title.split(':')[0] }))
   })
   const [stopCopy, stopDialog] = useStopCopy(transfers.x)
-  const items = transfers.items.filter((t) => t.how !== 'globus')
+  const items = transfers.items.filter((x) => x.how !== 'globus')
   if (!items.length) return null
   return (
     <section className="px-4 pt-3">
-      <h3 className={`${TITLE} mb-1.5`}>Through this phone</h3>
-      <div className="divide-y divide-line">{items.map((t) => <TransferRow key={t.id} t={t} flush onX={stopCopy} />)}</div>
+      <h3 className={`${TITLE} mb-1.5`}>{t('phone.transfers.throughPhone')}</h3>
+      <div className="divide-y divide-line">{items.map((x) => <TransferRow key={x.id} t={x} flush onX={stopCopy} />)}</div>
       {stopDialog}
     </section>
   )
@@ -58,22 +59,23 @@ function Board({ status, left, right, tasks, tasksError, loadTasks, check, onSet
   const transfer = (src: PaneState, dst: PaneState) => {
     const it = src.selected
     if (!it) return
-    if (!dst.path) { toast('Open a folder on the other side first'); return }
+    if (!dst.path) { toast(t('phone.transfers.openOtherFirst')); return }
     call('globus.transfer', { src_cluster: src.cluster, src_path: join(src.path, it.name),
       dst_cluster: dst.cluster, dst_path: join(dst.path, it.name), recursive: it.is_dir })
-      .then(() => { toast(`Sent ${it.name} to Globus`); loadTasks() })
-      .catch((e: Error) => { toast(`Transfer failed: ${e.message}`); check() })
+      .then(() => { toast(t('phone.transfers.sent', { name: it.name })); loadTasks() })
+      .catch((e: Error) => { toast(t('phone.transfers.failed', { error: e.message })); check() })
   }
   const stop = (id: string) => call('globus.cancel', { task_id: id })
-    .then(() => toast('Transfer cancelled')).catch((e: Error) => toast(`Cancel failed: ${e.message}`))
+    .then(() => toast(t('phone.transfers.cancelled')))
+    .catch((e: Error) => toast(t('phone.transfers.cancelFailed', { error: e.message })))
     .finally(loadTasks)
   const startPersonal = async (c: GlobusCluster) => {
-    toast(`Starting Globus Connect on ${c.name}…`)
+    toast(t('phone.transfers.starting', { cluster: c.name }))
     try {
       await call('globus.start_personal', { cluster: c.id })
-      toast(`Globus Connect is running on ${c.name}`)
+      toast(t('phone.transfers.running', { cluster: c.name }))
     } catch (e) {
-      toast(`Could not start Globus Connect: ${(e as Error).message}`)
+      toast(t('phone.transfers.couldNotStart', { error: (e as Error).message }))
     }
   }
   const names = Object.fromEntries(status.clusters.filter((c) => c.collection_name)
@@ -84,28 +86,30 @@ function Board({ status, left, right, tasks, tasksError, loadTasks, check, onSet
   return (
     <div className="flex flex-col gap-3 px-4 pt-3 pb-6">
       <div className="flex items-center gap-2">
-        <p className="flex-1 text-sm text-dim">You can close the app or your phone while files copy.</p>
-        <IconBtn icon={Settings} label="Globus settings" onClick={onSettings} />
+        <p className="flex-1 text-sm text-dim">{t('phone.transfers.closeOk')}</p>
+        <IconBtn icon={Settings} label={t('phone.transfers.settings')} onClick={onSettings} />
       </div>
       {pane(left)}
       <div className="flex gap-2">
         <UiButton kind={left.selected ? 'primary' : 'secondary'} disabled={!left.selected} className="flex-1"
-          onClick={() => transfer(left, right)}>Transfer<ArrowDown size={16} /></UiButton>
+          onClick={() => transfer(left, right)}>{t('phone.transfers.transfer')}<ArrowDown size={16} /></UiButton>
         <UiButton kind={right.selected ? 'primary' : 'secondary'} disabled={!right.selected} className="flex-1"
-          onClick={() => transfer(right, left)}><ArrowUp size={16} />Transfer</UiButton>
+          onClick={() => transfer(right, left)}><ArrowUp size={16} />{t('phone.transfers.transfer')}</UiButton>
       </div>
       {pane(right)}
       <div className="flex items-center gap-2 pt-1">
-        <h3 className={`${TITLE} flex-1`}>Recent transfers</h3>
-        <IconBtn small icon={RefreshCw} label="Refresh" onClick={loadTasks} />
+        <h3 className={`${TITLE} flex-1`}>{t('phone.transfers.recent')}</h3>
+        <IconBtn small icon={RefreshCw} label={t('common.refresh')} onClick={loadTasks} />
       </div>
       <div className="[&_.truncate]:whitespace-normal"><List>
         {tasksError ? <p className="p-4 text-center text-sm text-bad">{tasksError}</p>
-          : !tasks?.length ? <p className="p-4 text-center text-dim">{tasks ? 'No transfers yet' : 'Loading…'}</p>
-          : tasks.map((t) => <TaskRow key={t.task_id} t={t} onCancel={setCancel} names={names} />)}
+          : !tasks?.length ? <p className="p-4 text-center text-dim">
+            {tasks ? t('phone.transfers.none') : t('common.loading')}</p>
+          : tasks.map((x) => <TaskRow key={x.task_id} t={x} onCancel={setCancel} names={names} />)}
       </List></div>
-      {cancel && <ConfirmDialog danger keep="Keep copying" confirm="Stop copy" title="Stop this transfer?"
-        text="What's copied so far stays where it is." onClose={() => setCancel('')} onConfirm={() => stop(cancel)} />}
+      {cancel && <ConfirmDialog danger keep={t('phone.files.transfer.keep')} confirm={t('phone.files.transfer.stop')}
+        title={t('phone.transfers.stopTitle')} text={t('phone.files.transfer.stopText')} onClose={() => setCancel('')}
+        onConfirm={() => stop(cancel)} />}
     </div>
   )
 }
@@ -134,10 +138,11 @@ export function Transfers({ tabs }: { tabs?: ReactNode }) {
   const check = useCallback(() => {
     call<CheckResult>('globus.check').then((r) => {
       setStatus(r)
-      r.changes.forEach((c) => toast(c.collection ? `${c.name} uses Globus collection ${c.collection}`
-        : `No Globus collection found for ${c.name}. Pick one`))
+      r.changes.forEach((c) => toast(c.collection
+        ? t('phone.transfers.uses', { name: c.name, collection: c.collection })
+        : t('phone.transfers.noCollection', { name: c.name })))
       if (r.changes.length) panes.current.forEach((p) => p.reload())
-    }).catch((e: Error) => toast(`Globus: ${e.message}`))
+    }).catch((e: Error) => toast(t('phone.transfers.error', { error: e.message })))
   }, [toast])
 
   // Signed in: open the two panes (clusters with a collection first), check, and watch transfers
@@ -153,8 +158,8 @@ export function Transfers({ tabs }: { tabs?: ReactNode }) {
     } else panes.current.forEach((p) => p.reload())
     check()
     loadTasks()
-    const t = setInterval(loadTasks, POLL_MS)
-    return () => clearInterval(t)
+    const timer = setInterval(loadTasks, POLL_MS)
+    return () => clearInterval(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [signedIn])
 
@@ -162,7 +167,7 @@ export function Transfers({ tabs }: { tabs?: ReactNode }) {
     const consent = login === 'globus.consent_url'
     setLogin(null)
     setStatus(s)
-    toast(consent ? 'Globus is ready' : 'Signed in to Globus')
+    toast(consent ? t('phone.transfers.ready') : t('phone.transfers.signedIn'))
     if (consent) {  // a fresh sign-in starts everything through signedIn
       check()  // anything left (a second domain) shows again
       panes.current.forEach((p) => p.reload())
@@ -170,7 +175,7 @@ export function Transfers({ tabs }: { tabs?: ReactNode }) {
   }
 
   let body
-  if (error) body = <EmptyState icon={CircleAlert} title="Could not load Globus" text={error} report />
+  if (error) body = <EmptyState icon={CircleAlert} title={t('phone.transfers.couldNotLoad')} text={error} report />
   else if (!status) body = <div className="grid h-40 place-items-center"><Spinner size={24} /></div>
   else if (!status.client_id) body = <SetUp onSaved={setStatus} />
   else if (!status.signed_in) body = <SignIn onSignIn={() => setLogin('globus.login_url')} />
@@ -180,7 +185,7 @@ export function Transfers({ tabs }: { tabs?: ReactNode }) {
 
   return (
     <div className="flex h-full flex-col">
-      <Header title="Files" />
+      <Header title={t('phone.files.title')} />
       {tabs}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <PhoneCopies />

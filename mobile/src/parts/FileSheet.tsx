@@ -7,6 +7,7 @@ import { kind, MEDIA_LIMIT } from '@shared/components/files/format'
 import { isMarkdown } from '@shared/components/markdown/viewMode'
 import { readFile } from '@shared/components/pdf/load'
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { FileData } from '@shared/types/files'
 import { Button, Dialog, EmptyState, useToast } from '../ui'
@@ -24,10 +25,10 @@ export function FileSheet({ cluster, path, size = 0, onClose, onEdit, onDownload
   const actions = onEdit || onDownload || onShare
   return (
     <Dialog title={name} onClose={onClose} width={640} actions={actions && <>
-      {onShare && <Button icon={Share2} aria-label="Share" onClick={onShare} />}
-      {onDownload && <Button icon={Download} className="flex-1" onClick={onDownload}>Download</Button>}
+      {onShare && <Button icon={Share2} aria-label={t('phone.files.share')} onClick={onShare} />}
+      {onDownload && <Button icon={Download} className="flex-1" onClick={onDownload}>{t('phone.fileSheet.download')}</Button>}
       {onEdit && <Button kind="primary" icon={Pencil} className="flex-1" onClick={onEdit}>
-        {isMarkdown(name) ? 'Edit in Code' : 'Edit'}</Button>}
+        {isMarkdown(name) ? t('phone.fileSheet.editInCode') : t('common.edit')}</Button>}
     </>}>
       {pdf ? <PdfPreview cluster={cluster} path={path} size={size} onDownload={onDownload} />
         : isMarkdown(name) ? <Preview cluster={cluster} path={path} onClose={onClose} />
@@ -59,10 +60,10 @@ function Preview({ cluster, path, onClose }: { cluster: string; path: string; on
   if (file.kind === 'text') {
     return (
       <pre className="select-text whitespace-pre-wrap font-mono text-[13px] leading-snug [overflow-wrap:anywhere]">
-        {file.text}{file.cut && <span className="text-dim">{'\n\n'}Only the first 2 MB show here.</span>}</pre>
+        {file.text}{file.cut && <span className="text-dim">{'\n\n'}{t('phone.fileSheet.textCut')}</span>}</pre>
     )
   }
-  return <EmptyState icon={FileQuestion} title="No preview" text="This kind of file can't be shown here." />
+  return <EmptyState icon={FileQuestion} title={t('phone.fileSheet.noPreview')} text={t('phone.fileSheet.cantShow')} />
 }
 
 function PdfPreview({ cluster, path, size, onDownload }:
@@ -79,13 +80,14 @@ function PdfPreview({ cluster, path, size, onDownload }:
     return () => { live = false }
   }, [cluster, path, big])
   if (big) {
-    return <EmptyState icon={FileQuestion} title="Too big to show here"
-      text="Download it to read it in a PDF app." action={onDownload && <Button onClick={onDownload}>Download</Button>} />
+    return <EmptyState icon={FileQuestion} title={t('phone.fileSheet.tooBig')} text={t('phone.fileSheet.downloadToRead')}
+      action={onDownload && <Button onClick={onDownload}>{t('phone.fileSheet.download')}</Button>} />
   }
   return (
     <div className="h-[70vh]">
       <ReadAloudPdf compact cluster={cluster} data={data} memory={`phone:${cluster}:${path}`} loading={!data && !error} progress={progress}
-        message={error ? <EmptyState icon={FileQuestion} title="Can't show this PDF" text={error} /> : undefined} />
+        message={error ? <EmptyState icon={FileQuestion} title={t('phone.fileSheet.cantShowPdf')} text={error} />
+          : undefined} />
     </div>
   )
 }

@@ -6,18 +6,19 @@ import type { RefObject } from 'react'
 import type { EditorHandle } from '@shared/components/code/Editor'
 import { keyRow } from '@shared/components/code/keys'
 import type { LangId } from '@shared/components/code/languages'
+import { t } from '@shared/i18n'
 
 export function KeyRow({ lang, editor }: { lang: LangId; editor: RefObject<EditorHandle | null> }) {
   const keep = (e: React.PointerEvent) => e.preventDefault()  // the editor keeps the focus
   return (
     <div className="flex h-12 shrink-0 items-stretch gap-1 overflow-x-auto border-t border-line bg-window px-1 py-1"
-      role="toolbar" aria-label="Keys">
+      role="toolbar" aria-label={t('phone.code.keys.label')}>
       {keyRow(lang).map((k) => (
         <button key={k.id} type="button" title={k.title} aria-label={k.title} onPointerDown={keep}
           onClick={() => { const v = editor.current?.view(); if (v) k.run(v) }}
           className="min-w-11 shrink-0 rounded-lg border border-line px-2 font-mono text-base active:bg-pressed">{k.label}</button>
       ))}
-      <button type="button" aria-label="Hide the keyboard" onPointerDown={keep}
+      <button type="button" aria-label={t('phone.code.keys.hideKeyboard')} onPointerDown={keep}
         onClick={() => editor.current?.view()?.contentDOM.blur()}
         className="grid min-w-11 shrink-0 place-items-center rounded-lg text-dim active:bg-pressed">
         <ChevronDown size={20} />

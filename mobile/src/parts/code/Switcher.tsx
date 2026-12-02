@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { MenuGroup as Group } from '@shared/components/code/desktop/MenuGroup'
 import { MenuItem as Item } from '@shared/components/code/desktop/MenuItem'
 import { tilde } from '@shared/components/code/desktop/paths'
+import { t } from '@shared/i18n'
 import type { Project } from '@shared/types/projects'
 import { useBackLayer } from '../../nav'
 
@@ -34,21 +35,22 @@ export function Switcher({ name, open, home, projects, recent, onOpen, onBrowse,
       {shown && (
         <div role="menu" className="menu-in absolute top-full left-0 z-30 mt-1 max-h-[70vh] w-[280px] overflow-y-auto
           rounded-lg bg-raised py-1 shadow-[var(--shadow-menu)]">
-          {projects.length > 0 && <Group title="Projects">
+          {projects.length > 0 && <Group title={t('phone.code.places.projects')}>
             {projects.map((p) => (
               <Item key={p.id} icon={Folder} label={p.name} sub={tilde(p.path, home)} on={p.path === open}
                 onClick={pick(() => onOpen(p.path))} />
             ))}
           </Group>}
-          <Group title="Folders" line={projects.length > 0}>
-            {home && <Item icon={House} label="Home folder" on={home === open} onClick={pick(() => onOpen(home))} />}
+          <Group title={t('phone.code.places.folders')} line={projects.length > 0}>
+            {home && <Item icon={House} label={t('phone.code.places.home')} on={home === open} onClick={pick(() => onOpen(home))} />}
             {recent.map((p) => (
               <Item key={p} icon={Folder} label={p.split('/').filter(Boolean).pop() ?? p} sub={tilde(p, home)}
                 on={p === open} onClick={pick(() => onOpen(p))} />
             ))}
-            <Item icon={FolderOpen} label="Open folder…" onClick={pick(onBrowse)} />
+            <Item icon={FolderOpen} label={t('phone.code.places.openFolderMore')} onClick={pick(onBrowse)} />
           </Group>
-          {onClose && <Group line><Item icon={X} label="Close project" onClick={pick(onClose)} /></Group>}
+          {onClose && <Group line><Item icon={X} label={t('phone.code.places.closeProject')} onClick={pick(onClose)} />
+          </Group>}
         </div>
       )}
     </div>

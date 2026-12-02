@@ -3,6 +3,7 @@
 import { lazy, Suspense } from 'react'
 
 import { Spinner } from '@shared/components/ui/Spinner'
+import { t } from '@shared/i18n'
 import { usePageParams } from '@shared/nav'
 import { usePhoneNav } from '../nav'
 import { Tabs } from '../ui'
@@ -14,8 +15,9 @@ export function Files() {
   const params = usePageParams()
   const { go } = usePhoneNav()
   const tab = params.tab === 'transfers' ? 'transfers' : 'browse'
-  const tabs = <Tabs label="Files" current={tab} onPick={(t) => go('files', t === 'transfers' ? { tab: t } : {})}
-    tabs={[{ id: 'browse', title: 'Browse' }, { id: 'transfers', title: 'Transfers' }]} />
+  const tabs = <Tabs label={t('phone.files.title')} current={tab}
+    onPick={(id) => go('files', id === 'transfers' ? { tab: id } : {})}
+    tabs={[{ id: 'browse', title: t('phone.files.browse') }, { id: 'transfers', title: t('phone.files.transfers') }]} />
   return (
     <Suspense fallback={<div className="grid h-full place-items-center"><Spinner size={28} /></div>}>
       {tab === 'browse' ? <FilesManager tabs={tabs} /> : <Transfers tabs={tabs} />}

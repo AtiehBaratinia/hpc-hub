@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Diff, type DiffHandle } from '@shared/components/code/Diff'
 import { reloadFile, replaceText, saveFile, type OpenFile } from '@shared/components/code/store'
 import { copyText } from '@shared/components/terminals/xterm'
+import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { OpenedFile } from '@shared/types/code'
 import { BottomSheet, Button, Sheet, useToast } from '../../ui'
@@ -24,18 +25,19 @@ export function ConflictChoice({ file, clusterName, onCompare, onDone }:
   const [problem, setProblem] = useState('')
   async function saveMine() {
     const r = await saveFile(file.key, true)
-    if (r.saved) onDone('Saved')
-    else setProblem(r.conflict ? 'It changed again. Try once more.' : r.error)
+    if (r.saved) onDone(t('phone.code.saved'))
+    else setProblem(r.conflict ? t('phone.code.conflict.changedAgain') : r.error)
   }
   return (
     <BottomSheet onClose={() => onDone()}>
-      <h2 className="text-lg font-semibold">{file.name} changed on {clusterName} while you were editing</h2>
+      <h2 className="text-lg font-semibold">{t('phone.code.conflict.title', { name: file.name, cluster: clusterName })}</h2>
       {problem && <p className="pt-1 text-bad">{problem}</p>}
       <div className="mt-5 flex flex-col gap-3">
-        <Button kind="primary" onClick={onCompare}>Compare</Button>
-        <Button onClick={() => void reloadFile(file.key, false).then(() => onDone(`Using the version on ${clusterName}`))}>
-          Use {clusterName}'s</Button>
-        <Button onClick={() => void saveMine()}>Save mine</Button>
+        <Button kind="primary" onClick={onCompare}>{t('phone.code.conflict.compare')}</Button>
+        <Button onClick={() => void reloadFile(file.key, false)
+          .then(() => onDone(t('phone.code.conflict.using', { cluster: clusterName })))}>
+          {t('phone.code.conflict.useTheirs', { cluster: clusterName })}</Button>
+        <Button onClick={() => void saveMine()}>{t('phone.code.conflict.saveMine')}</Button>
       </div>
     </BottomSheet>
   )
@@ -64,38 +66,43 @@ export function ConflictSheet({ compare, clusterName, onDone }: Props) {
     replaceText(f.key, result())
     const r = await saveFile(f.key, true)
     setBusy(false)
-    if (r.saved) onDone('Saved')
-    else setProblem(r.conflict ? 'It changed again. Try once more.' : r.error)
+    if (r.saved) onDone(t('phone.code.saved'))
+    else setProblem(r.conflict ? t('phone.code.conflict.changedAgain') : r.error)
   }
 
   async function useTheirs() {
     await reloadFile(f.key, false)
-    onDone(`Using the version on ${clusterName}`)
+    onDone(t('phone.code.conflict.using', { cluster: clusterName }))
   }
 
   return (
-    <Sheet title={compare.kind === 'draft' ? 'Your earlier edits' : `Compare ${f.name}`} onClose={() => onDone()}
+    <Sheet title={compare.kind === 'draft' ? t('phone.code.conflict.earlierEdits')
+      : t('phone.code.conflict.compareTitle', { name: f.name })} onClose={() => onDone()}
       actions={compare.kind === 'draft'
         ? <>
-            <Button className="flex-1" onClick={() => onDone()}>Not now</Button>
+            <Button className="flex-1" onClick={() => onDone()}>{t('phone.code.conflict.notNow')}</Button>
             <Button kind="primary" className="flex-1" disabled={theirs === null}
-              onClick={() => { replaceText(f.key, result()); onDone('In the editor. Save when ready.') }}>Put in editor</Button>
+              onClick={() => { replaceText(f.key, result()); onDone(t('phone.code.conflict.inEditor')) }}>
+              {t('phone.code.conflict.putInEditor')}</Button>
           </>
         : <>
-            <Button className="flex-1" disabled={busy} onClick={() => void useTheirs()}>Use {clusterName}'s</Button>
+            <Button className="flex-1" disabled={busy} onClick={() => void useTheirs()}>
+              {t('phone.code.conflict.useTheirs', { cluster: clusterName })}</Button>
             <Button kind="primary" className="flex-1" disabled={busy || theirs === null} onClick={() => void keep()}>
-              Save mine</Button>
+              {t('phone.code.conflict.saveMine')}</Button>
           </>}>
-      {compare.kind === 'draft' && <p className="mb-3 text-sm text-dim">Reject a change to leave it out.</p>}
+      {compare.kind === 'draft' && <p className="mb-3 text-sm text-dim">{t('phone.code.conflict.rejectHint')}</p>}
       {problem && <p className="mb-3 text-sm text-bad">{problem}</p>}
-      {theirs === null && !problem && <p className="text-sm text-dim">Getting the file from {clusterName}</p>}
+      {theirs === null && !problem && <p className="text-sm text-dim">
+        {t('phone.code.conflict.getting', { cluster: clusterName })}</p>}
       {theirs !== null && (
         <Diff original={theirs} proposed={mine} extensions={ext} handle={handle} className="rounded-[10px]" />
       )}
       {compare.kind === 'cluster' && (
         <Button icon={Copy} className="mt-4"
-          onClick={() => void copyText(mine).then((ok) => toast(ok ? 'Your version is copied' : "Couldn't copy"))}>
-          Copy my version</Button>
+          onClick={() => void copyText(mine)
+            .then((ok) => toast(ok ? t('phone.code.conflict.mineCopied') : t('phone.code.couldNotCopy')))}>
+          {t('phone.code.conflict.copyMine')}</Button>
       )}
     </Sheet>
   )
