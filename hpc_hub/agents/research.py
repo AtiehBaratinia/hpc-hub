@@ -110,11 +110,13 @@ def _cmd(a: catalog.Agent, command: str) -> str:
 
 def check_script(commands: dict[str, str] | None = None) -> str:
     """One read-only look at everything (it writes nothing). Prints key=value lines. Tokens never leave the
-    cluster: gh's is only asked whether it is there (gh auth token, its output thrown away)."""
+    cluster: gh's is only asked whether it is there (gh auth token, its output thrown away). The slow parts (the
+    module list, each agent's version) run at once, in the background, each line printed whole (2026-12-01: 15 s
+    one after another on Wulver's login node)."""
     commands = commands or {}
     parts = [PRELUDE, r"""o arch "$(uname -m)"
-o conda.modules "$(t 15 bash -lc 'module -t avail 2>&1' 2>/dev/null </dev/null \
-  | grep -iE '^(anaconda|miniconda|miniforge|mambaforge|mamba|conda)' | head -n 3)"
+{ o conda.modules "$(t 15 bash -lc 'module -t avail 2>&1' 2>/dev/null </dev/null \
+  | grep -iE '^(anaconda|miniconda|miniforge|mambaforge|mamba|conda)' | head -n 3)"; } &
 if p=$(command -v gh 2>/dev/null); then
   o gh.path "$p"; o gh.version "$(t 10 gh --version 2>/dev/null | head -n1)"
   o gh.user "$(t 10 gh config get user -h github.com 2>/dev/null)"
@@ -149,8 +151,8 @@ done
         lines.append(f'if [ -n "$p" ]; then o {k}.version "$({lay.version})"; fi')
         lines.append(f'if [ -e {sh(lay.signin[0])} ]; then o {k}.signed yes; fi')
         lines.append(f'o {k}.chats "$({lay.count} | wc -l | tr -d " ")"')
-        parts.append("\n".join(lines) + "\n")
-    return ELF + "".join(parts)
+        parts.append("{\n" + "\n".join(lines) + "\n} &\n")
+    return ELF + "".join(parts) + "wait\n"
 
 
 # A program file: not a link, and an ELF binary

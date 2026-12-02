@@ -1,6 +1,7 @@
 """The cluster card's Tools: what each cluster has for research (GitHub CLI, Git name and email, Lean, uv, Conda,
-the AI agents), and installing, signing in and out, and uninstalling them. Everything runs on the login node, in
-your home folder. Chats are never removed (agents/research.py)."""
+the AI agents), and installing, signing in and out, and uninstalling them. The check runs on your compute node
+when you have one (home is shared), the rest on the login node, in your home folder. Chats are never removed
+(agents/research.py)."""
 
 import shlex
 import time
@@ -22,16 +23,27 @@ def _run(s, script: str, timeout: float = 60) -> str:
     return out
 
 
+def _read(s, script: str, timeout: float = 90) -> str:
+    """A read-only script on your compute node when you have one (the login node is shared and busy; your home is
+    the same there), else on the login node (2026-12-01, the owner: "you just make it slow by choosing login")."""
+    res = s.ssh.read(f"bash -c {shlex.quote(script)} </dev/null", timeout=timeout)
+    out = res.stdout or ""
+    for line in out.splitlines():
+        if line.startswith("error="):
+            raise RuntimeError(research.clean(line[6:]))
+    return out
+
+
 def _commands(s) -> dict[str, str]:
     return {a: getattr(s.cfg, a).command for a in research.LAYOUTS}
 
 
 @method("tools.research", slow=True)
 def check(cluster: str) -> dict:
-    """One quick read-only look on the login node. Asked when you open the sheet, not on every page load."""
+    """One quick read-only look, on your compute node when you have one. Asked when you open the sheet."""
     s = hub().connected(cluster)
     commands = _commands(s)
-    found = research.summary(research.parse(_run(s, research.check_script(commands), timeout=90)), commands)
+    found = research.summary(research.parse(_read(s, research.check_script(commands), timeout=90)), commands)
     return {**found, "cluster": cluster, "name": s.cfg.name, "checked": int(time.time())}
 
 

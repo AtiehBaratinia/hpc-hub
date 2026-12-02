@@ -52,6 +52,10 @@ class FakeSsh:
         out = self.answer(command) if callable(self.answer) else self.answer
         return subprocess.CompletedProcess(command, 0, out, "")
 
+    def read(self, command, timeout=60, fast=None):  # the compute node when there is one (core/ssh.py)
+        self.read_too = True
+        return self.run(command, timeout, fast)
+
     def script(self):
         """The script the last call ran, as bash -c got it."""
         return shlex.split(self.ran[-1])[2]
@@ -69,6 +73,7 @@ def test_check_gives_each_row(ssh):
     ssh.answer = WULVER
     got = research.check("wulver")
     assert ssh.ran[0].startswith("bash -c ") and ssh.ran[0].endswith("</dev/null")
+    assert getattr(ssh, "read_too", False)  # a read: on your compute node when you have one, not the busy login node
     assert got["name"] == "Wulver" and got["arch"] == "x86_64"
     assert got["gh"] == {"installed": True, "path": "/home/jdoe/.local/bin/gh", "version": "2.96.0",
                          "signed_in": True, "user": "jdoe", "host": "github.com"}
