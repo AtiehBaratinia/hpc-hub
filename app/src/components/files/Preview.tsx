@@ -1,7 +1,8 @@
 import { ImageOff, Pencil, ExternalLink } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 
 import { call } from '../../rpc'
+import { isMarkdown } from '../markdown/viewMode'
 import type { Entry, FileData } from '../../types/files'
 import { Button } from '../ui/Button'
 import { Spinner } from '../ui/Spinner'
@@ -12,13 +13,21 @@ import { Note } from './preview/Note'
 import { PdfPreview } from './preview/PdfPreview'
 import { Placeholder } from './preview/Placeholder'
 
+const MarkdownView = lazy(() => import('../markdown/MarkdownView'))
+const spinner = <div className="grid h-full place-items-center"><Spinner size={24} /></div>
+
 type Shown = { key: string; data?: FileData; error?: string }
 const PDF_PREVIEW_LIMIT = 40 * 1024 * 1024
 
-export function Preview({ cluster, dir, entry, onOpen, onEdit }:
-  { cluster: string; dir: string; entry: Entry; onOpen: () => void; onEdit: () => void }) {
+/** The pane beside the files: the picked file shown small (a Markdown file as its page), with Open and Edit.
+ *  onOpenFile: a link in a Markdown page to a file next to it. */
+export function Preview({ cluster, dir, entry, onOpen, onEdit, onOpenFile }:
+  { cluster: string; dir: string; entry: Entry; onOpen: () => void; onEdit: () => void
+    onOpenFile?: (path: string, line?: number) => void }) {
   const path = join(dir, entry.name)
   const k = kind(entry)
+  const md = isText(entry) && isMarkdown(entry.name)
+  const source = useMemo(() => ({ cluster, dir }), [cluster, dir])
   const wanted = k === 'image' ? entry.size <= MEDIA_LIMIT : isText(entry)
   const key = `${cluster}:${path}:${entry.mtime}`
   const [shown, setShown] = useState<Shown | null>(null)
@@ -45,14 +54,21 @@ export function Preview({ cluster, dir, entry, onOpen, onEdit }:
       <div className="relative min-h-0 flex-1 overflow-hidden">
         {k === 'pdf' && entry.size <= PDF_PREVIEW_LIMIT ? <PdfPreview cluster={cluster} path={path} stamp={key} />
           : !wanted ? <Placeholder entry={entry} onOpen={onOpen} />
-          : !now ? <div className="grid h-full place-items-center"><Spinner size={24} /></div>
+          : !now ? spinner
           : now.error ? <Note icon={ImageOff} title="No preview" text={now.error} />
+          : md && now.data?.kind === 'text' ? (
+            <div className="h-full overflow-auto bg-view">
+              <Suspense fallback={spinner}>
+                <MarkdownView text={now.data.text ?? ''} look="compact" source={source} onOpenFile={onOpenFile} />
+              </Suspense>
+            </div>
+          )
           : <Content data={now.data!} />}
       </div>
       <div className="flex gap-2 border-t border-line p-3">
         <Button className="flex-1" onClick={onOpen}><ExternalLink size={16} className="text-dim" /> Open</Button>
-        {isText(entry) && <Button className="flex-1" onClick={onEdit}><Pencil size={16} className="text-dim" /> Edit
-        </Button>}
+        {isText(entry) && <Button className="flex-1" onClick={onEdit}><Pencil size={16} className="text-dim" />
+          {md ? ' Edit in Code' : ' Edit'}</Button>}
       </div>
     </aside>
   )

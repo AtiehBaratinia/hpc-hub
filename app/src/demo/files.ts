@@ -48,19 +48,52 @@ const TREE: Record<string, Entry[]> = {
 const TEXTS: Record<string, string> = {
   'README.md': `# Climate model runs
 
-Runs for the regional climate model on Wulver.
+Runs for the regional climate model on Wulver, by **jdoe**. The data are 48,213 station days from the
+2026 wave. For job options, see the [sbatch manual](https://slurm.schedmd.com/sbatch.html).
 
-## Layout
+> **Note:** \`results/\` holds seeds 1 to 3. Seeds 4 and 5 run next.
 
-- \`data/\` raw station data and processed grids
-- \`projects/climate-model/\` the model, configs and results
-- \`slurm-logs/\` output of every job
+## Status
 
-## Run
+| Seed | Runs | Val loss | Time   |
+|-----:|-----:|---------:|:-------|
+|    1 |   40 |    0.152 | 41 min |
+|    2 |   40 |    0.149 | 40 min |
+|    3 |   40 |    0.151 | 42 min |
 
-    sbatch run_job.sbatch
+## To do
 
-Results land in \`results/\`, one folder per run.
+- [x] Clean the raw files with \`data/clean.py\`
+- [x] Fit the downscaling model
+- [ ] Run seeds 4 and 5
+- [ ] Write up chapter 3
+
+## Method
+
+Each station $i$ has a weight $w_i$ from its region. The weighted loss is
+
+$$
+L_w = \\frac{\\sum_{i=1}^{n} w_i \\, (y_i - \\hat{y}_i)^2}{\\sum_{i=1}^{n} w_i}
+$$
+
+The loss settles after about 25 epochs:
+
+![Loss per epoch](loss_curve.png)
+
+## Run it
+
+\`\`\`bash
+module load cuda
+sbatch run_job.sbatch --epochs 40   # about 45 min
+\`\`\`
+
+\`\`\`python
+import torch
+
+def weighted_loss(y, y_hat, w):
+    """Mean squared error with weights w."""
+    return torch.sum(w * (y - y_hat) ** 2) / torch.sum(w)
+\`\`\`
 `,
   'train.py': `"""Train the downscaling model on one GPU."""
 

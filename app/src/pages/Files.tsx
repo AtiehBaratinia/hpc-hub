@@ -23,6 +23,8 @@ import { useCopies } from '../components/files/useCopies'
 import { useListing } from '../components/files/useListing'
 import { usePaste } from '../components/files/usePaste'
 import { PdfDialog } from '../components/pdf/PdfDialog'
+import { MdDialog } from '../components/files/MdDialog'
+import { isMarkdown } from '../components/markdown/viewMode'
 import { useTools } from '../components/tools/useTools'
 import { Spinner } from '../components/ui/Spinner'
 import { useToast } from '../components/useToast'
@@ -131,10 +133,17 @@ export function Files() {
     else if (kind(e) === 'pdf') {
       setDialog(<PdfDialog cluster={cluster} path={p} subtitle={`${here}: ${p}`} onClose={close} />)
     }
+    else if (isText(e) && isMarkdown(e.name)) {
+      setDialog(<MdDialog cluster={cluster} path={p} subtitle={`${here}: ${p}`} onClose={close}
+        onEdit={() => { close(); edit(e) }} onDownload={() => local.download(p)}
+        onOpenFile={(f, line) => { close(); openInCode(f, line) }} />)
+    }
     else if (isText(e) && e.size < EDIT_LIMIT) edit(e)
     else local.download(p, true)  // no preview here: download and open it
   }
-  const edit = (e: Entry) => goPage('code', { cluster, path: join(path, e.name) })
+  // a Markdown file opens as text beside its page (Split)
+  const edit = (e: Entry) => goPage('code', { cluster, path: join(path, e.name), ...(isMarkdown(e.name) ? { md: 'split' } : {}) })
+  const openInCode = (p: string, line?: number) => goPage('code', { cluster, path: p, ...(line ? { line: String(line) } : {}) })
   const rename = (e: Entry) => setDialog(
     <NameDialog title={`Rename ${e.name}`} action="Rename" initial={e.name} onClose={close}
       onDone={(n) => call('files.rename', { cluster, path: join(path, e.name), name: n })
@@ -237,7 +246,8 @@ export function Files() {
           {dropping && <DropCover where={`${here}: ${path}`} />}
         </div>
         {connected && preview && entry && !isDir(entry) && (
-          <Preview cluster={cluster} dir={path} entry={entry} onOpen={() => open(entry)} onEdit={() => edit(entry)} />
+          <Preview cluster={cluster} dir={path} entry={entry} onOpen={() => open(entry)} onEdit={() => edit(entry)}
+            onOpenFile={openInCode} />
         )}
       </div>
       {connected && <ActionBar picked={chosen} onAction={(a) => act(a)} />}

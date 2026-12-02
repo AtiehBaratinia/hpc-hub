@@ -1,0 +1,71 @@
+import { Download, Pencil, X } from 'lucide-react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+
+import { call } from '../../rpc'
+import type { FileData } from '../../types/files'
+import { Button } from '../ui/Button'
+import { OnTop } from '../ui/OnTop'
+import { Spinner } from '../ui/Spinner'
+import { basename, parent } from './format'
+
+const MarkdownView = lazy(() => import('../markdown/MarkdownView'))
+const spinner = <div className="grid h-full place-items-center"><Spinner size={24} /></div>
+
+/** A Markdown file from a cluster as a page over the whole window, like a PDF (PdfDialog's frame). */
+export function MdDialog({ cluster, path, subtitle, onClose, onEdit, onDownload, onOpenFile }: { cluster: string
+  path: string; subtitle?: string; onClose: () => void; onEdit: () => void; onDownload?: () => void
+  onOpenFile?: (path: string, line?: number) => void }) {
+  const [data, setData] = useState<FileData | null>(null)
+  const [error, setError] = useState('')
+  const source = useMemo(() => ({ cluster, dir: parent(path) }), [cluster, path])
+
+  useEffect(() => {
+    let live = true
+    call<FileData>('files.read', { cluster, path }).then((d) => live && setData(d))
+      .catch((e: Error) => live && setError(e.message))
+    return () => { live = false }
+  }, [cluster, path])
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !(e.target as HTMLElement).closest?.('input')) onClose()
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [onClose])
+
+  return (
+    <OnTop>
+      <div className="fixed inset-0 z-40 bg-black/40 p-3" onMouseDown={onClose}>
+        <div role="dialog" aria-label={basename(path)} onMouseDown={(e) => e.stopPropagation()}
+          className="mx-auto flex h-full max-w-[1200px] flex-col overflow-hidden rounded-2xl bg-window shadow-2xl">
+          <div className="flex h-[52px] shrink-0 items-center gap-1.5 border-b border-line px-2">
+            <div className="w-[240px] shrink-0 max-md:hidden" />
+            <div className="min-w-0 flex-1 text-center">
+              <div className="truncate text-md font-semibold">{basename(path)}</div>
+              {subtitle && <div className="truncate text-xs text-dim">{subtitle}</div>}
+            </div>
+            <div className="flex w-[240px] shrink-0 items-center justify-end gap-1 max-md:w-auto">
+              <Button size="sm" onClick={onEdit}><Pencil size={14} className="text-dim" /> Edit in Code</Button>
+              {onDownload && <button aria-label="Download to this computer" title="Download to this computer"
+                onClick={onDownload} className="grid size-9 place-items-center rounded-full hover:bg-hover">
+                <Download size={16} /></button>}
+              <button aria-label="Close" title="Close (Esc)" onClick={onClose}
+                className="grid size-9 place-items-center rounded-full hover:bg-hover"><X size={16} /></button>
+            </div>
+          </div>
+          <div className="min-h-0 flex-1 overflow-auto bg-view">
+            {error ? <p className="p-6 text-bad">Could not read {basename(path)}: {error}</p>
+              : !data ? spinner
+              : data.kind !== 'text' ? <p className="p-6 text-dim">This file isn't text.</p>
+              : (
+                <Suspense fallback={spinner}>
+                  <MarkdownView text={data.text ?? ''} source={source} onOpenFile={onOpenFile} />
+                  {data.cut && <p className="pb-8 text-center text-sm text-dim">Only the start of the file shows here.</p>}
+                </Suspense>
+              )}
+          </div>
+        </div>
+      </div>
+    </OnTop>
+  )
+}
