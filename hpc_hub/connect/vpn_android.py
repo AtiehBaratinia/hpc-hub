@@ -183,7 +183,7 @@ class AndroidVpn(Vpn):
         while time.monotonic() < deadline:
             if proc.poll() is not None:
                 self.down()
-                time.sleep(0.2)  # its last words
+                time.sleep(0.5)  # its last words (a file on a computer, read every 0.2 s)
                 why = last[-1] if last else f"openconnect stopped ({proc.returncode})"
                 raise VpnError(f"VPN tunnel did not come up: {why}")
             if ssh_answers(port, timeout=min(5, max(1, deadline - time.monotonic()))):

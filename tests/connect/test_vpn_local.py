@@ -10,6 +10,7 @@ HPC_HUB_TEST_OPENCONNECT is the patched openconnect.exe, in its folder of DLLs."
 import base64
 import datetime
 import hashlib
+import json
 import os
 import shutil
 import socket
@@ -500,3 +501,94 @@ def test_after_the_network_drops_the_vpn_and_the_ssh_through_it_go_on_without_a_
         assert f.readline() == b"after\n"
     assert tunnels.local_port("login.example.edu", 22) == port
     vpn.down()
+
+
+_START_AND_QUIT = """
+import json, sys
+from hpc_hub.connect import vpn_local
+from hpc_hub.core.config import ClusterConfig
+cfg = ClusterConfig(id="wulver", name="Wulver", host="login.example.edu")
+cfg.vpn.enabled = True
+cfg.vpn.gateway = sys.argv[1]
+vpn_local.LocalVpn(cfg, print).up(json.loads(sys.argv[2]))
+"""  # then HPC Hub quits, as closing its window does: the VPN stays for the next one
+
+
+@real
+@pytest.mark.skipif(sys.platform == "win32", reason="SIGPIPE: Linux and macOS")
+def test_the_vpn_outlives_the_hpc_hub_that_started_it_when_the_network_drops(server):
+    """Owner, 2026-12-02: "the vpn still not persistent, I want vpn work for days". HPC Hub started the VPN, then
+    was closed and opened again (it was, three times that night); the laptop slept and on waking openconnect's
+    first "reconnecting" line went down a pipe nobody read any more, and SIGPIPE ended it (and the tunnel, whose
+    eprintln! panics on a closed stderr). Their messages go to a file now, which outlives HPC Hub."""
+    server.keep_far = True
+    gateway = f"vpn.example.edu:{server.port}"
+    auth = {"COOKIE": COOKIE, "HOST": gateway, "FINGERPRINT": server.pin, "RESOLVE": "vpn.example.edu:127.0.0.1"}
+    subprocess.run([sys.executable, "-c", _START_AND_QUIT, gateway, json.dumps(auth)], cwd=ROOT, check=True,
+                   timeout=90, capture_output=True)
+    state = vpn_android._read_state("wulver")
+    assert state, "the VPN didn't come up"
+    vpn = vpn_local.LocalVpn(cluster(gateway), print)
+    try:
+        assert vpn.is_active()
+        server.drop()  # the laptop slept: openconnect has something to say now
+        deadline = time.monotonic() + 30
+        while server.seen.count("tunnel") < 2 and time.monotonic() < deadline:
+            time.sleep(0.1)
+        assert server.seen.count("tunnel") == 2, f"openconnect didn't get back in: {server.seen}"
+        time.sleep(1)
+        assert vpn.is_active(), "openconnect ended once HPC Hub was gone"
+        with socket.create_connection(("127.0.0.1", state["port"]), timeout=30) as c:
+            assert c.makefile("rb").readline() == b"SSH-2.0-far-side\r\n"  # and the tunnel still carries
+        said = vpn.messages_file().read_text()
+        assert said.strip() and COOKIE not in said
+    finally:
+        vpn.down()
+
+
+@pytest.fixture
+def messages(tmp_path, monkeypatch):
+    """HPC Hub's own VPN with a stand-in for openconnect: a Python that says a few lines on stderr."""
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "run"))
+    (tmp_path / "run").mkdir()
+    lines: list[str] = []
+    return vpn_local.LocalVpn(cluster("vpn.example.edu"), lines.append), lines
+
+
+def _says(*words: str, code: int = 0) -> list[str]:
+    return [sys.executable, "-c", f"import sys; sys.stderr.write({chr(10).join(words)!r} + '\\n'); sys.exit({code})"]
+
+
+def test_the_vpns_messages_go_to_a_file_not_a_pipe_to_hpc_hub(messages):
+    vpn, _ = messages
+    proc = vpn._spawn(_says("Connected as 10.0.0.2"))
+    proc.wait(30)
+    assert proc.stderr is None  # nothing of HPC Hub's for openconnect to write into, so HPC Hub may close
+    assert vpn.messages_file().read_text().strip() == "Connected as 10.0.0.2"
+    if sys.platform != "win32":
+        assert vpn.messages_file().stat().st_mode & 0o077 == 0  # yours alone
+
+
+def test_hpc_hub_still_logs_them_and_knows_the_last_words(messages):
+    vpn, lines = messages
+    last: list[str] = []
+    proc = vpn._spawn(_says("POST https://vpn.example.edu/", "Cookie was rejected by server", code=1))
+    vpn._pump(proc, last)  # returns once openconnect has ended and every line is read
+    assert lines == ["vpn: POST https://vpn.example.edu/", "vpn: Cookie was rejected by server"]
+    assert last == ["Cookie was rejected by server"]  # what the card says when the VPN didn't come up
+
+
+def test_each_start_has_a_fresh_file(messages):
+    vpn, _ = messages
+    vpn._spawn(_says("first")).wait(30)
+    vpn._spawn(_says("second")).wait(30)
+    assert vpn.messages_file().read_text().strip() == "second"
+
+
+def test_the_phone_keeps_its_pipe(tmp_path, monkeypatch):
+    """Android ends its tunnels with the app (_stop_all), so there the pipe can't outlive its reader."""
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    vpn = vpn_android.AndroidVpn(cluster("vpn.example.edu"), print)
+    proc = vpn._spawn(_says("hello"))
+    assert proc.stderr is not None
+    proc.communicate(timeout=30)

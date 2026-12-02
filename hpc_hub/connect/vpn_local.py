@@ -40,6 +40,8 @@ ONLY_HPC_HUB = ("HPC Hub's own VPN only carries HPC Hub's connections, so VPN on
                 "other programs, turn off VPN without administrator in Settings: HPC Hub then sets up its VPN "
                 "helper, which asks for permission once.")
 RECONNECT = vpn_android.RECONNECT  # seconds openconnect keeps trying to get back in after the network dropped
+TAIL = 0.2  # seconds between looks at the VPN's messages while it comes up
+TAIL_LATER = 2.0  # the same once it is up: it says little then, and the laptop's battery counts
 CREATE_NEW_PROCESS_GROUP = 0x0000_0200
 CREATE_NO_WINDOW = 0x0800_0000
 
@@ -182,11 +184,52 @@ class LocalVpn(vpn_android.AndroidVpn):
         argv = [self.ocproxy, *vpn_android.forward_args(self.cfg, port), "--pid-file", str(self._pid_file())]
         return subprocess.list2cmdline(argv) if WINDOWS else shlex.join(argv)
 
+    def messages_file(self) -> Path:
+        """openconnect's and the tunnel's messages (never the sign-in's cookie: that only goes in on stdin)."""
+        return runtime_dir() / f"vpn-{self.cfg.id}.log"
+
     def _spawn(self, argv: list[str]) -> subprocess.Popen:
-        if WINDOWS:
-            return subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                                    creationflags=CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP)
-        return super()._spawn(argv)
+        """Their messages go to a file, not a pipe to this HPC Hub: closing HPC Hub leaves the VPN up, and a pipe
+        that nobody reads any more ended openconnect (SIGPIPE) at its next message, the "reconnecting" after the
+        laptop woke, and the tunnel too (Rust's eprintln! panics then). 2026-12-02, owner: "the vpn still not
+        persistent". This HPC Hub follows the file while it runs (_pump)."""
+        fd = os.open(self.messages_file(), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            if WINDOWS:
+                return subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=fd,
+                                        creationflags=CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP)
+            return subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=fd,
+                                    start_new_session=True)
+        finally:
+            os.close(fd)
+
+    def _pump(self, proc: subprocess.Popen, last: list[str]) -> None:
+        """The messages file to the log, line by line, until openconnect ends or this HPC Hub does."""
+        try:
+            f = open(self.messages_file(), "rb")  # noqa: SIM115 - read for as long as the VPN runs
+        except OSError:
+            return
+        started, rest, done = time.monotonic(), b"", False
+        with f:
+            while True:
+                chunk = f.read()
+                if chunk:
+                    *lines, rest = (rest + chunk).split(b"\n")
+                    self._say(lines, last)
+                    continue
+                if done:
+                    break
+                done = proc.poll() is not None
+                if not done:
+                    time.sleep(TAIL if time.monotonic() - started < vpn_android.UP_TIMEOUT else TAIL_LATER)
+        self._say([rest], last)
+
+    def _say(self, lines: list[bytes], last: list[str]) -> None:
+        for raw in lines:
+            line = raw.decode(errors="replace").strip()
+            if line:
+                last[:] = [line]
+                self.log(f"vpn: {line}")
 
     def _running(self, pid: int) -> bool:
         return _ours(pid, Path(self.openconnect).name)
