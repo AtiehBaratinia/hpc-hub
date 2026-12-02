@@ -2,6 +2,8 @@ import { MoreVertical } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
+import { t } from '../../i18n'
+
 const MENU_HEIGHT = 82
 
 /** ⋮ on a row, shown on hover or focus: details, and cancel (which asks first). The menu sits over the page, so
@@ -38,7 +40,8 @@ export function RowMenu({ open, setOpen, onDetails, onCancel }: {
   const pick = (fn: () => void) => (e: React.MouseEvent) => { e.stopPropagation(); setOpen(false); fn() }
   return (
     <div className="inline-block" onClick={(e) => e.stopPropagation()}>
-      <button ref={button} aria-label="Job actions" aria-expanded={open} onClick={() => setOpen(!open)}
+      <button ref={button} aria-label={t('clusters.jobs.rowMenu.actions')} aria-expanded={open}
+        onClick={() => setOpen(!open)}
         className={`grid size-7 place-items-center rounded-md text-dim transition-opacity duration-90 hover:bg-selected
           hover:text-text focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100
           ${open ? 'opacity-100' : 'opacity-0'}`}><MoreVertical size={16} /></button>
@@ -46,10 +49,10 @@ export function RowMenu({ open, setOpen, onDetails, onCancel }: {
         <div ref={menu} role="menu" style={{ top: at.top, right: at.right }} onClick={(e) => e.stopPropagation()}
           className="menu-in fixed z-50 min-w-[160px] rounded-lg bg-raised py-1 text-left shadow-[var(--shadow-menu)]">
           <button role="menuitem" onClick={pick(onDetails)}
-            className="flex h-9 w-full items-center px-3 hover:bg-hover">Details</button>
+            className="flex h-9 w-full items-center px-3 hover:bg-hover">{t('clusters.jobs.rowMenu.details')}</button>
           <button role="menuitem" onClick={pick(onCancel)}
             className="flex h-9 w-full items-center px-3 text-bad hover:bg-hover">
-            Cancel job…</button>
+            {t('clusters.jobs.rowMenu.cancel')}</button>
         </div>, document.body)}
     </div>
   )

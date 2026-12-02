@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { t } from '../../i18n'
 import type { Job } from '../../types/jobs'
 import { StatusPill } from '../ui/StatusPill'
 import { type Column, NUMBERS } from './columns'
@@ -39,7 +40,8 @@ export function JobRow({ job: j, cols, anyCancel, picked, onPick, onOpen, onCanc
     <tr onClick={onOpen}
       className={`group h-11 cursor-default border-b border-line hover:bg-hover ${picked ? 'bg-selected' : ''}`}>
       {anyCancel && <td className="w-10 pl-4" onClick={(e) => e.stopPropagation()}>
-        {j.cancellable && <Tick label={`Pick job ${j.job_id}`} checked={picked} onChange={onPick} />}</td>}
+        {j.cancellable && <Tick label={t('clusters.jobs.row.pick', { id: j.job_id })} checked={picked}
+          onChange={onPick} />}</td>}
       {cols.map((c) => (
         <td key={c.key} className={`px-3 ${c.grow ? 'py-1.5' : 'whitespace-nowrap'}
           ${NUMBERS.has(c.key) ? 'tabular-nums' : ''} ${anyCancel ? '' : 'first:pl-4'} ${c.right ? 'text-right' : ''}

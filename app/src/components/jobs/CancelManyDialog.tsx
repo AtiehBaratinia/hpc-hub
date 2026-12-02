@@ -1,3 +1,4 @@
+import { t, tn } from '../../i18n'
 import { call } from '../../rpc'
 import type { Job } from '../../types/jobs'
 import { AlertDialog } from '../ui/AlertDialog'
@@ -13,22 +14,23 @@ export function CancelManyDialog({ cluster, jobs, appJob, onClose, onDone }: {
   const node = jobs.find((j) => j.job_id === appJob && j.state === 'RUNNING')
   const confirm = () => {
     onClose()
-    toast(`Cancelling ${n} jobs…`)
+    toast(tn('clusters.jobs.cancelMany.cancelling', n))
     Promise.allSettled(jobs.map((j) => call('jobs.cancel', { cluster, job_id: j.job_id })))
       .then((all) => {
         const failed = all.filter((r) => r.status === 'rejected').length
-        toast(failed ? `${n - failed} of ${n} jobs cancelled. ${failed} could not be cancelled` : `${n} jobs cancelled`)
+        toast(failed ? t('clusters.jobs.cancelMany.someFailed', { done: n - failed, n, failed })
+          : tn('clusters.jobs.cancelMany.cancelled', n))
       })
       .finally(onDone)
   }
   return (
-    <AlertDialog title={`Cancel ${n} jobs?`} keep="Keep them" act={`Cancel ${n} jobs`} onAct={confirm}
-      onClose={onClose}>
-      <p>{nameList(jobs.map((j) => j.name || `job ${j.job_id}`))}</p>
-      <p>{!jobs.some((j) => j.state === 'RUNNING') ? "They're still waiting in the queue. Nothing has started yet."
-        : jobs.every((j) => j.state === 'RUNNING') ? 'They stop now. Their output so far stays in your folders.'
-          : 'The running ones stop now and keep their output so far. The waiting ones leave the queue.'}</p>
-      {node && <p>One of them is HPC Hub&apos;s node {node.where}. Your terminals on it stop too.</p>}
+    <AlertDialog title={tn('clusters.jobs.cancelMany.title', n)} keep={t('clusters.jobs.cancelMany.keepThem')}
+      act={tn('clusters.jobs.cancelMany.act', n)} onAct={confirm} onClose={onClose}>
+      <p>{nameList(jobs.map((j) => j.name || t('clusters.jobs.cancelMany.jobName', { id: j.job_id })))}</p>
+      <p>{t(!jobs.some((j) => j.state === 'RUNNING') ? 'clusters.jobs.cancelMany.allWaiting'
+        : jobs.every((j) => j.state === 'RUNNING') ? 'clusters.jobs.cancelMany.allRunning'
+          : 'clusters.jobs.cancelMany.some')}</p>
+      {node && <p>{t('clusters.jobs.cancelMany.appNode', { node: node.where })}</p>}
     </AlertDialog>
   )
 }

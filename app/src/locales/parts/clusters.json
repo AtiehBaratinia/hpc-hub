@@ -752,7 +752,10 @@
       "signOut": "Then sign Claude out",
       "cancelJob": "Then cancel Claude's job",
       "activity": "Recent activity",
-      "sessionsOpen": { "one": "{n} session open now", "other": "{n} sessions open now" },
+      "sessionsOpen": {
+        "one": "{n} session open now",
+        "other": "{n} sessions open now"
+      },
       "turnOff": "Turn off passcode lock"
     },
     "lockSetup": {
@@ -768,5 +771,153 @@
   "chromeWindow": {
     "title": "Chrome window",
     "sub": "Its own Chrome profile, kept apart from yours"
+  },
+  "jobs": {
+    "page": {
+      "scopeMine": "My jobs",
+      "scopeGroup": "My group",
+      "scopeHistory": "My history (7 days)",
+      "scopeAll": "All jobs",
+      "anyState": "Any state",
+      "couldNotLoadClusters": "Could not load clusters",
+      "couldNotLoadJobs": "Could not load jobs",
+      "noJobs": "No jobs",
+      "noJobsText": "Nothing to show for this view.",
+      "noMatching": "No matching jobs",
+      "noMatchingText": "Try another state or filter.",
+      "whichJobs": "Which jobs",
+      "group": "Group",
+      "allMyGroups": "All my groups",
+      "state": "State",
+      "search": "Search id, name, person, queue"
+    },
+    "columns": {
+      "id": "ID",
+      "name": "Name",
+      "user": "User",
+      "state": "State",
+      "time": "Time used",
+      "res": "CPUs · memory",
+      "su": "Hours (SU)",
+      "where": "Node or reason"
+    },
+    "details": {
+      "su": "Hours (SU)",
+      "jobId": "Job ID"
+    },
+    "format": {
+      "states": {
+        "pending": "Waiting",
+        "timeout": "Out of time",
+        "outOfMemory": "Out of memory",
+        "nodeFail": "Node failed",
+        "preempted": "Stopped for another job"
+      },
+      "leftFirst": "{account}: {left} hours left (SU) of {quota}, you used {mine}",
+      "left": "{account}: {left} hours left of {quota}, you used {mine}",
+      "usedFirst": "{account}: {used} hours used (SU), you used {mine}",
+      "used": "{account}: {used} hours used, you used {mine}",
+      "usedInFirst": "{account}: {used} hours used (SU) in {period}, you used {mine}",
+      "usedIn": "{account}: {used} hours used in {period}, you used {mine}",
+      "days": "{d} d",
+      "daysHours": "{d} d {h} h",
+      "hours": "{h} h",
+      "hoursMinutes": "{h} h {m} min",
+      "minutes": "{m} min",
+      "names": "{names}.",
+      "namesAndMore": "{names} and {more} more."
+    },
+    "cancel": {
+      "releasing": "Releasing node {node}…",
+      "cancelling": "Cancelling job {id}…",
+      "cancelled": "Job {id} is cancelled",
+      "stillStopping": "Cancel sent. Job {id} is still stopping",
+      "couldNotCancel": "Couldn't cancel job {id}: {error}",
+      "releaseTitle": "Release node {node}?",
+      "keepIt": "Keep it",
+      "releaseNode": "Release node",
+      "anythingStops": "Anything running on it stops.",
+      "theseStopToo": "These stop too: {names}.",
+      "titleNamed": "Cancel {name}?",
+      "titleJob": "Cancel job {id}?",
+      "keepRunning": "Keep running",
+      "keepWaiting": "Keep waiting",
+      "cancelJob": "Cancel job",
+      "hasRun": "It has run {time}. Its output so far stays in your folder.",
+      "stillWaiting": "It's still waiting in the queue. Nothing has started yet.",
+      "terminalsStop": "Your terminals on this node stop too.",
+      "checking": "Checking what runs in it…"
+    },
+    "cancelMany": {
+      "cancelling": {
+        "one": "Cancelling 1 job…",
+        "other": "Cancelling {n} jobs…"
+      },
+      "someFailed": "{done} of {n} jobs cancelled. {failed} could not be cancelled",
+      "cancelled": {
+        "one": "1 job cancelled",
+        "other": "{n} jobs cancelled"
+      },
+      "title": {
+        "one": "Cancel 1 job?",
+        "other": "Cancel {n} jobs?"
+      },
+      "keepThem": "Keep them",
+      "act": {
+        "one": "Cancel 1 job",
+        "other": "Cancel {n} jobs"
+      },
+      "jobName": "job {id}",
+      "allWaiting": "They're still waiting in the queue. Nothing has started yet.",
+      "allRunning": "They stop now. Their output so far stays in your folders.",
+      "some": "The running ones stop now and keep their output so far. The waiting ones leave the queue.",
+      "appNode": "One of them is HPC Hub's node {node}. Your terminals on it stop too."
+    },
+    "detailsDialog": {
+      "pathCopied": "Path copied",
+      "title": "Job {id}",
+      "cancelJob": "Cancel job",
+      "ofLimit": "{elapsed} of {limit}",
+      "timeUsed": "Time used",
+      "view": "View",
+      "copyPath": "Copy path",
+      "allFields": "All fields"
+    },
+    "row": {
+      "pick": "Pick job {id}"
+    },
+    "footer": {
+      "suHelp": "Service units, the cluster's currency. 1 SU is roughly 1 core for 1 hour. Free queues cost nothing.",
+      "count": {
+        "one": "1 job · updated {time}",
+        "other": "{n} jobs · updated {time}"
+      }
+    },
+    "table": {
+      "pickAll": "Pick all your jobs",
+      "actions": "Actions"
+    },
+    "picked": {
+      "count": {
+        "one": "1 job picked",
+        "other": "{n} jobs picked"
+      },
+      "clear": "Clear",
+      "cancel": {
+        "one": "Cancel job",
+        "other": "Cancel {n} jobs"
+      }
+    },
+    "rowMenu": {
+      "actions": "Job actions",
+      "details": "Details",
+      "cancel": "Cancel job…"
+    },
+    "timeUsed": {
+      "notStarted": "not started",
+      "title": "{elapsed} of {limit}",
+      "meter": "Time used",
+      "ofLimit": "of {limit}"
+    }
   }
 }

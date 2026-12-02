@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronUp } from 'lucide-react'
 
+import { t } from '../../i18n'
 import type { Job } from '../../types/jobs'
 import { COLUMNS, type Sort } from './columns'
 import { JobRow } from './JobRow'
@@ -24,19 +25,20 @@ export function JobTable({ jobs, showUser, sort, onSort, onOpen, onCancel, picke
       <thead className="sticky top-0 z-10 bg-window shadow-[inset_0_-1px_0_var(--color-line)]">
         <tr className="text-left text-xs font-semibold text-dim">
           {anyCancel && <th className="w-10 pl-4">
-            <Tick label="Pick all your jobs" checked={all} onChange={() => onPick(new Set(all ? [] : mine))} /></th>}
+            <Tick label={t('clusters.jobs.table.pickAll')} checked={all}
+              onChange={() => onPick(new Set(all ? [] : mine))} /></th>}
           {cols.map((c, i) => (
             <th key={c.key} aria-sort={sort.key === c.key ? (sort.desc ? 'descending' : 'ascending') : undefined}
               className={`p-0 font-semibold ${c.grow ? 'w-full' : ''} ${c.hide ?? ''}`}>
               <button onClick={() => onSort({ key: c.key, desc: sort.key === c.key ? !sort.desc : c.key === 'id' })}
                 className={`flex h-9 w-full items-center gap-1 px-3 whitespace-nowrap ${i || anyCancel ? '' : 'pl-4'} hover:text-text
                   ${c.right ? 'justify-end' : ''}`}>
-                {c.title}
+                {t(c.title)}
                 {sort.key === c.key && (sort.desc ? <ChevronDown size={14} /> : <ChevronUp size={14} />)}
               </button>
             </th>
           ))}
-          {anyCancel && <th aria-label="Actions"
+          {anyCancel && <th aria-label={t('clusters.jobs.table.actions')}
             className="sticky right-0 w-10 bg-window shadow-[inset_0_-1px_0_var(--color-line)]" />}
         </tr>
       </thead>

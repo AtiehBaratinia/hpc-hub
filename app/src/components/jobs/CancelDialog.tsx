@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Inside, Job } from '../../types/jobs'
 import { AlertDialog } from '../ui/AlertDialog'
@@ -23,30 +24,37 @@ export function CancelDialog({ cluster, job: j, appJob, onClose, onDone }: {
 
   const confirm = () => {
     onClose()
-    toast(appNode && running ? `Releasing node ${j.where}…` : `Cancelling job ${j.job_id}…`)
+    toast(appNode && running ? t('clusters.jobs.cancel.releasing', { node: j.where })
+      : t('clusters.jobs.cancel.cancelling', { id: j.job_id }))
     call<{ gone: boolean }>('jobs.cancel', { cluster, job_id: j.job_id })
-      .then(({ gone }) => toast(gone ? `Job ${j.job_id} is cancelled`
-        : `Cancel sent. Job ${j.job_id} is still stopping`))
-      .catch((e: Error) => toast(`Couldn't cancel job ${j.job_id}: ${e.message}`))
+      .then(({ gone }) => toast(t(gone ? 'clusters.jobs.cancel.cancelled' : 'clusters.jobs.cancel.stillStopping',
+        { id: j.job_id })))
+      .catch((e: Error) => toast(t('clusters.jobs.cancel.couldNotCancel', { id: j.job_id, error: e.message })))
       .finally(onDone)
   }
+  const stopToo = inside && inside.sessions.length > 0 &&
+    <p>{t('clusters.jobs.cancel.theseStopToo', { names: inside.sessions.join(', ') })}</p>
 
   if (appNode && running) return (
-    <AlertDialog title={`Release node ${j.where}?`} keep="Keep it" act="Release node" onAct={confirm}
+    <AlertDialog title={t('clusters.jobs.cancel.releaseTitle', { node: j.where })}
+      keep={t('clusters.jobs.cancel.keepIt')} act={t('clusters.jobs.cancel.releaseNode')} onAct={confirm}
       onClose={onClose}>
-      <p>Anything running on it stops.</p>
-      {inside && inside.sessions.length > 0 && <p>These stop too: {inside.sessions.join(', ')}.</p>}
+      <p>{t('clusters.jobs.cancel.anythingStops')}</p>
+      {stopToo}
     </AlertDialog>
   )
   return (
-    <AlertDialog title={`Cancel ${j.name || `job ${j.job_id}`}?`} keep={running ? 'Keep running' : 'Keep waiting'}
-      act="Cancel job" disabled={!inside} onAct={confirm} onClose={onClose}>
-      <p>{running
-        ? `It has run ${ranFor(j.elapsed)}. Its output so far stays in your folder.`
-        : "It's still waiting in the queue. Nothing has started yet."}</p>
-      {inside && inside.sessions.length > 0 && <p>These stop too: {inside.sessions.join(', ')}.</p>}
-      {appNode && <p>Your terminals on this node stop too.</p>}
-      {!inside && <p className="flex items-center gap-2 text-sm"><Spinner size={14} />Checking what runs in it…</p>}
+    <AlertDialog
+      title={j.name ? t('clusters.jobs.cancel.titleNamed', { name: j.name })
+        : t('clusters.jobs.cancel.titleJob', { id: j.job_id })}
+      keep={t(running ? 'clusters.jobs.cancel.keepRunning' : 'clusters.jobs.cancel.keepWaiting')}
+      act={t('clusters.jobs.cancel.cancelJob')} disabled={!inside} onAct={confirm} onClose={onClose}>
+      <p>{running ? t('clusters.jobs.cancel.hasRun', { time: ranFor(j.elapsed) })
+        : t('clusters.jobs.cancel.stillWaiting')}</p>
+      {stopToo}
+      {appNode && <p>{t('clusters.jobs.cancel.terminalsStop')}</p>}
+      {!inside && <p className="flex items-center gap-2 text-sm"><Spinner size={14} />
+        {t('clusters.jobs.cancel.checking')}</p>}
     </AlertDialog>
   )
 }

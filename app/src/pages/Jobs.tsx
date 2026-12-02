@@ -17,13 +17,14 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { IconButton } from '../components/ui/IconButton'
 import { SkeletonRows } from '../components/ui/SkeletonRows'
 import { Spinner } from '../components/ui/Spinner'
+import { t } from '../i18n'
 import { usePageParams } from '../nav'
 import type { Job, Scope } from '../types/jobs'
 
-const SCOPES = [['mine', 'My jobs'], ['group', 'My group'], ['history', 'My history (7 days)'],
-  ['all', 'All jobs']] as const
-const STATES = [['', 'Any state'], ...['RUNNING', 'PENDING', 'COMPLETED', 'FAILED', 'CANCELLED', 'TIMEOUT']
-  .map((s) => [s, stateName(s)] as const)] as const
+const scopes = () => [['mine', t('clusters.jobs.page.scopeMine')], ['group', t('clusters.jobs.page.scopeGroup')],
+  ['history', t('clusters.jobs.page.scopeHistory')], ['all', t('clusters.jobs.page.scopeAll')]] as const
+const states = () => [['', t('clusters.jobs.page.anyState')],
+  ...['RUNNING', 'PENDING', 'COMPLETED', 'FAILED', 'CANCELLED', 'TIMEOUT'].map((s) => [s, stateName(s)] as const)] as const
 
 export function Jobs() {
   const { clusters, cluster, session, connected, setCluster, error: clustersError } = useActiveCluster()
@@ -50,7 +51,8 @@ export function Jobs() {
   const shown = useMemo(() => sortJobs(filterJobs(list?.jobs ?? [], state, query), sort.key, sort.desc),
     [list, state, query, sort])
 
-  if (clustersError) return <EmptyState icon={CircleAlert} title="Could not load clusters" text={clustersError} report />
+  if (clustersError) return <EmptyState icon={CircleAlert} title={t('clusters.jobs.page.couldNotLoadClusters')}
+    text={clustersError} report />
   if (!clusters || !cluster) return <div className="grid h-full place-items-center"><Spinner size={24} /></div>
 
   const off = !connected
@@ -59,10 +61,13 @@ export function Jobs() {
   const done = () => { setPicked(new Set()); refresh(true) }
   let body
   if (off) body = <NotConnected cluster={cluster} session={session} what="jobs" />
-  else if (error) body = <EmptyState icon={CircleAlert} title="Could not load jobs" text={error} report />
+  else if (error) body = <EmptyState icon={CircleAlert} title={t('clusters.jobs.page.couldNotLoadJobs')} text={error}
+    report />
   else if (!list) body = <SkeletonRows rows={6} height={44} />
-  else if (!list.jobs.length) body = <EmptyState icon={ListChecks} title="No jobs" text="Nothing to show for this view." />
-  else if (!shown.length) body = <EmptyState icon={Search} title="No matching jobs" text="Try another state or filter." />
+  else if (!list.jobs.length) body = <EmptyState icon={ListChecks} title={t('clusters.jobs.page.noJobs')}
+    text={t('clusters.jobs.page.noJobsText')} />
+  else if (!shown.length) body = <EmptyState icon={Search} title={t('clusters.jobs.page.noMatching')}
+    text={t('clusters.jobs.page.noMatchingText')} />
   else body = (
     // scrolls sideways itself, so the ⋮ column can stay pinned on the right
     <div className="overflow-x-auto">
@@ -74,19 +79,20 @@ export function Jobs() {
   return (
     <div className="flex h-full flex-col">
       {!off && <div className="flex shrink-0 items-center gap-2 px-4 py-3">
-        <Select label="Which jobs" value={scope} onChange={setScope} options={SCOPES} />
-        {scope === 'group' && groups.length > 1 && <Select label="Group" value={group} onChange={setGroup}
-          options={[['', 'All my groups'], ...groups.map((g) => [g, g] as const)]} />}
-        <Select label="State" value={state} onChange={setState} options={STATES} />
+        <Select label={t('clusters.jobs.page.whichJobs')} value={scope} onChange={setScope} options={scopes()} />
+        {scope === 'group' && groups.length > 1 && <Select label={t('clusters.jobs.page.group')} value={group}
+          onChange={setGroup}
+          options={[['', t('clusters.jobs.page.allMyGroups')], ...groups.map((g) => [g, g] as const)]} />}
+        <Select label={t('clusters.jobs.page.state')} value={state} onChange={setState} options={states()} />
         <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg bg-soft px-3
           focus-within:ring-1 focus-within:ring-accent">
           <Search size={16} className="shrink-0 text-dim" />
           <input value={query} onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search id, name, person, queue"
+            placeholder={t('clusters.jobs.page.search')}
             className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-dim" />
         </label>
         {loading ? <span className="grid size-9 shrink-0 place-items-center"><Spinner /></span>
-          : <IconButton icon={RefreshCw} label="Refresh" onClick={() => refresh()} disabled={!connected} />}
+          : <IconButton icon={RefreshCw} label={t('common.refresh')} onClick={() => refresh()} disabled={!connected} />}
       </div>}
       {!off && chosen.length > 0 && <PickedBar chosen={chosen} onClear={() => setPicked(new Set())}
         onCancel={() => (chosen.length === 1 ? setCancel(chosen[0]) : setCancelMany(true))} />}
