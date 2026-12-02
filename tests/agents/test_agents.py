@@ -2,20 +2,26 @@ from hpc_hub.agents import catalog as agents
 from hpc_hub.core.config import AgentSettings
 from tests.helpers import on_linux_cluster
 
-C = agents.claude_start("claude")  # classic screen, its program read in one go first
+C = agents.claude_start("claude") + agents.CLAUDE_NOTE_SET  # classic screen, its program read in one go first
 
 
-def X(line: str) -> str:
-    """Codex's line, read in one go first and started again after it updates itself (test_codex_start_*)."""
-    return agents.codex_start("codex", line)
+N = " " + " ".join(agents.CLAUDE_NOTE)  # HPC Hub's note, after Claude's options (agents/notes.py)
+
+
+def X(line: str, task: str = "") -> str:
+    """Codex's line, read in one go first and started again after it updates itself (test_codex_start_*), with HPC
+    Hub's note after its options."""
+    words = [line, *agents.CODEX_NOTE, *([task] if task else [])]
+    return agents.codex_start("codex", agents.CODEX_NOTE_SET + " ".join(words))
 
 
 def test_claude():
     s = AgentSettings(command="claude")
-    assert agents.command(agents.CLAUDE, s) == C + "claude --permission-mode auto"
+    assert agents.command(agents.CLAUDE, s) == C + "claude --permission-mode auto" + N
     s.remote = True
     # the flag too, not only its setting: with the setting alone Claude prints no link to open
-    assert agents.command(agents.CLAUDE, s, "abc") == C + "claude --permission-mode auto --remote-control --resume abc"
+    assert agents.command(agents.CLAUDE, s, "abc") == \
+        C + "claude --permission-mode auto --remote-control --resume abc" + N
 
 
 def test_codex():
@@ -61,7 +67,7 @@ def test_cluster_has_all_agents():
 
 def test_options_add_flags():
     s = AgentSettings(command="claude", model="opus", mode="plan", effort="high")
-    assert agents.command(agents.CLAUDE, s) == C + "claude --model opus --permission-mode plan --effort high"
+    assert agents.command(agents.CLAUDE, s) == C + "claude --model opus --permission-mode plan --effort high" + N
     c = AgentSettings(command="codex", sandbox="workspace-write", approval="never", effort="xhigh")
     assert agents.command(agents.CODEX, c) == \
         X("codex --no-daemon -s workspace-write -a never -c model_reasoning_effort=xhigh")
@@ -87,8 +93,8 @@ def test_option_choices_are_known_values():
 def test_task_is_the_first_prompt():
     s = AgentSettings(command="")
     assert agents.command(agents.CLAUDE, s, task="fix it's tests") == \
-        C + "claude --permission-mode auto 'fix it'\"'\"'s tests'"
-    assert agents.command(agents.CODEX, s, "abc", task="go") == X("codex resume --no-daemon abc go")
+        C + "claude --permission-mode auto" + N + " 'fix it'\"'\"'s tests'"
+    assert agents.command(agents.CODEX, s, "abc", task="go") == X("codex resume --no-daemon abc", "go")
     assert agents.command(agents.AGY, s, task="go on") == "agy -i 'go on'"
     assert agents.command(agents.AGY, s, task="  ") == "agy"
 
@@ -96,7 +102,7 @@ def test_task_is_the_first_prompt():
 def test_claude_runs_with_its_classic_screen():
     """Its output goes to the terminal's scrollback and the mouse stays with the terminal; Claude only."""
     assert agents.command(agents.CLAUDE, AgentSettings(command="claude"), "abc") == \
-        C + "claude --permission-mode auto --resume abc"
+        C + "claude --permission-mode auto --resume abc" + N
     assert agents.command(agents.CODEX, AgentSettings(command="codex")) == X("codex --no-daemon")
 
 
@@ -117,9 +123,9 @@ def test_claude_starts_in_auto_mode_unless_you_pick_another():
     """Auto is the first choice in the list and what nothing chosen means; Ask before changes is Claude's manual."""
     mode = next(o for o in agents.CLAUDE.options if o.key == "mode")
     assert mode.choices[0] == ("", "Auto")
-    assert agents.command(agents.CLAUDE, AgentSettings(command="claude")) == C + "claude --permission-mode auto"
+    assert agents.command(agents.CLAUDE, AgentSettings(command="claude")) == C + "claude --permission-mode auto" + N
     s = AgentSettings(command="claude", mode="manual")
-    assert agents.command(agents.CLAUDE, s) == C + "claude --permission-mode manual"
+    assert agents.command(agents.CLAUDE, s) == C + "claude --permission-mode manual" + N
     assert agents.command(agents.AGY, AgentSettings(command="agy")) == "agy"  # other agents: their own default
 
 

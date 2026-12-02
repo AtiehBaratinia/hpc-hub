@@ -1,18 +1,36 @@
-"""What HPC Hub tells every agent about the cluster, in each agent's own instructions file in your home folder:
-Claude's ~/.claude/CLAUDE.md, Codex's ~/.codex/AGENTS.md and Antigravity's ~/.gemini/GEMINI.md.
+"""What HPC Hub tells the agents it starts.
 
-The note sits between two markers, so a newer HPC Hub replaces its own text and leaves the rest of the file alone.
-A note you deleted stays deleted (~/.hpc-hub/agent-notes.json remembers where one was added)."""
+Claude and Codex get HPC Hub's note (guard_files/hub_note.md: that they run inside HPC Hub, the buttons it has for
+what people ask, and hpchub-size) only when HPC Hub starts them, as extra instructions on their command line
+(catalog.command). prepare puts it on the cluster first, in ~/.hpc-hub/agents. The person's own ~/.claude/CLAUDE.md
+and ~/.codex/AGENTS.md are theirs (2026-12-02 owner: agents should know about HPC Hub, without our prompts in their
+files). An older HPC Hub put a job-size note in those two files, between two markers: prepare takes out that block,
+and only that, wherever it still is.
+
+Antigravity takes no extra instructions at launch, so its job-size note stays in ~/.gemini/GEMINI.md, between the
+same markers: a newer HPC Hub replaces its own text there and leaves the rest of the file alone, and a note you
+deleted stays deleted (~/.hpc-hub/agent-notes.json remembers where one was added)."""
 
 import base64
+import json
 import shlex
+from pathlib import Path
 
 from ..compute import job_size
 from ..core.ssh import SshMaster
 
 BEGIN, END = "<!-- hpc-hub: job size -->", "<!-- /hpc-hub: job size -->"
-FILES = ["~/.claude/CLAUDE.md", "~/.codex/AGENTS.md", "~/.gemini/GEMINI.md"]
+FILES = ["~/.gemini/GEMINI.md"]  # the agents that still read the job-size note from their own file
+TIDY = ["~/.claude/CLAUDE.md", "~/.codex/AGENTS.md"]  # they get it at launch now: the old block goes
 ADDED = "~/.hpc-hub/agent-notes.json"
+
+HUB_NOTE = Path(__file__).parent / "guard_files" / "hub_note.md"
+NOTE = ".hpc-hub/agents/hub-note"  # in the home folder: .md for Claude, .toml (one TOML string) for Codex
+
+
+def hub_note() -> str:
+    return HUB_NOTE.read_text(encoding="utf-8")
+
 
 JOB_SIZE = """# Slurm job size
 Before you submit a job with sbatch, run `hpchub-size` (in ~/.local/bin) with the same words you would give sbatch,
@@ -62,6 +80,46 @@ os.makedirs(os.path.dirname(added_at), exist_ok=True)
 json.dump(added, open(added_at, "w"))
 """
 
+# Runs on the cluster's python3 (3.6+). argv: the launch note as Markdown and as a TOML string (base64), its path
+# without the ending, the markers, then the files to take HPC Hub's old block out of. Writes only what changed.
+LAUNCH = r"""import base64, os, stat, sys
+md, toml = (base64.b64decode(x).decode() for x in sys.argv[1:3])
+note = os.path.join(os.path.expanduser("~"), sys.argv[3])
+begin, end = sys.argv[4], sys.argv[5]
+def put(path, text):
+    try:
+        if open(path).read() == text:
+            return
+    except OSError:
+        pass
+    mode = stat.S_IMODE(os.stat(path).st_mode) if os.path.exists(path) else 0o600
+    with open(path + ".hpchub", "w") as f:
+        f.write(text)
+    os.chmod(path + ".hpchub", mode)
+    os.replace(path + ".hpchub", path)
+folder = os.path.dirname(note)
+if not os.path.isdir(folder):
+    os.makedirs(folder, 0o700)
+put(note + ".md", md)
+put(note + ".toml", toml)
+for name in sys.argv[6:]:
+    path = os.path.realpath(os.path.expanduser(name))  # a linked file is changed where it lives, the link stays
+    try:
+        old = open(path).read()
+    except OSError:
+        continue
+    a = old.find(begin)
+    b = old.find(end, a + len(begin)) if a >= 0 else -1
+    if a < 0 or b < 0:
+        continue  # not HPC Hub's block: nothing to do
+    head, tail = old[:a], old[b + len(end):]
+    if head.endswith("\n\n"):  # the empty line HPC Hub put before its block
+        head = head[:-1]
+    if tail.startswith("\n"):  # and the line end after it
+        tail = tail[1:]
+    put(path, head + tail)
+"""
+
 
 def write_command(note: str = JOB_SIZE) -> str:
     """Puts the note in each agent's instructions file (replacing an older one), for the agents used here."""
@@ -69,9 +127,17 @@ def write_command(note: str = JOB_SIZE) -> str:
     return "python3 -c " + " ".join(shlex.quote(x) for x in [WRITE, data, BEGIN, END, ADDED, *FILES])
 
 
+def launch_command(note: str | None = None) -> str:
+    """Puts the launch note in ~/.hpc-hub/agents (catalog.command gives it to Claude and Codex), and takes HPC Hub's
+    old job-size block out of their own instructions files."""
+    note = hub_note() if note is None else note
+    md, toml = (base64.b64encode(x.encode()).decode() for x in (note, json.dumps(note)))  # JSON's string is TOML's
+    return "python3 -c " + " ".join(shlex.quote(x) for x in [LAUNCH, md, toml, NOTE, BEGIN, END, *TIDY])
+
+
 def prepare(ssh: SshMaster) -> None:
-    """Before an agent starts: hpchub-size on the cluster, and the note about it where the agent reads it."""
+    """Before an agent starts: the launch note, hpchub-size on the cluster, and Antigravity's note where it reads it."""
     try:
-        ssh.run(f"{job_size.install_line()} && {write_command()}", timeout=60)
+        ssh.run(f"{launch_command()}; {job_size.install_line()} && {write_command()}", timeout=60)
     except Exception:  # noqa: BLE001 - the agent starts without them
         pass

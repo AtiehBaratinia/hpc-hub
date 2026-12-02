@@ -91,21 +91,24 @@ def test_the_app_checks_the_text_in_its_editor(tmp_path):
     assert [x["label"] for x in rep["advice"]] == ["Use 42 GB", "Use 3 cores"]
 
 
-def test_the_note_goes_where_each_agent_reads_it_once(tmp_path):
+def test_the_note_goes_where_antigravity_reads_it_once(tmp_path):
+    """Claude and Codex get it at launch now (agents/notes.py, tests/agents/test_hub_note.py): their files are
+    theirs."""
     home, _, env = _home(tmp_path)
     (home / ".claude").mkdir()
-    (home / ".codex").mkdir()
+    (home / ".gemini").mkdir()
     (home / ".claude/CLAUDE.md").write_text("# Mine\nKeep this.")
+    (home / ".gemini/GEMINI.md").write_text("# Mine\nKeep this.")
     _sh(notes.write_command(), env)
-    claude = (home / ".claude/CLAUDE.md").read_text()
-    assert claude.startswith("# Mine\nKeep this.\n\n" + notes.BEGIN) and "hpchub-size" in claude
-    assert notes.JOB_SIZE in (home / ".codex/AGENTS.md").read_text()
-    assert not (home / ".gemini").exists()  # Antigravity was never used here
+    assert (home / ".claude/CLAUDE.md").read_text() == "# Mine\nKeep this."
+    gemini = (home / ".gemini/GEMINI.md").read_text()
+    assert gemini.startswith("# Mine\nKeep this.\n\n" + notes.BEGIN) and "hpchub-size" in gemini
+    assert not (home / ".codex").exists()
 
     _sh(notes.write_command("# Slurm job size\nNewer words.\n"), env)
-    claude = (home / ".claude/CLAUDE.md").read_text()
-    assert claude.count(notes.BEGIN) == 1 and "Newer words." in claude and "Keep this." in claude
+    gemini = (home / ".gemini/GEMINI.md").read_text()
+    assert gemini.count(notes.BEGIN) == 1 and "Newer words." in gemini and "Keep this." in gemini
 
-    (home / ".claude/CLAUDE.md").write_text("# Mine\nKeep this.\n")  # you took it out
+    (home / ".gemini/GEMINI.md").write_text("# Mine\nKeep this.\n")  # you took it out
     _sh(notes.write_command(), env)
-    assert (home / ".claude/CLAUDE.md").read_text() == "# Mine\nKeep this.\n"
+    assert (home / ".gemini/GEMINI.md").read_text() == "# Mine\nKeep this.\n"

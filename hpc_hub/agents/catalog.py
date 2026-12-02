@@ -5,6 +5,7 @@ import shlex
 from dataclasses import dataclass
 
 from ..core.config import AgentSettings
+from .notes import NOTE
 
 
 @dataclass(frozen=True)
@@ -89,6 +90,16 @@ PAIR_NOTE = "Pairing code below. In the ChatGPT app open Codex, then connect a m
 CLAUDE_CLASSIC = "export CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 && "  # see command()
 AGY_LOGS = '"$HOME"/.hpc-hub/agy'  # agy's log for each tab (chat_agy.LOG_DIR)
 
+# HPC Hub's note to the agents it starts (notes.py puts it there first; none there: no flag, the agent starts as
+# ever). Claude adds it to its own instructions, after the person's CLAUDE.md. Codex takes it as
+# developer_instructions, which would replace the person's own: a config.toml that sets them keeps them, without ours.
+HUB_NOTE = '"$HOME"/' + NOTE
+CLAUDE_NOTE_SET = f"hpchub_note=$(cat {HUB_NOTE}.md 2>/dev/null || true) && "
+CLAUDE_NOTE = ["${hpchub_note:+--append-system-prompt}", '${hpchub_note:+"$hpchub_note"}']
+CODEX_NOTE_SET = ("hpchub_note=$(grep -qsE '^[[:space:]]*developer_instructions[[:space:]]*=' "
+                  f'"${{CODEX_HOME:-$HOME/.codex}}/config.toml" || cat {HUB_NOTE}.toml 2>/dev/null); ')
+CODEX_NOTE = ["${hpchub_note:+-c}", '${hpchub_note:+"developer_instructions=$hpchub_note"}']
+
 
 def _exe(base: str, default: str) -> str:
     return shlex.quote(shlex.split(base)[0]) if base.strip() else default
@@ -141,7 +152,7 @@ def command(agent: Agent, s: AgentSettings, chat_id: str = "", task: str = "", s
         # --no-daemon: Codex's shared background server keeps its socket in the job's private /tmp,
         # so from any other job it is unreachable ("app server did not become ready").
         args = ["resume", "--no-daemon", chat, *opts] if chat else ["--no-daemon", *opts]
-        line = codex_start(base, " ".join([base, *args, *_task(agent, task)]))
+        line = codex_start(base, CODEX_NOTE_SET + " ".join([base, *args, *CODEX_NOTE, *_task(agent, task)]))
         if s.remote:
             # one remote server per account: stop the old one, start it in this job (tmux keeps it alive)
             line = (f"{base} remote-control stop >/dev/null 2>&1; "
@@ -157,13 +168,15 @@ def command(agent: Agent, s: AgentSettings, chat_id: str = "", task: str = "", s
         args += ["--session-id", shlex.quote(session_id)]
     elif session_id and agent is CURSOR:  # an id cursor-agent hasn't seen starts a new chat by that id
         args += ["--resume", shlex.quote(session_id)]
+    if agent is CLAUDE:
+        args += CLAUDE_NOTE
     keep = ""
     if agent is AGY and re.fullmatch(r"[0-9a-f]{8}", tag):
         args += ["--log-file", f"{AGY_LOGS}/{tag}.log"]
         keep = (f"mkdir -p {AGY_LOGS} && chmod 700 {AGY_LOGS} && "
                 f"{{ find {AGY_LOGS} -name '*.log' -mtime +30 -delete 2>/dev/null; true; }} && ")
     line = keep + " ".join([base, *args, *_task(agent, task)])
-    return claude_start(base) + line if agent is CLAUDE else line
+    return claude_start(base) + CLAUDE_NOTE_SET + line if agent is CLAUDE else line
 
 
 def _task(agent: Agent, task: str) -> list[str]:
