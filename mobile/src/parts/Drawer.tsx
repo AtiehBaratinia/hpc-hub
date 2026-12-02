@@ -5,16 +5,23 @@ import { MessagesSquare } from 'lucide-react'
 
 import { GROUPS, HOME, type Item, type Page } from '@shared/components/app/pages'
 import { SidebarFooter } from '@shared/components/app/SidebarFooter'
+import { t, type TextKey } from '@shared/i18n'
 import { useBackLayer, usePhoneNav } from '../nav'
 import { useExperiments } from './experiments'
 
-/** What the phone calls a desktop page, where it differs. */
-export const PHONE_ITEMS: Partial<Record<Page, Pick<Item, 'title' | 'icon'>>> = {
-  terminals: { title: 'Sessions', icon: MessagesSquare },
+/** What the phone calls a desktop page, where it differs (the text's key, looked up when shown). */
+const PHONE_ITEMS: Partial<Record<Page, Pick<Item, 'icon'> & { title: TextKey }>> = {
+  terminals: { title: 'phone.drawer.sessions', icon: MessagesSquare },
+}
+
+/** A desktop page's name on the phone. */
+export function phoneTitle(item: Item): string {
+  const phone = PHONE_ITEMS[item.page]
+  return phone ? t(phone.title) : item.title
 }
 
 function Link({ item: desktop, on, onPick }: { item: Item; on: boolean; onPick: (p: Page) => void }) {
-  const item = { ...desktop, ...PHONE_ITEMS[desktop.page] }
+  const item = { ...desktop, ...PHONE_ITEMS[desktop.page], title: phoneTitle(desktop) }
   const Icon = item.icon
   return (
     <button onClick={() => onPick(item.page)} aria-current={on ? 'page' : undefined}
@@ -38,7 +45,7 @@ function Panel() {
       <aside className="drawer-in fixed top-[var(--top)] bottom-[var(--bottom)] left-0 z-40 flex w-[260px] flex-col
         border-r border-line bg-window shadow-[var(--shadow-menu)]">
         <div className="flex h-12 shrink-0 items-center px-[18px] text-md font-semibold">HPC Hub</div>
-        <nav aria-label="Pages" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pb-3">
+        <nav aria-label={t('phone.drawer.pages')} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pb-3">
           <Link item={HOME} on={place.page === HOME.page} onPick={pick} />
           {GROUPS.map(([group, items]) => (
             <div key={group} className="flex flex-col">

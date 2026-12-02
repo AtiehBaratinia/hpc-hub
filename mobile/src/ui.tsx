@@ -17,6 +17,7 @@ import { Switch as ETrack } from '@shared/components/e/Switch'
 import type { MenuItem } from '@shared/components/projects/Menu'
 import { ToastProvider } from '@shared/components/toast'
 import { useToast } from '@shared/components/useToast'
+import { t } from '@shared/i18n'
 import { useBackLayer } from './nav'
 
 export { Amount } from '@shared/components/e/Amount'
@@ -222,7 +223,7 @@ export function Sheet({ title, onClose, children, actions, flush = false }:
   return (
     <div className="safe fixed inset-0 z-40 flex flex-col bg-window">
       <header className="flex h-14 shrink-0 items-center gap-1 px-1">
-        <button aria-label="Close" onClick={onClose} className="grid size-12 place-items-center rounded-full
+        <button aria-label={t('common.close')} onClick={onClose} className="grid size-12 place-items-center rounded-full
           active:bg-pressed"><X size={24} /></button>
         <h1 className="min-w-0 flex-1 text-[17px] leading-tight font-semibold">{title}</h1>
       </header>
@@ -293,7 +294,8 @@ export function ActionSheet({ title, actions, onClose }:
 export function useAskBeforeClose(dirty: boolean, onClose: () => void): [() => void, ReactNode] {
   const [asking, setAsking] = useState(false)
   const close = () => (dirty ? setAsking(true) : onClose())
-  const ask = asking && <ConfirmSheet title="Throw away your changes?" keep="Keep editing" confirm="Throw away" danger
+  const ask = asking && <ConfirmSheet title={t('phone.ui.askBeforeClose.title')} keep={t('phone.ui.askBeforeClose.keep')}
+    confirm={t('phone.ui.askBeforeClose.confirm')} danger
     onClose={() => setAsking(false)} onConfirm={onClose} />
   return [close, ask]
 }

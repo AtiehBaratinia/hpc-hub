@@ -8,7 +8,7 @@ import { DemoCrash, PageBoundary } from '@shared/components/report/PageBoundary'
 import { ReportHost } from '@shared/components/report/ReportHost'
 import { Spinner } from '@shared/components/ui/Spinner'
 import { firstPlace, NavProvider, usePhoneNav, type PhonePage } from './nav'
-import { Drawer, PHONE_ITEMS } from './parts/Drawer'
+import { Drawer, phoneTitle } from './parts/Drawer'
 import { Header } from './parts/Header'
 import { useExperiments } from './parts/experiments'
 import { watchKeyboard } from './parts/keyboard'
@@ -34,8 +34,11 @@ const PAGES: Record<Exclude<PhonePage, 'clusters' | 'terminals'>, ComponentType>
   files: named(() => import('./screens/Files'), 'Files'),
 }
 
-const TITLES: Record<string, string> = Object.fromEntries([HOME, ...GROUPS.flatMap(([, items]) => items)]
-  .map((i) => [i.page, PHONE_ITEMS[i.page]?.title ?? i.title]))
+/** The page's name for its header, looked up when shown. */
+function titleOf(page: string) {
+  const item = [HOME, ...GROUPS.flatMap(([, items]) => items)].find((i) => i.page === page)
+  return item ? phoneTitle(item) : ''
+}
 
 function Page() {
   const { place } = usePhoneNav()
@@ -58,7 +61,7 @@ function Screens() {
     <div className="phone-shell flex h-full flex-col pt-[var(--top)]">
       <main className="relative min-h-0 flex-1">
         <Suspense fallback={<div className="grid h-full place-items-center"><Spinner size={28} /></div>}>
-          {!hidden && <PageBoundary key={place.page} header={<Header title={TITLES[place.page] ?? ''} />}>
+          {!hidden && <PageBoundary key={place.page} header={<Header title={titleOf(place.page)} />}>
             <DemoCrash /><Page /></PageBoundary>}
           {/* kept mounted: open terminals keep running while you look elsewhere */}
           <div className={shown ? 'h-full' : 'hidden'}><Terminals shown={shown} /></div>

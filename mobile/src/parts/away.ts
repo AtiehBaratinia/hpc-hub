@@ -8,12 +8,12 @@ import { Channel, invoke } from '@tauri-apps/api/core'
 
 import { setHiddenPace } from '@shared/components/app/watch'
 import { sleepNow } from '@shared/components/terminals/tabs'
+import { t } from '@shared/i18n'
 import { call } from '@shared/rpc'
 import type { Session } from '@shared/types/clusters'
 
 export const PAUSE_AFTER_MS = 60_000  // a quick look at Duo or another app doesn't pause anything
 export const HIDDEN_WATCH_MS = 5 * 60_000  // jobs and node time while out of sight (app/watch.ts)
-export const PAUSED = 'Paused while HPC Hub is in the background. It comes back when you open it.'
 
 type PhoneEvent = { kind: 'network'; network: string; type: string } | { kind: 'disconnect' }
 
@@ -29,7 +29,7 @@ export function watchAway() {
     const away = document.visibilityState === 'hidden'
     call('app.away', { away }).catch(() => {})
     if (pause) clearTimeout(pause)
-    pause = away ? setTimeout(() => sleepNow(undefined, PAUSED), PAUSE_AFTER_MS) : null
+    pause = away ? setTimeout(() => sleepNow(undefined, t('phone.away.paused')), PAUSE_AFTER_MS) : null
   }
   document.addEventListener('visibilitychange', seen)
   if (document.visibilityState === 'hidden') seen()
