@@ -35,3 +35,11 @@ export function betterPagePath(known: string, next: string): string {
 }
 
 export const pageName = (path: string) => path.split('/').pop() ?? path
+
+/** Do two paths name the same page as far as they say (docs/r.html and /scratch/jdoe/proj/docs/r.html do)? */
+export function samePage(a: string, b: string): boolean {
+  const parts = (p: string) => p.replace(/^(\.\/)+/, '').split('/').filter(Boolean)
+  const [x, y] = [parts(a), parts(b)]
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x]
+  return short.every((part, i) => part === long[long.length - short.length + i])
+}

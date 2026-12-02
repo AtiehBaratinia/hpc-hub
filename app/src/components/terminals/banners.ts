@@ -1,9 +1,23 @@
 import type { Tab } from './tabs'
 import { changed, getTab } from './tabStore'
 
-export function banner(tab: Tab, text: string, button?: string, action?: () => void) {
-  tab.banners = [...tab.banners, { id: `${Date.now()}-${tab.banners.length}`, text, button, action }]
+let made = 0
+
+/** Adds a bar to the tab; answers its id. */
+export function banner(tab: Tab, text: string, button?: string, action?: () => void): string {
+  const id = `${Date.now()}-${made++}`
+  tab.banners = [...tab.banners, { id, text, button, action }]
   changed()
+  return id
+}
+
+/** Puts a bar in the place of the bar with that id, or adds it when that one is gone (closed); answers its id. */
+export function replaceBanner(tab: Tab, old: string, text: string, button?: string, action?: () => void): string {
+  if (!tab.banners.some((b) => b.id === old)) return banner(tab, text, button, action)
+  const id = `${Date.now()}-${made++}`
+  tab.banners = tab.banners.map((b) => (b.id === old ? { id, text, button, action } : b))
+  changed()
+  return id
 }
 
 export function addBanner(key: string, text: string, button?: string, action?: () => void) {

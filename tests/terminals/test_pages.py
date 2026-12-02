@@ -149,3 +149,9 @@ def test_a_page_in_the_middle_of_a_line_is_not_joined():
     text = ("Something long here that fills the line and ends in a folder /scratch/jdoe/proj\n"
             "see /scratch/jdoe/proj/docs/results.html")
     assert [x.url for x in links.find_links(text)] == ["/scratch/jdoe/proj/docs/results.html"]
+
+
+def test_a_reply_naming_the_page_it_updated():
+    # 2026-12-02 owner case: the bar must offer the page this reply names (terminals/pageBar.ts)
+    text = "The hyperparameter counts are now in reports/split_trees/trees.html"
+    assert [x.url for x in links.find_links(text)] == ["reports/split_trees/trees.html"]

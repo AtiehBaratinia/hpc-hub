@@ -4,8 +4,10 @@ import type { Link } from '../../types/terminals'
 import { openLink } from '../app/openLink'
 import { inTauri } from '../app/platform'
 import { openHere as openSaved } from '../files/local'
-import { banner } from './banners'
-import { betterPagePath, linkBanner, mayHaveLinks, pageName } from './linkBanner'
+import type { ChatEvent } from '../chat/model'
+import { banner, replaceBanner } from './banners'
+import { betterPagePath, linkBanner, mayHaveLinks, pageName, samePage } from './linkBanner'
+import { freshLines, listenToChats, newestNamed, writtenPage } from './pageBar'
 import { tabNotify } from './tabNotify'
 import type { Tab } from './tabs'
 import { copyText } from './xterm'
@@ -43,8 +45,57 @@ function pagesOf(tab: Tab) {
   return known
 }
 
-/** Links the terminal printed (VS Code tunnel, device sign-in...) become banners, once each. */
+/** A page's name keeps the path that says the most, whichever ways it is named (docs/r.html, then the full path).
+ * fresh: the agent just wrote or named it, so another file of the same name (a/index.html, then b/index.html) is
+ * the one the bar opens now. */
+function learnPage(tab: Tab, path: string, fresh = false) {
+  const known = pagesOf(tab)
+  const name = pageName(path)
+  const was = known.get(name)
+  known.set(name, !was || (fresh && !samePage(was, path)) ? path : betterPagePath(was, path))
+}
+
+const pageBars = new WeakMap<Tab, { id: string; name: string }>()  // a tab's one page bar (pageBar.ts)
+
+/** The agent just wrote or named this page: the tab's page bar shows it, in the place of an older page's bar, and
+ * comes back if you closed it. The same page while its bar is up: nothing changes. */
+export function showPage(tab: Tab, path: string) {
+  learnPage(tab, path, true)
+  const name = pageName(path)
+  const bar = pageBars.get(tab)
+  if (bar && bar.name === name && tab.banners.some((b) => b.id === bar.id)) return
+  const b = linkBanner({ kind: 'page', url: path, code: '', host: '', port: 0 }, false)!
+  const open = () => openPage(tab, pagesOf(tab).get(name) ?? path)
+  const id = bar ? replaceBanner(tab, bar.id, b.text, b.button, open) : banner(tab, b.text, b.button, open)
+  pageBars.set(tab, { id, name })
+}
+
+/** New Chat view events (pageBar.ts chatRead): the page the latest of them wrote or named gets the bar. A reply
+ * naming a page is read the way the terminal's text is (terminals.links). */
+export async function chatPages(tab: Tab, events: ChatEvent[]) {
+  const named: string[] = []
+  for (const e of events) {
+    const wrote = writtenPage(e)
+    if (wrote) named.push(wrote)
+    else if (e.kind === 'text' && mayHaveLinks(e.text)) {
+      try {
+        const found = await call<Link[]>('terminals.links', { text: e.text, node: tab.node })
+        named.push(...found.filter((l) => l.kind === 'page').map((l) => l.url))
+      } catch { /* a reply we couldn't read for pages: the next one may say */ }
+    }
+  }
+  named.forEach((p) => learnPage(tab, p))  // the bar opens the fullest path any of them gave
+  if (named.length) showPage(tab, named[named.length - 1])
+}
+listenToChats((tab, events) => { void chatPages(tab, events) })
+
+const screens = new WeakMap<Tab, Map<string, number>>()  // the page lines on a tab's screen at its last look
+
+/** Links the terminal printed (VS Code tunnel, device sign-in...) become banners, once each. Pages share one bar:
+ * the page named on the newest line on screen (pageBar.ts freshLines says which lines are new). */
 export async function scanLinks(tab: Tab, text: string) {
+  const { fresh, counts } = freshLines(screens.get(tab), text)
+  screens.set(tab, counts)
   if (!mayHaveLinks(text)) return
   let found: Link[]
   try {
@@ -52,14 +103,10 @@ export async function scanLinks(tab: Tab, text: string) {
   } catch {
     return
   }
+  const named = found.filter((l) => l.kind === 'page').map((l) => l.url)
+  named.forEach((p) => learnPage(tab, p))
   for (const link of found) {
-    if (link.kind === 'page') {  // one banner a page, whichever ways it is named
-      const known = pagesOf(tab)
-      const name = pageName(link.url)
-      const path = known.get(name)
-      known.set(name, path ? betterPagePath(path, link.url) : link.url)
-      if (path) continue
-    }
+    if (link.kind === 'page') continue
     const id = link.url + link.code
     if (tab.seen.has(id)) continue
     tab.seen.add(id)
@@ -69,9 +116,10 @@ export async function scanLinks(tab: Tab, text: string) {
       banner(tab, b.text, b.button, b.copy
         ? () => copyText(link.code).then((ok) => tabNotify(ok ? t('terminals.links.codeCopied') : t('common.couldNotCopy')))
         : b.forward ? () => openHere(tab, link.url)
-        : b.file ? () => openPage(tab, pagesOf(tab).get(pageName(link.url)) ?? link.url)
         : () => openLink(link.url))
     }
     tab.onLink?.(link)
   }
+  const newest = newestNamed(named, fresh)
+  if (newest) showPage(tab, newest)
 }

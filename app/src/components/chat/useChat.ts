@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { call } from '../../rpc'
+import { chatRead } from '../terminals/pageBar'
 import type { Tab } from '../terminals/tabs'
 import { chatAgentOf } from './agents'
 import { COMMANDS, type Mode, type ReadAnswer, type Screen } from './model'
@@ -53,7 +54,9 @@ export function useChat(tab: Tab, shown: boolean) {
         if (stop) return
         const stale = began < (acted.get(tab.key) ?? 0)  // the screen from before your press: not that one
         const now = chatState(tab.key)
-        put({ ...merge(now, r), screen: stale ? now.screen : screen })
+        const next = merge(now, r)
+        put({ ...next, screen: stale ? now.screen : screen })
+        chatRead(tab, now.events, next.events)  // a page it just wrote or named: the page bar
       } catch (e) {
         if (!stop) put({ ...chatState(tab.key), error: e instanceof Error ? e.message : String(e) })
       }
@@ -67,7 +70,7 @@ export function useChat(tab: Tab, shown: boolean) {
     kicks.set(tab.key, () => { clearTimeout(timer); void tick() })
     void tick()
     return () => { stop = true; clearTimeout(timer); kicks.delete(tab.key) }
-  }, [shown, tab.key, tab.cluster, tab.session, tab.node, tab.ended, put])
+  }, [shown, tab, tab.key, tab.cluster, tab.session, tab.node, tab.ended, put])
 
   /** Typed into Claude as one paste, then Enter, as if you typed it in the terminal; what was in Claude's input box
    * is cleared first (chat.send), so your message never runs into it. */
