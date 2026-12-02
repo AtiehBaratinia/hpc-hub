@@ -7,7 +7,7 @@ export const MAX_WORD = 40
 
 /** Things a click already means something on, and code (commands, file names): no dictionary there. */
 export const TAKEN = 'a, button, input, textarea, select, summary, label, [role="button"], [role="menuitem"], ' +
-  '[contenteditable="true"], code, pre, kbd, .chat-math, [data-no-dictionary]'
+  '[contenteditable="true"], code, pre, kbd, .katex, [data-no-dictionary]'
 
 /** The English word around offset in text: { word, start, end }, or null on a space, a number, a symbol, another
  * script, a single letter or something too long to be a word. Quotes and dashes at its ends are left out. */

@@ -2,8 +2,6 @@
 // in one shape: chat_agents.py) turned into what the view draws. Every string here came from the cluster: it is
 // shown as text, never as HTML.
 
-import { findPaths, spot, type Spot } from './paths'
-
 // line: the conversation line it came from (links say which line came before which: see onBranch in state.ts)
 export type ChatEvent = (
   | { kind: 'user' | 'text' | 'command' | 'note'; id: string; text: string }
@@ -193,132 +191,7 @@ export function items(events: ChatEvent[], cwd = '', draft = '', links: Record<s
   return out
 }
 
-export type Block = { code: boolean; text: string; table?: { head: string[]; rows: string[][] }; heading?: number
-  math?: boolean }  // math: display math, \[ … \] or $$ … $$, drawn with KaTeX
-
-// Codex and Claude write math as LaTeX: \[ … \] or $$ … $$ on lines of its own, \( … \) or $…$ inside a line
-// (2026-11-30 report: \(3/4\) showed as typed). $…$ only as Pandoc reads it, so "$5 and $10" stays text.
-const DISPLAY = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g
-
-/** Prose with display math taken out as blocks of their own. */
-function withMath(text: string): Block[] {
-  const out: Block[] = []
-  let at = 0
-  for (const m of text.matchAll(DISPLAY)) {
-    out.push(...prose(text.slice(at, m.index)))
-    const tex = (m[1] ?? m[2]).trim()
-    if (tex) out.push({ code: false, text: tex, math: true })
-    at = m.index! + m[0].length
-  }
-  out.push(...prose(text.slice(at)))
-  return out
-}
-
-const ROW = /^\s*\|.*\|\s*$/
-const RULE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/
-const HEADING = /^(#{1,4})\s+(.+?)\s*#*\s*$/
-
-/** A table row's cells: "| a | `b|c` |" is ["a", "`b|c`"] (a | inside code or written \| stays in its cell). */
-export function cells(line: string): string[] {
-  const s = line.trim().replace(/^\|/, '').replace(/\|$/, '')
-  const out: string[] = []
-  let cur = '', code = false
-  for (let i = 0; i < s.length; i++) {
-    const ch = s[i]
-    if (ch === '\\' && s[i + 1] === '|') { cur += '|'; i++ } else if (ch === '`') { code = !code; cur += ch } else if (ch === '|' && !code) { out.push(cur.trim()); cur = '' } else cur += ch
-  }
-  out.push(cur.trim())
-  return out
-}
-
-/** Plain text as paragraphs, headings (# to ####) and tables (a header row, a --- rule, then rows). */
-function prose(text: string): Block[] {
-  const out: Block[] = []
-  const lines = text.split('\n')
-  let para: string[] = []
-  const flush = () => { if (para.join('\n').trim()) out.push({ code: false, text: para.join('\n').replace(/^\n+|\n+$/g, '') }); para = [] }
-  for (let i = 0; i < lines.length; i++) {
-    const h = HEADING.exec(lines[i])
-    if (h) { flush(); out.push({ code: false, text: h[2], heading: h[1].length }); continue }
-    if (ROW.test(lines[i]) && RULE.test(lines[i + 1] ?? '') && lines[i + 1].includes('-')) {
-      flush()
-      const head = cells(lines[i])
-      const rows: string[][] = []
-      i += 2
-      while (i < lines.length && ROW.test(lines[i])) {
-        const r = cells(lines[i])
-        rows.push(head.map((_, k) => r[k] ?? ''))  // every row as wide as the header
-        i++
-      }
-      i--
-      out.push({ code: false, text: '', table: { head, rows } })
-      continue
-    }
-    para.push(lines[i])
-  }
-  flush()
-  return out
-}
-
-/** Text with ``` fences: code blocks, and the rest as paragraphs, headings and tables. */
-export function blocks(text: string): Block[] {
-  const out: Block[] = []
-  const parts = text.split(/^```[^\n]*\n?/m)
-  parts.forEach((p, i) => {
-    if (!p.trim()) return
-    if (i % 2 === 1) out.push({ code: true, text: p.replace(/\n$/, '') })
-    else out.push(...withMath(p))
-  })
-  return out
-}
-
-// bold: a link, path or code inside **bold**
-export type Piece = { kind: 'plain' | 'bold' | 'code' | 'math'; text: string; bold?: boolean }
-  | { kind: 'link'; text: string; url: string; bold?: boolean } | { kind: 'path'; text: string; spot: Spot; code?: boolean; bold?: boolean }
-
-const TRAIL = /[.,;:!?'")\]}>]+$/  // sentence punctuation after a bare link is not part of it
-
-/** **bold**, `code`, [text](https://…), bare https:// links and file paths inside a line, as pieces to draw. */
-export function inline(text: string): Piece[] {
-  const out: Piece[] = []
-  const re = /(\*\*[^*\n]+\*\*|`[^`\n]+`|\\\(.+?\\\)|(?<![\\$\w])\$(?=[^\s$])[^$\n]*?[^\s\\$]\$(?![\w$])|\[[^\]\n]+\]\([^)\s]+\)|https?:\/\/[^\s<>`]+)/g
-  let at = 0
-  const add = (s: string) => { if (s) { const last = out.at(-1); if (last?.kind === 'plain') last.text += s; else out.push({ kind: 'plain', text: s }) } }
-  const plain = (s: string) => {
-    let k = 0
-    for (const f of findPaths(s)) { add(s.slice(k, f.at)); out.push({ kind: 'path', text: f.text, spot: f.spot }); k = f.at + f.text.length }
-    add(s.slice(k))
-  }
-  for (const m of text.matchAll(re)) {
-    plain(text.slice(at, m.index))
-    const s = m[0]
-    if (s.startsWith('**')) {
-      // **`/a/b.html`** is a path too: what's inside bold is read like the rest of the line
-      const inner = inline(s.slice(2, -2))
-      if (inner.every((p) => p.kind === 'plain')) out.push({ kind: 'bold', text: s.slice(2, -2) })
-      else for (const p of inner) out.push(p.kind === 'plain' ? { kind: 'bold', text: p.text } : { ...p, bold: true })
-    }
-    else if (s.startsWith('\\(')) out.push({ kind: 'math', text: s.slice(2, -2).trim() })
-    else if (s.startsWith('$')) out.push({ kind: 'math', text: s.slice(1, -1) })
-    else if (s.startsWith('`')) {
-      const t = s.slice(1, -1), p = spot(t, true)
-      out.push(p ? { kind: 'path', text: t, spot: p, code: true } : { kind: 'code', text: t })
-    } else if (s.startsWith('[')) {
-      const cut = s.indexOf('](')
-      const label = s.slice(1, cut), url = s.slice(cut + 2, -1), p = spot(url, true)
-      if (/^https?:\/\//.test(url)) out.push({ kind: 'link', text: label, url })
-      else if (p) out.push({ kind: 'path', text: label, spot: p })  // [app.py](src/app.py#L12)
-      else add(s)
-    } else {
-      const url = s.replace(TRAIL, '')
-      out.push({ kind: 'link', text: url, url })
-      add(s.slice(url.length))
-    }
-    at = m.index! + s.length
-  }
-  plain(text.slice(at))
-  return out
-}
+// What an agent wrote is drawn by the Markdown page (markdown/MarkdownView.tsx), as Markdown files are.
 
 export const MODELS = [
   { value: 'fable', label: 'Fable', note: 'Newest, for the hardest problems' },

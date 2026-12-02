@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 
 import tab from '../terminals/makeTab.ts?raw'
 import view from './ChatView.tsx?raw'
+import code from '../markdown/CodeBlock.tsx?raw'
+import page from '../markdown/MarkdownView.tsx?raw'
 
 describe('the chat view can be read, copied and followed', () => {
   // 2026-11-18: the app turns selection off everywhere, and the chat never turned it back on (owner's report)
@@ -11,20 +13,18 @@ describe('the chat view can be read, copied and followed', () => {
   })
   it("Claude's replies and code blocks have a Copy button", () => {
     expect(view).toContain('<CopyButton text={text}')
-    expect(view).toContain('copyText(b.text)')
+    expect(code).toContain('copyText(code)')
+    expect(code).toContain('aria-label="Copy the code"')
   })
   // 2026-11-29 reports: a path in a reply opens in Code, on the chat's cluster and from its folder
   it('a path in a reply is a link that opens it in Code', () => {
-    expect(view).toContain("p.kind === 'path'")
-    expect(view).toMatch(/onClick=\{\(e\) => \{ e\.preventDefault\(\); open\(p\.spot\) \}\}/)
+    expect(view).toContain('<MarkdownView text={text} look="chat" find={q} phone={phone} onSpot={open} />')
+    expect(page).toContain('onClick={go(() => onSpot(s))}')
     expect(view).toContain('opening.current = { cluster: tab.cluster, cwd: state.cwd, go, toast }')
     expect(view).toContain('openSpot(o.cluster, o.cwd, s, o.go')
   })
-  it('a path, code or link inside bold is drawn bold and still works', () => {
-    expect(view).toContain('p.bold ? <b key={j}>{piece(p, j)}</b> : piece(p, j)')
-  })
   it('a link opens in the browser the app uses for links, not inside the window', () => {
-    expect(view).toMatch(/onClick=\{\(e\) => \{ e\.preventDefault\(\); void openLink\(p\.url\) \}\}/)
+    expect(page).toContain("onClick={go(() => void (t.kind === 'web' ? openLink(t.url) : openSystem(t.url)))}")
   })
 })
 
@@ -140,10 +140,9 @@ describe('a long chat stays quick', () => {
     expect(view).toContain('}, (a, b) => a.rise === b.rise && sameItem(a.it, b.it))')
     expect(view).toContain('{shownItems.map((it) => <Row key={it.id} it={it} rise={rise(it.id)} />)}')
   })
-  it('a reply is read into blocks once per text', () => {
+  it('a reply is drawn again only when it changed', () => {
     expect(view).toContain('const Prose = memo(function Prose(')
-    expect(view).toContain('const parts = useMemo(() => blocks(text), [text])')
-    expect(view).not.toContain('{blocks(text).map(')
+    expect(page).toContain('export const MarkdownView = memo(MarkdownViewInner)')
   })
   it('the items are worked out again only when a read changed them, not for each key typed', () => {
     expect(view).toMatch(/const shownItems = useMemo\(\(\) => items\(state\.events, state\.cwd, given, state\.links\),\s+\[state\.events, state\.cwd, given, state\.links\]\)/)
@@ -165,7 +164,7 @@ describe('on the phone', () => {
   })
   it('nothing shows only on hover: Copy is under each reply and on each code block', () => {
     expect(view).toContain('{phone && copy}')
-    expect(view).toContain("? 'h-8 px-2.5 active:bg-pressed' : 'hidden px-2 py-0.5 group-hover/code:block hover:text-text'")
+    expect(code).toContain("? 'h-8 px-2.5 active:bg-pressed' : 'hidden px-2 py-0.5 group-hover/code:block hover:text-text'")
   })
   it('Stop sits beside Send, and Enter makes a new line (Send sends)', () => {
     expect(view).toContain('{screen?.busy && <button onClick={() => { sent.current = null; stop().catch(fail) }} aria-label={`Stop ${who}`}')

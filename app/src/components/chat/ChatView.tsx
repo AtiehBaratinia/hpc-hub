@@ -13,6 +13,7 @@ import { copyText } from '../app/clipboard'
 import { ContextMenu, type MenuItem } from '../files/ContextMenu'
 import { chatMenu } from './chatMenu'
 import { openLink } from '../app/openLink'
+import { MarkdownView } from '../markdown/MarkdownView'
 import { splitHits } from '../reader/hits'
 import { TextFind } from '../reader/TextFind'
 import { useToast } from '../useToast'
@@ -22,11 +23,10 @@ import type { Tab } from '../terminals/tabs'
 import { chatAgentOf, CHAT_AGENTS } from './agents'
 import { arrive, rises, type Arrivals } from './arrivals'
 import { isEcho, loadDraft, saveDraft, type Sent } from './draft'
-import { blocks, EFFORTS, gaveBack, hookBlocked, inline, isHookNote, items, MODELS, MODES, modelFamily, needsTerminal, sameItem, starting, toolHolds, type Item, type Mode, type Piece } from './model'
+import { EFFORTS, gaveBack, hookBlocked, isHookNote, items, MODELS, MODES, modelFamily, needsTerminal, sameItem, starting, toolHolds, type Item, type Mode } from './model'
 import { pend, pendingNote, pends, settle, type Pending } from './pending'
 import { openSpot } from './openSpot'
 import type { Spot } from './paths'
-import { TeX } from './TeX'
 import { useChat } from './useChat'
 import { useDictionary } from './dictionarySetting'
 import { WordCard, type WordPick } from './WordCard'
@@ -59,28 +59,6 @@ function Hl({ text }: { text: string }) {
     : part)}</>
 }
 
-/** **bold** and `code` in a line of text (always as text, never as HTML). */
-function Inline({ text }: { text: string }) {
-  const open = useContext(Open)
-  return <>{inline(text).map((p, j) => p.bold ? <b key={j}>{piece(p, j)}</b> : piece(p, j))}</>
-
-  function piece(p: Piece, j: number) {
-    return p.kind === 'path'
-    ? <a key={j} href="#" title={`Open ${p.spot.path} in Code`} data-spot={JSON.stringify(p.spot)}
-        onClick={(e) => { e.preventDefault(); open(p.spot) }}
-        className="text-accent-text decoration-1 underline-offset-2 hover:underline [overflow-wrap:anywhere]">
-        {p.code ? <code className="rounded bg-inset px-1 font-mono text-[13px]"><Hl text={p.text} /></code> : <Hl text={p.text} />}</a>
-    : p.kind === 'link'
-    ? <a key={j} href={p.url} title={p.url} data-url={p.url} onClick={(e) => { e.preventDefault(); void openLink(p.url) }}
-        className="text-accent-text underline decoration-1 underline-offset-2 hover:decoration-2 [overflow-wrap:anywhere]"><Hl text={p.text} /></a>
-    : p.kind === 'bold'
-    ? <b key={j}><Hl text={p.text} /></b>
-    : p.kind === 'math' ? <TeX key={j} tex={p.text} />
-    : p.kind === 'code' ? <code key={j} className="rounded bg-inset px-1 font-mono text-[13px]"><Hl text={p.text} /></code>
-      : <span key={j}><Hl text={p.text} /></span>
-  }
-}
-
 /** A small Copy button, shown when you point at what it copies (on a phone, always there, under the reply). */
 function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
   const toast = useToast()
@@ -95,36 +73,18 @@ function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) 
 }
 
 // memo: the chat is drawn again with every read (1.5 s) and every key typed in the box; a reply that didn't change
-// isn't read into blocks again
+// isn't read again. It is drawn as the Code page draws a Markdown file (tables, math, code in the editor's colors):
+// paths in it open in Code, links in the browser, what you look for is marked.
 const Prose = memo(function Prose({ text, rise }: { text: string; rise: string }) {
   const who = useContext(Who)
   const phone = useContext(Phone)
-  const parts = useMemo(() => blocks(text), [text])
+  const q = useContext(Find)
+  const open = useContext(Open)
   const copy = <CopyButton text={text} label={`Copy ${who}'s reply`} />
   return (
-    <div className={`group relative flex flex-col gap-2 ${phone ? '' : 'pr-16 '}leading-[1.6]${rise}`}>
+    <div className={`group relative flex flex-col ${phone ? '' : 'pr-16 '}${rise}`}>
       {!phone && copy}
-      {parts.map((b, i) => b.code
-        ? <div key={i} className="group/code relative">
-            <pre className="m-0 overflow-x-auto rounded-lg bg-inset px-3 py-2 font-mono text-[13px]"><Hl text={b.text} /></pre>
-            <button aria-label="Copy the code" title="Copy the code" onClick={() => void copyText(b.text)}
-              className={`absolute top-1.5 right-1.5 rounded-md border border-line-strong bg-window text-xs text-dim ${phone
-                ? 'h-8 px-2.5 active:bg-pressed' : 'hidden px-2 py-0.5 group-hover/code:block hover:text-text'}`}>Copy</button>
-          </div>
-        : b.table
-          ? <div key={i} className="overflow-x-auto rounded-lg border border-line">
-              <table className="w-full border-collapse text-sm">
-                <thead><tr>{b.table.head.map((c, j) => (
-                  <th key={j} className="border-b border-line bg-inset px-3 py-1.5 text-left font-semibold"><Inline text={c} /></th>))}</tr></thead>
-                <tbody>{b.table.rows.map((r, k) => (
-                  <tr key={k} className="border-b border-line last:border-b-0">{r.map((c, j) => (
-                    <td key={j} className="px-3 py-1.5 align-top"><Inline text={c} /></td>))}</tr>))}</tbody>
-              </table>
-            </div>
-          : b.math ? <TeX key={i} tex={b.text} display />
-          : b.heading
-            ? <div key={i} className={`font-semibold ${b.heading <= 2 ? 'text-base' : 'text-sm'} mt-1`}><Inline text={b.text} /></div>
-            : <p key={i} className="m-0 whitespace-pre-wrap"><Inline text={b.text} /></p>)}
+      <MarkdownView text={text} look="chat" find={q} phone={phone} onSpot={open} />
       {phone && copy}
     </div>
   )

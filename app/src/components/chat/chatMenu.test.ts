@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { chatMenu } from './chatMenu'
+import page from '../markdown/MarkdownView.tsx?raw'
 import view from './ChatView.tsx?raw'
 
 const acts = () => ({ copy: vi.fn(), open: vi.fn(), link: vi.fn() })
@@ -28,8 +29,8 @@ describe("the chat's right-click menu", () => {
     expect(chatMenu(null, '', '   ', acts())).toEqual([])  // nothing to offer: nothing shows
   })
   it('the paths and links carry what the menu needs, and the view uses it', () => {
-    expect(view).toContain('data-spot={JSON.stringify(p.spot)}')
-    expect(view).toContain('data-url={p.url}')
+    expect(page).toContain('data-spot={spot}')
+    expect(page).toContain('data-url={t.url}')
     expect(view).toContain('chatMenu(')
   })
 })

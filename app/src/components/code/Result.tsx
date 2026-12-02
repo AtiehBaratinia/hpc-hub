@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 
 import { cancelAsk, isRunning, loadResult, markSeen, useAsks } from './ask'
 import { SECONDARY } from './buttons'
-import { Markdown } from './Markdown'
+import { MarkdownView } from '../markdown/MarkdownView'
 import { ProposedFileView } from './ProposedFile'
 
 type Props = {
@@ -52,7 +52,7 @@ export function Result({ askId, languageFor, onKeepTalking, onOpenFile }: Props)
 
   return (
     <div className="flex flex-col gap-5">
-      {result.answer.trim() && <Markdown text={result.answer} />}
+      {result.answer.trim() && <MarkdownView text={result.answer} look="chat" />}
       {result.files.map((f) => (
         <ProposedFileView key={f.path} cluster={ask.cluster} file={f} agent={ask.status.agent}
           languageFor={languageFor} onOpenFile={onOpenFile} />
