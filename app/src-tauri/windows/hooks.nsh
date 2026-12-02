@@ -14,3 +14,15 @@
   Pop $0
   Pop $0
 !macroend
+
+; After the files are in place: Windows keeps the old icon for HPC Hub's shortcuts and taskbar pin in its icon cache
+; after an update (2026-12-01, the owner: "the icon in Windows still shows the previous one", after the five-petal
+; logo). Tell the shell icons changed (SHCNE_ASSOCCHANGED), and refresh the cache as Windows 10 and 11 do
+; (ie4uinit -show); either one failing changes nothing else.
+!macro NSIS_HOOK_POSTINSTALL
+  Push $0
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+  nsExec::Exec `"$SYSDIR\ie4uinit.exe" -show`
+  Pop $0
+  Pop $0
+!macroend

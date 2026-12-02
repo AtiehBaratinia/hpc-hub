@@ -16,14 +16,19 @@ def hook() -> str:
     return path.read_text(encoding="utf-8")
 
 
-def test_the_installer_runs_the_hook_before_copying():
+def macro(name: str) -> str:
     text = hook()
-    assert "!macro NSIS_HOOK_PREINSTALL" in text and "!macroend" in text
+    start = text.index(f"!macro {name}")
+    return text[start:text.index("!macroend", start)]
+
+
+def test_the_installer_runs_the_hook_before_copying():
+    text = macro("NSIS_HOOK_PREINSTALL")
     assert text.count("Push $0") == 1 and text.count("Pop $0") == 2  # nsExec's answer, then $0 as it was
 
 
 def test_it_stops_the_backend_and_openconnect_from_the_install_folder_only():
-    text = hook()
+    text = macro("NSIS_HOOK_PREINSTALL")
     assert "'hpc-hub-backend.exe', 'openconnect.exe'" in text
     assert "ExecutablePath.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase)" in text
     assert "Stop-Process -Id $$x.ProcessId -Force" in text and "Wait-Process" in text
@@ -32,8 +37,16 @@ def test_it_stops_the_backend_and_openconnect_from_the_install_folder_only():
 
 
 def test_the_folder_goes_through_the_environment_never_the_command():
-    text = hook()
+    text = macro("NSIS_HOOK_PREINSTALL")
     assert 'SetEnvironmentVariable(t "HPCHUB_INSTDIR", t "$INSTDIR")' in text
     command = text[text.index("nsExec::Exec"):]
     command = command[:command.index("\n")]
     assert "$INSTDIR" not in command and "$$env:HPCHUB_INSTDIR" in command
+
+
+def test_after_installing_windows_refreshes_its_icon_cache():
+    # 2026-12-01: the old icon stayed on the shortcuts and the taskbar pin after the new logo came
+    text = macro("NSIS_HOOK_POSTINSTALL")
+    assert "shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)" in text  # SHCNE_ASSOCCHANGED
+    assert '"$SYSDIR\\ie4uinit.exe" -show' in text
+    assert text.count("Push $0") == 1 and text.count("Pop $0") == 2
