@@ -1,5 +1,5 @@
 import { t } from '../../i18n'
-import { cores } from '../../types/clusters'
+import { cores, memoryGb } from '../../types/clusters'
 import type { Compute, ScheduleStatus } from '../../types/schedules'
 import { gpuAmount } from '../clusters/gpus'
 
@@ -26,7 +26,7 @@ export function status(st: ScheduleStatus): { kind: Kind; label: string; note: s
 }
 
 export function computeText(c: Compute): string {
-  return [c.cpus ? cores(c.cpus) : '', c.mem_gb ? `${c.mem_gb} GB` : '',
+  return [c.cpus ? cores(c.cpus) : '', c.mem_gb ? memoryGb(c.mem_gb) : '',
     c.gpus ? gpuAmount(c.gpus, c.gpu_type) : ''].filter(Boolean).join(' · ')
 }
 

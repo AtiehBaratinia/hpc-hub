@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass, field
 
+from .text import t, tn
+
 LATEX_ENGINES = ["pdf", "xelatex", "lualatex"]
 VPN_PROTOCOLS = ["anyconnect", "gp", "nc", "pulse", "f5", "fortinet", "array"]
 CHROME_WINDOW = "hpc-hub:chrome-window"  # vpn.browser: sign in in HPC Hub's own Chrome window (chrome_window.py)
@@ -21,12 +23,18 @@ class VpnSettings:
     browser: str = ""  # where the web sign-in happens: "" = the app's own window, CHROME_WINDOW = our Chrome window
 
 
-def short_time(t: str) -> str:
+def short_time(slurm: str) -> str:
     """"4 h", "30 min", "1 d 12 h" for Slurm's "04:00:00", "00:30:00", "1-12:00:00"."""
-    days, _, hms = t.rpartition("-")
+    days, _, hms = slurm.rpartition("-")
     h, m = ((int(x) if x.isdigit() else 0) for x in (hms.split(":") + ["0", "0"])[:2])
     d = int(days) if days.isdigit() else 0
-    return " ".join(p for p in (f"{d} d" if d else "", f"{h} h" if h else "", f"{m} min" if m else "") if p) or t
+    parts = [t(f"backend.compute.shortTime.{unit}", n=n) for unit, n in (("days", d), ("hours", h), ("minutes", m))
+             if n]
+    if len(parts) == 3:
+        return t("backend.compute.duration.three", a=parts[0], b=parts[1], c=parts[2])
+    if len(parts) == 2:
+        return t("backend.compute.duration.two", a=parts[0], b=parts[1])
+    return parts[0] if parts else slurm
 
 
 @dataclass
@@ -42,13 +50,15 @@ class ComputeProfile:
     extra_args: str = ""
 
     def summary(self) -> str:
-        """"4 cores · 16 GB · 4 h": the size, not the queue."""
-        parts = [f"{self.cpus} core{'' if self.cpus == 1 else 's'}", f"{self.mem_gb} GB", short_time(self.time)]
-        if self.gpus:
-            from ..compute.gpus import describe
-            name = describe(self.gpu_type)[0] if self.gpu_type else "GPU"
-            parts.append(name if self.gpus == 1 and self.gpu_type else f"{self.gpus} × {name}")
-        return " · ".join(parts)
+        """"4 cores · 16 GB · 4 h": the size, not the queue. A Text, so the app shows it in its language."""
+        parts = {"cores": tn("backend.compute.cores", self.cpus),
+                 "memory": t("backend.compute.memoryGb", gb=self.mem_gb), "time": short_time(self.time)}
+        if not self.gpus:
+            return t("backend.compute.size", **parts)
+        from ..compute.gpus import describe
+        name = describe(self.gpu_type)[0] if self.gpu_type else "GPU"
+        gpu = name if self.gpus == 1 and self.gpu_type else t("backend.compute.gpuCount", n=self.gpus, name=name)
+        return t("backend.compute.sizeGpu", gpu=gpu, **parts)
 
 
 TUNNEL = "code tunnel --accept-server-license-terms"

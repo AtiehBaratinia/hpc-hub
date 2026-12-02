@@ -6731,7 +6731,21 @@
         "termOver": "its term ({term}) is over",
         "mayHaveEnded": "it may have ended",
         "refused": "Your course group {account} can't run jobs: {why}. Pick another group, or hide this one under Group to bill in Get one."
-      }
+      },
+      "size": "{cores} · {memory} · {time}",
+      "sizeGpu": "{cores} · {memory} · {time} · {gpu}",
+      "cores": {
+        "one": "{n} core",
+        "other": "{n} cores"
+      },
+      "memoryGb": "{gb} GB",
+      "shortTime": {
+        "days": "{n} d",
+        "hours": "{n} h",
+        "minutes": "{n} min"
+      },
+      "gpuCount": "{n} × {name}",
+      "gpuSlice": "{name} {gb} GB slice"
     },
     "jobs": {
       "reason": {

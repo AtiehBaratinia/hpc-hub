@@ -160,3 +160,17 @@ def test_the_new_words_follow_the_wording_rules():
     for area in areas:
         for s in every(words[area]):
             assert not re.search("[–—]", s) and s == s.strip() and "  " not in s, s
+
+
+def test_a_node_size_is_said_by_parts_each_by_key():
+    """ComputeProfile.summary() ("4 cores · 16 GB · 4 h") is the card's line while a node is asked for."""
+    size = ComputeProfile(cpus=1, mem_gb=16, time="1-12:30:00")
+    got = said(size.summary())
+    assert size.summary() == "1 core · 16 GB · 1 d 12 h 30 min"  # as before
+    assert got["$t"] == "backend.compute.size"
+    assert got["v"]["cores"] == {"$t": "backend.compute.cores", "en": "1 core", "v": {}, "n": 1}
+    assert got["v"]["memory"]["$t"] == "backend.compute.memoryGb" and got["v"]["memory"]["v"] == {"gb": 16}
+    assert got["v"]["time"]["$t"] == "backend.compute.duration.three"
+    gpu = said(ComputeProfile(gpus=2, gpu_type="h100").summary())
+    assert gpu["$t"] == "backend.compute.sizeGpu" and gpu["v"]["gpu"]["$t"] == "backend.compute.gpuCount"
+    assert ComputeProfile(time="x").summary() == "2 cores · 16 GB · x"  # a time it can't read, as it is

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
+import { en, setLanguage } from '../i18n'
 import { cores, gpuText, summary, type Profile } from './clusters'
 
 const size: Profile = { cpus: 4, mem_gb: 16, time: '04:00:00', partition: 'general' }
@@ -24,4 +25,16 @@ describe('gpuText', () => {
 describe('cores', () => {
   it('says one core', () => expect(cores(1)).toBe('1 core'))
   it('says many cores', () => expect(cores('8')).toBe('8 cores'))
+  it('writes the number as it is', () => expect(cores(1200)).toBe('1200 cores'))
+})
+
+describe('in another language', () => {
+  afterEach(() => setLanguage('en', en))
+  it('the size comes in its words, the dots kept as the language puts them', () => {
+    setLanguage('xx', { backend: { compute: { cores: { one: '{n} Kern', other: '{n} Kerne' },
+      shortTime: { hours: '{n} Std.' }, size: '{memory}, {cores}, {time}' } } })
+    expect(summary(size)).toBe('16 GB, 4 Kerne, 4 Std.')
+    expect(cores(1)).toBe('1 Kern')
+    expect(gpuText({ ...size, gpus: 1, gpu_type: 'a100_10g' })).toBe('A100 10 GB slice')
+  })
 })

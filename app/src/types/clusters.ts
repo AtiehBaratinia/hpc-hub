@@ -1,4 +1,4 @@
-import { t, type TextKey } from '../i18n'
+import { t, tn, type TextKey } from '../i18n'
 
 export type Profile = {
   cpus: number
@@ -198,26 +198,35 @@ export type KeyTest = {
   reason?: 'ok' | 'not_yet' | 'no_vpn' | 'unreachable' | 'host_key' | 'unfinished' | 'no_ssh'; last?: string
 }
 
-/** "4 h", "30 min", "1 d 12 h" for Slurm's "04:00:00", "00:30:00", "1-12:00:00". */
-function shortTime(t: string) {
-  const [d, hms] = t.includes('-') ? t.split('-') : ['0', t]
+/** "4 h", "30 min", "1 d 12 h" for Slurm's "04:00:00", "00:30:00", "1-12:00:00" (the backend's words for it too,
+ * hpc_hub/core/cluster_settings.py). */
+export function shortTime(slurm: string) {
+  const [d, hms] = slurm.includes('-') ? slurm.split('-') : ['0', slurm]
   const [h = 0, m = 0] = hms.split(':').map((x) => Number(x) || 0)
-  const parts = [Number(d) ? `${Number(d)} d` : '', h ? `${h} h` : '', m ? `${m} min` : '']
-  return parts.filter(Boolean).join(' ') || t
+  const parts = ([['days', Number(d)], ['hours', h], ['minutes', m]] as const).filter(([, n]) => n)
+    .map(([unit, n]) => t(`backend.compute.shortTime.${unit}`, { n }))
+  return parts.length === 3 ? t('backend.compute.duration.three', { a: parts[0], b: parts[1], c: parts[2] })
+    : parts.length === 2 ? t('backend.compute.duration.two', { a: parts[0], b: parts[1] }) : parts[0] ?? slurm
 }
 
 /** "A100 10 GB slice", "2 × H100", "GPU", or '' without one (the full names come from components/clusters/gpus.ts). */
 export function gpuText(p: Profile) {
   if (!p.gpus) return ''
-  const name = (p.gpu_type || 'GPU').replace(/_(\d+)g$/, ' $1 GB slice').replace(/_/g, ' ').toUpperCase()
-    .replace(' GB SLICE', ' GB slice')
-  return p.gpus > 1 ? `${p.gpus} × ${name}` : name
+  const slice = /^(.*)_(\d+)g$/.exec(p.gpu_type || '')
+  const base = (slice ? slice[1] : p.gpu_type || 'GPU').replace(/_/g, ' ').toUpperCase()
+  const name = slice ? t('backend.compute.gpuSlice', { name: base, gb: slice[2] }) : base
+  return p.gpus > 1 ? t('backend.compute.gpuCount', { n: p.gpus, name }) : name
 }
 
 /** "1 core", "4 cores". */
-export const cores = (n: number | string) => `${n} core${Number(n) === 1 ? '' : 's'}`
+export const cores = (n: number | string) => tn('backend.compute.cores', Number(n), { n: String(n) })
+
+/** "16 GB" */
+export const memoryGb = (gb: number | string) => t('backend.compute.memoryGb', { gb })
 
 /** "4 cores · 16 GB · 4 h · A100" */
 export function summary(p: Profile) {
-  return [cores(p.cpus), `${p.mem_gb} GB`, shortTime(p.time), gpuText(p)].filter(Boolean).join(' · ')
+  const parts = { cores: cores(p.cpus), memory: memoryGb(p.mem_gb), time: shortTime(p.time) }
+  const gpu = gpuText(p)
+  return gpu ? t('backend.compute.sizeGpu', { ...parts, gpu }) : t('backend.compute.size', parts)
 }
