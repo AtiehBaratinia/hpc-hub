@@ -1,6 +1,7 @@
 import { ArrowUp, FolderPlus, House, PanelRight, RefreshCw, Upload } from 'lucide-react'
 import { useState } from 'react'
 
+import { t, tn } from '../../i18n'
 import type { Place } from '../../types/files'
 import { Segments } from '../e/Segments'
 import { IconButton } from '../ui/IconButton'
@@ -34,12 +35,12 @@ export function PathBar(p: Props) {
   return (
     <div className="shrink-0 border-b border-line bg-window">
       <div className="flex items-center gap-1 px-2 pt-2">
-        <IconButton icon={ArrowUp} label="Up" onClick={p.onUp} />
-        <IconButton icon={House} label="Home" onClick={() => p.onGo('')} />
-        <IconButton icon={RefreshCw} label="Refresh" onClick={p.onRefresh} />
+        <IconButton icon={ArrowUp} label={t('code.files.pathBar.up')} onClick={p.onUp} />
+        <IconButton icon={House} label={t('code.files.pathBar.home')} onClick={() => p.onGo('')} />
+        <IconButton icon={RefreshCw} label={t('common.refresh')} onClick={p.onRefresh} />
         <div className="relative mx-1 min-w-0 flex-1">
           <input value={text} onChange={(e) => setText(e.target.value)} disabled={!p.connected}
-            placeholder="/path" spellCheck={false} aria-label="Path"
+            placeholder="/path" spellCheck={false} aria-label={t('code.files.pathBar.path')}
             onKeyDown={(e) => {
               if (e.key === 'Enter') p.onGo(text.trim())
               if (e.key === 'Escape') { setText(p.path); e.currentTarget.blur() }
@@ -48,9 +49,9 @@ export function PathBar(p: Props) {
               focus:ring-1 focus:ring-accent disabled:opacity-50" />
           {p.loading && <span className="absolute right-2.5 top-1/2 -translate-y-1/2"><Spinner size={16} /></span>}
         </div>
-        <IconButton icon={FolderPlus} label="New folder" onClick={p.onNewFolder} />
-        <IconButton icon={Upload} label="Upload files here" onClick={p.onUpload} />
-        <button onClick={p.onPreview} aria-label="Preview" title="Preview a file when you select it"
+        <IconButton icon={FolderPlus} label={t('code.files.pathBar.newFolder')} onClick={p.onNewFolder} />
+        <IconButton icon={Upload} label={t('code.files.pathBar.upload')} onClick={p.onUpload} />
+        <button onClick={p.onPreview} aria-label={t('code.files.pathBar.preview')} title={t('code.files.pathBar.previewTitle')}
           aria-pressed={p.preview}
           className={`grid size-9 place-items-center rounded-md ${p.preview ? 'bg-selected text-text'
             : 'text-dim hover:bg-hover hover:text-text'}`}>
@@ -59,10 +60,11 @@ export function PathBar(p: Props) {
       </div>
       {p.connected ? <div className="flex min-h-12 items-center gap-2 px-3 py-2">
         {p.places.length > 0 && <div className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none]">
-          <div className="w-max"><Segments label="Places" value={here?.path ?? ''} fit onChange={(path) => p.onGo(path)}
+          <div className="w-max"><Segments label={t('code.files.pathBar.places')} value={here?.path ?? ''} fit
+            onChange={(path) => p.onGo(path)}
             options={p.places.map((pl) => [pl.path, pl.label] as const)} /></div></div>}
         <span className="ml-auto shrink-0 pl-2 text-sm text-dim">
-          {p.count === null ? '' : p.count === 1 ? '1 item' : `${p.count} items`}
+          {p.count === null ? '' : tn('code.files.items', p.count)}
         </span>
       </div> : <div className="h-2" />}
     </div>

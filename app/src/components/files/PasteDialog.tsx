@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import { t, type TextKey } from '../../i18n'
 import { call } from '../../rpc'
 import type { Clip, CopyPlan } from '../../types/files'
 import { EDialog } from '../e/EDialog'
@@ -12,11 +13,7 @@ import { size } from './format'
 const BIG = 5 * 1000 ** 3  // past this, Globus (cluster to cluster) beats streaming through the laptop
 
 export type How = 'laptop' | 'globus'
-const HOWS = [['laptop', 'Through this laptop'], ['globus', 'Globus']] as const
-const HOW_NOTE: Record<How, string> = {
-  laptop: 'Keep HPC Hub open and this computer awake until done.',
-  globus: 'Cluster to cluster, keeps going with the app closed.',
-}
+const HOW_NOTE: Record<How, TextKey> = { laptop: 'code.files.paste.laptopNote', globus: 'code.files.paste.globusNote' }
 
 export function PasteDialog({ clip, dstName, dstDir, onGo, onClose }:
   { clip: Clip; dstName: string; dstDir: string; onGo: (skip: string[], how: How, total: number) => void;
@@ -45,24 +42,24 @@ export function PasteDialog({ clip, dstName, dstDir, onGo, onClose }:
   const ready = !clip.folder || plan !== null || error !== ''
 
   return (
-    <EDialog title={`Copy ${clip.name} to ${dstName}`} onClose={onClose} width={540}
-      actions={<MainButton disabled={!ready} onClick={() => { onClose(); onGo([...left], how, total) }}>Copy
-      </MainButton>}>
+    <EDialog title={t('code.files.paste.title', { name: clip.name, cluster: dstName })} onClose={onClose} width={540}
+      actions={<MainButton disabled={!ready} onClick={() => { onClose(); onGo([...left], how, total) }}>
+        {t('common.copy')}</MainButton>}>
       <div className="px-5 text-sm text-dim">
-        <p className="truncate" title={clip.path}>From {clip.clusterName}: {clip.path}</p>
-        <p className="truncate" title={dstDir}>Into {dstName}: {dstDir}</p>
+        <p className="truncate" title={clip.path}>{t('code.files.paste.from', { cluster: clip.clusterName, path: clip.path })}</p>
+        <p className="truncate" title={dstDir}>{t('code.files.paste.into', { cluster: dstName, path: dstDir })}</p>
       </div>
 
       {clip.folder && (
-        <Section title="What to copy" note={<>
-          {error ? `Could not measure it: ${error}` : !plan ? 'Measuring sizes…'
-            : `${size(total)} will be copied. Untick what to leave behind.`}
-          {total > BIG && how === 'laptop' && ' That is big. Globus copies it cluster to cluster, much faster.'}
+        <Section title={t('code.files.paste.what')} note={<>
+          {error ? t('code.files.paste.couldNotMeasure', { error }) : !plan ? t('code.files.paste.measuring')
+            : t('code.files.paste.willCopy', { size: size(total) })}
+          {total > BIG && how === 'laptop' && <> {t('code.files.paste.big')}</>}
         </>}>
           <div className="max-h-[280px] overflow-auto">
             {!plan && !error && <div className="grid h-12 place-items-center border-b border-line"><Spinner /></div>}
             {plan && !plan.sizes.length && <p className="border-b border-line px-5 py-3 text-dim">
-              The folder is empty.</p>}
+              {t('code.files.paste.empty')}</p>}
             {plan?.sizes.map((s) => (
               <label key={s.name} className="flex min-h-11 items-center gap-3 border-b border-line px-5 hover:bg-hover">
                 <input type="checkbox" checked={!left.has(s.name)} onChange={() => flip(s.name)}
@@ -76,9 +73,10 @@ export function PasteDialog({ clip, dstName, dstDir, onGo, onClose }:
       )}
 
       <section className="px-5 pt-5">
-        <h3 className="pb-1.5 text-xs font-semibold tracking-wide text-dim uppercase">How</h3>
-        <Segments label="How" value={how} onChange={setHow} options={HOWS} />
-        <p className="pt-2 text-sm text-dim">{HOW_NOTE[how]}</p>
+        <h3 className="pb-1.5 text-xs font-semibold tracking-wide text-dim uppercase">{t('code.files.paste.how')}</h3>
+        <Segments label={t('code.files.paste.how')} value={how} onChange={setHow}
+          options={[['laptop', t('code.files.paste.laptop')], ['globus', 'Globus']] as const} />
+        <p className="pt-2 text-sm text-dim">{t(HOW_NOTE[how])}</p>
       </section>
     </EDialog>
   )

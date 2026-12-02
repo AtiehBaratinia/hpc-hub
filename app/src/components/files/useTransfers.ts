@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { useEvent } from '../../hooks'
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Transfer } from '../../types/files'
 import { useToast } from '../useToast'
@@ -12,21 +13,22 @@ export function useTransfers(onFinished: (t: Transfer) => void) {
 
   useEffect(() => {
     call<Transfer[]>('files.transfers').then((all) => {
-      all.forEach((t) => known.current.set(t.id, t.finished))
-      setItems((now) => [...now, ...all.filter((t) => !now.some((x) => x.id === t.id))])
+      all.forEach((x) => known.current.set(x.id, x.finished))
+      setItems((now) => [...now, ...all.filter((a) => !now.some((x) => x.id === a.id))])
     }).catch(() => {})
   }, [])
 
-  useEvent<Transfer>('transfer', (t) => {
-    const was = known.current.get(t.id)
-    known.current.set(t.id, t.finished)
-    setItems((now) => now.some((x) => x.id === t.id) ? now.map((x) => x.id === t.id ? t : x) : [t, ...now])
-    if (t.finished && !was) onFinished(t)
+  useEvent<Transfer>('transfer', (got) => {
+    const was = known.current.get(got.id)
+    known.current.set(got.id, got.finished)
+    setItems((now) => now.some((x) => x.id === got.id) ? now.map((x) => x.id === got.id ? got : x) : [got, ...now])
+    if (got.finished && !was) onFinished(got)
   })
 
-  const x = (t: Transfer) => {
-    if (t.finished) setItems((now) => now.filter((i) => i.id !== t.id))
-    call('files.cancel_transfer', { id: t.id }).catch((e: Error) => toast(`Cancel failed: ${e.message}`))
+  const x = (it: Transfer) => {
+    if (it.finished) setItems((now) => now.filter((i) => i.id !== it.id))
+    call('files.cancel_transfer', { id: it.id })
+      .catch((e: Error) => toast(t('code.files.transfer.cancelFailed', { error: e.message })))
   }
   return { items, x }
 }

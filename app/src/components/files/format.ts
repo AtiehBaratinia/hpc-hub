@@ -1,3 +1,4 @@
+import { tn } from '../../i18n'
 import type { Entry, Sort } from '../../types/files'
 
 const ARCHIVES = ['.zip', '.tar.gz', '.tgz', '.tar', '.tar.bz2', '.tar.xz']
@@ -44,7 +45,7 @@ export const isArchive = (e: Entry) => !isDir(e) && ARCHIVES.includes(ext(e.name
 
 /** 12 bytes, 2 kB, 1.2 MB: powers of 1000, no ".0". */
 export function size(n: number): string {
-  if (n < 1000) return `${n} byte${n === 1 ? '' : 's'}`
+  if (n < 1000) return tn('code.files.bytes', n)
   const units = ['kB', 'MB', 'GB', 'TB', 'PB']
   let v = n / 1000, u = 0
   while (v >= 1000 && u < units.length - 1) { v /= 1000; u++ }

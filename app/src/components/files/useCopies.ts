@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Clip, Entry, Transfer } from '../../types/files'
 import { useToast } from '../useToast'
@@ -32,10 +33,10 @@ export function useCopies({ cluster, here, path, connected, refresh }: {
   const download = (es: Entry[]) => (es.length === 1 ? local.download(join(path, es[0].name))
     : local.downloadAll(es.map((e) => join(path, e.name))))
 
-  const transfers = useTransfers((t: Transfer) => {
-    if (!local.finished(t)) toast(finishedMessage(t))
-    const d = dests.current.get(t.id)
-    if (!t.error && d && d.cluster === memory.cluster && d.dir === memory.paths[d.cluster]) refresh()
+  const transfers = useTransfers((x: Transfer) => {
+    if (!local.finished(x)) toast(finishedMessage(x))
+    const d = dests.current.get(x.id)
+    if (!x.error && d && d.cluster === memory.cluster && d.dir === memory.paths[d.cluster]) refresh()
   })
 
   const start = (c: Clip, skip: string[], how: How, total: number) => {
@@ -43,7 +44,7 @@ export function useCopies({ cluster, here, path, connected, refresh }: {
     call<{ id: string }>('files.copy', { src_cluster: c.cluster, src_path: c.path, dst_cluster: cluster,
       dst_dir: path, skip, how, folder: c.folder, total })
       .then(({ id }) => { dests.current.set(id, into); toast(startedMessage(c.cluster === cluster, how, c.name)) })
-      .catch((e: Error) => toast(`Could not start: ${e.message}`))
+      .catch((e: Error) => toast(t('code.files.ops.couldNotStart', { error: e.message })))
   }
 
   return { local, upload, uploadPaths, download, transfers, start }

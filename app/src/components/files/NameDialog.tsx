@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { t } from '../../i18n'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { FIELD } from '../ui/field'
@@ -12,7 +13,7 @@ export function NameDialog({ title, action, initial = '', onDone, onClose }:
   return (
     <Dialog title={title} onClose={onClose} width={400}
       actions={<>
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{t('common.cancel')}</Button>
         <Button kind="primary" disabled={!ok} onClick={go}>{action}</Button>
       </>}>
       <input autoFocus value={name} onChange={(e) => setName(e.target.value)}
@@ -22,7 +23,7 @@ export function NameDialog({ title, action, initial = '', onDone, onClose }:
           e.target.setSelectionRange(0, dot > 0 ? dot : initial.length)
         }}
         className={`${FIELD} h-10 w-full`} />
-      {name.includes('/') && <p className="mt-2 text-sm text-bad">A name can't have / in it.</p>}
+      {name.includes('/') && <p className="mt-2 text-sm text-bad">{t('code.files.name.noSlash')}</p>}
     </Dialog>
   )
 }

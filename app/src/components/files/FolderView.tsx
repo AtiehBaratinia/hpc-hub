@@ -1,6 +1,7 @@
 import { FolderOpen, FolderX } from 'lucide-react'
 import type { ComponentProps } from 'react'
 
+import { t } from '../../i18n'
 import type { Cluster, Session } from '../../types/clusters'
 import type { Listing } from '../../types/files'
 import { NotConnected } from '../clusters/NotConnected'
@@ -14,13 +15,13 @@ export function FolderView({ cluster, session, listing, error, ...table }: {
 } & ComponentProps<typeof FileTable>) {
   if (!session?.connected) return <NotConnected cluster={cluster} session={session} what="files" />
   if (!listing) {
-    return error ? <EmptyState icon={FolderX} title="Could not open folder" text={error} report />
+    return error ? <EmptyState icon={FolderX} title={t('code.files.folder.couldNotOpen')} text={error} report />
       : <div className="grid h-full place-items-center"><Spinner size={24} /></div>
   }
   if (!table.entries.length) {
     return <div className="h-full"
       onContextMenu={(ev) => { ev.preventDefault(); table.onMenu(null, ev.clientX, ev.clientY) }}>
-      <EmptyState icon={FolderOpen} title="Empty folder" /></div>
+      <EmptyState icon={FolderOpen} title={t('code.files.folder.empty')} /></div>
   }
   return <FileTable {...table} />
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Cluster } from '../../types/clusters'
 import type { Listing, Place } from '../../types/files'
@@ -36,7 +37,7 @@ export function useListing(cluster: string, connected: boolean, clusters: Cluste
       })
       .catch((e: Error) => {
         if (n !== asked.current) return
-        toast(`${clusters?.find((c) => c.id === cluster)?.name ?? cluster}: ${e.message}`)
+        toast(t('code.files.listError', { cluster: clusters?.find((c) => c.id === cluster)?.name ?? cluster, error: e.message }))
         if (!shown.current) setError(e.message)
       })
       .finally(() => n === asked.current && setLoading(false))

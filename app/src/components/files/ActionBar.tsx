@@ -1,5 +1,6 @@
 import { Copy, Download, FileArchive, FolderInput, FolderOpen, Package, Pencil, Trash2 } from 'lucide-react'
 
+import { t, tn } from '../../i18n'
 import type { Entry } from '../../types/files'
 import { FlatButton } from './FlatButton'
 import { isArchive } from './format'
@@ -13,17 +14,18 @@ export function ActionBar({ picked, onAction }: { picked: Entry[]; onAction: (a:
   const archive = one !== null && isArchive(one)
   return (
     <div className="flex h-12 shrink-0 items-center gap-1 border-t border-line bg-window px-2">
-      <FlatButton icon={FolderOpen} label="Open" disabled={!one} onClick={() => onAction('open')} />
-      <FlatButton icon={Download} label="Download" disabled={none} onClick={() => onAction('download')} />
-      <FlatButton icon={Pencil} label="Rename" disabled={!one} onClick={() => onAction('rename')} />
-      <FlatButton icon={archive ? Package : FileArchive} label={archive ? 'Extract here' : 'Zip on the cluster'}
+      <FlatButton icon={FolderOpen} label={t('common.open')} disabled={!one} onClick={() => onAction('open')} />
+      <FlatButton icon={Download} label={t('code.files.actions.download')} disabled={none} onClick={() => onAction('download')} />
+      <FlatButton icon={Pencil} label={t('common.rename')} disabled={!one} onClick={() => onAction('rename')} />
+      <FlatButton icon={archive ? Package : FileArchive}
+        label={archive ? t('code.files.actions.extract') : t('code.files.actions.zip')}
         disabled={!one} onClick={() => onAction('zip')} />
-      <FlatButton icon={Trash2} label="Delete" disabled={none} danger onClick={() => onAction('delete')} />
+      <FlatButton icon={Trash2} label={t('common.delete')} disabled={none} danger onClick={() => onAction('delete')} />
       <span className="min-w-0 flex-1 truncate px-2 text-sm text-dim">
-        {one ? one.name : none ? '' : `${picked.length} selected`}</span>
-      <Pill icon={FolderInput} label="Move" disabled={none} title="Move, then paste it in another folder (Ctrl+X)"
+        {one ? one.name : none ? '' : tn('code.files.actions.selected', picked.length)}</span>
+      <Pill icon={FolderInput} label={t('code.files.actions.move')} disabled={none} title={t('code.files.actions.moveTitle')}
         onClick={() => onAction('move')} />
-      <Pill icon={Copy} label="Copy" disabled={none} title="Copy, then paste it on any cluster (Ctrl+C)"
+      <Pill icon={Copy} label={t('common.copy')} disabled={none} title={t('code.files.actions.copyTitle')}
         onClick={() => onAction('copy')} />
     </div>
   )

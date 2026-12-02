@@ -28,6 +28,7 @@ import { isMarkdown } from '../components/markdown/viewMode'
 import { useTools } from '../components/tools/useTools'
 import { Spinner } from '../components/ui/Spinner'
 import { useToast } from '../components/useToast'
+import { t, tn } from '../i18n'
 import { useGo, usePageParams } from '../nav'
 import { call } from '../rpc'
 import type { Entry, Sort } from '../types/files'
@@ -62,15 +63,16 @@ export function Files() {
 
   const refresh = () => go(path)
   const done = (msg: string) => () => { toast(msg); refresh() }
-  const failed = (e: Error) => toast(`Failed: ${e.message}`)
+  const failed = (e: Error) => toast(t('code.files.ops.failed', { error: e.message }))
 
   const { local, upload, uploadPaths, download, transfers, start } =
     useCopies({ cluster, here, path, connected, refresh })
   const moveInto = (paths: string[], folder: string) => {
-    const what = paths.length === 1 ? paths[0].split('/').pop() : `${paths.length} items`
+    const what = paths.length === 1 ? paths[0].split('/').pop() ?? '' : tn('code.files.items', paths.length)
     call<string[]>('files.move', { cluster, paths, folder })
       .then((why) => {
-        toast(why.length ? `Not moved: ${why.join('; ')}` : `Moved ${what} to ${folder.split('/').pop() || folder}`)
+        toast(why.length ? t('code.files.ops.notMoved', { why: why.join('; ') })
+          : t('code.files.ops.moved', { what, dir: folder.split('/').pop() || folder }))
         refresh()
       })
       .catch(failed)
@@ -80,7 +82,7 @@ export function Files() {
 
   /** Paste: files copied on this computer upload here; otherwise what Copy or Move put aside comes here. */
   const pasteAny = async () => {
-    if (!connected || !path) { toast('Open a folder to paste into first'); return }
+    if (!connected || !path) { toast(t('code.files.ops.openFolderFirst')); return }
     let found: string[] = []
     try {
       found = inTauri ? await call<string[]>('files.copied_here') : []
@@ -89,7 +91,7 @@ export function Files() {
     }
     if (found.length) uploadPaths(found)
     else if (held) paste()
-    else toast('Nothing to paste. Copy files on this computer, or Copy or Move files here, first')
+    else toast(t('code.files.page.nothingToPaste'))
   }
   const pasteRef = useRef(pasteAny)
   pasteRef.current = pasteAny
@@ -97,8 +99,8 @@ export function Files() {
   useEffect(() => {  // Ctrl+V (⌘V) anywhere on the page but in a text box
     const onKey = (ev: KeyboardEvent) => {
       if (!(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== 'v' || ev.shiftKey || ev.altKey) return
-      const t = ev.target as HTMLElement | null
-      if (t?.closest('input, textarea, [contenteditable="true"], [role="dialog"]')) return
+      const el = ev.target as HTMLElement | null
+      if (el?.closest('input, textarea, [contenteditable="true"], [role="dialog"]')) return
       ev.preventDefault()
       void pasteRef.current()
     }
@@ -131,10 +133,10 @@ export function Files() {
     if (isDir(e)) go(p)
     else if (kind(e) === 'image') setDialog(<ImageDialog cluster={cluster} path={p} onClose={close} />)
     else if (kind(e) === 'pdf') {
-      setDialog(<PdfDialog cluster={cluster} path={p} subtitle={`${here}: ${p}`} onClose={close} />)
+      setDialog(<PdfDialog cluster={cluster} path={p} subtitle={t('code.files.where', { cluster: here, path: p })} onClose={close} />)
     }
     else if (isText(e) && isMarkdown(e.name)) {
-      setDialog(<MdDialog cluster={cluster} path={p} subtitle={`${here}: ${p}`} onClose={close}
+      setDialog(<MdDialog cluster={cluster} path={p} subtitle={t('code.files.where', { cluster: here, path: p })} onClose={close}
         onEdit={() => { close(); edit(e) }} onDownload={() => local.download(p)}
         onOpenFile={(f, line) => { close(); openInCode(f, line) }} />)
     }
@@ -145,32 +147,34 @@ export function Files() {
   const edit = (e: Entry) => goPage('code', { cluster, path: join(path, e.name), ...(isMarkdown(e.name) ? { md: 'split' } : {}) })
   const openInCode = (p: string, line?: number) => goPage('code', { cluster, path: p, ...(line ? { line: String(line) } : {}) })
   const rename = (e: Entry) => setDialog(
-    <NameDialog title={`Rename ${e.name}`} action="Rename" initial={e.name} onClose={close}
-      onDone={(n) => call('files.rename', { cluster, path: join(path, e.name), name: n })
-        .then(done(`Renamed to ${n}`)).catch(failed)} />)
+    <NameDialog title={t('code.files.ops.renameTitle', { name: e.name })} action={t('common.rename')} initial={e.name}
+      onClose={close} onDone={(n) => call('files.rename', { cluster, path: join(path, e.name), name: n })
+        .then(done(t('code.files.ops.renamed', { name: n }))).catch(failed)} />)
   const newFolder = () => {
     if (!connected || !path) return
-    setDialog(<NameDialog title="New folder" action="Create" onClose={close}
-      onDone={(n) => call('files.mkdir', { cluster, path, name: n }).then(done(`Created ${n}`)).catch(failed)} />)
+    setDialog(<NameDialog title={t('code.files.ops.newFolder')} action={t('code.files.ops.create')} onClose={close}
+      onDone={(n) => call('files.mkdir', { cluster, path, name: n }).then(done(t('code.files.ops.created', { name: n })))
+        .catch(failed)} />)
   }
   const remove = (e: Entry) => setDialog(
-    <ConfirmDialog title={`Delete ${e.name}?`} action="Delete" onClose={close}
-      text={`This permanently deletes it on ${here}${isDir(e) ? ' with everything inside.' : '.'}`}
+    <ConfirmDialog title={t('code.files.ops.deleteTitle', { name: e.name })} action={t('common.delete')} onClose={close}
+      text={t(isDir(e) ? 'code.files.ops.deleteFolderText' : 'code.files.ops.deleteText', { cluster: here })}
       onYes={() => call('files.delete', { cluster, path: join(path, e.name) })
-        .then(done(`Deleted ${e.name}`)).catch(failed)} />)
+        .then(done(t('code.files.ops.deleted', { name: e.name }))).catch(failed)} />)
   const zip = (e: Entry) => {
     const p = join(path, e.name)
     if (kind(e) === 'archive') {
-      toast(`Extracting ${e.name}…`)
-      call('files.extract', { cluster, path: p }).then(done(`Extracted ${e.name}`)).catch(failed)
+      toast(t('code.files.ops.extracting', { name: e.name }))
+      call('files.extract', { cluster, path: p }).then(done(t('code.files.ops.extracted', { name: e.name }))).catch(failed)
     } else {
-      toast(`Zipping ${e.name} on ${here}…`)
-      call('files.zip', { cluster, path: p }).then(done(`Zipped ${e.name}`)).catch(failed)
+      toast(t('code.files.ops.zipping', { name: e.name, cluster: here }))
+      call('files.zip', { cluster, path: p }).then(done(t('code.files.ops.zipped', { name: e.name }))).catch(failed)
     }
   }
   const copyPath = (e: Entry | null) => {
     const p = e ? join(path, e.name) : path
-    navigator.clipboard.writeText(p).then(() => toast(`Copied ${p}`)).catch(() => toast('Could not copy'))
+    navigator.clipboard.writeText(p).then(() => toast(t('code.files.ops.copiedPath', { path: p })))
+      .catch(() => toast(t('common.couldNotCopy')))
   }
   /** Copy or Move puts the picked rows aside. Their paths go on this computer's clipboard too, so a Paste after it
    * pastes these, not files copied earlier on this computer. */
@@ -178,19 +182,20 @@ export function Files() {
     if (!es.length) return
     hold(es, move)
     navigator.clipboard?.writeText(es.map((e) => join(path, e.name)).join('\n')).catch(() => {})
-    toast(`${move ? 'Moving' : 'Copied'} ${es.length === 1 ? es[0].name : `${es.length} items`}. Open a folder, then `
-      + `paste (Ctrl+V)`)
+    toast(t(move ? 'code.files.page.moving' : 'code.files.page.copied',
+      { what: es.length === 1 ? es[0].name : tn('code.files.items', es.length) }))
   }
   const removeAll = (es: Entry[]) => {
     if (es.length === 1) { remove(es[0]); return }
-    setDialog(<ConfirmDialog title={`Delete ${es.length} items?`} action="Delete" onClose={close}
-      text={`This permanently deletes them on ${here}: ${es.map((e) => e.name).join(', ')}.`}
+    setDialog(<ConfirmDialog title={tn('code.files.ops.deleteMany', es.length)} action={t('common.delete')} onClose={close}
+      text={t('code.files.page.deleteManyText', { cluster: here, names: es.map((e) => e.name).join(', ') })}
       onYes={async () => {
         const bad: string[] = []
         for (const e of es) {
           await call('files.delete', { cluster, path: join(path, e.name) }).catch(() => bad.push(e.name))
         }
-        toast(bad.length ? `Could not delete ${bad.join(', ')}` : `Deleted ${es.length} items`)
+        toast(bad.length ? t('code.files.page.couldNotDelete', { names: bad.join(', ') })
+          : tn('code.files.page.deletedMany', es.length))
         refresh()
       }} />)
   }
@@ -224,7 +229,7 @@ export function Files() {
     code: () => goPage('code', { cluster, folder: folderOf(menu.entry) }),
   }, onMenu.length)
 
-  if (clustersError && !clusters) return <p className="p-8 text-bad">Could not load clusters: {clustersError}</p>
+  if (clustersError && !clusters) return <p className="p-8 text-bad">{t('code.files.page.couldNotLoad', { error: clustersError })}</p>
   if (!clusters || !active) return <div className="grid h-full place-items-center"><Spinner size={24} /></div>
 
   return (
@@ -243,7 +248,7 @@ export function Files() {
             sort={sort} onSort={setSort} selected={selected} picked={picked} onPick={pickRows} onOpen={open}
             onMenu={(e, x, y) => setMenu({ x, y, entry: e })} onKey={key}
             onMoveInto={(names, folder) => moveInto(names.map((n) => join(path, n)), join(path, folder.name))} />
-          {dropping && <DropCover where={`${here}: ${path}`} />}
+          {dropping && <DropCover where={t('code.files.where', { cluster: here, path })} />}
         </div>
         {connected && preview && entry && !isDir(entry) && (
           <Preview cluster={cluster} dir={path} entry={entry} onOpen={() => open(entry)} onEdit={() => edit(entry)}
@@ -251,7 +256,7 @@ export function Files() {
         )}
       </div>
       {connected && <ActionBar picked={chosen} onAction={(a) => act(a)} />}
-      <Transfers items={transfers.items.filter((t) => !t.finished)} onX={transfers.x} />
+      <Transfers items={transfers.items.filter((x) => !x.finished)} onX={transfers.x} />
       {items && <ContextMenu x={menu.x} y={menu.y} sections={items} onClose={() => setMenu(null)} />}
       {dialog}
       {tools.dialog}

@@ -1,13 +1,15 @@
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react'
 
+import { t, type TextKey } from '../../i18n'
 import type { Entry, Sort, SortKey } from '../../types/files'
 import { FileIcon } from './FileIcon'
 import { isDir, size, when } from './format'
 import { howOf, pick } from './selection'
 
-const COLUMNS: [SortKey, string, string][] = [
-  ['name', 'Name', 'flex-1 min-w-0'], ['size', 'Size', 'w-24 justify-end'], ['mtime', 'Modified', 'w-36'],
+const COLUMNS: [SortKey, TextKey, string][] = [
+  ['name', 'code.files.table.name', 'flex-1 min-w-0'], ['size', 'code.files.table.size', 'w-24 justify-end'],
+  ['mtime', 'code.files.table.modified', 'w-36'],
 ]
 const DRAG = 'application/x-hpc-hub-files'  // rows dragged inside the table: their names
 
@@ -102,7 +104,7 @@ export function FileTable({ entries, sort, onSort, selected, picked, onPick, onO
         {COLUMNS.map(([k, title, cls]) => (
           <button key={k} onClick={() => onSort({ key: k, desc: sort.key === k ? !sort.desc : false })}
             className={`flex h-full items-center gap-1 hover:text-text ${cls} ${sort.key === k ? 'text-text' : ''}`}>
-            {title}
+            {t(title)}
             {sort.key === k && (sort.desc ? <ChevronDown size={14} /> : <ChevronUp size={14} />)}
           </button>
         ))}

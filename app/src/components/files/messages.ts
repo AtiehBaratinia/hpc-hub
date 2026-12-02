@@ -1,8 +1,11 @@
+import { t } from '../../i18n'
 import type { Transfer } from '../../types/files'
 import type { How } from './PasteDialog'
 
-export const finishedMessage = (t: Transfer) =>
-  t.error ? (t.error === 'Cancelled' ? 'Copy cancelled' : `Copy failed: ${t.error}`) : `Copied ${t.title.split(':')[0]}`
+export const finishedMessage = (x: Transfer) =>
+  x.error ? (x.error === 'Cancelled' ? t('code.files.copy.cancelled') : t('code.files.copy.failed', { error: x.error }))
+    : t('code.files.copy.done', { name: x.title.split(':')[0] })
 
 export const startedMessage = (sameCluster: boolean, how: How, name: string) =>
-  sameCluster ? `Copying ${name}…` : how === 'globus' ? 'Sent to Globus. Progress is below' : 'Copying. Progress is below'
+  sameCluster ? t('code.files.copy.copying', { name }) : how === 'globus' ? t('code.files.copy.sentToGlobus')
+    : t('code.files.copy.copyingBelow')

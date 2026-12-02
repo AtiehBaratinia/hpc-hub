@@ -1,5 +1,7 @@
 import { Upload } from 'lucide-react'
 
+import { t } from '../../i18n'
+
 /** Over the folder while files from this computer are dragged onto it. */
 export function DropCover({ where }: { where: string }) {
   return (
@@ -7,7 +9,7 @@ export function DropCover({ where }: { where: string }) {
       border-accent bg-window/85">
       <div className="flex flex-col items-center gap-2 p-6 text-center">
         <Upload size={28} className="text-accent" />
-        <p className="text-lg font-semibold">Drop to upload</p>
+        <p className="text-lg font-semibold">{t('code.files.drop.title')}</p>
         <p className="font-mono text-sm break-all text-dim">{where}</p>
       </div>
     </div>

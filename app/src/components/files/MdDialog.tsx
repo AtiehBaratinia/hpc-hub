@@ -1,6 +1,7 @@
 import { Download, Pencil, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { FileData } from '../../types/files'
 import { Button } from '../ui/Button'
@@ -45,22 +46,22 @@ export function MdDialog({ cluster, path, subtitle, onClose, onEdit, onDownload,
               {subtitle && <div className="truncate text-xs text-dim">{subtitle}</div>}
             </div>
             <div className="flex w-[240px] shrink-0 items-center justify-end gap-1 max-md:w-auto">
-              <Button size="sm" onClick={onEdit}><Pencil size={14} className="text-dim" /> Edit in Code</Button>
-              {onDownload && <button aria-label="Download to this computer" title="Download to this computer"
+              <Button size="sm" onClick={onEdit}><Pencil size={14} className="text-dim" /> {t('code.files.md.editInCode')}</Button>
+              {onDownload && <button aria-label={t('code.files.md.download')} title={t('code.files.md.download')}
                 onClick={onDownload} className="grid size-9 place-items-center rounded-full hover:bg-hover">
                 <Download size={16} /></button>}
-              <button aria-label="Close" title="Close (Esc)" onClick={onClose}
+              <button aria-label={t('common.close')} title={t('code.files.md.closeEsc')} onClick={onClose}
                 className="grid size-9 place-items-center rounded-full hover:bg-hover"><X size={16} /></button>
             </div>
           </div>
           <div className="min-h-0 flex-1 overflow-auto bg-view">
-            {error ? <p className="p-6 text-bad">Could not read {basename(path)}: {error}</p>
+            {error ? <p className="p-6 text-bad">{t('code.files.md.couldNotRead', { name: basename(path), error })}</p>
               : !data ? spinner
-              : data.kind !== 'text' ? <p className="p-6 text-dim">This file isn't text.</p>
+              : data.kind !== 'text' ? <p className="p-6 text-dim">{t('code.files.md.notText')}</p>
               : (
                 <Suspense fallback={spinner}>
                   <MarkdownView text={data.text ?? ''} source={source} onOpenFile={onOpenFile} />
-                  {data.cut && <p className="pb-8 text-center text-sm text-dim">Only the start of the file shows here.</p>}
+                  {data.cut && <p className="pb-8 text-center text-sm text-dim">{t('code.files.md.onlyStart')}</p>}
                 </Suspense>
               )}
           </div>

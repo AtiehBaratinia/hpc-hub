@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 
+import { t, tn } from '../../i18n'
 import type { Session } from '../../types/clusters'
 import type { Clip, Entry, Held } from '../../types/files'
 import { useToast } from '../useToast'
@@ -29,12 +30,12 @@ export function usePaste({ cluster, here, path, connected, sessions, start, move
 
   const paste = () => {
     if (!held) return
-    if (!connected || !path) { toast('Open a folder to paste into first'); return }
+    if (!connected || !path) { toast(t('code.files.ops.openFolderFirst')); return }
     const { items, move } = held
     const from = items[0]
     if (move) {
       if (from.cluster !== cluster) {
-        toast(`Moving works inside one cluster. To bring it from ${from.clusterName}, use Copy`)
+        toast(t('code.files.pasting.oneCluster', { cluster: from.clusterName }))
         return
       }
       setHeld(null)
@@ -42,7 +43,7 @@ export function usePaste({ cluster, here, path, connected, sessions, start, move
       return
     }
     if (!sessions[from.cluster]?.connected) {
-      toast(`Connect to ${from.clusterName} first, the copy comes from there`)
+      toast(t('code.files.pasting.connectFirst', { cluster: from.clusterName }))
       return
     }
     const all = () => { setHeld(null); items.forEach((c) => start(c, [], 'laptop', 0)) }
@@ -52,8 +53,9 @@ export function usePaste({ cluster, here, path, connected, sessions, start, move
         onGo={(skip, how, total) => { setHeld(null); start(from, skip, how, total) }} />)
       return
     }
-    setDialog(<ConfirmDialog title={`Copy ${items.length} items to ${here}?`} action="Copy" keep="Cancel" onClose={close}
-      text={`They come from ${from.clusterName} through this laptop, one after another. Keep HPC Hub open until done.`}
+    setDialog(<ConfirmDialog title={tn('code.files.pasting.copyMany', items.length, { cluster: here })}
+      action={t('common.copy')} keep={t('common.cancel')} onClose={close}
+      text={t('code.files.pasting.copyManyText', { cluster: from.clusterName })}
       onYes={all} />)
   }
 

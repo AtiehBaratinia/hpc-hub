@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 
+import { t, tn } from '../../i18n'
 import { call } from '../../rpc'
 import type { Transfer } from '../../types/files'
 import { inTauri } from '../app/platform'
@@ -39,24 +40,25 @@ const base = (p: string) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p
 export function useLocalFiles(cluster: string, clusterName: string) {
   const toast = useToast()
 
-  const report = useCallback((t: Transfer, m: Mine) => {
-    const word = m.kind === 'upload' ? 'Upload' : 'Download'
-    if (t.error) {
-      toast(t.error === 'Cancelled' ? `${word} cancelled` : `${word} failed: ${t.error}`)
-    } else if (m.kind === 'upload') {
-      toast(`Uploaded ${t.title.split(':')[0]}`)
+  const report = useCallback((x: Transfer, m: Mine) => {
+    const up = m.kind === 'upload'
+    if (x.error) {
+      toast(x.error === 'Cancelled' ? t(up ? 'code.files.local.uploadCancelled' : 'code.files.local.downloadCancelled')
+        : t(up ? 'code.files.local.uploadFailed' : 'code.files.local.downloadFailed', { error: x.error }))
+    } else if (up) {
+      toast(t('code.files.local.uploaded', { name: x.title.split(':')[0] }))
     } else if (m.open && m.path && inTauri) {
       openHere(m.path)
-        .catch((e: Error) => toast(`Saved to ${m.path}. Could not open it: ${e.message ?? e}`))
+        .catch((e: Error) => toast(t('code.files.local.savedCouldNotOpen', { path: m.path ?? '', error: e.message ?? String(e) })))
     } else {
-      toast(`Saved to ${m.path}`)
+      toast(t('code.files.local.saved', { path: m.path ?? '' }))
     }
   }, [toast])
 
   const started = useCallback((id: string, m: Mine) => {
     mine.set(id, m)
-    const t = early.get(id)
-    if (t) { early.delete(id); report(t, m) }
+    const x = early.get(id)
+    if (x) { early.delete(id); report(x, m) }
   }, [report])
 
   /** Upload these files or folders of this computer into dir; answers the transfer's id. */
@@ -65,36 +67,36 @@ export function useLocalFiles(cluster: string, clusterName: string) {
     try {
       const { id } = await call<{ id: string }>('files.upload', { cluster, local_paths: paths, remote_dir: dir })
       started(id, { kind: 'upload' })
-      toast(`Uploading ${paths.length === 1 ? base(paths[0]) : `${paths.length} items`}. Progress is below`)
+      toast(t('code.files.local.uploading', { what: paths.length === 1 ? base(paths[0]) : tn('code.files.items', paths.length) }))
       return id
     } catch (e) {
-      toast(`Could not upload: ${(e as Error).message}`)
+      toast(t('code.files.ops.couldNotUpload', { error: (e as Error).message }))
       return null
     }
   }, [cluster, started, toast])
 
   /** Ask for files and upload them into dir; answers the transfer's id. */
   const upload = useCallback(async (dir: string): Promise<string | null> =>
-    uploadPaths(dir, await pickFiles(`Upload to ${clusterName}:${dir}`)), [clusterName, uploadPaths])
+    uploadPaths(dir, await pickFiles(t('code.files.ops.uploadTo', { cluster: clusterName, dir }))), [clusterName, uploadPaths])
 
   /** Download to a folder you pick, or with open: to Downloads/HPC Hub/<cluster>, then open it. */
   const download = useCallback(async (path: string, open = false) => {
     const name = base(path)
-    const dir = open ? await openFolder(cluster) : await pickFolder(`Download ${name} to`)
+    const dir = open ? await openFolder(cluster) : await pickFolder(t('code.files.local.downloadTo', { name }))
     if (!dir) return
     try {
       const got = await call<{ id: string; path: string }>('files.download',
         { cluster, remote_path: path, local_dir: dir })
       started(got.id, { kind: 'download', path: got.path, open })
-      toast(open ? `Downloading ${name} to open it…` : `Downloading ${name}. Progress is below`)
+      toast(open ? t('code.files.local.downloadingToOpen', { name }) : t('code.files.local.downloading', { name }))
     } catch (e) {
-      toast(`Could not download: ${(e as Error).message}`)
+      toast(t('code.files.local.couldNotDownload', { error: (e as Error).message }))
     }
   }, [cluster, started, toast])
 
   /** Download several to one folder you pick. */
   const downloadAll = useCallback(async (paths: string[]) => {
-    const dir = await pickFolder(`Download ${paths.length} items to`)
+    const dir = await pickFolder(tn('code.files.local.downloadManyTo', paths.length))
     if (!dir) return
     for (const path of paths) {
       try {
@@ -102,17 +104,17 @@ export function useLocalFiles(cluster: string, clusterName: string) {
           { cluster, remote_path: path, local_dir: dir })
         started(got.id, { kind: 'download', path: got.path })
       } catch (e) {
-        toast(`Could not download ${base(path)}: ${(e as Error).message}`)
+        toast(t('code.files.local.couldNotDownloadName', { name: base(path), error: (e as Error).message }))
       }
     }
-    toast(`Downloading ${paths.length} items. Progress is below`)
+    toast(tn('code.files.local.downloadingMany', paths.length))
   }, [cluster, started, toast])
 
   /** For the page's onFinished: true when it was an upload or download (and said so). */
-  const finished = useCallback((t: Transfer) => {
-    if (!t.title.includes(HERE)) return false
-    const m = mine.get(t.id)
-    if (m) { mine.delete(t.id); report(t, m) } else early.set(t.id, t)
+  const finished = useCallback((x: Transfer) => {
+    if (!x.title.includes(HERE)) return false
+    const m = mine.get(x.id)
+    if (m) { mine.delete(x.id); report(x, m) } else early.set(x.id, x)
     return true
   }, [report])
 

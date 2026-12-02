@@ -1,6 +1,7 @@
 import { ImageOff, Pencil, ExternalLink } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import { isMarkdown } from '../markdown/viewMode'
 import type { Entry, FileData } from '../../types/files'
@@ -55,7 +56,7 @@ export function Preview({ cluster, dir, entry, onOpen, onEdit, onOpenFile }:
         {k === 'pdf' && entry.size <= PDF_PREVIEW_LIMIT ? <PdfPreview cluster={cluster} path={path} stamp={key} />
           : !wanted ? <Placeholder entry={entry} onOpen={onOpen} />
           : !now ? spinner
-          : now.error ? <Note icon={ImageOff} title="No preview" text={now.error} />
+          : now.error ? <Note icon={ImageOff} title={t('code.files.preview.none')} text={now.error} />
           : md && now.data?.kind === 'text' ? (
             <div className="h-full overflow-auto bg-view">
               <Suspense fallback={spinner}>
@@ -66,9 +67,9 @@ export function Preview({ cluster, dir, entry, onOpen, onEdit, onOpenFile }:
           : <Content data={now.data!} />}
       </div>
       <div className="flex gap-2 border-t border-line p-3">
-        <Button className="flex-1" onClick={onOpen}><ExternalLink size={16} className="text-dim" /> Open</Button>
+        <Button className="flex-1" onClick={onOpen}><ExternalLink size={16} className="text-dim" /> {t('common.open')}</Button>
         {isText(entry) && <Button className="flex-1" onClick={onEdit}><Pencil size={16} className="text-dim" />
-          {md ? ' Edit in Code' : ' Edit'}</Button>}
+          {' '}{md ? t('code.files.preview.editInCode') : t('common.edit')}</Button>}
       </div>
     </aside>
   )
