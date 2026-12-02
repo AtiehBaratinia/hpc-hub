@@ -65,6 +65,7 @@ export type Cluster = {
   key_help?: string  // a guide to SSH keys for it ("" = GitHub's)
   username_label?: string  // what it calls your username: UCID, NetID
   password_only?: boolean  // its SSH server takes no keys
+  key_login?: boolean  // takes SSH keys: the phone app gets a key of its own (hpc_hub/api/methods/pairing.py)
   password_too?: boolean  // with key_page: a password works as well
   code_setup?: string
   help_email?: string  // the help desk the cluster publishes (its file in hpc_hub/clusters)

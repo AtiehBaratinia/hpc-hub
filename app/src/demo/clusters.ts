@@ -39,6 +39,7 @@ const clusters: Cluster[] = [
       domains: 'yale.edu', routes: '130.132.0.0/16 128.36.0.0/16', browser: 'Uni' },
     profile: { ...profile, cpus: 2, partition: 'day' }, vscode: vscode({ partition: 'devel' }), ...agents },
   { id: 'sdsc', name: 'SDSC Expanse', short: 'SDSC', org: 'SDSC', username_label: 'ACCESS username', host: 'login.expanse.sdsc.edu', port: 22, duo_answer: 'push',
+    key_login: true,  // as the real one: the phone gets a key of its own
     second_factor: 'code', portal: 'https://portal.expanse.sdsc.edu', code_setup: 'https://passive.sdsc.edu',
     request_node_on_connect: true, reuse_running_job: true,
     vpn: { ...vpn, enabled: false, gateway: '', same_login_as_ssh: true },

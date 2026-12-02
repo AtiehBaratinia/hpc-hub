@@ -1,9 +1,8 @@
 import { Smartphone } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { t } from '../../i18n'
 import { call } from '../../rpc'
-import type { Cluster, Logins } from '../../types/clusters'
 import { shortName } from '../clusters/loginCopy'
 import { useClusters } from '../clusters/store'
 import { Button } from '../ui/Button'
@@ -15,13 +14,12 @@ import { Spinner } from '../ui/Spinner'
 import { Switch } from '../ui/Switch'
 import { FIELD } from '../ui/field'
 import { phoneCode } from './phoneCode'
+import { usePhoneLogins, type PhoneLogin } from './phoneLogins'
 
 const SHOWN = 60  // seconds: the QR code is sealed with the phone's code, and still hides soon
 
 type Made = { svg: string; clusters: string[]; skipped: { name: string; reason: string }[]; expires: number }
-type Pick = { cluster: Cluster; username: string; password: boolean; ready: boolean; note: string }
-
-const takesKeys = (c: Cluster) => Boolean((c as Cluster & { key_login?: boolean }).key_login)
+type Pick = PhoneLogin & { note: string }
 
 /** "Wulver", "Wulver and Yale", "Wulver, Yale and SDSC". */
 const listed = (xs: string[]) => xs.length > 1
@@ -30,8 +28,7 @@ const listed = (xs: string[]) => xs.length > 1
 /** only: these clusters (a cluster card's "Connect phone"). The code the phone shows is typed first: the QR code is
  *  sealed with it (hpc_hub/core/pairing.py), so a photo of this screen alone gives nothing away. */
 export function PairPhoneDialog({ only, onClose }: { only?: string[]; onClose: () => void }) {
-  const { clusters, sessions } = useClusters()
-  const [picks, setPicks] = useState<Pick[] | null>(null)
+  const { clusters } = useClusters()
   const [on, setOn] = useState<Set<string>>(new Set())
   const [passwords, setPasswords] = useState(true)
   const [typed, setTyped] = useState('')  // the code on the phone
@@ -40,23 +37,16 @@ export function PairPhoneDialog({ only, onClose }: { only?: string[]; onClose: (
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  useEffect(() => {  // which clusters have a saved login, and whether each one is ready to go to the phone
-    if (!clusters) return
-    const wanted = clusters.filter((c) => !only || only.includes(c.id))
-    Promise.all(wanted.map((c) => call<Logins>('clusters.login', { cluster: c.id })
-      .then((l) => ({ c, l }), () => ({ c, l: null as Logins | null }))))
-      .then((rows) => {
-        const list = rows.filter((r) => r.l?.ssh.username).map(({ c, l }): Pick => {
-          const keys = takesKeys(c)
-          const ready = !keys || !!sessions[c.id]?.connected
-          const note = keys ? (ready ? t('app.pairPhone.getsKey') : t('app.pairPhone.connectFirst'))
-            : l!.ssh.password ? t('app.pairPhone.passwordSaved') : ''
-          return { cluster: c, username: l!.ssh.username, password: !!l!.ssh.password, ready, note }
-        })
-        setPicks(list)
-        setOn(new Set(list.filter((p) => p.ready).map((p) => p.cluster.id)))
-      })
-  }, [clusters, sessions, only?.join(',')])  // eslint-disable-line react-hooks/exhaustive-deps
+  const all = usePhoneLogins(only)  // which clusters have a saved login, and whether each one is ready to go
+  const picks = useMemo((): Pick[] | null => all && all.filter((p) => p.kind !== 'nothing').map((p) => ({ ...p,
+    note: p.kind === 'key' ? (p.ready ? t('app.pairPhone.getsKey') : t('app.pairPhone.connectFirst'))
+      : p.password ? t('app.pairPhone.passwordSaved') : '' })), [all])
+  const ready = picks?.filter((p) => p.ready).map((p) => p.cluster.id).join(',')
+  const [readyWas, setReadyWas] = useState<string>()  // the ready ones are picked again when they change
+  if (ready !== readyWas) {
+    setReadyWas(ready)
+    if (ready !== undefined) setOn(new Set(ready.split(',').filter(Boolean)))
+  }
 
   async function show() {
     const checked = phoneCode(typed)  // the phone's code first: no QR code without it

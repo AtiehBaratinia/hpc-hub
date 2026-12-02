@@ -30,6 +30,7 @@ import { checkUpdates } from './updates'
 import { forgetProfiles, getProfiles } from './openLink'
 import { PairPhoneDialog } from './PairPhoneDialog'
 import { PaperAgentRow } from './PaperAgent'
+import { PhonePage } from './PhonePage'
 import { needsSignIn, setupUrl, university, type SetupStatus } from './setup'
 import { lastPage, LAYOUT, PAGES, rememberPage, search, type Item, type PageId, type RowId } from './settingsPages'
 import { ThemePicker } from './ThemePicker'
@@ -180,6 +181,8 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
         <Section key={h.page} title={t(PAGES.find((p) => p.id === h.page)!.title)}>{h.items.map((i) => i.node)}</Section>
       ))
     }
+    // the Phone page is a card, the steps and what the phone gets (PhonePage); its one row is for search
+    if (page === 'phone') return <PhonePage onSetUp={() => setInner('phone')} />
     return <>
       {page === 'advanced' && <p className="px-5 pt-5 text-sm text-dim">{t('app.settings.advancedNote')}</p>}
       {LAYOUT.filter((s) => s.page === page).map((s) => {
