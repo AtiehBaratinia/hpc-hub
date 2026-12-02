@@ -289,6 +289,7 @@ def system(monkeypatch, name: str) -> None:
     for flag, on in (("WINDOWS", name == "windows"), ("MAC", name == "mac"), ("LINUX", name == "linux")):
         monkeypatch.setattr(vpn_local, flag, on)
     monkeypatch.setattr(vpn_helper, "needs_helper", lambda: name != "linux")
+    monkeypatch.setattr(vpn_helper, "WINDOWS", name == "windows")  # its prompt names the system
 
 
 def session(vpn_only: bool = False):
