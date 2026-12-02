@@ -9,8 +9,8 @@ import { Dialog } from '../ui/Dialog'
 import { openLink } from './openLink'
 import { checkUpdates, openUpdateDialog, useUpdateState } from './updates'
 
-const DOCS = 'https://hpchub.staylazy.app'
-const SOURCE = 'https://github.com/bavanDA/hpc-hub'
+export const DOCS = 'https://hpchub.staylazy.app'
+export const SOURCE = 'https://github.com/bavanDA/hpc-hub'
 
 export function AboutDialog({ onClose }: { onClose: () => void }) {
   const [version, setVersion] = useState('')

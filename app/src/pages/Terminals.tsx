@@ -27,6 +27,9 @@ export function Terminals() {
   const setList = (on: boolean) => { listShown = on; setListState(on) }
   const params = usePageParams()  // { cluster, new: '1', folder? }: a cluster card's or a project's Terminal
   const [creating, setCreating] = useState(params.new === '1')
+  // File > New terminal (Ctrl+Shift+T) while this page shows: opened again with new=1
+  const [seen, setSeen] = useState(params)
+  if (seen !== params) { setSeen(params); if (params.new === '1') setCreating(true) }
   const newTerminal = () => (live.length ? setCreating(true) : toast(t('terminals.page.connectFirst')))
 
   return (

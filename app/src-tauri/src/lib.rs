@@ -1,6 +1,7 @@
 //! HPC Hub's window. The Python backend runs as a child process (backend.rs) and talks JSON-RPC with the UI;
 //! terminals run in PTYs (pty.rs). See docs/design/tauri.md.
 
+mod app_menu;
 mod hostenv;
 mod backend;
 pub mod fonts;
@@ -64,6 +65,8 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        // macOS: a click in the app's menu bar goes to the page, which runs the command (app_menu.rs)
+        .on_menu_event(|app, event| app_menu::clicked(app, event.id().as_ref()))
         .manage(pty::Ptys::default())
         .manage(fix)
         .setup(|app| {
@@ -85,6 +88,7 @@ pub fn run() {
             sso::sso_open,
             sso::sso_show,
             sso::sso_close,
+            app_menu::set_app_menu,
             update_ready,
             check_beta_update,
             quickfix::quick_fix_started,

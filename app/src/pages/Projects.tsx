@@ -19,7 +19,7 @@ import { Spinner } from '../components/ui/Spinner'
 import { useToast } from '../components/useToast'
 import { useCall, useEvent } from '../hooks'
 import { t } from '../i18n'
-import { useGo } from '../nav'
+import { useGo, usePageParams } from '../nav'
 import { call } from '../rpc'
 import type { Project, ProjectList } from '../types/projects'
 
@@ -33,6 +33,10 @@ export function Projects() {
   const [group, setGroup] = useState(ALL)  // a group's name, or YOURS
   const [sort, setSort] = useState<Sort>({ key: 'opened', desc: true })
   const [open, setOpen] = useState<Open | null>(null)
+  // File > New project: opened with new=1 (again while this page shows)
+  const params = usePageParams()
+  const [seen, setSeen] = useState<Record<string, string> | null>(null)
+  if (seen !== params) { setSeen(params); if (params.new === '1') setOpen({ kind: 'edit', mode: 'new' }) }
   const toast = useToast()
   const go = useGo()
 

@@ -69,8 +69,17 @@ async function windowTheme(a: Appearance) {
   }
 }
 
+const picked = new Set<() => void>()
+/** The theme picked (Settings, or the app menu's View > Theme); fn runs whenever another is picked. */
+export const getAppearance = () => current
+export function onAppearance(fn: () => void): () => void {
+  picked.add(fn)
+  return () => { picked.delete(fn) }
+}
+
 export function setAppearance(a: Appearance) {
   current = CHOSEN.includes(a) ? a : 'system'
+  picked.forEach((fn) => fn())
   try {
     localStorage.setItem(KEY, current)
   } catch {

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window: the app, its own window buttons and drag, light or dark, links, file dialogs, clipboard, notifications, updates",
+  "description": "The main window: the app, its own window buttons and drag, light or dark, full screen and zoom (the app menu), links, file dialogs, clipboard, notifications, updates",
   "windows": [
     "main"
   ],
@@ -13,6 +13,8 @@
     "core:window:allow-destroy",
     "core:window:allow-start-dragging",
     "core:window:allow-set-theme",
+    "core:window:allow-set-fullscreen",
+    "core:webview:allow-set-webview-zoom",
     "opener:allow-open-url",
     "opener:allow-default-urls",
     "opener:allow-reveal-item-in-dir",

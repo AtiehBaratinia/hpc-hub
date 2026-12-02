@@ -2,6 +2,7 @@ import { ChevronDown } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 import { t } from '../../i18n'
+import { usePageParams } from '../../nav'
 import { AGENT_NAMES } from '../../types/terminals'
 import { shortName } from '../clusters/loginCopy'
 import { useClusters } from '../clusters/store'
@@ -11,6 +12,10 @@ import { iconOf, STARTABLE } from './startable'
 export function StartMenu({ onStart }: { onStart: (cluster: string, name: string, key: string) => void }) {
   const { clusters, sessions } = useClusters()
   const [open, setOpen] = useState(false)
+  // File > Start agent: Agents opened with start=1, its list open (again while the page shows)
+  const params = usePageParams()
+  const [seen, setSeen] = useState<Record<string, string> | null>(null)
+  if (seen !== params) { setSeen(params); if (params.start === '1') setOpen(true) }
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return

@@ -4,6 +4,8 @@ import { Server } from 'lucide-react'
 
 import { AppKeys } from './components/app/AppKeys'
 import { LinkPicker } from './components/app/LinkPicker'
+import { MenuButton } from './components/app/menu/AppMenu'
+import { hasMenuButton } from './components/app/menu/store'
 import { useSessionNotifications } from './components/app/notify'
 import { Onboarding } from './components/app/Onboarding'
 import { UpdateChecker } from './components/app/UpdateDialog'
@@ -161,10 +163,12 @@ export default function App() {
     <ToastProvider>
       <div className="flex h-full">
         {sidebar && <Sidebar page={page} onPick={(p) => go(p)} experiments={experiments} floating={narrow}
-          onSettings={() => { setFloating(false); setSettings(true) }} />}
+          onSettings={() => { setFloating(false); setSettings(true) }}
+          menu={hasMenuButton ? <MenuButton /> : undefined} />}
         {narrow && floating && <div className="fixed inset-0 z-30 bg-scrim" onClick={() => setFloating(false)} />}
         <main className="flex min-w-0 flex-1 flex-col">
           <HeaderBar title={titleOf(page)} onSidebar={toggle} sidebar={sidebar && !narrow}
+            menu={hasMenuButton && !sidebar ? <MenuButton /> : undefined}
             chip={picksCluster(page, params.tab) ? <ClusterPicker /> : undefined} />
           <div className="min-h-0 flex-1 overflow-auto">
             <PageBoundary key={page}>
@@ -179,8 +183,9 @@ export default function App() {
           </div>
         </main>
       </div>
-      <AppKeys settings={settings} onSettings={() => setSettings(true)} onClose={() => setSettings(false)}
-        onExperimental={showExperimental} />
+      <AppKeys settings={settings} onSettings={() => { setFloating(false); setSettings(true) }}
+        onClose={() => setSettings(false)} onExperimental={showExperimental} page={page} go={go} sidebar={sidebar}
+        onSidebar={toggle} experiments={experiments} />
       <Questions />
       <UpdateChecker />
       <LinkPicker />
