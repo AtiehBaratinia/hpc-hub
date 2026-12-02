@@ -54,3 +54,7 @@ export function checkedWords(checked: number, now = Date.now() / 1000): string {
   if (min < 60) return `Checked on the login node ${min} min ago.`
   return `Checked on the login node ${Math.floor(min / 60)} h ago.`
 }
+
+// github.com's page for a new fine-grained token: you pick the repositories, the permissions and when it expires
+export const NEW_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new'
+export const looksLikeToken = (t: string) => /^(github_pat_|ghp_)\w{20,250}$/.test(t.trim())

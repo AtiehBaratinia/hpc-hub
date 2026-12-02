@@ -76,6 +76,12 @@ export const answers = {
     return { state: 'done', user: 'jdoe' }
   },
   'tools.gh_login_cancel': {},
+  'tools.gh_token': async ({ cluster, token }: { cluster: string; token: string }) => {
+    await wait(900)
+    if (!token.startsWith('github_pat_good')) throw new Error('GitHub did not accept this token. Check that you copied all of it and that it hasn\'t expired')
+    Object.assign(get(cluster).gh, { signed_in: true, user: 'jdoe' })
+    return { user: 'jdoe' }
+  },
   'tools.gh_signout': ({ cluster }: { cluster: string }) => { Object.assign(get(cluster).gh, { signed_in: false, user: '' }); return {} },
   'tools.git_suggest': { name: 'Jane Doe', email: '1234567+jdoe@users.noreply.github.com', login: 'jdoe' },
   'tools.git_identity': ({ cluster, name, email }: { cluster: string; name: string; email: string }) => {

@@ -106,6 +106,10 @@ case "$*" in
   "auth token -h github.com") [ -f {home}/gh-in ] && echo {TOKEN} && exit 0; exit 1;;
   *logout*) echo "$*" >> {home}/gh-ran; rm -f {home}/gh-in;;
   "api user"*) echo login=jdoe; echo id=1234567; echo "name=Jane Doe";;
+  *--with-token*) echo "$*" >> {home}/gh-args; IFS= read -r tok
+    case "$tok" in github_pat_good*) touch {home}/gh-in; echo "Logged in as jdoe";;
+      *) echo "error validating token: HTTP 401: Bad credentials (https://api.github.com/)" >&2; exit 1;; esac;;
+  "auth setup-git"*) echo "$*" >> {home}/gh-ran;;
   "auth login"*) echo "! First copy your one-time code: 8F3A-2C1D"
     echo "Open this URL to continue in your web browser: https://github.com/login/device"
     while [ ! -f {home}/gh-approve ]; do sleep 0.2; done; touch {home}/gh-in; echo "Logged in as jdoe";;
@@ -296,3 +300,35 @@ def test_git_identity_is_checked():
 
 def test_tokens_are_hidden():
     assert research.clean(f"oops {TOKEN} there") == "oops [hidden] there"
+
+
+GOOD = "github_pat_good0000000000madeUp0000000000"
+
+
+@on_linux_cluster
+def test_gh_token_sign_in_reads_the_token_from_stdin(cluster):
+    home, run = cluster
+    fake_gh(home, signed=False)
+    res = subprocess.run(["bash", "-c", research.gh_token_script()], input=GOOD + "\n", capture_output=True,
+                         text=True, timeout=60, env={"HOME": str(home), "PATH": os.environ["PATH"]})
+    assert research.parse(res.stdout) == {"user": "jdoe"}, res.stderr
+    assert GOOD not in (home / "gh-args").read_text()  # never on gh's command line, so never in ps
+    assert "auth setup-git -h github.com" in (home / "gh-ran").read_text()
+    assert GOOD not in res.stdout + res.stderr
+
+
+@on_linux_cluster
+def test_gh_token_sign_in_says_plainly_when_github_refuses(cluster):
+    home, run = cluster
+    fake_gh(home, signed=False)
+    bad = "github_pat_wrong000000000000madeUp00000000"
+    res = subprocess.run(["bash", "-c", research.gh_token_script()], input=bad + "\n", capture_output=True,
+                         text=True, timeout=60, env={"HOME": str(home), "PATH": os.environ["PATH"]})
+    got = research.parse(res.stdout)
+    assert research.token_error(got["error"]).startswith("GitHub did not accept this token")
+    assert bad not in res.stdout and not (home / "gh-in").exists()
+
+
+def test_token_errors_are_plain_and_never_hold_a_token():
+    assert "fine-grained" in research.token_error("error validating token: missing required scope 'read:org'")
+    assert "ghp_" not in research.token_error("something odd ghp_abcdefghijklmnop")

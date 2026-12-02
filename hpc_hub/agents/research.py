@@ -327,6 +327,38 @@ def clean(text: str) -> str:
     return TOKEN_RE.sub("[hidden]", text)
 
 
+# A token you make on github.com: fine-grained (github_pat_) or classic (ghp_)
+PASTED_RE = re.compile(r"(github_pat_|ghp_)[A-Za-z0-9_]{20,250}")
+
+
+def token_error(line: str) -> str:
+    """gh's words when GitHub refused a token, said plainly (and never with a token in them)."""
+    low = line.lower()
+    if "401" in low or "bad credentials" in low:
+        return "GitHub did not accept this token. Check that you copied all of it and that it hasn't expired"
+    if "missing required scope" in low:
+        return ("This classic token lacks what gh needs (repo, read:org). Make a fine-grained token instead: it starts "
+                "with github_pat_")
+    return clean(line)
+
+
+def gh_token_script() -> str:
+    """gh's sign-in with a token you made on github.com, so gh gets only the repositories and permissions you picked
+    there. The token comes on stdin and only bash's own read and printf touch it: it is never in a command line, so
+    `ps` on the shared login node can't show it. gh keeps it in its config (~/.config/gh), as with the code sign-in;
+    then git uses gh for github.com."""
+    return PRELUDE + r"""command -v gh >/dev/null 2>&1 || { echo "error=gh is not installed"; exit 2; }
+IFS= read -r tok || true
+if ! out=$(printf '%s\n' "$tok" | GH_PROMPT_DISABLED=1 t 60 gh auth login -h github.com -p https --with-token 2>&1)
+then unset tok; o error "GitHub did not take the token: $(printf '%s' "$out" | grep -v '^$' | tail -n 1)"; exit 4; fi
+unset tok
+t 30 gh auth setup-git -h github.com </dev/null >/dev/null 2>&1
+u=$(t 10 gh config get user -h github.com 2>/dev/null)
+[ -n "$u" ] || u=$(t 20 gh api user --jq .login 2>/dev/null)
+o user "$u"
+"""
+
+
 def gh_signout_script() -> str:
     """gh's own sign-out for github.com. It removes the sign-in from gh's config; gh and git stay."""
     return PRELUDE + r"""command -v gh >/dev/null 2>&1 || { echo "error=gh is not installed"; exit 2; }

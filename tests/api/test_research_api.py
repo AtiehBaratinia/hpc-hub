@@ -160,3 +160,30 @@ def test_agent_sign_out_and_uninstall(ssh):
 def test_layouts_cover_every_agent():
     from hpc_hub.agents import catalog
     assert set(scripts.LAYOUTS) == {a.id for a in catalog.AGENTS}
+
+
+def test_gh_token_goes_on_stdin_never_in_the_command(ssh, monkeypatch):
+    seen = {}
+
+    def fake_run(argv, input=None, **kw):
+        seen.update(argv=argv, input=input)
+        return subprocess.CompletedProcess(argv, 0, "user=jdoe\n", "")
+    monkeypatch.setattr(research.subprocess, "run", fake_run)
+    tok = "github_pat_11AAAAAAA0madeUp0000000000000000"
+    assert research.gh_token("wulver", "  " + tok + "\n") == {"user": "jdoe"}
+    assert seen["input"] == tok + "\n" and tok not in " ".join(seen["argv"])
+    assert "--with-token" in seen["argv"][-1]
+
+
+def test_gh_token_refuses_what_is_not_a_token(ssh, monkeypatch):
+    monkeypatch.setattr(research.subprocess, "run", lambda *a, **k: pytest.fail("nothing may run"))
+    for bad in ("", "my password", "gho_fromAnotherApp000000000000000", "github_pat_x; rm -rf ~"):
+        with pytest.raises(ValueError, match="github_pat_"):
+            research.gh_token("wulver", bad)
+
+
+def test_gh_token_refused_by_github_is_said_plainly(ssh, monkeypatch):
+    monkeypatch.setattr(research.subprocess, "run", lambda argv, **k: subprocess.CompletedProcess(
+        argv, 4, "error=GitHub did not take the token: HTTP 401: Bad credentials\n", ""))
+    with pytest.raises(RuntimeError, match="did not accept this token"):
+        research.gh_token("wulver", "github_pat_11AAAAAAA0madeUp0000000000000000")

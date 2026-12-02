@@ -4,6 +4,7 @@ when you have one (home is shared), the rest on the login node, in your home fol
 (agents/research.py)."""
 
 import shlex
+import subprocess
 import time
 
 from ...agents import research
@@ -92,6 +93,29 @@ def gh_login_cancel(cluster: str) -> dict:
     s = hub().connected(cluster)
     _run(s, research.gh_login_cancel_script(), timeout=30)
     return {}
+
+
+@method("tools.gh_token", slow=True)
+def gh_token(cluster: str, token: str) -> dict:
+    """Sign gh in with a token you made on github.com (only the repositories and permissions you picked). The token
+    goes to gh on the login node through ssh's stdin, never in a command line, and HPC Hub doesn't save it."""
+    s = hub().connected(cluster)
+    token = (token or "").strip()
+    if not research.PASTED_RE.fullmatch(token):
+        raise ValueError("That isn't a GitHub token: a new one starts with github_pat_")
+    script = research.gh_token_script()
+    try:
+        res = subprocess.run(s.ssh.argv(f"bash -c {shlex.quote(script)}"), input=token + "\n", capture_output=True,
+                             text=True, timeout=120)
+    except subprocess.TimeoutExpired as e:
+        raise RuntimeError("GitHub did not answer in time. Try again") from e
+    got = research.parse(res.stdout or "")
+    if got.get("error"):
+        raise RuntimeError(research.token_error(got["error"]))
+    if res.returncode != 0:
+        last = [x for x in (res.stderr or "").splitlines() if x.strip()][-1:]
+        raise RuntimeError(research.clean(last[0]) if last else f"The sign-in on {s.cfg.name} failed")
+    return {"user": got.get("user", "")}
 
 
 @method("tools.gh_signout")

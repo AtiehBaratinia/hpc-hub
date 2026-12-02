@@ -9,10 +9,12 @@ import { copyText } from '../app/clipboard'
 import { openLink } from '../app/openLink'
 import { EButton } from '../e/EButton'
 import { EDialog } from '../e/EDialog'
+import { Field } from '../e/Field'
 import { BOX } from '../e/styles'
 import { Spinner } from '../ui/Spinner'
 import { useToast } from '../useToast'
 import { GoesStays, type Item } from './parts'
+import { looksLikeToken, NEW_TOKEN_URL } from './words'
 
 const Lead = ({ children }: { children: ReactNode }) => <p className="mb-3 text-md">{children}</p>
 const Fine = ({ children }: { children: ReactNode }) => <p className="mt-3 text-sm text-dim">{children}</p>
@@ -30,6 +32,22 @@ function Steps({ steps, busy = false }: { steps: ReactNode[]; busy?: boolean }) 
         </li>
       ))}
     </ol>
+  )
+}
+
+/** One of two choices in a radiogroup: a card with a round mark. */
+function Choice({ on, title, text, onPick, onArrow }:
+  { on: boolean; title: string; text: string; onPick: () => void; onArrow: () => void }) {
+  return (
+    <button type="button" role="radio" aria-checked={on} onClick={onPick}
+      onKeyDown={(e) => { if (e.key.startsWith('Arrow')) { e.preventDefault(); onArrow() } }}
+      tabIndex={on ? 0 : -1}
+      className={`mb-2 flex w-full gap-3 rounded-lg px-3.5 py-3 text-left ${on
+        ? 'ring-2 ring-text ring-inset' : 'ring-1 ring-line-strong ring-inset hover:bg-hover'}`}>
+      <span aria-hidden className={`mt-0.5 size-[18px] shrink-0 rounded-full ${on
+        ? 'shadow-[inset_0_0_0_5px_var(--color-text)]' : 'shadow-[inset_0_0_0_2px_var(--color-line-strong)]'}`} />
+      <span><span className="block font-semibold">{title}</span><span className="block text-sm text-dim">{text}</span></span>
+    </button>
   )
 }
 
@@ -67,8 +85,93 @@ export function GhInstallDialog({ data, onClose, onDone }: { data: Research; onC
   )
 }
 
-/** gh's sign-in: it waits on the login node while you enter its code on github.com. */
+/** Sign in to GitHub: first what gh may use (2026-12-02, the owner: "only say use token, or gh"). A token you make
+ * gets only the repositories and permissions you pick; gh's own sign-in gets all your repositories. */
 export function GhSignInDialog({ data, onClose, onDone }:
+  { data: Research; onClose: () => void; onDone: (user: string) => void }) {
+  const [how, setHow] = useState<'token' | 'code'>('token')
+  const [step, setStep] = useState<'choose' | 'token' | 'code'>('choose')
+  if (step === 'token') return <GhTokenDialog data={data} onClose={onClose} onDone={onDone} />
+  if (step === 'code') return <GhCodeDialog data={data} onClose={onClose} onDone={onDone} />
+  const flip = () => setHow(how === 'token' ? 'code' : 'token')
+  return (
+    <EDialog title={`Sign in to GitHub on ${data.name}`} width={460} onClose={onClose} actions={<>
+      <EButton className="flex-1" onClick={onClose}>Cancel</EButton>
+      <EButton kind="primary" className="flex-1" autoFocus onClick={() => setStep(how)}>Continue</EButton>
+    </>}>
+      <div className="px-5">
+        <Lead>What may gh use on {data.name}?</Lead>
+        <div role="radiogroup" aria-label="What gh may use">
+          <Choice on={how === 'token'} onPick={() => setHow('token')} onArrow={flip} title="Only what you choose"
+            text="You make a token on GitHub: which repositories, what gh may do with them, and when it expires." />
+          <Choice on={how === 'code'} onPick={() => setHow('code')} onArrow={flip} title="Everything gh asks for"
+            text="Sign in with a code. gh gets all your repositories, read access to your organizations, and gists." />
+        </div>
+        <Fine>You can change this later: sign out of GitHub and sign in again.</Fine>
+      </div>
+    </EDialog>
+  )
+}
+
+/** A token you made on github.com: it goes straight to gh on the cluster (tools.gh_token); HPC Hub keeps no copy. */
+function GhTokenDialog({ data, onClose, onDone }:
+  { data: Research; onClose: () => void; onDone: (user: string) => void }) {
+  const [token, setToken] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const ok = looksLikeToken(token)
+  async function go() {
+    setBusy(true)
+    setError('')
+    try {
+      const r = await call<{ user: string }>('tools.gh_token', { cluster: data.cluster, token: token.trim() })
+      setToken('')
+      onDone(r.user)
+    } catch (e) {
+      setError(errorOf(e))
+      setBusy(false)
+    }
+  }
+  const pick = (what: string, value: string) => (
+    <div className="flex justify-between gap-3 text-sm"><span className="text-dim">{what}</span><span>{value}</span></div>
+  )
+  return (
+    <EDialog title="Sign in with your own token" width={460} onClose={onClose} actions={<>
+      <EButton className="flex-1" onClick={onClose}>Cancel</EButton>
+      <EButton kind="primary" className="flex-1" disabled={!ok || busy} onClick={go}>
+        {busy ? 'Signing in…' : 'Sign in'}</EButton>
+    </>}>
+      <div className="px-5">
+        <Steps steps={[
+          <div key="make" className="w-full">
+            <p className="mb-2 font-semibold">Make a token on GitHub</p>
+            <EButton className="w-full" icon={ExternalLink} onClick={() => openLink(NEW_TOKEN_URL)}>
+              Open github.com: new token</EButton>
+            <div className="mt-2.5 flex flex-col gap-1 rounded-lg bg-inset px-3 py-2.5">
+              {pick('Repository access', 'Only select repositories')}
+              {pick('Contents', 'Read and write')}
+              {pick('Pull requests, Issues', 'Read and write, if you want them')}
+              {pick('Expires', 'Your choice')}
+            </div>
+            <p className="mt-1.5 text-sm text-dim">Pick the repositories gh may use, and only the permissions you want.
+              A repository in an organization: set Resource owner to it.</p>
+          </div>,
+          <div key="paste" className="w-full">
+            <Field label="Paste the token" type="password" placeholder="github_pat_..." value={token} autoFocus
+              onChange={(e) => { setToken(e.target.value); setError('') }}
+              onKeyDown={(e) => { if (e.key === 'Enter' && ok && !busy) go() }} />
+            <p className="text-sm text-dim">It goes straight to gh on {data.name} and is kept there, in{' '}
+              <Mono>~/.config/gh</Mono>. HPC Hub doesn&apos;t save it.</p>
+          </div>,
+        ]} />
+        {error && <p role="alert" className="mt-3 text-bad">{error}</p>}
+      </div>
+    </EDialog>
+  )
+}
+
+/** gh's own sign-in: it waits on the login node while you enter its code on github.com. */
+function GhCodeDialog({ data, onClose, onDone }:
   { data: Research; onClose: () => void; onDone: (user: string) => void }) {
   const toast = useToast()
   const [code, setCode] = useState<DeviceCode | null>(null)
@@ -272,15 +375,8 @@ export function UninstallDialog({ data, agent, onClose, onDone }:
     }
   }
   const choice = (value: boolean, title: string, text: string) => (
-    <button type="button" role="radio" aria-checked={signin === value} onClick={() => setSignin(value)}
-      onKeyDown={(e) => { if (e.key.startsWith('Arrow')) { e.preventDefault(); setSignin(!signin) } }}
-      tabIndex={signin === value ? 0 : -1}
-      className={`mb-2 flex w-full gap-3 rounded-lg px-3.5 py-3 text-left ${signin === value
-        ? 'ring-2 ring-text ring-inset' : 'ring-1 ring-line-strong ring-inset hover:bg-hover'}`}>
-      <span aria-hidden className={`mt-0.5 size-[18px] shrink-0 rounded-full ${signin === value
-        ? 'shadow-[inset_0_0_0_5px_var(--color-text)]' : 'shadow-[inset_0_0_0_2px_var(--color-line-strong)]'}`} />
-      <span><span className="block font-semibold">{title}</span><span className="block text-sm text-dim">{text}</span></span>
-    </button>
+    <Choice key={String(value)} on={signin === value} title={title} text={text} onPick={() => setSignin(value)}
+      onArrow={() => setSignin(!signin)} />
   )
   return (
     <EDialog title={`Uninstall ${agent.name} from ${data.name}?`} width={560} onClose={onClose} actions={<>
