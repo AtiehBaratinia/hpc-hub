@@ -59,13 +59,13 @@
         "advanced": "Advanced"
       },
       "search": "Search settings",
-      "noMatch": "No setting matches.",
+      "noMatch": "No matching settings",
       "theme": "Theme",
       "couldNotLoad": "Could not load: {error}",
       "couldNotSave": "Could not save: {error}",
       "themes": {
         "system": "System",
-        "systemNote": "Light or dark, as the computer is",
+        "systemNote": "Match your system theme",
         "light": "Light",
         "lightNote": "White, black buttons",
         "dark": "Dark",
@@ -83,10 +83,10 @@
         "chosen": "Chosen"
       },
       "links": "Links",
-      "linksNote": "Links open in this browser. You can still pick a different one each time.",
+      "linksNote": "Choose a default browser. You can pick another when opening a link.",
       "linksOffNote": "Links open in your system browser. HPC Hub doesn't look at your browsers.",
       "chromeProfiles": "Choose a Chrome profile for links",
-      "chromeProfilesNote": "HPC Hub reads only the names of your Chrome profiles, to list them. When this is off, it doesn't look at Chrome.",
+      "chromeProfilesNote": "HPC Hub reads only profile names. Turn this off to skip checking Chrome.",
       "linksDefault": "Default for links",
       "noProfiles": "No Chrome profiles found",
       "noProfilesNote": "Install Google Chrome to pick a profile.",
@@ -98,26 +98,26 @@
       "selectEverywhere": "Select to copy everywhere",
       "selectEverywhereNote": "Highlighting text anywhere in HPC Hub copies it, except in text boxes.",
       "rightClickPaste": "Right-click to paste",
-      "rightClickPasteNote": "A right-click pastes right away. Ctrl+right-click still opens the menu.",
+      "rightClickPasteNote": "Right-click to paste. Ctrl+right-click opens the menu.",
       "terminals": "Terminals",
       "chats": "Chats",
       "monitorBar": "Monitoring bar",
-      "monitorBarNote": "Shows the CPU, memory and network use of the machine under each terminal.",
+      "monitorBarNote": "See CPU, memory and network use below each terminal.",
       "lookUp": "Look up words in chats",
-      "lookUpNote": "Double-click a word in a chat to see its meaning and hear it. Only that word is sent to dictionaryapi.dev.",
-      "experimentalNote": "These are still being built and may change or break.",
+      "lookUpNote": "Double-click a word in a chat to define or hear it. Only that word goes to dictionaryapi.dev.",
+      "experimentalNote": "These features may change or stop working.",
       "papersNote": "Write LaTeX papers with version history, notes and help from an agent.",
       "skills": "Skills",
       "skillsNote": "Adds a Skills tab to Agents, showing what each agent knows on a cluster.",
       "schedules": "Scheduled agents",
-      "schedulesNote": "Adds a Scheduled tab to Agents, where an agent can run a task on its own at set times.",
+      "schedulesNote": "Schedule tasks in the Scheduled tab under Agents.",
       "papers": {
         "title": "Papers",
         "note": "It writes commit messages, answers questions about changes and checks your notes. It runs on your compute node.",
         "agent": "Agent for papers"
       },
       "beta": "Beta updates",
-      "betaNote": "Get fixes as soon as they're ready, before the next release. They're less tested, so turn this off if you'd rather wait.",
+      "betaNote": "Get fixes before the next release. Beta updates get less testing.",
       "updates": "Updates",
       "checkNow": "Check now",
       "youHave": "You have {version}.",
@@ -127,28 +127,28 @@
       "phoneNote": "The phone connects to your clusters by itself. This computer gives it your logins once, by a QR code.",
       "phonePage": {
         "title": "HPC Hub on your phone",
-        "intro": "Your clusters, terminals, agents and files on Android. The phone connects to your clusters by itself; this computer only gives it your logins once.",
+        "intro": "Set up your Android phone once from this computer. Then use terminals, agents and files directly on your clusters.",
         "how": "How it works",
         "step1": "Install HPC Hub on your Android phone",
         "step1Note": "iPhone is not ready yet.",
-        "step2": "On the phone, tap Scan from your computer",
-        "step2Note": "It shows a code.",
-        "step3": "Here, press Set up the phone app and type that code",
-        "step3Note": "Pick the clusters, then scan the QR code with the phone.",
-        "gets": "What the phone gets",
+        "step2": "On your phone, tap Scan from your computer",
+        "step2Note": "Keep the code on screen.",
+        "step3": "On this computer, select Set up the phone app",
+        "step3Note": "Enter the phone code, choose clusters, then scan the QR code with your phone.",
+        "gets": "Logins shared with your phone",
         "password": "Password",
-        "passwordNote": "Signs in with your password. Duo still asks on the phone.",
-        "key": "Own key",
-        "keyNote": "Gets a key of its own, so you can take it away later without changing anything else.",
-        "keyConnectNote": "Gets a key of its own. Connect to it here first, so HPC Hub can add the key.",
+        "passwordNote": "Your phone uses the saved password. Approve Duo on your phone.",
+        "key": "Phone key",
+        "keyNote": "You can revoke the phone’s key without affecting other devices.",
+        "keyConnectNote": "Connect to this cluster on your computer first to add the phone’s key.",
         "user": "User name",
-        "userNote": "Gets your user name. No password is saved here, so the phone asks for it.",
+        "userNote": "Your phone gets your username and asks for your password.",
         "nothing": "Nothing",
-        "nothingNote": "Not saved on this computer, so there is nothing to give.",
+        "nothingNote": "This computer has no saved login for this cluster.",
         "noClusters": "No clusters yet. Pick yours on the Clusters page.",
-        "safe": "Kept safe",
-        "safeQr": "Your logins travel only inside the QR code, locked with the code the phone shows. They never go through the internet.",
-        "safeHides": "The QR code hides itself after a minute, and the code is never written down."
+        "safe": "How your logins stay private",
+        "safeQr": "Logins stay offline. Your phone code unlocks the QR code that carries them.",
+        "safeHides": "The QR code disappears after a minute. HPC Hub never saves the phone code."
       },
       "about": "About HPC Hub",
       "disconnectQuit": "Disconnect all and quit",
@@ -212,12 +212,12 @@
       "notInstalled": "The update didn't install: {error}.",
       "notInstalledRestarts": "The update didn't install: {error}. HPC Hub restarts in a few seconds.",
       "noAnswer": "no answer from GitHub",
-      "unfinished": "The last update didn't finish: part of HPC Hub is still version {version}. Quit HPC Hub, then run its installer again.",
+      "unfinished": "The update didn't finish. Part of HPC Hub is still on {version}. Quit the app and run the installer again.",
       "restarted": "HPC Hub's window stopped and was loaded again. Your clusters, jobs and terminals kept running."
     },
     "backupFile": {
-      "whereTitle": "Where to save the backup",
-      "pickTitle": "Pick an HPC Hub backup",
+      "whereTitle": "Save backup",
+      "pickTitle": "Choose an HPC Hub backup",
       "fileKind": "HPC Hub backup",
       "tooShort": "At least {min} characters",
       "noMatch": "The two passwords don't match",
@@ -229,24 +229,24 @@
       "files": "Settings files: {list}",
       "none": "none",
       "saved": "Backup saved",
-      "keepSafe": "Keep the password somewhere safe: without it, nobody can open this file, you included.",
+      "keepSafe": "Keep this password safe. You’ll need it to open the backup.",
       "exportTitle": "Export settings and logins",
-      "exportText": "One file with HPC Hub's settings, your clusters and projects, and the passwords it saved, locked with a password you choose. Your SSH keys aren't included.",
+      "exportText": "Save settings, clusters, projects and saved passwords in one password-protected file. The backup excludes SSH keys.",
       "saving": "Saving…",
       "chooseFolder": "Choose a folder and save",
-      "password": "Password for the file",
-      "passwordAgain": "The same password again",
+      "password": "Backup password",
+      "passwordAgain": "Confirm password",
       "importTitle": "Import from a backup",
       "importAsk": "Import this backup?",
-      "importText": "Its settings and logins replace the ones here. The settings here now are kept in a folder beside them, so nothing is lost. HPC Hub reloads after.",
+      "importText": "This backup replaces your settings and logins. HPC Hub keeps your previous settings in a separate folder, then reloads.",
       "keepMine": "Keep my settings",
       "import": "Import",
       "importing": "Importing…",
       "opening": "Opening…",
       "noFile": "No file chosen",
-      "another": "Another file",
-      "choose": "Choose the file",
-      "filePassword": "The file's password"
+      "another": "Choose another file",
+      "choose": "Choose file",
+      "filePassword": "Backup password"
     },
     "pairPhone": {
       "setUpTitle": "Set up the phone app",
@@ -286,7 +286,7 @@
       "releaseStay": "You stay connected, and your files stay where they are.",
       "disconnectAsk": "Disconnect {name}?",
       "stay": "Stay connected",
-      "disconnectText": "Node {node} keeps running, with your terminals and agents. Connect again to use it. To end it, use Release node."
+      "disconnectText": "{node} keeps running, with your terminals and agents. Reconnect to use them, or choose Release node to stop it."
     },
     "quit": {
       "keptKeys": "Your SSH keys and known hosts ({path})",
@@ -302,11 +302,11 @@
       "disconnectAsk": "Disconnect everything and quit?",
       "keepRunning": "Keep running",
       "disconnectQuit": "Disconnect and quit",
-      "disconnectText": "{names}: the VPN goes down and the nodes HPC Hub got for you are released. Anything running on them stops. Jobs you started yourself and VS Code jobs keep running.",
+      "disconnectText": "For {names}, HPC Hub disconnects the VPN and releases its nodes. Work on those nodes stops. Your own jobs and VS Code jobs keep running.",
       "resetting": "Resetting",
       "uninstalling": "Uninstalling",
       "removing": "Disconnecting and removing…",
-      "noAnswer": "HPC Hub's background part didn't answer. Quit HPC Hub, start it again and try once more.",
+      "noAnswer": "HPC Hub’s background service didn’t respond. Restart HPC Hub and try again.",
       "couldNotReset": "Could not reset",
       "couldNotUninstall": "Could not uninstall",
       "removed": "Removed from this computer:",
@@ -317,7 +317,7 @@
       "resetAsk": "Reset HPC Hub?",
       "keepAll": "Keep everything",
       "resetQuit": "Reset and quit",
-      "resetText": "HPC Hub signs out of every cluster and forgets everything it saved, as if newly installed. Start it again to set it up.",
+      "resetText": "HPC Hub signs out of all clusters and clears its saved data. Reopen the app to set it up again.",
       "uninstallAsk": "Uninstall HPC Hub?",
       "keepHub": "Keep HPC Hub",
       "uninstall": "Uninstall",
@@ -454,9 +454,9 @@
       },
       "none": {
         "title": "No projects yet",
-        "text": "Add a folder you already have on a cluster or make a new one. Then open it in Code, VS Code, an agent or Files with one click.",
-        "textLaptop": "Add a folder you already have on a cluster, bring one from this computer with its Claude chats, or make a new one. Then open it in Code, VS Code, an agent or Files with one click.",
-        "add": "Add a folder you have"
+        "text": "Create a project or add a cluster folder to open it in Code, VS Code, an agent or Files.",
+        "textLaptop": "Create a project, add a cluster folder, or import a folder and its Claude chats from this computer.",
+        "add": "Add existing folder"
       },
       "dialog": {
         "connectToChoose": "Connect to {name} on Clusters first. Then choose the folder.",
@@ -867,7 +867,7 @@
       "releaseStay": "You stay connected, and your files stay where they are.",
       "disconnectTitle": "Disconnect {name}?",
       "stayConnected": "Stay connected",
-      "disconnectText": "Node {node} keeps running, with your terminals and agents. Connect again to use it. To end it, use Release node."
+      "disconnectText": "{node} keeps running, with your terminals and agents. Reconnect to use them, or choose Release node to stop it."
     },
     "switchVpn": {
       "title": "Disconnect {name}?",
@@ -889,15 +889,15 @@
     "notConnected": {
       "openClusters": "Open Clusters",
       "connectingTo": "Connecting to {name}…",
-      "droppedReconnecting": "{name} dropped. It connects again once the network is back.",
-      "droppedReconnect": "{name} dropped. Reconnect to see it.",
+      "droppedReconnecting": "Lost connection to {name}. Reconnecting when the network returns.",
+      "droppedReconnect": "Lost connection to {name}. Reconnect to continue.",
       "connectToSee": "Connect to see {name}",
       "reconnect": "Reconnect",
       "connect": "Connect",
       "connectingTitle": "Connecting to {name}",
-      "droppedTitle": "{name} dropped",
-      "lostReconnecting": "The connection was lost, for example after the laptop slept. HPC Hub connects again by itself once the network is back.",
-      "lost": "The connection was lost, for example after the laptop slept.",
+      "droppedTitle": "Lost connection to {name}",
+      "lostReconnecting": "HPC Hub will reconnect when the network returns.",
+      "lost": "Check your network, then reconnect.",
       "notConnectedTitle": "{name} is not connected",
       "connectToSeeWhat": "Connect to see its {what}."
     },
@@ -1048,7 +1048,7 @@
       },
       "start": {
         "title": "Backup agent",
-        "intro": "Scratch on {cluster} deletes files after {days} days. The backup agent copies the work that matters to your project folder before then.",
+        "intro": "Scratch files on {cluster} expire after {days} days. The backup agent copies selected work to your project folder first.",
         "noTimer": "Scratch on {cluster} has no timer. Nothing here gets deleted by age.",
         "check": "Check my scratch",
         "anyway": "Copy important work anyway",
@@ -1149,11 +1149,11 @@
         "tryHint": "A trial run lists every file and checks the space. Nothing is copied yet.",
         "trying": "Making the list of files",
         "ready": "Ready: {count} files, {size}.",
-        "replaced": "{count} files in project are older than the ones in scratch. They get replaced, and the old ones are kept in {folder}.",
+        "replaced": "{count} files in project are older than their scratch copies. Backup replaces them and keeps the old versions in {folder}.",
         "replacedNone": "Nothing in project gets replaced.",
         "busy": {
-          "one": "{n} file is busy and get copied next time.",
-          "other": "{n} files are busy and get copied next time."
+          "one": "{n} file is busy and will be copied next time.",
+          "other": "{n} files are busy and will be copied next time."
         },
         "copy": "Copy {size} to project",
         "back": "Back to the plan",
@@ -1182,8 +1182,8 @@
       },
       "done": {
         "title": "Done. {count} files are safe in project.",
-        "checkedChecksum": "Every file was checked against the one in scratch. Nothing in scratch was changed or deleted.",
-        "checkedSize": "Every file was checked by size and date against the one in scratch. Nothing in scratch was changed or deleted.",
+        "checkedChecksum": "Every file was checked against its scratch copy by checksum. Scratch files are unchanged.",
+        "checkedSize": "Every file was checked by size and date against its scratch copy. Scratch files are unchanged.",
         "notes": "Notes on what was copied and left out:",
         "notesRow": "Notes on what was copied and left out",
         "open": "Open in Files",
@@ -1465,7 +1465,7 @@
         "allowUse": "Allow HPC Hub to use {collection}.",
         "allow": "Allow",
         "notRunning": "Globus Connect is not running on {cluster}",
-        "notRunningText": "Your {collection} collection only works while it runs there. Start it on the login node? It shares your home, project and scratch folders, only with your own Globus account.",
+        "notRunningText": "Start {collection} on the login node? While running, it shares your home, project and scratch folders only with your Globus account.",
         "startIt": "Start it",
         "cantOpenYet": "Globus can't open this folder yet",
         "letItUse": "Let it use all your Project and Scratch folders on {cluster}, only with your own Globus account.",
@@ -1571,7 +1571,7 @@
         "note": "Anything not allowed here asks you first."
       },
       "lock": {
-        "about": "Claude takes no messages until you start one with the code from your authenticator app, like: 123456 fix the tests.",
+        "about": "To unlock Claude, start a message with your authenticator code, for example “123456 fix the tests”.",
         "title": "Passcode lock",
         "setUp": "Set up with Google Authenticator",
         "locked": "Locked after wrong codes",
@@ -2101,7 +2101,7 @@
     "save": {
       "couldNotSave": "Couldn't save {name}: {error}",
       "compareTitle": "{name}: the cluster's version and yours",
-      "compareNote": "Changes in green are yours. Reject the ones you don't want, then use the result.",
+      "compareNote": "Your edits are green. Reject any you want to discard, then use the result.",
       "useThis": "Use this",
       "useThisAndSave": "Use this and save",
       "couldNotRead": "Couldn't read {name}: {error}",
@@ -2112,7 +2112,7 @@
       "changedOn": "{name} changed on {cluster}",
       "compare": "Compare",
       "saveMine": "Save mine",
-      "conflictNote": "It changed while you were editing. Save mine writes over the cluster's version."
+      "conflictNote": "The file changed while you were editing. Save mine overwrites the cluster copy."
     },
     "switcher": {
       "openTitle": "Open a project or a folder",
@@ -2184,7 +2184,7 @@
       "end": "End {name}",
       "endTerminal": "End terminal",
       "endTitle": "End {name}?",
-      "endNote": "What is running in it stops, and its history is gone. Hiding the panel keeps it running instead."
+      "endNote": "Ending this terminal stops its programs and clears its history. Hide the panel to keep it running."
     },
     "mdPage": {
       "label": "{name} as a page"
@@ -2566,7 +2566,7 @@
         "how": "How",
         "laptop": "Through this laptop",
         "laptopNote": "Keep HPC Hub open and this computer awake until done.",
-        "globusNote": "Cluster to cluster, keeps going with the app closed."
+        "globusNote": "Transfers between clusters continue after you close the app."
       },
       "pasting": {
         "oneCluster": "Moving works inside one cluster. To bring it from {cluster}, use Copy",
@@ -2633,13 +2633,13 @@
         "sends": "Sends {command} to {who}.",
         "permissionMode": "Permission mode",
         "stillStarting": "{who} is still starting",
-        "unknownPhone": "This chat started before HPC Hub could follow it, so it can't show here. Open it in HPC Hub on your computer, or start a new chat. Chats you start or resume from now on show here.",
-        "unknown": "This chat started before HPC Hub could follow it, so it shows only in the terminal. Chats you start or resume from now on show here.",
+        "unknownPhone": "Open this older chat in HPC Hub on your computer. New or resumed chats appear here.",
+        "unknown": "Open this older chat in the terminal. New or resumed chats appear here.",
         "openTheTerminal": "Open the terminal",
         "starting": "{who} is starting…",
         "earlier": "Earlier messages are in the terminal",
         "sent": "Sent: {answer}",
-        "menuOpenPhone": "{who} has a menu open that the chat can't work. Close it to go on; your message sends after that.",
+        "menuOpenPhone": "Close the menu in {who} to send your waiting message.",
         "menuOpen": "{who} has a menu open that only the terminal can work. Your message sends once it is closed.",
         "closeMenu": "Close it (Esc)",
         "openInTerminal": "Open in terminal",
@@ -2652,7 +2652,7 @@
         "commands": "Commands",
         "othersPhone": "Others open a menu: use them in HPC Hub on your computer.",
         "others": "Others open the terminal for that step.",
-        "hookRefused": "A hook in your Claude setup refused this message (it says why above), so it is back in {who}'s box. Do what the hook asks, then send it again.",
+        "hookRefused": "A hook in your Claude setup refused this message. Follow the instructions above, then resend it from {who}’s input box.",
         "gaveBack": "{who} gave your message back, unsent. Edit it below and send: it replaces what is in {who}'s box.",
         "unsent": "{who}'s box has text that wasn't sent: {text}. Sending a message replaces it.",
         "clear": "Clear",
@@ -2825,7 +2825,7 @@
       "runOn": "Run on",
       "hintNode": "Your own compute node. Best for builds, scripts and heavy work.",
       "hintLogin": "Shared with everyone on the cluster. Best for editing files and submitting jobs.",
-      "hintNoNode": "You have no compute node yet, so this opens on the shared login node. It's best for editing files and submitting jobs.",
+      "hintNoNode": "This terminal opens on the shared login node. Use it to edit files or submit jobs.",
       "startIn": "Start in",
       "startInPlaceholder": "~ (your home folder)"
     },
@@ -3044,7 +3044,7 @@
         "installing": "Installing VS Code on the node",
         "running": "VS Code is running",
         "openedIn": "Opened in {where}",
-        "installingNote": "The first time, VS Code downloads its server to the cluster. This takes a minute or two, nothing is wrong.",
+        "installingNote": "VS Code is downloading its server to the cluster. First-time setup takes a minute or two.",
         "tunnelRunning": "Tunnel {tunnel}. You can close this: VS Code keeps running in its job.",
         "tunnelApp": "Tunnel {tunnel}. The first time, the VS Code app installs Remote - Tunnels and asks you to sign in with GitHub.",
         "tunnelBrowser": "Tunnel {tunnel}. The first time, vscode.dev asks you to sign in with GitHub.",
@@ -3148,7 +3148,7 @@
         "lead": "What may gh use on {cluster}?",
         "what": "What gh may use",
         "tokenTitle": "Only what you choose",
-        "tokenText": "You make a token on GitHub: which repositories, what gh may do with them, and when it expires.",
+        "tokenText": "Create a GitHub token. Choose which repositories gh can access, its permissions and an expiration date.",
         "codeTitle": "Everything gh asks for",
         "codeText": "Sign in with a code. gh gets all your repositories, read access to your organizations, and gists.",
         "easier": "Easier",
@@ -3167,7 +3167,7 @@
         "readWriteIf": "Read and write, if you want them",
         "expires": "Expires",
         "yourChoice": "Your choice",
-        "pickNote": "Pick the repositories gh may use, and only the permissions you want. A repository in an organization: set Resource owner to it.",
+        "pickNote": "Choose repositories and permissions for gh. For an organization’s repository, select the organization as Resource owner.",
         "paste": "Paste the token",
         "kept": "It goes straight to gh on {cluster} and is kept there, in {path}. HPC Hub doesn't save it."
       },
@@ -3391,7 +3391,7 @@
       },
       "banner": {
         "waiting": "Waiting for a node ({secs} s). Your sessions come back by themselves.",
-        "waitingJob": "Waiting for a node. Job {job} is in the queue ({secs} s). Your sessions come back by themselves.",
+        "waitingJob": "Job {job} is queued ({secs} s). Your sessions will reopen when a node is ready.",
         "bringing": "Got {node}. Bringing your sessions back: {done} of {total}.",
         "back": {
           "one": "{n} session is back on {node}.",
@@ -3401,7 +3401,7 @@
           "one": "{n} session is back on {node}. It got its message.",
           "other": "{n} sessions are back on {node}. Each agent got its message."
         },
-        "backSome": "{n} of {total} sessions are back on {node}. The tabs of the others say why they could not come back.",
+        "backSome": "Restored {n} of {total} sessions on {node}. Check the other tabs for details.",
         "elsewhere": "Opened the tabs you have on your other computer. They are kept on {cluster}, so every computer opens the same ones."
       },
       "sameEverywhere": "Same as your other computer",
@@ -3949,7 +3949,7 @@
           "one": "Your {n} change comes along.",
           "other": "Your {n} changes come along."
         },
-        "paused": "Editing is paused until the files are in place, so nothing is lost. You can keep reading the PDF."
+        "paused": "You can read the PDF while the files load. Editing resumes when they’re ready."
       },
       "commitHead": {
         "ask": "Ask about this commit",
@@ -4037,7 +4037,7 @@
         },
         "same": "the same as now",
         "restoreAsk": "Restore the paper as it was at {when}?",
-        "restoreText": "Your files go back to this version. What you have now is saved as a version first, so you can come back to it. Nothing is committed.",
+        "restoreText": "HPC Hub saves your current files before restoring this version. This won’t create a Git commit.",
         "restore": "Restore"
       },
       "diffView": {
@@ -4332,11 +4332,11 @@
       },
       "notInGit": {
         "title": "This paper is not in git yet",
-        "text": "Its history shows here once the folder is a git repository, for example after cloning it from GitHub or GitLab."
+        "text": "To see this folder’s history, make it a Git repository. You can also open a clone from GitHub or GitLab."
       },
       "savedSettings": {
         "title": "Saved versions",
-        "about": "HPC Hub keeps a version on every save and compile, at most every 5 minutes. They stay out of your commits and are never part of a normal push.",
+        "about": "HPC Hub saves a version when you save or compile, up to once every 5 minutes. These versions stay out of Git commits and normal pushes.",
         "off": "Off",
         "cluster": "Keep on the cluster {default}",
         "default": "default",
@@ -4840,7 +4840,7 @@
         "allowText": "Allow HPC Hub to use {collection}.",
         "allow": "Allow",
         "offlineTitle": "Globus Connect is not running on {cluster}",
-        "offlineText": "Your {collection} collection only works while it runs there. Start it on the login node? It shares your home, project and scratch folders, only with your own Globus account.",
+        "offlineText": "Start {collection} on the login node? While running, it shares your home, project and scratch folders only with your Globus account.",
         "startIt": "Start it",
         "hiddenTitle": "Globus can't open this folder yet",
         "hiddenText": "Let it use all your Project and Scratch folders on {cluster}, only with your own Globus account.",
@@ -5154,7 +5154,7 @@
         "restoreTitle": "Restore the paper as it was at {at}?",
         "keepAsIs": "Keep it as it is",
         "restore": "Restore",
-        "restoreText": "Your files go back to this version. What you have now is saved as a version first, so you can come back to it. Nothing is committed."
+        "restoreText": "HPC Hub saves your current files before restoring this version. This won’t create a Git commit."
       },
       "diff": {
         "noChanges": "No changes in the files.",
@@ -5368,7 +5368,7 @@
         "choose": "Choose a folder"
       },
       "lock": {
-        "about": "Claude takes no messages until you start one with the code from your authenticator app, like: 123456 fix the tests.",
+        "about": "To unlock Claude, start a message with your authenticator code, for example “123456 fix the tests”.",
         "title": "Passcode lock",
         "setUp": "Set up with Google Authenticator",
         "locked": "Locked after wrong codes",
@@ -5769,7 +5769,7 @@
         "releaseStays": "You stay connected, and your files stay where they are.",
         "disconnectTitle": "Disconnect {name}?",
         "stayConnected": "Stay connected",
-        "disconnectText": "Node {node} keeps running, with your agents. Connect again to use it. To end it, use Release node."
+        "disconnectText": "Your agents keep running on {node}. Reconnect to use them, or choose Release node to stop the node."
       },
       "key": {
         "qrAlt": "QR code of the public key",
@@ -5779,7 +5779,7 @@
         "username": "Username",
         "scanFromComputer": "Scan from your computer",
         "scan": "Scan",
-        "scanSteps": "On the computer, open HPC Hub's menu, then Set up the phone app. Type this code there, then tap Scan and point the phone at the QR code it shows.",
+        "scanSteps": "On your computer, choose Set up the phone app from the HPC Hub menu. Enter this code there. On your phone, tap Scan and scan the QR code.",
         "codeLabel": "Code to type on the computer",
         "whereOnComputer": "On the computer, open HPC Hub's menu, then Set up the phone app.",
         "orTypeIt": "Or type it",
@@ -5822,7 +5822,7 @@
       "allowSub": "Duo, your node's time, jobs, copies and agents",
       "onThePhone": "On the phone",
       "stayConnected": "Stay connected in the background",
-      "stayConnectedSub": "Keeps your clusters connected while you use other apps or the screen is off, with a quiet notification. It uses a little battery: HPC Hub checks the connection less often then, and pauses terminal output. When off, the connection may drop in the background, and HPC Hub connects again when you open it.",
+      "stayConnectedSub": "Stay connected in other apps or with the screen off. A quiet notification stays on. Less frequent checks and paused terminal output save battery. When off, HPC Hub reconnects if needed when you return.",
       "battery": "Run without battery limits",
       "batteryOn": "On",
       "batteryTurnOn": "Turn on",
@@ -5983,7 +5983,7 @@
       "what": "jobs"
     },
     "welcome": {
-      "intro": "On your computer, open HPC Hub's menu, then Set up the phone app. Tap Scan from your computer for the code to type there, then scan the QR code it shows.",
+      "intro": "Tap Scan from your computer. On your computer, choose Set up the phone app from the HPC Hub menu. Enter the phone code, then scan the QR code with your phone.",
       "typeInstead": "Type it instead",
       "title": "Welcome to HPC Hub",
       "which": "Which clusters do you use?",
@@ -6012,7 +6012,7 @@
         "backup": "Scratch files are about to be deleted",
         "backupDone": "A backup finished"
       },
-      "explain": "Know when Duo is waiting, your node's time is almost up, a job ends or an agent answers. Pick which ones in Settings.",
+      "explain": "Get alerts for Duo requests, expiring nodes, finished jobs and agent replies. Choose your alerts in Settings.",
       "askTitle": "Get notifications?",
       "notNow": "Not now",
       "allow": "Allow",
@@ -6125,8 +6125,8 @@
       "noAuthenticator": "{name} accepted your key but never asked for a code, so no authenticator app is set up for your account. Set one up, wait up to 15 minutes, then connect again.",
       "noAuthenticatorAt": "{name} accepted your key but never asked for a code, so no authenticator app is set up for your account. Set one up at {page} (Manage 2FA), wait up to 15 minutes, then connect again.",
       "checkNoPassword": "No password to check yet, so your login is checked when you connect.",
-      "checkLaterVpn": "HPC Hub can't check this password yet: {name} can only be reached through its VPN, which isn't on yet. It's checked when you connect, and if it's wrong you can type it again then.",
-      "checkLater": "HPC Hub can't check this password yet: {name} can't be reached from this network. It's checked when you connect, and if it's wrong you can type it again then.",
+      "checkLaterVpn": "{name} can only be reached through its VPN. Your password will be checked when you connect. You can re-enter it if needed.",
+      "checkLater": "This network can’t reach {name}. HPC Hub will check your password when you connect and ask again if needed.",
       "pickCluster": "Pick at least one cluster",
       "usernameWord": "username"
     },
@@ -6210,7 +6210,7 @@
       "connectFirst": "Connect it first, to add a key for the phone",
       "couldNotAddKey": "Could not add the key",
       "noLogins": "No saved logins yet. Sign in to a cluster here first.",
-      "noCodeWaiting": "This phone has no code waiting for the desktop. Tap Scan from your computer again, and type the code it shows on the desktop.",
+      "noCodeWaiting": "There’s no code waiting. Tap Scan from your computer on your phone, then enter the code on your computer.",
       "noKnownCluster": "The code has no login for a cluster in this app."
     },
     "core": {
@@ -6514,8 +6514,8 @@
         "thisRepository": "this repository",
         "missing": "GitHub turned down git's sign-in for {repo}. Sign in with gh, GitHub's own tool: HPC Hub can install it in your home folder, no root needed, and then uses it for github.com.",
         "signedOut": "GitHub turned down git's sign-in for {repo}. gh is installed but not signed in (or its sign-in ran out): sign in with it, and HPC Hub uses it for github.com.",
-        "noAccess": "gh is signed in to GitHub as {account}, and that account has no access to {repo}. Ask the owner to add {account}, or sign in with gh as the account that has access.",
-        "noAccessSaid": "gh is signed in to GitHub as {account}, and that account has no access to {repo} (GitHub said: {said}). Ask the owner to add {account}, or sign in with gh as the account that has access."
+        "noAccess": "gh is signed in as {account}, which can’t access {repo}. Ask the owner to add {account}, or switch to an account with access.",
+        "noAccessSaid": "gh is signed in as {account}, which can’t access {repo} ({said}). Ask the owner to add {account}, or switch to an account with access."
       },
       "assist": {
         "answeredNothing": "The agent answered nothing",

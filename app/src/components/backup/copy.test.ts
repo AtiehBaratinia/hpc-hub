@@ -25,8 +25,8 @@ describe('space', () => {
     expect(space.replaced(3)).toMatch(/^3 files in project are older/)
   })
   it('counts busy files', () => {
-    expect(space.busy(1)).toBe('1 file is busy and get copied next time.')
-    expect(space.busy(2)).toBe('2 files are busy and get copied next time.')
+    expect(space.busy(1)).toBe('1 file is busy and will be copied next time.')
+    expect(space.busy(2)).toBe('2 files are busy and will be copied next time.')
   })
   it('says about when the trial has not run', () => {
     expect(space.uses('3 GB', false)).toBe('This copy uses about 3 GB of your project folder.')
