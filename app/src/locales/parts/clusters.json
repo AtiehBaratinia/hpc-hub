@@ -707,5 +707,62 @@
       "title": "Recent transfers",
       "none": "No transfers yet"
     }
+  },
+  "permissions": {
+    "activity": {
+      "title": "Recent activity",
+      "nothing": "Nothing yet."
+    },
+    "asks": {
+      "scancel": "Before cancelling jobs",
+      "forcePush": "Before a force push",
+      "discard": "Before throwing away unsaved changes"
+    },
+    "groups": {
+      "slurm": "Jobs and modules"
+    },
+    "commandsDialog": {
+      "noRm": "rm can't be allowed. Deleted files go to the trash instead",
+      "addLabel": "Add a command",
+      "addPlaceholder": "conda or ./run.sh",
+      "add": "Add",
+      "allowAll": "Allow all of them",
+      "none": "None yet."
+    },
+    "commands": {
+      "count": "{on} of {all} allowed",
+      "none": "None yet",
+      "own": "Your own",
+      "title": "Run without asking",
+      "note": "Anything not allowed here asks you first."
+    },
+    "lock": {
+      "about": "Claude takes no messages until you start one with the code from your authenticator app, like: 123456 fix the tests.",
+      "title": "Passcode lock",
+      "setUp": "Set up with Google Authenticator",
+      "locked": "Locked after wrong codes",
+      "checkActivity": "Check Recent activity",
+      "unlock": "Unlock",
+      "everyMessage": "Ask for the code on every message",
+      "codeLasts": "A code lasts",
+      "minutes": "min",
+      "wrongCodes": "Wrong codes allowed",
+      "code": "code",
+      "codes": "codes",
+      "signOut": "Then sign Claude out",
+      "cancelJob": "Then cancel Claude's job",
+      "activity": "Recent activity",
+      "sessionsOpen": { "one": "{n} session open now", "other": "{n} sessions open now" },
+      "turnOff": "Turn off passcode lock"
+    },
+    "lockSetup": {
+      "done": "Passcode lock is on for {name}. New Claude sessions need a code",
+      "title": "Passcode lock on {name}",
+      "turnOn": "Turn on",
+      "scan": "Scan this with Google Authenticator or another authenticator app.",
+      "qr": "QR code",
+      "orType": "Or type this key in the app:",
+      "codeLabel": "Code from the app"
+    }
   }
 }

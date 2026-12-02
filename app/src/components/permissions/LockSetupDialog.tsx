@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { LockSetup } from '../../types/permissions'
 import { EDialog } from '../e/EDialog'
@@ -37,26 +38,26 @@ export function LockSetupDialog({ cluster, name, onClose, onDone }:
     call('permissions.lock_finish', { id: setup.id, code })
       .then(() => {
         id.current = ''
-        onDone(`Passcode lock is on for ${name}. New Claude sessions need a code`)
+        onDone(t('clusters.permissions.lockSetup.done', { name }))
       })
       .catch((e: Error) => { setError(e.message); setBusy(false) })
   }
 
   return (
-    <EDialog title={`Passcode lock on ${name}`} width={420} onClose={onClose}
+    <EDialog title={t('clusters.permissions.lockSetup.title', { name })} width={420} onClose={onClose}
       actions={setup && <MainButton disabled={busy || !code.trim()} onClick={turnOn}>
-        {busy && <Spinner size={16} />}Turn on</MainButton>}>
+        {busy && <Spinner size={16} />}{t('clusters.permissions.lockSetup.turnOn')}</MainButton>}>
       {!setup ? (
         <div className="grid h-48 place-items-center">{error ? <p className="text-bad">{error}</p> : <Spinner />}</div>
       ) : (
         <div className="flex flex-col items-center gap-4 px-5 text-center">
-          <p>Scan this with Google Authenticator or another authenticator app.</p>
-          {setup.qr && <img src={setup.qr} alt="QR code"
+          <p>{t('clusters.permissions.lockSetup.scan')}</p>
+          {setup.qr && <img src={setup.qr} alt={t('clusters.permissions.lockSetup.qr')}
             className="size-48 rounded-lg border border-line bg-white p-1 [image-rendering:pixelated]" />}
-          <div className="text-sm text-dim">Or type this key in the app:
+          <div className="text-sm text-dim">{t('clusters.permissions.lockSetup.orType')}
             <div className="mt-1 font-mono text-md tracking-wide text-text select-text">{setup.key}</div></div>
           <form className="w-full text-left" onSubmit={(e) => { e.preventDefault(); turnOn() }}>
-            <Field label="Code from the app" inputMode="numeric" maxLength={7} value={code} autoFocus
+            <Field label={t('clusters.permissions.lockSetup.codeLabel')} inputMode="numeric" maxLength={7} value={code} autoFocus
               onChange={(e) => setCode(e.target.value)} />
           </form>
           {error && <p className="text-sm text-bad">{error}</p>}
