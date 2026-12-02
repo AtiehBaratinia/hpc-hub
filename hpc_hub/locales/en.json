@@ -3131,6 +3131,7 @@
         "tokenText": "You make a token on GitHub: which repositories, what gh may do with them, and when it expires.",
         "codeTitle": "Everything gh asks for",
         "codeText": "Sign in with a code. gh gets all your repositories, read access to your organizations, and gists.",
+        "easier": "Easier",
         "later": "You can change this later: sign out of GitHub and sign in again."
       },
       "token": {

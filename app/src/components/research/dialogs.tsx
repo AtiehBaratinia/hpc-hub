@@ -38,8 +38,8 @@ function Steps({ steps, busy = false }: { steps: ReactNode[]; busy?: boolean }) 
 }
 
 /** One of two choices in a radiogroup: a card with a round mark. */
-function Choice({ on, title, text, onPick, onArrow }:
-  { on: boolean; title: string; text: string; onPick: () => void; onArrow: () => void }) {
+function Choice({ on, title, text, onPick, onArrow, tag }:
+  { on: boolean; title: string; text: string; onPick: () => void; onArrow: () => void; tag?: string }) {
   return (
     <button type="button" role="radio" aria-checked={on} onClick={onPick}
       onKeyDown={(e) => { if (e.key.startsWith('Arrow')) { e.preventDefault(); onArrow() } }}
@@ -48,7 +48,8 @@ function Choice({ on, title, text, onPick, onArrow }:
         ? 'ring-2 ring-text ring-inset' : 'ring-1 ring-line-strong ring-inset hover:bg-hover'}`}>
       <span aria-hidden className={`mt-0.5 size-[18px] shrink-0 rounded-full ${on
         ? 'shadow-[inset_0_0_0_5px_var(--color-text)]' : 'shadow-[inset_0_0_0_2px_var(--color-line-strong)]'}`} />
-      <span><span className="block font-semibold">{title}</span><span className="block text-sm text-dim">{text}</span></span>
+      <span><span className="block font-semibold">{title}{tag && <span className="ml-2 rounded-md bg-accent/15 px-1.5 py-px align-[1px] text-xs font-semibold text-accent">{tag}</span>}</span>
+        <span className="block text-sm text-dim">{text}</span></span>
     </button>
   )
 }
@@ -92,7 +93,8 @@ export function GhInstallDialog({ data, onClose, onDone }: { data: Research; onC
  * gets only the repositories and permissions you pick; gh's own sign-in gets all your repositories. */
 export function GhSignInDialog({ data, onClose, onDone }:
   { data: Research; onClose: () => void; onDone: (user: string) => void }) {
-  const [how, setHow] = useState<'token' | 'code'>('token')
+  // gh's own sign-in first, picked and tagged Easier; a token stays the choice for less (owner, 2026-12-02)
+  const [how, setHow] = useState<'token' | 'code'>('code')
   const [step, setStep] = useState<'choose' | 'token' | 'code'>('choose')
   if (step === 'token') return <GhTokenDialog data={data} onClose={onClose} onDone={onDone} />
   if (step === 'code') return <GhCodeDialog data={data} onClose={onClose} onDone={onDone} />
@@ -105,10 +107,10 @@ export function GhSignInDialog({ data, onClose, onDone }:
       <div className="px-5">
         <Lead>{t('terminals.research.ghSignIn.lead', { cluster: data.name })}</Lead>
         <div role="radiogroup" aria-label={t('terminals.research.ghSignIn.what')}>
+          <Choice on={how === 'code'} onPick={() => setHow('code')} onArrow={flip} title={t('terminals.research.ghSignIn.codeTitle')}
+            text={t('terminals.research.ghSignIn.codeText')} tag={t('terminals.research.ghSignIn.easier')} />
           <Choice on={how === 'token'} onPick={() => setHow('token')} onArrow={flip} title={t('terminals.research.ghSignIn.tokenTitle')}
             text={t('terminals.research.ghSignIn.tokenText')} />
-          <Choice on={how === 'code'} onPick={() => setHow('code')} onArrow={flip} title={t('terminals.research.ghSignIn.codeTitle')}
-            text={t('terminals.research.ghSignIn.codeText')} />
         </div>
         <Fine>{t('terminals.research.ghSignIn.later')}</Fine>
       </div>
