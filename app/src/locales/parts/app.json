@@ -336,7 +336,8 @@
     "unitH": "h",
     "unitMin": "min",
     "unitDay": "day",
-    "unitDays": "days"
+    "unitDays": "days",
+    "keepIt": "Keep it"
   },
   "projects": {
     "yours": "Yours",
@@ -479,6 +480,16 @@
       "keep": "Keep copying",
       "stopCopy": "Stop copy",
       "stopText": "{title}. What's copied so far stays where it is."
+    },
+    "page": {
+      "pathCopied": "Path copied",
+      "couldNotLoad": "Could not load projects: {error}",
+      "noMatch": "Nothing matches “{query}”",
+      "created": "Created {name}",
+      "saved": "Saved {name}",
+      "latex": "LaTeX",
+      "removeAsk": "Remove {name}?",
+      "removeText": "Only from this list. The folder on the cluster stays."
     }
   },
   "report": {
@@ -531,5 +542,68 @@
       "notRead": "That picture could not be read",
       "pictureTooBig": "The picture is too big to send"
     }
+  },
+  "backupPage": {
+    "couldNotLoad": "Could not load clusters",
+    "what": "scratch"
+  },
+  "skillsPage": {
+    "added": "Added {skill} to {targets}",
+    "couldNotAdd": "Could not add {skill}: {error}",
+    "removed": "Removed {name}",
+    "couldNotRemove": "Could not remove {name}: {error}",
+    "what": "skills",
+    "couldNotRead": "Could not read the skills",
+    "addFromGit": "Add skills from git",
+    "removeAsk": "Remove {name}?",
+    "removeText": "{agent} no longer has it on {cluster}. Its folder is deleted."
+  },
+  "schedulesPage": {
+    "failed": "Failed: {error}",
+    "on": "{name} is on",
+    "paused": "{name} is paused",
+    "started": "{name}: started a run now",
+    "startedJob": "{name}: started a run now (job {job})",
+    "deleted": "Deleted {name}",
+    "saved": "Saved {name}",
+    "what": "scheduled agents",
+    "couldNotLoad": "Could not load the schedules",
+    "none": "No scheduled agents yet",
+    "noneText": "An agent can work on a task on {name} by itself, every night or on the days you pick.",
+    "runs": "Runs at the set time, even with your laptop off.",
+    "new": "New schedule",
+    "deleteAsk": "Delete {name}?",
+    "deleteText": "It stops running, and its task and logs are removed from the cluster."
+  },
+  "globusPage": {
+    "uses": "{name} uses Globus collection {collection}",
+    "noCollection": "No Globus collection found for {name}. Pick one",
+    "error": "Globus: {error}",
+    "ready": "Globus is ready",
+    "signedIn": "Signed in to Globus",
+    "couldNotLoad": "Could not load Globus"
+  },
+  "permissionsPage": {
+    "saved": "Saved on {name}. Running Claude sessions pick it up when restarted",
+    "couldNotSave": "Could not save: {error}",
+    "couldNotDo": "Could not do it: {error}",
+    "what": "agent permissions",
+    "couldNotRead": "Could not read Claude's settings",
+    "claude": "Claude",
+    "acceptEdits": "Edit files without asking",
+    "trash": "Move deleted files to the trash",
+    "trashNote": "Kept for 7 days",
+    "askFirst": "Ask first",
+    "unlocked": "Unlocked",
+    "others": "ChatGPT and Antigravity ask before running commands.",
+    "reload": "Reload from the cluster",
+    "throwAsk": "Throw away your changes?",
+    "keepEditing": "Keep editing",
+    "throw": "Throw away",
+    "lockOffAsk": "Turn off the passcode lock on {name}?",
+    "keepLock": "Keep the lock",
+    "turnOff": "Turn off",
+    "lockIsOff": "Passcode lock is off",
+    "lockOffText": "Claude takes messages without a code again."
   }
 }

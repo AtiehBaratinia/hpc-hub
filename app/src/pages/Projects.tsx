@@ -18,6 +18,7 @@ import { OpenDialog } from '../components/tools/OpenDialog'
 import { Spinner } from '../components/ui/Spinner'
 import { useToast } from '../components/useToast'
 import { useCall, useEvent } from '../hooks'
+import { t } from '../i18n'
 import { useGo } from '../nav'
 import { call } from '../rpc'
 import type { Project, ProjectList } from '../types/projects'
@@ -48,7 +49,7 @@ export function Projects() {
     show: (p) => setOpen({ kind: 'open', p }),
     copy: (p) => setOpen({ kind: 'copy', p }),
     edit: (p) => setOpen({ kind: 'edit', mode: 'edit', p }),
-    copyPath: (p) => copyPath(p.path).then(() => toast('Path copied')),
+    copyPath: (p) => copyPath(p.path).then(() => toast(t('app.projects.page.pathCopied'))),
     remove: (p) => setOpen({ kind: 'remove', p }),
   }
 
@@ -57,7 +58,7 @@ export function Projects() {
     call('projects.remove', { id: p.id }).then(reload).catch((e: Error) => toast(e.message))
   }
 
-  if (error) return <p className="p-8 text-bad">Could not load projects: {error}</p>
+  if (error) return <p className="p-8 text-bad">{t('app.projects.page.couldNotLoad', { error })}</p>
   if (!data) return loading ? <div className="grid h-full place-items-center"><Spinner size={24} /></div> : null
 
   const { places, at, groups, inGroup, shown } = filterProjects(data, { query, where, group, sort })
@@ -76,7 +77,7 @@ export function Projects() {
             {shown.length
               ? <ProjectTable projects={shown} sort={sort} onSort={setSort} live={live} act={act} />
               : <p className="border-t border-line py-10 text-center text-dim">
-                  Nothing matches “{query}”</p>}
+                  {t('app.projects.page.noMatch', { query })}</p>}
             <Transfers />
           </div>
         </div>
@@ -85,7 +86,7 @@ export function Projects() {
       {open?.kind === 'edit' && (
         <ProjectDialog mode={open.mode} project={open.p} clusters={data.clusters} projects={data.projects}
           onClose={() => setOpen(null)}
-          onSaved={(p, created) => { setOpen(null); toast(`${created ? 'Created' : 'Saved'} ${p.name}`); reload() }} />
+          onSaved={(p, created) => { setOpen(null); toast(t(created ? 'app.projects.page.created' : 'app.projects.page.saved', { name: p.name })); reload() }} />
       )}
       {open?.kind === 'laptop' && (
         <FromLaptopDialog clusters={data.clusters} onClose={() => setOpen(null)}
@@ -100,13 +101,14 @@ export function Projects() {
         // opened also moves the project up the list
         return <OpenDialog name={p.name} cluster={p.cluster} clusterName={p.cluster_name} folder={p.path}
           prepare={() => call<Project>('projects.opened', { id: p.id }).then((x) => x.path, () => p.path)}
-          extra={data.experimental ? [{ label: 'LaTeX', icon: FileText, onPick: () => latex(p) }] : []}
+          extra={data.experimental ? [{ label: t('app.projects.page.latex'), icon: FileText, onPick: () => latex(p) }] : []}
           onClose={() => setOpen(null)} />
       })()}
       {open?.kind === 'remove' && (
-        <Confirm title={`Remove ${open.p.name}?`} keep="Keep it" act="Remove" onClose={() => setOpen(null)}
+        <Confirm title={t('app.projects.page.removeAsk', { name: open.p.name })} keep={t('app.e.keepIt')}
+          act={t('common.remove')} onClose={() => setOpen(null)}
           onAct={() => remove(open.p)}>
-          <p>Only from this list. The folder on the cluster stays.</p>
+          <p>{t('app.projects.page.removeText')}</p>
         </Confirm>
       )}
     </>

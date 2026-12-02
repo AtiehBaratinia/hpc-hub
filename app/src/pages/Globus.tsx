@@ -12,6 +12,7 @@ import { useTasks } from '../components/globus/useTasks'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Spinner } from '../components/ui/Spinner'
 import { useToast } from '../components/useToast'
+import { t } from '../i18n'
 import { call } from '../rpc'
 import type { CheckResult, GlobusCluster, GlobusStatus } from '../types/globus'
 
@@ -41,10 +42,10 @@ export function Globus() {
   const check = useCallback(() => {
     call<CheckResult>('globus.check').then((r) => {
       setStatus(r)
-      r.changes.forEach((c) => toast(c.collection ? `${c.name} uses Globus collection ${c.collection}`
-        : `No Globus collection found for ${c.name}. Pick one`))
+      r.changes.forEach((c) => toast(c.collection ? t('app.globusPage.uses', { name: c.name, collection: c.collection })
+        : t('app.globusPage.noCollection', { name: c.name })))
       if (r.changes.length) panes.current.forEach((p) => p.reload())
-    }).catch((e: Error) => toast(`Globus: ${e.message}`))
+    }).catch((e: Error) => toast(t('app.globusPage.error', { error: e.message })))
   }, [toast])
 
   // Signed in: open the two panes (clusters with a collection first), check, and watch transfers
@@ -69,7 +70,7 @@ export function Globus() {
     const consent = login === 'globus.consent_url'
     setLogin(null)
     setStatus(s)
-    toast(consent ? 'Globus is ready' : 'Signed in to Globus')
+    toast(consent ? t('app.globusPage.ready') : t('app.globusPage.signedIn'))
     if (consent) {  // a fresh sign-in starts everything through signedIn
       check()  // anything left (a second domain) shows again
       panes.current.forEach((p) => p.reload())
@@ -77,7 +78,7 @@ export function Globus() {
   }
 
   let body
-  if (error) body = <EmptyState icon={CircleAlert} title="Could not load Globus" text={error} report />
+  if (error) body = <EmptyState icon={CircleAlert} title={t('app.globusPage.couldNotLoad')} text={error} report />
   else if (!status) body = <div className="grid h-full place-items-center"><Spinner size={24} /></div>
   else if (!status.client_id) body = <SetUp onSaved={setStatus} />
   else if (!status.signed_in) body = <SignIn onSignIn={() => setLogin('globus.login_url')} />

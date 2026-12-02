@@ -20,6 +20,7 @@ import { LockSetupDialog } from '../components/permissions/LockSetupDialog'
 import { Spinner } from '../components/ui/Spinner'
 import { useToast } from '../components/useToast'
 import { useEvent } from '../hooks'
+import { t } from '../i18n'
 import { setLeaveGuard } from '../nav'
 import { call } from '../rpc'
 import type { Session } from '../types'
@@ -71,30 +72,30 @@ export function Permissions() {
     setSaving(true)
     call<ClaudePermissions>('permissions.save', { cluster, allowed: draft.allowed, trash: draft.trash, ask: draft.ask,
       accept_edits: draft.accept_edits, lock_config: perm.lock.set_up ? draft.lock : null })
-      .then((p) => { show(p); toast(`Saved on ${name}. Running Claude sessions pick it up when restarted`) })
-      .catch((e: Error) => toast(`Could not save: ${e.message}`))
+      .then((p) => { show(p); toast(t('app.permissionsPage.saved', { name })) })
+      .catch((e: Error) => toast(t('app.permissionsPage.couldNotSave', { error: e.message })))
       .finally(() => setSaving(false))
   }
   // The lock edits settings.json too: read it again before anything saves over it
   const lockDone = (message: string) => { setLockDialog(null); toast(message); load() }
   const lockAction = (method: string, message: string) => call(method, { cluster })
-    .then(() => lockDone(message)).catch((e: Error) => lockDone(`Could not do it: ${e.message}`))
+    .then(() => lockDone(message)).catch((e: Error) => lockDone(t('app.permissionsPage.couldNotDo', { error: e.message })))
 
   let body
   if (!active) body = <div className="grid h-64 place-items-center"><Spinner size={24} /></div>
   else if (!connected || error.startsWith('Connect to')) body = <div className="h-[60vh]"><NotConnected
-    cluster={active} session={session} what="agent permissions" /></div>
-  else if (error) body = <EmptyState icon={CircleAlert} title="Could not read Claude's settings" text={error} report />
+    cluster={active} session={session} what={t('app.permissionsPage.what')} /></div>
+  else if (error) body = <EmptyState icon={CircleAlert} title={t('app.permissionsPage.couldNotRead')} text={error} report />
   else if (!perm || !draft) body = <div className="grid h-64 place-items-center"><Spinner size={24} /></div>
   else body = (
     <div className="-mt-5">
-      <Section title="Claude">
-        <ToggleRow label="Edit files without asking" checked={draft.accept_edits}
+      <Section title={t('app.permissionsPage.claude')}>
+        <ToggleRow label={t('app.permissionsPage.acceptEdits')} checked={draft.accept_edits}
           onChange={(v) => edit({ accept_edits: v })} />
-        <ToggleRow label="Move deleted files to the trash" sub="Kept for 7 days" checked={draft.trash}
+        <ToggleRow label={t('app.permissionsPage.trash')} sub={t('app.permissionsPage.trashNote')} checked={draft.trash}
           onChange={(v) => edit({ trash: v })} />
       </Section>
-      <Section title="Ask first">
+      <Section title={t('app.permissionsPage.askFirst')}>
         {perm.asks.map((a) => (
           <div key={a.key} title={a.hint}>
             <ToggleRow label={askLabel(a.key, a.label)} checked={draft.ask.includes(a.key)}
@@ -106,30 +107,32 @@ export function Permissions() {
         onAdd={(cmd) => edit({ custom: [...draft.custom, cmd], allowed: [...draft.allowed, cmd].sort() })} />
       <LockSection status={perm.lock} config={draft.lock} onConfig={(lock) => edit({ lock })}
         onSetUp={() => setLockDialog('setup')} onOff={() => setLockDialog('off')}
-        onUnlock={() => lockAction('permissions.lock_reset', 'Unlocked')} />
-      <p className="px-5 pt-5 text-sm text-dim">ChatGPT and Antigravity ask before running commands.</p>
+        onUnlock={() => lockAction('permissions.lock_reset', t('app.permissionsPage.unlocked'))} />
+      <p className="px-5 pt-5 text-sm text-dim">{t('app.permissionsPage.others')}</p>
     </div>
   )
 
   return (
     <EPage actions={connected && <>
       {loading && <Spinner />}
-      <IconBtn icon={RefreshCw} label="Reload from the cluster" onClick={load} />
+      <IconBtn icon={RefreshCw} label={t('app.permissionsPage.reload')} onClick={load} />
       <EButton kind="primary" disabled={!dirty || saving || !numbersOk} onClick={save}>
-        {saving && <Spinner size={14} />}Save</EButton>
+        {saving && <Spinner size={14} />}{t('common.save')}</EButton>
     </>}>
       {body}
       {lockDialog === 'setup' && <LockSetupDialog cluster={cluster} name={name} onClose={() => setLockDialog(null)}
         onDone={lockDone} />}
       {leaving && (
-        <Confirm title="Throw away your changes?" keep="Keep editing" act="Throw away"
+        <Confirm title={t('app.permissionsPage.throwAsk')} keep={t('app.permissionsPage.keepEditing')}
+          act={t('app.permissionsPage.throw')}
           onClose={() => setLeaving(null)}
           onAct={() => { const go = leaving; setLeaving(null); setLeaveGuard(null); go() }} />
       )}
       {lockDialog === 'off' && (
-        <Confirm title={`Turn off the passcode lock on ${name}?`} keep="Keep the lock" act="Turn off"
-          onClose={() => setLockDialog(null)} onAct={() => lockAction('permissions.lock_off', 'Passcode lock is off')}>
-          <p>Claude takes messages without a code again.</p>
+        <Confirm title={t('app.permissionsPage.lockOffAsk', { name })} keep={t('app.permissionsPage.keepLock')}
+          act={t('app.permissionsPage.turnOff')}
+          onClose={() => setLockDialog(null)} onAct={() => lockAction('permissions.lock_off', t('app.permissionsPage.lockIsOff'))}>
+          <p>{t('app.permissionsPage.lockOffText')}</p>
         </Confirm>
       )}
     </EPage>
