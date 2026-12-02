@@ -10,7 +10,7 @@ import { useExperiments } from './experiments'
 
 /** What the phone calls a desktop page, where it differs. */
 export const PHONE_ITEMS: Partial<Record<Page, Pick<Item, 'title' | 'icon'>>> = {
-  terminals: { title: 'Chats', icon: MessagesSquare },
+  terminals: { title: 'Sessions', icon: MessagesSquare },
 }
 
 function Link({ item: desktop, on, onPick }: { item: Item; on: boolean; onPick: (p: Page) => void }) {

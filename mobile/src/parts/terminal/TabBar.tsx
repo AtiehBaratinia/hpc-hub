@@ -14,7 +14,7 @@ export function TabBar({ tabs, current, onChanged }: { tabs: Tab[]; current: str
   // closing a session's tab only hides it: say so, so nobody thinks the work was stopped
   const shut = (t: Tab) => {
     close(t.key)
-    if (t.session && !t.ended) toast(`${t.title} is still running. Reopen it from Chats.`)
+    if (t.session && !t.ended) toast(`${t.title} is still running. Reopen it from Sessions.`)
   }
   return (
     <div className="flex h-12 shrink-0 items-center gap-1 border-b border-line pr-1">

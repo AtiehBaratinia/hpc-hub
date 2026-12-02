@@ -1,4 +1,4 @@
-// Chats: the phone's Terminals page without a terminal (2026-12-01 owner: "I don't want to have a terminal on the
+// Sessions (2026-12-02 owner: "sessions instead of chat"; it was Chats): the phone's Terminals page without a terminal (2026-12-01 owner: "I don't want to have a terminal on the
 // phone, the terminal is very hard to use"). Your agent sessions on each connected cluster, each opening as its chat
 // (the desktop's Chat view), the open ones as tabs along the top. Other sessions (a shell, VS Code, Ask all) are
 // listed below them, to rename or stop, and open in HPC Hub on your computer. New chat starts an agent: pick it, then
@@ -58,7 +58,7 @@ export function Terminals({ shown }: { shown: boolean }) {
 
   return (
     <div className="phone-chats flex h-full flex-col">
-      <Header title="Chats" />
+      <Header title="Sessions" />
       {open && <TabBar tabs={tabs} current={open.key} onChanged={refresh} />}
       <div className="relative min-h-0 flex-1">
         {tabs.map((t) => <TerminalPane key={t.key} tab={t} shown={shown && t.key === open?.key} />)}
@@ -67,10 +67,10 @@ export function Terminals({ shown }: { shown: boolean }) {
             <div className="flex min-h-14 shrink-0 items-center gap-2 pr-3 pl-4">
               <h2 className="flex-1 font-semibold">Agents</h2>
               <IconBtn icon={RefreshCw} label="Refresh" onClick={refresh} />
-              <Button kind="primary" icon={Plus} onClick={newChat}>New chat</Button>
+              <Button kind="primary" icon={Plus} onClick={newChat}>New session</Button>
             </div>
-            {!live.length && <div className="h-[50vh]"><EmptyState icon={MessagesSquare} title="No chats yet"
-              text="Connect a cluster, then start Claude or ChatGPT here. Its chat keeps going when you close the app." />
+            {!live.length && <div className="h-[50vh]"><EmptyState icon={MessagesSquare} title="No sessions yet"
+              text="Connect a cluster, then start Claude or ChatGPT here. It keeps going when you close the app." />
             </div>}
             {live.map((c) => <ClusterChats key={c.id} cluster={c} listed={listings[c.id]} tabs={tabs}
               onRefresh={refresh} />)}
@@ -120,7 +120,7 @@ function NewChat({ live, cluster, onPick, onClose }: { live: Live[]; cluster: st
   const where = live.filter((c) => !cluster || c.id === cluster)
   const shown = where.length ? where : live
   return (
-    <Dialog title="New chat" onClose={onClose}>
+    <Dialog title="New session" onClose={onClose}>
       {!shown.length && <p className="px-5 pb-4 text-dim">Connect a cluster first.</p>}
       {shown.map((c) => (
         <Section key={c.id} title={shown.length > 1 || cluster ? shortName(c) : undefined}>
