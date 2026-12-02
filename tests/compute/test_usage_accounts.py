@@ -30,3 +30,11 @@ def test_script_is_valid_bash():
     import subprocess
     assert subprocess.run(["bash", "-n", "-c", accounts.USAGE]).returncode == 0
     assert "exit" not in accounts.USAGE  # runs in the long-lived shell
+
+
+def test_an_account_that_cant_run_jobs_is_not_on_usage():
+    # 2026-12-01: Delta's "noalloc" showed as a second, empty Delta allocation
+    from types import SimpleNamespace
+    ssh = SimpleNamespace(read=lambda script, timeout=60: SimpleNamespace(
+        stdout="noalloc||0|0\nab12-delta-cpu||600|0\n"))
+    assert [a.account for a in accounts.account_usage(ssh)] == ["ab12-delta-cpu"]

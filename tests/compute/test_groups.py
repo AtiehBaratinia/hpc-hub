@@ -46,3 +46,11 @@ def test_an_ordinary_group_allowed_the_course_priority_is_not_a_course_group():
     assert groups.course_only("lab", ["course"])
     assert groups.course_only("2026-spring-cs-100-jdoe")
     assert not groups.course_only("ab12")
+
+
+def test_delta_noalloc_is_never_billed():
+    # 2026-12-01: Delta's default account "noalloc" can't run jobs ("Jobs cannot be submitted using the noalloc
+    # account"); the request named it, and Slurm refused. The real allocation is "<project>-delta-cpu".
+    found = {"noalloc": [], "ab12-delta-cpu": ["ab12-delta-cpu"]}
+    assert groups.billed("noalloc", found, []) == "ab12-delta-cpu"
+    assert groups.billed("noalloc", {"noalloc": []}, []) == ""  # nothing else: you pick one, nothing is guessed

@@ -56,12 +56,17 @@ def course_only(account: str, qos: list[str] | None = None) -> bool:
     return bool(TERM.match(account)) or (bool(qos) and set(qos) == {COURSE_QOS})
 
 
+# accounts that exist so a user has a default, but never run jobs: NCSA Delta gives everyone "noalloc" as the default
+# ("Jobs cannot be submitted using the noalloc account", 2026-12-01), and real allocations are "<project>-delta-cpu"
+NO_JOBS = frozenset({"noalloc"})
+
+
 def billed(default: str, account_qos: dict[str, list[str]], hide: list[str]) -> str:
     """The group a job is billed to when you named none: Slurm's default, unless it is a course group (HPC Hub never
     picks one on its own) or one you hid; then your first other group. "" when every group you have is a course
     group or hidden: pick one yourself."""
     def fine(a: str) -> bool:
-        return bool(a) and not course_only(a, account_qos.get(a)) and a not in hide
+        return bool(a) and a not in NO_JOBS and not course_only(a, account_qos.get(a)) and a not in hide
     if fine(default):
         return default
     return next((a for a in sorted(account_qos) if fine(a)), "")

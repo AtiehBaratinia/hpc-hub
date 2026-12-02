@@ -71,7 +71,11 @@ class NodesMixin:
         hide = groups.hidden(config.load_app(config.APP_FILE).hidden_groups, self.cfg.id)
         pick = groups.billed(default, account_qos, hide)
         if pick and pick != default:
-            self._log(f"Your default group {default} is a course group or hidden: billing {pick}")
+            why = "can't run jobs" if default in groups.NO_JOBS else "is a course group or hidden"
+            self._log(f"Your default group {default} {why}: billing {pick}")
+        if not pick and default in groups.NO_JOBS:
+            raise SlurmError(f"Your default group {default} can't run jobs, and you have no other group on "
+                             f"{self.cfg.name}. Ask for an allocation, or pick a group under Queue and priority.")
         if not pick and default and groups.course_only(default, account_qos.get(default)):
             raise SlurmError(f"Your default group {default} is a course group, and HPC Hub never picks one for you. "
                              "Pick a group to bill under Queue and priority.")

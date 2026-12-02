@@ -805,6 +805,18 @@ def test_a_normal_default_group_stays_and_a_hidden_one_is_passed_over(monkeypatc
     assert s.fit(config.ComputeProfile(cpus=2, mem_gb=8, time="01:00:00")).account == "cd34"
 
 
+def test_deltas_noalloc_default_is_passed_over_for_your_allocation(monkeypatch, tmp_path):
+    # 2026-12-01: "salloc: error: Jobs cannot be submitted using the noalloc account"
+    from hpc_hub.core import config
+    s = fitter("noalloc", {"noalloc": [], "ab12-delta-cpu": ["ab12-delta-cpu"]}, monkeypatch, tmp_path)
+    p = s.fit(config.ComputeProfile(cpus=4, mem_gb=16, time="04:00:00", partition="cpu"))
+    assert p.account == "ab12-delta-cpu"
+    assert any("noalloc can't run jobs: billing ab12-delta-cpu" in line for line in s.logged)
+    s = fitter("noalloc", {"noalloc": []}, monkeypatch, tmp_path)
+    with pytest.raises(SlurmError, match="can't run jobs, and you have no other group"):
+        s.fit(config.ComputeProfile(cpus=4, mem_gb=16, time="04:00:00", partition="cpu"))
+
+
 def test_only_course_groups_asks_you_to_pick(monkeypatch, tmp_path):
     from hpc_hub.core import config
     s = fitter("2025-fall-cs-100-jdoe", {"2025-fall-cs-100-jdoe": ["course"]}, monkeypatch, tmp_path)
