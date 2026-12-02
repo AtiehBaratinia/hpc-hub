@@ -27,10 +27,10 @@ function about(q: GuideQueue): string {
     .filter(Boolean).join(' · ')
 }
 
-/** "1 SU per core an hour", "Free". The desktop's words are matched as it says them (limitsText). */
+/** "1 SU per core an hour", "Free": by the kind of cost the desktop's costText finds (limitsText). */
 export function costLine(q: GuideQueue): string {
   const cost = costText(q.billing, q.whole_nodes, q.gpus.length > 0)
-  return cost.value === 'Free' ? t('phone.usage.limits.free') : cost.value === 'Not listed'
+  return cost.kind === 'free' ? t('phone.usage.limits.free') : cost.kind === 'none'
     ? t('phone.usage.limits.costNotListed') : t('phone.usage.limits.anHour', { cost: cost.value })
 }
 
@@ -110,7 +110,7 @@ function Priority({ q }: { q: GuideQos }) {
       <div className="flex flex-col gap-1 px-4 py-3.5">
         <span className="flex items-baseline gap-2">
           <span className="min-w-0 flex-1 truncate text-md font-semibold">{q.name}</span>
-          <span className="shrink-0 text-sm text-dim">{factorText(q.factor) === 'Free' ? t('phone.usage.limits.free')
+          <span className="shrink-0 text-sm text-dim">{!q.factor ? t('phone.usage.limits.free')
             : t('phone.usage.limits.sus', { factor: factorText(q.factor) })}</span>
         </span>
         <span className="tabular-nums">{q.longest === null ? t('phone.usage.limits.noTimeLimit') : human(q.longest)}

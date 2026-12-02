@@ -8,12 +8,12 @@ const bill = (change: Partial<Billing> = {}): Billing => ({ weights: { cpu: 1 },
 describe('costText', () => {
   it('turns Expanse billing into SUs', () =>
     expect(costText(bill({ weights: { cpu: 3600, mem: 1800 }, per_su: 3600 }), false))
-      .toEqual({ value: '1 SU per core', sub: 'or 0.5 per GB if that is more' }))
+      .toEqual({ value: '1 SU per core', sub: 'or 0.5 per GB if that is more', kind: 'rate' }))
   it('says a whole node is billed', () =>
     expect(costText(bill({ weights: { cpu: 3600, node: 460800 }, per_su: 3600 }), true).value).toBe('128 SU per node'))
   it('leads with the GPU where the GPU costs most', () =>
     expect(costText(bill({ weights: { gpu: 3600, cpu: 360 }, per_su: 3600 }), false))
-      .toEqual({ value: '1 SU per GPU', sub: 'or 0.1 per core if that is more' }))
+      .toEqual({ value: '1 SU per GPU', sub: 'or 0.1 per core if that is more', kind: 'rate' }))
   it('lists what each GPU adds', () =>
     expect(costText(bill({ weights: { cpu: 1, gpu: 0, 'gpu:a100': 16 }, max: 'gres' }), false, true).sub)
       .toBe('GPUs add a100 16'))
@@ -21,6 +21,10 @@ describe('costText', () => {
     expect(costText(bill({ weights: { cpu: 1, gpu: 0, 'gpu:a100': 16 }, max: 'gres' }), false).sub).toBe(''))
   it('says free', () => expect(costText(bill({ factor: 0 }), false).value).toBe('Free'))
   it('says when Slurm sets no price', () => expect(costText(null, false).value).toBe('Not listed'))
+  it('says the kind of cost, for comparing', () => {
+    expect([costText(null, false).kind, costText(bill({ factor: 0 }), false).kind,
+      costText(bill({ weights: { cpu: 3600 }, per_su: 3600 }), false).kind]).toEqual(['none', 'free', 'rate'])
+  })
 })
 
 describe('capsText', () => {

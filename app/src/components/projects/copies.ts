@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { on } from '../../rpc'
 import type { Transfer } from '../../types/projects'
 
@@ -10,15 +11,15 @@ export function setCopies(next: Transfer[]) {
 }
 
 on('transfer', (d) => {
-  const t = d as Transfer
-  if (!t.id.startsWith('project-')) return  // the Files page shows its own
-  setCopies(copies.some((x) => x.id === t.id) ? copies.map((x) => x.id === t.id ? t : x) : [t, ...copies])
+  const got = d as Transfer
+  if (!got.id.startsWith('project-')) return  // the Files page shows its own
+  setCopies(copies.some((x) => x.id === got.id) ? copies.map((x) => x.id === got.id ? got : x) : [got, ...copies])
 })
 
 /** Show a copy before its first event arrives. */
 export function expectCopies(ids: string[], title: string) {
   setCopies([...ids.filter((id) => !copies.some((x) => x.id === id)).map((id) => ({
-    id, title, done: 0, total: 0, status: 'Starting', finished: false, error: '' })), ...copies])
+    id, title, done: 0, total: 0, status: t('backend.projects.starting'), finished: false, error: '' })), ...copies])
 }
 
 export const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn) } }

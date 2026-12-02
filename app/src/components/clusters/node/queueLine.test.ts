@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
+import { en, setLanguage } from '../../../i18n'
 import type { GuideQueue } from '../../../types/usage'
 import { queueHint, queueLine } from './queueLine'
 
@@ -16,7 +17,12 @@ describe('queueLine', () => {
   it('drops per node on a queue of one node', () => expect(queueLine(queue({ max_nodes: 1 }))).toContain('243 GB memory ·'))
   it('leaves out what Slurm did not say', () =>
     expect(queueLine(queue({ longest: null, memory_gb: null, billing: null }))).toBe('Up to 4,096 cores'))
+  it('leaves out a cost Slurm does not list in another language too', () => {
+    setLanguage('xx', { clusters: { usage: { limitsText: { notListed: 'Nicht angegeben' } } } })
+    expect(queueLine(queue({ billing: null }))).not.toContain('Nicht angegeben')
+  })
 })
+afterEach(() => setLanguage('en', en))
 
 describe('queueHint', () => {
   it('explains whole nodes in plain words', () =>

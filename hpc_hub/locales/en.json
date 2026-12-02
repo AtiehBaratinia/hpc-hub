@@ -6434,7 +6434,8 @@
       "notArchive": "Not a zip or tar archive",
       "uploadFailed": "Upload failed",
       "installClipboardForFiles": "To paste files copied on this computer, install wl-clipboard (or xclip on X11)",
-      "installClipboardForText": "No way to read the clipboard here: install wl-clipboard (or xclip)"
+      "installClipboardForText": "No way to read the clipboard here: install wl-clipboard (or xclip)",
+      "copyTitle": "{name}: {source} → {target}:{folder}"
     },
     "projects": {
       "noProject": "No project {id}",

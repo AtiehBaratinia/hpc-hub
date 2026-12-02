@@ -5,6 +5,7 @@ import { call } from '../../rpc'
 import type { Transfer } from '../../types/files'
 import { inTauri } from '../app/platform'
 import { useToast } from '../useToast'
+import { copiedName } from './messages'
 
 type Mine = { kind: 'upload' | 'download'; path?: string; open?: boolean }
 
@@ -46,7 +47,7 @@ export function useLocalFiles(cluster: string, clusterName: string) {
       toast(x.cancelled ? t(up ? 'code.files.local.uploadCancelled' : 'code.files.local.downloadCancelled')
         : t(up ? 'code.files.local.uploadFailed' : 'code.files.local.downloadFailed', { error: x.error }))
     } else if (up) {
-      toast(t('code.files.local.uploaded', { name: x.title.split(':')[0] }))
+      toast(t('code.files.local.uploaded', { name: copiedName(x) }))
     } else if (m.open && m.path && inTauri) {
       openHere(m.path)
         .catch((e: Error) => toast(t('code.files.local.savedCouldNotOpen', { path: m.path ?? '', error: e.message ?? String(e) })))

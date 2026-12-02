@@ -29,13 +29,15 @@ class Transfer:
     status: str = field(default_factory=lambda: text.t("backend.files.starting"))
     task: str = ""  # Globus task id
     progress: transfer.Progress = field(default_factory=transfer.Progress)
+    name: str = ""  # what is copied (a file or folder's name, "3 items"), for the app's "Copied x"
 
     def json(self) -> dict:
         """cancelling: a cancel is asked and the copy still runs; cancelled: it ended by a cancel. The app goes by
         these, not by the words, which come in your language."""
         p = self.progress
         stopped = p.cancelled.is_set() or getattr(p.error, "key", "") == CANCELLED
-        return {"id": self.id, "title": self.title, "how": self.how, "done": p.done, "total": p.total,
+        return {"id": self.id, "title": self.title, "name": self.name, "how": self.how, "done": p.done,
+                "total": p.total,
                 "status": self.status, "finished": p.finished, "error": p.error,
                 "cancelling": p.cancelled.is_set() and not p.finished,
                 "cancelled": bool(p.finished and p.error and stopped)}
@@ -50,9 +52,11 @@ def emit(t: Transfer) -> None:
     hub().emit("transfer", t.json())
 
 
-def start(title: str, how: str, work, task: str = "", status: str = "") -> Transfer:
-    """Add a transfer to the list and run work(t) in a thread; a raised error ends up on its row."""
-    t = Transfer(secrets.token_hex(6), title, how, status=status or text.t("backend.files.starting"), task=task)
+def start(title: str, how: str, work, task: str = "", status: str = "", name: str = "") -> Transfer:
+    """Add a transfer to the list and run work(t) in a thread; a raised error ends up on its row. name: what is
+    copied, for the app's messages."""
+    t = Transfer(secrets.token_hex(6), title, how, status=status or text.t("backend.files.starting"), task=task,
+                 name=name)
     with _lock:
         _transfers[t.id] = t
     emit(t)
@@ -103,8 +107,9 @@ def _resume_globus() -> None:
         with _lock:
             if any(x.task == task["task_id"] for x in _transfers.values()):
                 continue
-        start(text.t("backend.files.globusTitle", title=task.get("label") or task["task_id"]), "globus",
-              partial(_watch, client=client), task=task["task_id"], status=text.t("backend.files.askingGlobus"))
+        label = task.get("label") or task["task_id"]
+        start(text.t("backend.files.globusTitle", title=label), "globus", partial(_watch, client=client),
+              task=task["task_id"], status=text.t("backend.files.askingGlobus"), name=label)
 
 
 @method("files.copy_plan", slow=True)
@@ -129,7 +134,8 @@ def copy(src_cluster: str, src_path: str, dst_cluster: str, dst_dir: str, skip: 
     h = hub()
     src, dst = h.session(src_cluster), h.session(dst_cluster)
     name = posixpath.basename(src_path.rstrip("/"))
-    title = f"{name}: {src.cfg.short_name} → {dst.cfg.short_name}:{dst_dir}"
+    title = text.t("backend.files.copyTitle", name=name, source=src.cfg.short_name, target=dst.cfg.short_name,
+                   folder=dst_dir)
     if src_cluster == dst_cluster:
         how = "cluster"
         work = partial(_on_cluster, ssh=h.connected(src_cluster).ssh, src_path=src_path, dst_dir=dst_dir)
@@ -144,7 +150,7 @@ def copy(src_cluster: str, src_path: str, dst_cluster: str, dst_dir: str, skip: 
     else:
         work = partial(_laptop, src=h.connected(src_cluster).ssh, src_path=src_path,
                        dst=h.connected(dst_cluster).ssh, dst_dir=dst_dir, skip=skip, total=total)
-    return {"id": start(title, how, work).id}
+    return {"id": start(title, how, work, name=name).id}
 
 
 def _cp_command(src_path: str, dst_dir: str) -> str:

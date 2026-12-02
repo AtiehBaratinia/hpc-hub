@@ -53,6 +53,7 @@ def test_upload_files_and_folders(h, tmp_path):
     t = _wait(h, tid)
     assert (t["error"], t["done"], t["total"], t["how"]) == ("", 10, 10, "laptop")
     assert t["title"] == f"2 items: this computer → Wulver:{remote}"
+    assert t["name"] == "2 items"  # what the app names in "Uploaded 2 items"
     assert (remote / "a.txt").read_text() == "hello" and (remote / "data" / "b.csv").read_text() == "1,2,3"
     assert any(x["id"] == tid for x in files_copy.transfers())
 

@@ -17,15 +17,17 @@ export function capsText(caps: Record<string, number>): string {
     .filter(Boolean).join(', ')
 }
 
-/** What an hour costs on a queue, in a few words: the main rate, and what else counts. */
-export function costText(b: Billing | null, wholeNodes: boolean, hasGpus = false): { value: string; sub: string } {
-  if (!b) return { value: t('clusters.usage.limitsText.notListed'), sub: '' }
-  if (!b.factor) return { value: t('clusters.usage.limitsText.free'), sub: '' }
+/** What an hour costs on a queue, in a few words: the main rate, and what else counts. kind: none (Slurm lists no
+ * price), free or rate, for comparing (the words are in the app's language). */
+export function costText(b: Billing | null, wholeNodes: boolean, hasGpus = false):
+  { value: string; sub: string; kind: 'none' | 'free' | 'rate' } {
+  if (!b) return { value: t('clusters.usage.limitsText.notListed'), sub: '', kind: 'none' }
+  if (!b.factor) return { value: t('clusters.usage.limitsText.free'), sub: '', kind: 'free' }
   const su = (v: number) => num(v / (b.per_su ?? 1))
   const w = b.weights
   if (wholeNodes && w.node) {
     return { value: t('clusters.usage.limitsText.perNode', { su: su(w.node) }),
-      sub: t('clusters.usage.limitsText.howeverLittle') }
+      sub: t('clusters.usage.limitsText.howeverLittle'), kind: 'rate' }
   }
   const cpu = w.cpu ?? 0, mem = w.mem ?? 0, gpu = w.gpu ?? 0
   const typed = Object.entries(w).filter(([k, v]) => k.startsWith('gpu:') && v).map(([k, v]) =>
@@ -38,7 +40,7 @@ export function costText(b: Billing | null, wholeNodes: boolean, hasGpus = false
   const adds = other && t(b.max === '' ? 'clusters.usage.limitsText.plus' : 'clusters.usage.limitsText.orIfMore',
     { other })
   const gpus = hasGpus && typed.length ? t('clusters.usage.limitsText.gpusAdd', { list: typed.join(', ') }) : ''
-  return { value: main,
+  return { value: main, kind: 'rate',
     sub: adds && gpus ? t('clusters.usage.limitsText.twoSentences', { first: adds, second: gpus }) : adds || gpus }
 }
 

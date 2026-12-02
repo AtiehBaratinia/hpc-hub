@@ -65,6 +65,7 @@ def test_copy_through_laptop_with_progress(h, tmp_path, monkeypatch):
     tid = copies.copy("wulver", str(src), "yale", str(tmp_path / "b"), skip=["big"])["id"]
     last = _wait(h, tid)
     assert last["status"].startswith("Done") and not last["error"] and last["title"].startswith("proj: Wulver")
+    assert last["name"] == "proj" and getattr(last["title"], "key", "") == "backend.files.copyTitle"
     assert (tmp_path / "b" / "proj" / "keep.txt").read_text() == "ok" and not (tmp_path / "b" / "proj" / "big").exists()
     assert copies.transfers()[0]["id"] == tid
     copies.cancel_transfer(tid)  # finished: it leaves the list

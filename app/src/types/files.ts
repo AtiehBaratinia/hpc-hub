@@ -27,6 +27,7 @@ export type CopyPlan = { sizes: { name: string; size: number }[]; total: number 
 export type Transfer = {
   id: string
   title: string
+  name?: string  // what is copied ("results", "3 items"); missing from an older backend
   how: 'laptop' | 'globus' | 'cluster'
   done: number  // bytes, or files for Globus
   total: number

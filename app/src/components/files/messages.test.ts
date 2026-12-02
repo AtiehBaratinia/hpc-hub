@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
+import { en, setLanguage } from '../../i18n'
 import type { Transfer } from '../../types/files'
-import { finishedMessage, startedMessage } from './messages'
+import { copiedName, finishedMessage, startedMessage } from './messages'
 
 const transfer = (error = '', cancelled = false): Transfer => ({ id: '1', title: 'data.csv: alpha to beta',
   how: 'laptop', done: 1, total: 1, status: '', finished: true, error, cancelled })
@@ -12,6 +13,16 @@ describe('finishedMessage', () => {
   it('knows a cancel by its flag, not its words (they come in the app\'s language)', () =>
     expect(finishedMessage(transfer('Abgebrochen', true))).toBe('Copy cancelled'))
   it('passes other errors on', () => expect(finishedMessage(transfer('disk full'))).toBe('Copy failed: disk full'))
+})
+
+describe('the copied name', () => {
+  afterEach(() => setLanguage('en', en))
+  it('comes from the backend, not from a title in its language', () => {
+    setLanguage('xx', { code: { files: { copy: { done: '{name} kopiert' } } } })
+    expect(finishedMessage({ ...transfer(), title: 'Ergebnisse: Wulver → Yale:~', name: 'results' }))
+      .toBe('results kopiert')
+    expect(copiedName({ title: 'data.csv: alpha to beta' })).toBe('data.csv')  // an older backend: no name
+  })
 })
 
 describe('startedMessage', () => {
