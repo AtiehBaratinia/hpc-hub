@@ -3,6 +3,7 @@
 import { KeyRound } from 'lucide-react'
 import { useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Cluster } from '../../types/clusters'
 import { EDialog } from '../e/EDialog'
@@ -15,7 +16,7 @@ export function WrongPasswordDialog({ cluster: c, detail, onClose }:
   const login = useLogin(c.id)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const label = c.username_label ?? 'Username'
+  const label = c.username_label ?? t('clusters.wrongPassword.username')
 
   async function retry() {
     setBusy(true)
@@ -31,15 +32,15 @@ export function WrongPasswordDialog({ cluster: c, detail, onClose }:
   }
 
   return (
-    <EDialog title="Wrong password" icon={KeyRound} onClose={onClose}
+    <EDialog title={t('clusters.wrongPassword.title')} icon={KeyRound} onClose={onClose}
       actions={<MainButton disabled={busy || !login.user.trim() || !login.password} onClick={retry}>
-        {busy ? 'Trying…' : 'Try again'}</MainButton>}>
+        {busy ? t('clusters.wrongPassword.trying') : t('common.retry')}</MainButton>}>
       <form className="flex flex-col gap-1 px-5" onSubmit={(e) => { e.preventDefault(); if (login.password) retry() }}>
         <p role="alert" className="mb-2 rounded-lg bg-bad-bg px-3 py-2 font-semibold text-bad">{detail}</p>
         <Field label={label} value={login.user} onChange={(e) => login.setUser(e.target.value)} autoComplete="off" />
-        <Field label="Password" type="password" value={login.password} autoFocus
+        <Field label={t('clusters.wrongPassword.password')} type="password" value={login.password} autoFocus
           onChange={(e) => login.setPassword(e.target.value)} />
-        <p className="text-sm text-dim">HPC Hub stopped after one try, so your account isn't locked.</p>
+        <p className="text-sm text-dim">{t('clusters.wrongPassword.oneTry')}</p>
         {error && <p role="alert" className="pt-1 font-semibold text-bad">{error}</p>}
       </form>
     </EDialog>

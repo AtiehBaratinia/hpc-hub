@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Limits } from '../../types/clusters'
 import type { Guide } from '../../types/usage'
@@ -62,44 +63,44 @@ export function QueuePickers({ cluster, limits, queue, qos, onQueue, onQos, auto
   return (
     <>
       {(queues.length > 0 || levels.length > 0) && <List>
-        {queues.length > 0 && <Row label="Queue" value={shownQueue || 'Default'} opens
+        {queues.length > 0 && <Row label={t('clusters.queuePickers.queue')} value={shownQueue || t('clusters.queuePickers.default')} opens
           onPress={() => setPick('queue')} />}
-        {levels.length > 0 && <Row label="Priority" value={priorityName(shownQos)} opens
+        {levels.length > 0 && <Row label={t('clusters.queuePickers.priority')} value={priorityName(shownQos)} opens
           onPress={() => setPick('priority')} />}
-        {groups.length > 0 && <Row label="Group to bill" value={groupName(account, def)} opens
+        {groups.length > 0 && <Row label={t('clusters.queuePickers.group')} value={groupName(account, def)} opens
           onPress={() => setPick('group')} />}
       </List>}
       {ended && account && <div className="flex items-center gap-3 px-5 pt-2 text-sm text-dim">
-        <p className="min-w-0 flex-1">{`This course group's term is over (${ended.replace(/^Ended \(|\)$/g, '')}), `
-          + 'so Slurm may refuse jobs billed to it.'}</p>
-        {cluster && <EButton small onClick={() => setHidden(account, true)}>Hide this group</EButton>}
+        <p className="min-w-0 flex-1">
+          {t('clusters.queuePickers.termOver', { ended: ended.replace(/^Ended \(|\)$/g, '') })}</p>
+        {cluster && <EButton small onClick={() => setHidden(account, true)}>{t('clusters.queuePickers.hideGroup')}</EButton>}
       </div>}
       {onAccount && !groups.length && <div className="px-5 pt-1">
-        <Field label="Group to bill" value={account ?? ''} placeholder="Your default group"
+        <Field label={t('clusters.queuePickers.group')} value={account ?? ''} placeholder={t('clusters.queuePickers.defaultGroup')}
           onChange={(e) => onAccount(e.target.value.trim())} />
       </div>}
       {(!queues.length || !levels.length) && <div className="px-5 pt-1">
-        {!queues.length && <Field label="Queue" value={queue} autoFocus={autoFocus} placeholder="Default"
+        {!queues.length && <Field label={t('clusters.queuePickers.queue')} value={queue} autoFocus={autoFocus} placeholder={t('clusters.queuePickers.default')}
           onChange={(e) => onQueue(e.target.value.trim())} />}
-        {!levels.length && <Field label="Priority" value={qos} placeholder="Default"
+        {!levels.length && <Field label={t('clusters.queuePickers.priority')} value={qos} placeholder={t('clusters.queuePickers.default')}
           onChange={(e) => onQos(e.target.value.trim())} />}
       </div>}
-      {pick === 'queue' && !learn && <PickDialog title="Queue" value={shownQueue} width={cluster ? 560 : 420}
-        top={cluster ? <EButton onClick={() => setLearn(true)}>Learn about queues</EButton> : undefined}
+      {pick === 'queue' && !learn && <PickDialog title={t('clusters.queuePickers.queue')} value={shownQueue} width={cluster ? 560 : 420}
+        top={cluster ? <EButton onClick={() => setLearn(true)}>{t('clusters.queuePickers.learn')}</EButton> : undefined}
         options={queues.map((q) => ({ value: q, label: q, hint: about(q) }))} onPick={onQueue}
         onClose={() => setPick('')} />}
-      {learn && <EDialog title="Queues" width={1000} onBack={() => setLearn(false)}
+      {learn && <EDialog title={t('clusters.queuePickers.queues')} width={1000} onBack={() => setLearn(false)}
         onClose={() => { setLearn(false); setPick('') }}>
         <LimitsTab guide={guide} error={guideError} />
       </EDialog>}
-      {pick === 'group' && onAccount && <PickDialog title="Group to bill" value={account || def}
+      {pick === 'group' && onAccount && <PickDialog title={t('clusters.queuePickers.group')} value={account || def}
         top={hid.length ? <EButton small onClick={() => setShowHidden(!showHidden)}>
-          {showHidden ? 'Leave out hidden groups' : `Show hidden groups (${hid.length})`}</EButton> : undefined}
+          {showHidden ? t('clusters.queuePickers.leaveOutHidden') : t('clusters.queuePickers.showHidden', { count: hid.length })}</EButton> : undefined}
         options={groups.map((a) => ({ value: a, label: groupName(a, def),
-          hint: [note(a), hid.includes(a) ? 'Hidden' : ''].filter(Boolean).join(' · ') || undefined }))}
+          hint: [note(a), hid.includes(a) ? t('clusters.queuePickers.hidden') : ''].filter(Boolean).join(' · ') || undefined }))}
         onPick={(a) => { if (hid.includes(a)) setHidden(a, false); onAccount(a) }}  // picking a hidden one shows it again
         onClose={() => setPick('')} />}
-      {pick === 'priority' && <PickDialog title="Priority" value={shownQos}
+      {pick === 'priority' && <PickDialog title={t('clusters.queuePickers.priority')} value={shownQos}
         options={levels.map((q) => ({ value: q, label: priorityName(q) }))} onPick={onQos}
         onClose={() => setPick('')} />}
     </>

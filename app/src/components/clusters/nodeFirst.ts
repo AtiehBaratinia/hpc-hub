@@ -3,11 +3,12 @@ import { useEffect, useState } from 'react'
 
 import type { Cluster } from '../../types/clusters'
 import { load, useClusters } from './store'
+import { t } from '../../i18n'
 
 const nodeWords = () => ({
-  title: 'You need a compute node to do this',
-  confirm: 'Get a compute node',
-  keep: 'Not now',
+  title: t('clusters.nodeFirst.title'),
+  confirm: t('clusters.nodeFirst.confirm'),
+  keep: t('clusters.nodeFirst.keep'),
 })
 
 type Asking = { cluster: Cluster; what: string; run: () => void; detail?: string }

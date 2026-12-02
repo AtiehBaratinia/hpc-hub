@@ -1,5 +1,6 @@
 import { Copy, ExternalLink } from 'lucide-react'
 
+import { t } from '../../i18n'
 import type { Cluster } from '../../types/clusters'
 import { openSystem } from '../app/openLink'
 import { EButton } from '../e/EButton'
@@ -19,39 +20,37 @@ export function AuthenticatorHelp({ cluster: c, onClose }: { cluster: Cluster; o
   const url = c.code_setup ?? ''
   const site = host(url)
   const short = shortName(c)
-  const signIn = c.code_sign_in || `Sign in with the account you use for ${short}.`
+  const signIn = c.code_sign_in || t('clusters.authenticator.signIn', { name: short })
   const steps: [string, string][] = [
-    ['Install Google Authenticator on your phone',
-      'From the App Store or Google Play. Microsoft Authenticator or Authy work too.'],
-    [url ? `Open ${site}` : "Open your cluster's account page", signIn],
-    ['Click Manage 2FA and scan the QR code',
-      'In Google Authenticator: tap +, then Scan a QR code. A new entry shows a code that changes every 30 seconds.'],
-    ['Wait up to 15 minutes', `${short} takes a while to learn your new code.`],
-    ['Connect in HPC Hub', `When it asks, type the code shown for ${short}. It is sent as soon as you type 6 digits.`],
+    [t('clusters.authenticator.install'), t('clusters.authenticator.installSub')],
+    [url ? t('clusters.authenticator.openSite', { site }) : t('clusters.authenticator.openAccountPage'), signIn],
+    [t('clusters.authenticator.scan'), t('clusters.authenticator.scanSub')],
+    [t('clusters.authenticator.wait'), t('clusters.authenticator.waitSub', { name: short })],
+    [t('clusters.authenticator.connect'), t('clusters.authenticator.connectSub', { name: short })],
   ]
   const tips: [string, string][] = [
-    ['Wait for a fresh code', 'Codes last 30 seconds. Type one that just appeared.'],
-    ["Check your phone's clock", 'Date and time must be set automatically, or every code is wrong.'],
-    ["Don't guess", `${short} may lock the account after a few wrong codes.`],
-    ['It never asks for a code', 'Then no authenticator is set up yet, or the 15 minutes are not over.'],
+    [t('clusters.authenticator.fresh'), t('clusters.authenticator.freshSub')],
+    [t('clusters.authenticator.clock'), t('clusters.authenticator.clockSub')],
+    [t('clusters.authenticator.guess'), t('clusters.authenticator.guessSub', { name: short })],
+    [t('clusters.authenticator.never'), t('clusters.authenticator.neverSub')],
   ]
   async function copy() {
-    try { await navigator.clipboard.writeText(url); toast('Link copied') } catch { toast(url) }
+    try { await navigator.clipboard.writeText(url); toast(t('clusters.authenticator.linkCopied')) } catch { toast(url) }
   }
   return (
-    <EDialog title={`Codes for ${c.name}`} width={560} onClose={onClose} actions={url && <>
-      <EButton icon={Copy} onClick={copy}>Copy link</EButton>
-      <MainButton className="flex-1" onClick={() => openSystem(url)}>Open {site}<ExternalLink size={16} /></MainButton>
+    <EDialog title={t('clusters.authenticator.title', { name: c.name })} width={560} onClose={onClose} actions={url && <>
+      <EButton icon={Copy} onClick={copy}>{t('clusters.authenticator.copyLink')}</EButton>
+      <MainButton className="flex-1" onClick={() => openSystem(url)}>
+        {t('clusters.authenticator.openSite', { site })}<ExternalLink size={16} /></MainButton>
     </>}>
-      <p className="px-5 pb-1 text-dim">{short} asks for a 6-digit code from your phone at every sign-in. You set
-        this up once.</p>
+      <p className="px-5 pb-1 text-dim">{t('clusters.authenticator.intro', { name: short })}</p>
       <Section>
         {steps.map(([title, sub], i) => (
           <Row key={i} label={<span className="flex gap-3"><span className="w-4 shrink-0 font-semibold text-dim
             tabular-nums">{i + 1}</span>{title}</span>} sub={<span className="block pl-7">{sub}</span>} />
         ))}
       </Section>
-      <Section title="When a code is refused">
+      <Section title={t('clusters.authenticator.refused')}>
         {tips.map(([title, sub]) => <Row key={title} label={title} sub={sub} />)}
       </Section>
     </EDialog>

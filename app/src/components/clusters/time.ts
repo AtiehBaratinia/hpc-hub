@@ -1,3 +1,5 @@
+import { t, tn } from '../../i18n'
+
 const SLURM_TIME = /^(?:(\d+)-)?(\d+)(?::(\d+))?(?::(\d+))?$/
 
 /** '3-00:00:00' -> 4320, '8:00:00' -> 480, '30' -> 30. null: not a time. */
@@ -24,6 +26,7 @@ export function slurmTime(total: number): string {
 /** 4320 -> '3 days', 1830 -> '1 day 6 h 30 min'. */
 export function human(total: number): string {
   const days = Math.floor(total / 1440), h = Math.floor((total % 1440) / 60), m = total % 60
-  const parts = [days ? `${days} day${days === 1 ? '' : 's'}` : '', h ? `${h} h` : '', m ? `${m} min` : '']
-  return parts.filter(Boolean).join(' ') || '0 min'
+  const parts = [days ? tn('clusters.time.days', days) : '', h ? t('clusters.time.hours', { n: h }) : '',
+    m ? t('clusters.time.minutes', { n: m }) : '']
+  return parts.filter(Boolean).join(' ') || t('clusters.time.minutes', { n: 0 })
 }

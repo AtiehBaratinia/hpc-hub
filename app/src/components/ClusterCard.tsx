@@ -1,6 +1,7 @@
 import { Bot, ChevronDown, Code, Cpu, Folder, MoreVertical, Plug, Power, Server, Settings, Smartphone, SquareTerminal, Users, Wrench, type LucideIcon } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
+import { t, tx } from '../i18n'
 import { useGo } from '../nav'
 import { call } from '../rpc'
 import { BUSY, DUO, type Cluster, type Session } from '../types/clusters'
@@ -30,17 +31,27 @@ type Open = null | 'settings' | 'login' | 'compute' | 'request' | 'phone' | 'rel
 
 const WAITING = 'Requesting compute node'
 
-const AGENTS: [string, string, LucideIcon][] = [['agent:claude', 'Claude', agentIcon('claude')],
+const AGENTS = (): [string, string, LucideIcon][] => [['agent:claude', 'Claude', agentIcon('claude')],
   ['agent:codex', 'ChatGPT', agentIcon('codex')],
   ['agent:agy', 'Antigravity', agentIcon('agy')], ['agent:cursor', 'Cursor', agentIcon('cursor')],
-  ['ask', 'Ask all agents', Users]]
+  ['ask', t('clusters.card.askAllAgents'), Users]]
 
 function status(s: Session, vpnOnly: boolean): [string, Tone] {
-  if (s.state === 'Connected') return [vpnOnly ? 'VPN only' : 'Connected', 'connected']
-  if (dropped(s)) return s.reconnecting ? ['Waiting for the network', 'busy'] : ['Dropped', 'error']
-  if (s.state === 'Error') return ["Didn't connect", 'error']
-  if (s.state === 'Disconnected') return ['Not connected', 'off']
-  return [s.state === DUO ? 'Approve Duo' : s.state === WAITING ? 'Getting a node' : s.state, 'busy']
+  if (s.state === 'Connected') return [t(vpnOnly ? 'clusters.card.status.vpnOnly' : 'clusters.card.status.connected'),
+    'connected']
+  if (dropped(s)) {
+    return s.reconnecting ? [t('clusters.card.status.waitingNetwork'), 'busy'] : [t('clusters.card.status.dropped'), 'error']
+  }
+  if (s.state === 'Error') return [t('clusters.card.status.didNotConnect'), 'error']
+  if (s.state === 'Disconnected') return [t('clusters.card.status.notConnected'), 'off']
+  return [s.state === DUO ? t('clusters.card.status.approveDuo') : s.state === WAITING
+    ? t('clusters.card.status.gettingNode') : s.state, 'busy']
+}
+
+/** The job after the node: its number, whether it was started elsewhere, and the time left once known. */
+function jobLine(job: string, owned: boolean, left: number | null) {
+  const line = t(owned ? 'clusters.card.jobLine' : 'clusters.card.jobLineElsewhere', { job })
+  return left === null ? line : t('clusters.card.withLeft', { line, left: leftText(left) })
 }
 
 /** primary: this card's Connect is the page's main button (one per page); the others are plain. */
@@ -82,16 +93,17 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
   const a = s.node ? s : null
   // Release node sits with Disconnect, both red (2026-12-01, the owner); the node's size is in the card's settings
   const more: MenuItem[][] = [
-    [{ label: 'Connect phone', icon: Smartphone, onClick: () => setOpen('phone') }],
-    [...(idle && c.vpn.enabled ? [{ label: 'Connect VPN only', icon: Plug, onClick: () => connect(true) }] : []),
-      ...(connected && a ? [{ label: a.owned ? 'Release node' : 'Stop using this node', icon: Power, danger: true,
+    [{ label: t('clusters.card.connectPhone'), icon: Smartphone, onClick: () => setOpen('phone') }],
+    [...(idle && c.vpn.enabled ? [{ label: t('clusters.card.connectVpnOnly'), icon: Plug, onClick: () => connect(true) }] : []),
+      ...(connected && a ? [{ label: a.owned ? t('clusters.card.releaseNode') : t('clusters.card.stopUsingNode'), icon: Power, danger: true,
         onClick: () => (a.owned ? setOpen('release') : run('clusters.release_node')) }] : []),
-      ...(s.state === 'Connected' ? [{ label: 'Disconnect', icon: Power, danger: true,
+      ...(s.state === 'Connected' ? [{ label: t('clusters.card.disconnect'), icon: Power, danger: true,
         onClick: () => (a?.owned ? setOpen('disconnect') : run('clusters.disconnect')) }] : [])],
   ]
-  const agents: MenuItem[][] = [AGENTS.map(([key, label, icon]) => ({ label, icon,
+  const agents: MenuItem[][] = [AGENTS().map(([key, label, icon]) => ({ label, icon,
     onClick: () => tools.open(c.id, c.name, key) }))]
-  const stop = s.state === 'Disconnecting' ? 'Disconnecting' : s.state === WAITING ? 'Stop waiting' : 'Stop signing in'
+  const stop = s.state === 'Disconnecting' ? t('clusters.card.disconnecting') : s.state === WAITING
+    ? t('clusters.card.stopWaiting') : t('clusters.signIn.stop')
 
   return (
     <section aria-label={c.name} className="flex flex-col rounded-xl bg-card shadow-[var(--shadow-card)]">
@@ -101,8 +113,8 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
         <span className={`flex items-center gap-2 text-sm font-semibold whitespace-nowrap
           ${tone === 'error' ? 'text-bad' : tone === 'off' ? 'text-dim' : 'text-text'}`}>
           <StatusDot tone={tone} />{word}</span>
-        <IconButton icon={Settings} label={`${short} settings`} onClick={() => { setHint(''); setOpen('settings') }} />
-        <Menu groups={more} label={`More for ${short}`} trigger={<MoreVertical size={20} />}
+        <IconButton icon={Settings} label={t('clusters.card.settingsLabel', { name: short })} onClick={() => { setHint(''); setOpen('settings') }} />
+        <Menu groups={more} label={t('clusters.card.moreLabel', { name: short })} trigger={<MoreVertical size={20} />}
           className="grid size-9 shrink-0 place-items-center rounded-full text-dim hover:bg-hover" />
       </div>
 
@@ -110,34 +122,36 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
         {(busy || (s.detail && !vpnOnly)) && (
           <div className={`flex items-center gap-2 text-base ${s.state === 'Error' && !s.reconnecting ? 'text-bad' : ''}`}>
             {busy && <Spinner />}
-            <span className={`min-w-0 break-words ${s.state === DUO ? 'font-semibold' : ''}`}>{s.detail}{dropped(s)
-              && (s.reconnecting ? '. HPC Hub connects again by itself once the network is back.' : '.')}</span>
+            <span className={`min-w-0 break-words ${s.state === DUO ? 'font-semibold' : ''}`}>{dropped(s)
+              ? t(s.reconnecting ? 'clusters.card.droppedReconnecting' : 'clusters.card.droppedDetail',
+                { detail: s.detail ?? '' })
+              : s.detail}</span>
             {s.state === 'Error' && s.detail && !dropped(s) && <ReportLink className="ml-auto" error={`${c.name}: ${s.detail}`}
               cluster={c.id} />}
           </div>
         )}
         {s.state === WAITING && <p className="-mt-1 text-sm text-dim">
-          Waiting for a free node. Usually under a minute, longer when the cluster is busy.</p>}
+          {t('clusters.card.waitingForNode')}</p>}
 
         {connected && (
           <>
             <div className="flex items-center gap-2.5 text-base">
               <Cpu size={16} className="shrink-0 text-dim" />
               {a
-                ? <span className="select-text">On node <b>{a.node}</b> <span className="text-dim">· job {a.job}
-                    {a.owned ? '' : ', started elsewhere'}{left !== null && ` · ${leftText(left)}`}</span></span>
-                : <><span className="text-dim">No compute node</span>
+                ? <span className="select-text">{tx('clusters.card.onNode', { node: <b>{a.node}</b>,
+                    job: <span className="text-dim">{jobLine(a.job ?? '', !!a.owned, left)}</span> })}</span>
+                : <><span className="text-dim">{t('clusters.card.noNode')}</span>
                     <button type="button" onClick={() => setOpen('request')} disabled={busy}
-                      className="font-semibold underline-offset-2 hover:underline disabled:opacity-50">Get one</button></>}
+                      className="font-semibold underline-offset-2 hover:underline disabled:opacity-50">{t('clusters.card.getOne')}</button></>}
             </div>
             <div className="flex flex-wrap gap-2">
-              <ClusterAction icon={SquareTerminal} label="Terminal" onClick={() => go('terminals', { cluster: c.id, new: '1' })} />
+              <ClusterAction icon={SquareTerminal} label={t('clusters.card.terminal')} onClick={() => go('terminals', { cluster: c.id, new: '1' })} />
               <ClusterAction icon={Code} label="VS Code" onClick={() => tools.open(c.id, c.name, 'vscode')} />
-              <ClusterAction icon={Folder} label="Files" onClick={() => tools.open(c.id, c.name, 'files')} />
-              <Menu groups={agents} label={`Agents on ${short}`} trigger={<><Bot size={16} className="text-dim" />Agents
+              <ClusterAction icon={Folder} label={t('clusters.card.files')} onClick={() => tools.open(c.id, c.name, 'files')} />
+              <Menu groups={agents} label={t('clusters.card.agentsLabel', { name: short })} trigger={<><Bot size={16} className="text-dim" />{t('clusters.card.agents')}
                 <ChevronDown size={16} className="text-dim" /></>}
                 className="flex h-10 items-center gap-2 rounded-lg bg-pill px-3.5 font-semibold hover:bg-selected" />
-              <ClusterAction icon={Wrench} label="Tools" onClick={() => setOpen('tools')} />
+              <ClusterAction icon={Wrench} label={t('clusters.card.tools')} onClick={() => setOpen('tools')} />
             </div>
           </>
         )}
@@ -147,9 +161,9 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
             {busy
               ? <EButton disabled={s.state === 'Disconnecting'} onClick={() => run('clusters.cancel')}>{stop}</EButton>
               : vpnOnly
-                ? <EButton onClick={() => run('clusters.disconnect')}>Disconnect</EButton>
+                ? <EButton onClick={() => run('clusters.disconnect')}>{t('clusters.card.disconnect')}</EButton>
                 : <EButton kind={primary ? 'primary' : 'plain'} className="min-w-[120px]" onClick={() => connect()}>
-                    {dropped(s) ? 'Reconnect' : s.state === 'Error' ? 'Try again' : 'Connect'}</EButton>}
+                    {dropped(s) ? t('clusters.card.reconnect') : s.state === 'Error' ? t('common.retry') : t('clusters.card.connect')}</EButton>}
           </div>
         )}
       </div>
@@ -163,17 +177,21 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
       {open === 'phone' && <PairPhoneDialog only={[c.id]} onClose={close} />}
       {open === 'tools' && <ResearchSheet cluster={c.id} name={c.name} onClose={close}
         onAgent={(agent) => tools.open(c.id, c.name, `agent:${agent}`)} />}
-      {open === 'release' && a && <ConfirmDialog title={`Release node ${a.node}?`} danger keep="Keep it"
-        confirm="Release node" onConfirm={() => run('clusters.release_node')} onClose={close}
-        text={<><p>Anything running on it stops.</p><p>You stay connected, and your files stay where they are.</p></>} />}
-      {open === 'disconnect' && a && <ConfirmDialog title={`Disconnect ${short}?`} keep="Stay connected"
-        confirm="Disconnect" text={`Node ${a.node} keeps running, with your terminals and agents. Connect again to use it. To end it, use Release node.`}
+      {open === 'release' && a && <ConfirmDialog title={t('clusters.card.releaseTitle', { node: a.node ?? '' })} danger
+        keep={t('clusters.card.keepIt')} confirm={t('clusters.card.releaseNode')}
+        onConfirm={() => run('clusters.release_node')} onClose={close}
+        text={<><p>{t('clusters.card.releaseStops')}</p><p>{t('clusters.card.releaseStay')}</p></>} />}
+      {open === 'disconnect' && a && <ConfirmDialog title={t('clusters.card.disconnectTitle', { name: short })}
+        keep={t('clusters.card.stayConnected')} confirm={t('clusters.card.disconnect')}
+        text={t('clusters.card.disconnectText', { node: a.node ?? '' })}
         onConfirm={() => run('clusters.disconnect')}
         onClose={close} />}
       {open && typeof open === 'object' && (
-        <ConfirmDialog title={`Disconnect ${shortName(open.switch)}?`} danger keep={`Stay on ${shortName(open.switch)}`}
-          confirm={`Switch to ${short}`} onClose={close} onConfirm={() => connect(open.vpnOnly, true)}
-          text={`These two VPNs can't run at once: one of them carries all your traffic or all your DNS. ${shortName(open.switch)} disconnects, and its node keeps running.`} />
+        <ConfirmDialog title={t('clusters.switchVpn.title', { name: shortName(open.switch) })} danger
+          keep={t('clusters.switchVpn.stay', { name: shortName(open.switch) })}
+          confirm={t('clusters.switchVpn.switch', { name: short })} onClose={close}
+          onConfirm={() => connect(open.vpnOnly, true)}
+          text={t('clusters.switchVpn.text', { name: shortName(open.switch) })} />
       )}
     </section>
   )

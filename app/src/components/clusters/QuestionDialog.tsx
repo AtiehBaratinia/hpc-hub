@@ -1,6 +1,7 @@
 import { ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 
+import { t } from '../../i18n'
 import type { Cluster, Question } from '../../types/clusters'
 import { EButton } from '../e/EButton'
 import { EDialog } from '../e/EDialog'
@@ -25,8 +26,9 @@ export function QuestionDialog({ q, cluster, onAnswer }:
   if (q.kind === 'confirm') {
     return (
       <EDialog title={q.title ?? q.name} width={440} onClose={cancel} actions={<>
-        <EButton onClick={cancel}>Not now</EButton>
-        <MainButton className="flex-1" autoFocus onClick={() => onAnswer('yes')}>Set up</MainButton>
+        <EButton onClick={cancel}>{t('clusters.question.notNow')}</EButton>
+        <MainButton className="flex-1" autoFocus onClick={() => onAnswer('yes')}>
+          {t('clusters.question.setUp')}</MainButton>
       </>}>
         <p className="px-5 pb-2 text-dim">{q.prompt}</p>
       </EDialog>
@@ -41,19 +43,19 @@ export function QuestionDialog({ q, cluster, onAnswer }:
     }
     return (
       <>
-        <EDialog title={`Code for ${cluster?.name ?? q.name}`} width={440} onClose={cancel} actions={<>
-          <EButton onClick={cancel}>Stop signing in</EButton>
-          <MainButton className="flex-1" disabled={!digits(text)} onClick={() => onAnswer(digits(text))}>Send
-          </MainButton>
+        <EDialog title={t('clusters.question.codeTitle', { name: cluster?.name ?? q.name })} width={440} onClose={cancel} actions={<>
+          <EButton onClick={cancel}>{t('clusters.signIn.stop')}</EButton>
+          <MainButton className="flex-1" disabled={!digits(text)} onClick={() => onAnswer(digits(text))}>
+            {t('clusters.question.send')}</MainButton>
         </>}>
-          <p className="px-5 pb-3 text-dim">{q.note || 'Open your authenticator app and type the 6-digit code.'}</p>
+          <p className="px-5 pb-3 text-dim">{q.note || t('clusters.question.codeNote')}</p>
           <form className="px-5 pb-4" onSubmit={(e) => { e.preventDefault(); if (digits(text)) onAnswer(digits(text)) }}>
             <input autoFocus inputMode="numeric" maxLength={12} placeholder={auto ? '123456' : '1234567'} value={text}
-              onChange={(e) => typed(e.target.value)} aria-label="Code"
+              onChange={(e) => typed(e.target.value)} aria-label={t('clusters.question.code')}
               className="h-14 w-full rounded-lg border-[1.5px] border-accent bg-window text-center text-3xl font-semibold
                 tracking-[0.2em] tabular-nums outline-none placeholder:text-faint" />
           </form>
-          {cluster && auto && <List><Row icon={ShieldCheck} label="No code yet? How to set it up" opens
+          {cluster && auto && <List><Row icon={ShieldCheck} label={t('clusters.question.noCode')} opens
             onPress={() => setHelp(true)} /></List>}
         </EDialog>
         {help && cluster && <AuthenticatorHelp cluster={cluster} onClose={() => setHelp(false)} />}
@@ -62,13 +64,13 @@ export function QuestionDialog({ q, cluster, onAnswer }:
   }
 
   return (
-    <EDialog title={`${q.name} is asking`} width={440} onClose={cancel} actions={<>
-      <EButton onClick={cancel}>Stop signing in</EButton>
-      <MainButton className="flex-1" onClick={() => onAnswer(text)}>Send</MainButton>
+    <EDialog title={t('clusters.question.asking', { name: q.name })} width={440} onClose={cancel} actions={<>
+      <EButton onClick={cancel}>{t('clusters.signIn.stop')}</EButton>
+      <MainButton className="flex-1" onClick={() => onAnswer(text)}>{t('clusters.question.send')}</MainButton>
     </>}>
       {q.prompt?.trim() && <p className="px-5 pb-1 whitespace-pre-wrap text-dim">{q.prompt.trim()}</p>}
       <form className="px-5 pb-2" onSubmit={(e) => { e.preventDefault(); onAnswer(text) }}>
-        <Field label="Answer" type="password" value={text} autoFocus onChange={(e) => setText(e.target.value)} />
+        <Field label={t('clusters.question.answer')} type="password" value={text} autoFocus onChange={(e) => setText(e.target.value)} />
       </form>
     </EDialog>
   )

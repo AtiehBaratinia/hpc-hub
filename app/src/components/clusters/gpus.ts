@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import type { Profile } from '../../types/clusters'
 
 export type Gpu = {
@@ -11,7 +12,7 @@ export type Gpu = {
 
 /** The name with its memory: "A100, 10 GB slice", "H100, 80 GB". */
 export function gpuName(g: Gpu) {
-  return g.slice || !g.memory_gb ? g.label : `${g.label}, ${g.memory_gb} GB`
+  return g.slice || !g.memory_gb ? g.label : t('clusters.gpus.withMemory', { name: g.label, memory: g.memory_gb })
 }
 
 // for rows without a GPU list at hand; the backend has the same names
@@ -23,8 +24,8 @@ const NAMES: Record<string, string> = {
 
 /** "A100, 10 GB slice", "2 × H100", "2 × GPU": never a bare count. */
 export function gpuAmount(count: number, type = '') {
-  const name = NAMES[type] ?? (type ? type.replace(/_/g, ' ').toUpperCase() : 'GPU')
-  return count === 1 && /slice/.test(name) ? name : `${count} × ${name}`
+  const name = NAMES[type] ?? (type ? type.replace(/_/g, ' ').toUpperCase() : t('clusters.gpus.anyGpu'))
+  return count === 1 && /slice/.test(name) ? name : t('clusters.gpus.amount', { count, name })
 }
 
 /** The GPU a profile asks for, or null for none. */
@@ -64,13 +65,13 @@ export type Preset = { id: string; label: string; hint: string; apply: (p: Profi
  *  slice where there is one). */
 export function presets(gpus: Gpu[]): Preset[] {
   const out: Preset[] = [
-    { id: 'small', label: 'Light CPU', hint: '2 cores · 8 GB',
+    { id: 'small', label: t('clusters.gpus.light'), hint: t('clusters.gpus.lightHint'),
       apply: (p) => withGpu({ ...p, cpus: 2, mem_gb: 8 }, null) },
-    { id: 'medium', label: 'Heavy CPU', hint: '8 cores · 32 GB',
+    { id: 'medium', label: t('clusters.gpus.heavy'), hint: t('clusters.gpus.heavyHint'),
       apply: (p) => withGpu({ ...p, cpus: 8, mem_gb: 32 }, null) },
   ]
   const g = gpus[0]
-  if (g) out.push({ id: 'gpu', label: 'GPU', hint: `${gpuName(g)} · 4 cores · 16 GB`,
+  if (g) out.push({ id: 'gpu', label: t('clusters.gpus.gpu'), hint: t('clusters.gpus.gpuHint', { gpu: gpuName(g) }),
     apply: (p) => withGpu({ ...p, cpus: 4, mem_gb: 16 }, g) })
   return out
 }
@@ -86,6 +87,6 @@ export function isPreset(p: Profile, x: Preset) {
 export function gpuSummary(p: Profile, gpus: Gpu[]) {
   if (!p.gpus) return ''
   const g = chosen(p, gpus)
-  const name = g ? g.label : p.gpu_type || 'GPU'
-  return p.gpus === 1 ? name : `${p.gpus} × ${name}`
+  const name = g ? g.label : p.gpu_type || t('clusters.gpus.anyGpu')
+  return p.gpus === 1 ? name : t('clusters.gpus.amount', { count: p.gpus, name })
 }

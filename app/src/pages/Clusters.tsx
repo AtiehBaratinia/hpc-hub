@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 
+import { t } from '../i18n'
 import { ClusterCard } from '../components/ClusterCard'
 import { load, useClusters } from '../components/clusters/store'
 import { Spinner } from '../components/ui/Spinner'
@@ -8,7 +9,7 @@ export function Clusters() {
   const { clusters, sessions, logs, error } = useClusters()
   useEffect(load, [])
 
-  if (error) return <p className="p-8 text-bad">Couldn't load the clusters: {error}</p>
+  if (error) return <p className="p-8 text-bad">{t('clusters.page.loadFailed', { error })}</p>
   if (!clusters) return <div className="grid h-full place-items-center"><Spinner size={40} /></div>
   const session = (id: string) => sessions[id] ?? { id, state: 'Disconnected' as const }
   // one main button on the page: Connect on the first cluster that isn't connected

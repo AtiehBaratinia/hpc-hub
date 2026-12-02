@@ -1,4 +1,5 @@
 import type { Billing, Profile } from '../../types/clusters'
+import { t } from '../../i18n'
 
 /** SUs an hour for this size, before the priority's factor. Slurm drops the fraction (16 cores and 63 GB: 16). */
 export function suPerHour(b: Billing, p: Profile): number {
@@ -22,11 +23,13 @@ const round = (n: number) => (n >= 10 ? Math.round(n) : Math.round(n * 10) / 10)
 export function suText(b: Billing, p: Profile, minutes: number, qos: string): { value: string; sub: string } {
   const rate = suPerHour(b, p)
   if (!b.factor && b.free === 'partition') {
-    return { value: 'Free', sub: `This queue is free here. A priority queue bills ${round(rate)} SU an hour` }
+    return { value: t('clusters.su.free'), sub: t('clusters.su.freeQueue', { rate: round(rate) }) }
   }
   if (!b.factor) {
-    return { value: 'Free', sub: `No SUs with the ${qos || 'chosen'} priority. A paid one: ${round(rate)} SU an hour` }
+    return { value: t('clusters.su.free'),
+      sub: qos ? t('clusters.su.freePriority', { qos, rate: round(rate) }) : t('clusters.su.freeChosen', { rate: round(rate) }) }
   }
   const paid = rate * b.factor
-  return { value: `Up to ${round((paid * minutes) / 60)} SU`, sub: `${round(paid)} SU an hour, only for the time it runs` }
+  return { value: t('clusters.su.upTo', { su: round((paid * minutes) / 60) }),
+    sub: t('clusters.su.perHour', { rate: round(paid) }) }
 }

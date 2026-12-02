@@ -35,11 +35,15 @@ describe('the node window names the priority Slurm gives you', () => {
 
 describe("the cluster card's ⋮ menu", () => {
   it('has Release node beside Disconnect, both red, and no Compute node item', async () => {
-    for (const src of [(await import('../ClusterCard.tsx?raw')).default,
-      (await import('../../../../mobile/src/parts/ClusterCard.tsx?raw')).default]) {
-      expect(src).not.toContain("label: 'Compute node'")
-      expect(src).toMatch(/'Release node' : 'Stop using this node', icon: Power, danger: true,[\s\S]{0,200}label: 'Disconnect'/)
-    }
+    const card = (await import('../ClusterCard.tsx?raw')).default
+    expect(card).not.toContain("label: 'Compute node'")
+    expect(card).toMatch(/t\('clusters\.card\.releaseNode'\) : t\('clusters\.card\.stopUsingNode'\), icon: Power, danger: true,[\s\S]{0,200}label: t\('clusters\.card\.disconnect'\)/)
+    const phone = (await import('../../../../mobile/src/parts/ClusterCard.tsx?raw')).default
+    expect(phone).not.toContain("label: 'Compute node'")
+    // the phone's words may still be in its code or already by key
+    const w = (text: string) => `(?:'${text}'|t\\('[\\w.]+'\\))`
+    expect(phone).toMatch(new RegExp(`${w('Release node')} : ${w('Stop using this node')}, icon: Power, danger: true,`
+      + `[\\s\\S]{0,200}label: ${w('Disconnect')}`))
   })
 })
 

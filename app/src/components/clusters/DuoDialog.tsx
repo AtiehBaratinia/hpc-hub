@@ -1,6 +1,7 @@
 import { Smartphone } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
+import { t, tx } from '../../i18n'
 import { EButton } from '../e/EButton'
 import { Spinner } from '../ui/Spinner'
 import { duoWaiting, type DuoMethod } from './duo'
@@ -30,12 +31,13 @@ export function DuoDialog({ name, method = 'push', onCancel, onRetry }: { name: 
           <h2 className="mt-1 text-xl font-semibold">{say.title}</h2>
           {late
             ? <p className="text-dim">{copy.duoLate}</p>
-            : <p className="text-dim"><b className="font-semibold text-text">{name}</b> is waiting.<br />
+            : <p className="text-dim">{tx('clusters.duo.isWaiting', { name: <b className="font-semibold text-text">{name}</b> })}<br />
                 {say.text}</p>}
           {!late && <div className="mt-2"><Spinner size={32} /></div>}
-          <p className="text-sm text-dim tabular-nums">Waiting {Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</p>
+          <p className="text-sm text-dim tabular-nums">
+            {t('clusters.duo.waitingFor', { time: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` })}</p>
           <div className="mt-3 flex w-full gap-2">
-            <EButton className="flex-1" onClick={onCancel}>Stop signing in</EButton>
+            <EButton className="flex-1" onClick={onCancel}>{t('clusters.signIn.stop')}</EButton>
             {late && <EButton kind="primary" className="flex-1" onClick={onRetry}>{copy.newPush}</EButton>}
           </div>
         </div>

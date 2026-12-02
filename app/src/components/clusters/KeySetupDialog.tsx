@@ -1,6 +1,7 @@
 import { CircleCheck, CircleX, Globe } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Cluster, KeySetup } from '../../types/clusters'
 import { EButton } from '../e/EButton'
@@ -27,7 +28,8 @@ export function KeySetupDialog({ cluster: c, onClose, onDone }:
       }
     }).catch(() => {})
     call<KeySetup>('keysetup.start', { cluster: c.id }).then((got) => live && setS(got))
-      .catch((e: Error) => live && setS({ state: 'failed', title: 'Could not start', text: e.message, user: '' }))
+      .catch((e: Error) => live && setS({ state: 'failed', title: t('clusters.keySetup.couldNotStart'), text: e.message,
+        user: '' }))
     const timer = setInterval(look, 1000)
     return () => {
       live = false
@@ -41,18 +43,19 @@ export function KeySetupDialog({ cluster: c, onClose, onDone }:
   const busy = s.state === 'working'
   const Icon = s.state === 'done' ? CircleCheck : s.state === 'failed' ? CircleX : Globe
   return (
-    <EDialog title={`Sign in to ${c.name}`} onClose={onClose} width={480}
-      actions={<EButton className="flex-1" onClick={onClose}>{s.state === 'done' ? 'Close' : 'Stop signing in'}</EButton>}>
+    <EDialog title={t('clusters.keySetup.title', { name: c.name })} onClose={onClose} width={480}
+      actions={<EButton className="flex-1" onClick={onClose}>{s.state === 'done' ? t('common.close')
+        : t('clusters.signIn.stop')}</EButton>}>
       <div className="flex flex-col items-center gap-3 px-5 py-2 text-center">
         <Icon size={40} strokeWidth={1.25} className={s.state === 'failed' ? 'text-bad' : s.state === 'done' ? ''
           : 'text-dim'} />
-        <h3 className="text-lg font-semibold">{s.title || 'Sign in to the portal'}</h3>
+        <h3 className="text-lg font-semibold">{s.title || t('clusters.keySetup.portal')}</h3>
         <p className="max-w-sm text-dim">{s.text}</p>
         {busy && <Spinner size={24} />}
       </div>
       <p className="mt-3 px-5 text-center text-sm text-dim">
-        No password is saved{c.second_factor === 'code'
-          ? `. ${shortName(c)} still asks for the code from your authenticator app when you connect.` : '.'}</p>
+        {c.second_factor === 'code' ? t('clusters.keySetup.noPasswordCode', { name: shortName(c) })
+          : t('clusters.keySetup.noPassword')}</p>
     </EDialog>
   )
 }

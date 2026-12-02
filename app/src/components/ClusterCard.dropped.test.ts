@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { t } from '../i18n'
 import card from './ClusterCard.tsx?raw'
 import { dropped } from './clusters/dropped'
 import panel from './clusters/NotConnected.tsx?raw'
@@ -15,9 +16,12 @@ describe('a dropped connection', () => {
   })
 
   it('says it connects again by itself while it waits, and offers Reconnect', () => {
-    expect(card).toContain("['Waiting for the network', 'busy']")
-    expect(card).toContain('connects again by itself once the network is back')
-    expect(card).toContain("dropped(s) ? 'Reconnect'")
+    expect(card).toContain("[t('clusters.card.status.waitingNetwork'), 'busy']")
+    expect(t('clusters.card.status.waitingNetwork')).toBe('Waiting for the network')
+    expect(card).toContain("s.reconnecting ? 'clusters.card.droppedReconnecting'")
+    expect(t('clusters.card.droppedReconnecting', { detail: 'Connection lost' }))
+      .toContain('connects again by itself once the network is back')
+    expect(card).toContain("dropped(s) ? t('clusters.card.reconnect')")
     expect(card).toContain('!dropped(s) && <ReportLink')
     expect(panel).toContain('session?.reconnecting')
     expect(panel).toContain('isDropped(session)')

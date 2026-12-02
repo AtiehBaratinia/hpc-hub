@@ -1,1 +1,219 @@
-{}
+{
+  "page": {
+    "loadFailed": "Couldn't load the clusters: {error}"
+  },
+  "card": {
+    "status": {
+      "vpnOnly": "VPN only",
+      "connected": "Connected",
+      "waitingNetwork": "Waiting for the network",
+      "dropped": "Dropped",
+      "didNotConnect": "Didn't connect",
+      "notConnected": "Not connected",
+      "approveDuo": "Approve Duo",
+      "gettingNode": "Getting a node"
+    },
+    "askAllAgents": "Ask all agents",
+    "connectPhone": "Connect phone",
+    "connectVpnOnly": "Connect VPN only",
+    "releaseNode": "Release node",
+    "stopUsingNode": "Stop using this node",
+    "disconnect": "Disconnect",
+    "disconnecting": "Disconnecting",
+    "stopWaiting": "Stop waiting",
+    "settingsLabel": "{name} settings",
+    "moreLabel": "More for {name}",
+    "droppedDetail": "{detail}.",
+    "droppedReconnecting": "{detail}. HPC Hub connects again by itself once the network is back.",
+    "waitingForNode": "Waiting for a free node. Usually under a minute, longer when the cluster is busy.",
+    "onNode": "On node {node} {job}",
+    "jobLine": "· job {job}",
+    "jobLineElsewhere": "· job {job}, started elsewhere",
+    "withLeft": "{line} · {left}",
+    "noNode": "No compute node",
+    "getOne": "Get one",
+    "terminal": "Terminal",
+    "files": "Files",
+    "agents": "Agents",
+    "agentsLabel": "Agents on {name}",
+    "tools": "Tools",
+    "reconnect": "Reconnect",
+    "connect": "Connect",
+    "releaseTitle": "Release node {node}?",
+    "keepIt": "Keep it",
+    "releaseStops": "Anything running on it stops.",
+    "releaseStay": "You stay connected, and your files stay where they are.",
+    "disconnectTitle": "Disconnect {name}?",
+    "stayConnected": "Stay connected",
+    "disconnectText": "Node {node} keeps running, with your terminals and agents. Connect again to use it. To end it, use Release node."
+  },
+  "switchVpn": {
+    "title": "Disconnect {name}?",
+    "stay": "Stay on {name}",
+    "switch": "Switch to {name}",
+    "text": "These two VPNs can't run at once: one of them carries all your traffic or all your DNS. {name} disconnects, and its node keeps running."
+  },
+  "picker": {
+    "connectedOnNode": "Connected · node {node}",
+    "connected": "Connected",
+    "notConnected": "Not connected",
+    "vpnOnly": "VPN only",
+    "label": "Cluster: {name}",
+    "title": "Which cluster this page shows",
+    "allClusters": "All clusters",
+    "list": "Clusters",
+    "connectedCount": "{on} of {total} connected"
+  },
+  "notConnected": {
+    "openClusters": "Open Clusters",
+    "connectingTo": "Connecting to {name}…",
+    "droppedReconnecting": "{name} dropped. It connects again once the network is back.",
+    "droppedReconnect": "{name} dropped. Reconnect to see it.",
+    "connectToSee": "Connect to see {name}",
+    "reconnect": "Reconnect",
+    "connect": "Connect",
+    "connectingTitle": "Connecting to {name}",
+    "droppedTitle": "{name} dropped",
+    "lostReconnecting": "The connection was lost, for example after the laptop slept. HPC Hub connects again by itself once the network is back.",
+    "lost": "The connection was lost, for example after the laptop slept.",
+    "notConnectedTitle": "{name} is not connected",
+    "connectToSeeWhat": "Connect to see its {what}."
+  },
+  "signIn": {
+    "stop": "Stop signing in",
+    "vpnTitle": "{name} VPN sign-in"
+  },
+  "chromeLogin": {
+    "inApp": "Sign in in the app instead",
+    "title": "Sign in in the Chrome window",
+    "text": "Sign in and approve Duo in the Chrome window that opened. It closes by itself once you are signed in."
+  },
+  "webLogin": {
+    "status": "Signing in. Approve Duo on your phone when it asks.",
+    "show": "Show sign-in window",
+    "openFailed": "Couldn't open the sign-in window: {error}",
+    "title": "Sign in in the window that opened"
+  },
+  "authenticator": {
+    "signIn": "Sign in with the account you use for {name}.",
+    "install": "Install Google Authenticator on your phone",
+    "installSub": "From the App Store or Google Play. Microsoft Authenticator or Authy work too.",
+    "openSite": "Open {site}",
+    "openAccountPage": "Open your cluster's account page",
+    "scan": "Click Manage 2FA and scan the QR code",
+    "scanSub": "In Google Authenticator: tap +, then Scan a QR code. A new entry shows a code that changes every 30 seconds.",
+    "wait": "Wait up to 15 minutes",
+    "waitSub": "{name} takes a while to learn your new code.",
+    "connect": "Connect in HPC Hub",
+    "connectSub": "When it asks, type the code shown for {name}. It is sent as soon as you type 6 digits.",
+    "fresh": "Wait for a fresh code",
+    "freshSub": "Codes last 30 seconds. Type one that just appeared.",
+    "clock": "Check your phone's clock",
+    "clockSub": "Date and time must be set automatically, or every code is wrong.",
+    "guess": "Don't guess",
+    "guessSub": "{name} may lock the account after a few wrong codes.",
+    "never": "It never asks for a code",
+    "neverSub": "Then no authenticator is set up yet, or the 15 minutes are not over.",
+    "linkCopied": "Link copied",
+    "title": "Codes for {name}",
+    "copyLink": "Copy link",
+    "intro": "{name} asks for a 6-digit code from your phone at every sign-in. You set this up once.",
+    "refused": "When a code is refused"
+  },
+  "duo": {
+    "push": "Push to Duo Mobile",
+    "phone": "Phone call",
+    "sms": "Text message",
+    "passcode": "Type a passcode",
+    "callTitle": "Answer the call from Duo",
+    "callText": "Duo is calling your phone. Answer, then press any key to approve.",
+    "pushTitle": "Approve Duo on your phone",
+    "pushText": "Open Duo Mobile and tap Approve.",
+    "isWaiting": "{name} is waiting.",
+    "waitingFor": "Waiting {time}"
+  },
+  "keySetup": {
+    "couldNotStart": "Could not start",
+    "title": "Sign in to {name}",
+    "portal": "Sign in to the portal",
+    "noPassword": "No password is saved.",
+    "noPasswordCode": "No password is saved. {name} still asks for the code from your authenticator app when you connect."
+  },
+  "keyPanel": {
+    "username": "Username"
+  },
+  "loginFields": {
+    "username": "Username",
+    "askedOnConnect": "Asked when you connect"
+  },
+  "wrongPassword": {
+    "title": "Wrong password",
+    "trying": "Trying…",
+    "username": "Username",
+    "password": "Password",
+    "oneTry": "HPC Hub stopped after one try, so your account isn't locked."
+  },
+  "log": {
+    "title": "Log",
+    "empty": "Nothing yet"
+  },
+  "question": {
+    "notNow": "Not now",
+    "setUp": "Set up",
+    "codeTitle": "Code for {name}",
+    "send": "Send",
+    "codeNote": "Open your authenticator app and type the 6-digit code.",
+    "code": "Code",
+    "noCode": "No code yet? How to set it up",
+    "asking": "{name} is asking",
+    "answer": "Answer"
+  },
+  "queuePickers": {
+    "queue": "Queue",
+    "default": "Default",
+    "priority": "Priority",
+    "group": "Group to bill",
+    "termOver": "This course group's term is over ({ended}), so Slurm may refuse jobs billed to it.",
+    "hideGroup": "Hide this group",
+    "defaultGroup": "Your default group",
+    "learn": "Learn about queues",
+    "queues": "Queues",
+    "leaveOutHidden": "Leave out hidden groups",
+    "showHidden": "Show hidden groups ({count})",
+    "hidden": "Hidden"
+  },
+  "nodeFirst": {
+    "title": "You need a compute node to do this",
+    "confirm": "Get a compute node",
+    "keep": "Not now"
+  },
+  "gpus": {
+    "withMemory": "{name}, {memory} GB",
+    "amount": "{count} × {name}",
+    "anyGpu": "GPU",
+    "light": "Light CPU",
+    "lightHint": "2 cores · 8 GB",
+    "heavy": "Heavy CPU",
+    "heavyHint": "8 cores · 32 GB",
+    "gpu": "GPU",
+    "gpuHint": "{gpu} · 4 cores · 16 GB"
+  },
+  "priority": {
+    "default": "Default",
+    "high": "High ({group})",
+    "defaultGroup": "{group} (default)"
+  },
+  "su": {
+    "free": "Free",
+    "freeQueue": "This queue is free here. A priority queue bills {rate} SU an hour",
+    "freePriority": "No SUs with the {qos} priority. A paid one: {rate} SU an hour",
+    "freeChosen": "No SUs with the chosen priority. A paid one: {rate} SU an hour",
+    "upTo": "Up to {su} SU",
+    "perHour": "{rate} SU an hour, only for the time it runs"
+  },
+  "time": {
+    "days": { "one": "{n} day", "other": "{n} days" },
+    "hours": "{n} h",
+    "minutes": "{n} min"
+  }
+}

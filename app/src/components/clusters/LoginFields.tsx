@@ -1,6 +1,7 @@
 import { Globe, ShieldCheck } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 
+import { t } from '../../i18n'
 import { secondStep, type Cluster } from '../../types/clusters'
 import { Field } from '../e/Field'
 import { Row } from '../e/Row'
@@ -35,11 +36,11 @@ export function LoginFields({ cluster: c, login, onPortal, signedIn, onTested, c
   }
   return <>
     <div className="px-5">
-      <Field label={c.username_label || 'Username'} value={login.user} autoFocus placeholder={copy.usernameHint}
+      <Field label={c.username_label || t('clusters.loginFields.username')} value={login.user} autoFocus placeholder={copy.usernameHint}
         onChange={(e) => login.setUser(e.target.value)} />
       <Field label={copy.password} type="password" value={login.password}
         onChange={(e) => login.setPassword(e.target.value)}
-        placeholder={!login.remember ? 'Asked when you connect' : login.saved?.ssh.password ? copy.saved : undefined} />
+        placeholder={!login.remember ? t('clusters.loginFields.askedOnConnect') : login.saved?.ssh.password ? copy.saved : undefined} />
     </div>
     <Section note={login.remember ? copy.passwordNote(c) : undefined}>
       <ToggleRow label={copy.remember} sub={login.remember ? undefined : copy.rememberOff} checked={login.remember}

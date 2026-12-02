@@ -1,6 +1,7 @@
 import { Check, Copy, ExternalLink, FolderOpen, Info, KeyRound, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import { BUSY, type KeyTest } from '../../types/clusters'
 import { EButton } from '../e/EButton'
@@ -86,7 +87,8 @@ export function KeyPanel(props: PanelProps) {
             <p>{fill(S.VPN_FIRST, { who: org })}</p>
             {askUser && (
               <div className="flex flex-col gap-1.5">
-                <label htmlFor="vpn-user" className="text-sm text-dim">{c.username_label || 'Username'}</label>
+                <label htmlFor="vpn-user" className="text-sm text-dim">
+                  {c.username_label || t('clusters.keyPanel.username')}</label>
                 <input id="vpn-user" value={user} spellCheck={false} autoComplete="username"
                   placeholder={copy.usernameHint}
                   onChange={(e) => { onUser(e.target.value); setVpnError('') }}
@@ -120,7 +122,8 @@ export function KeyPanel(props: PanelProps) {
       <KeyStep n={3} state={state(TEST)} title={S.STEP_TEST} done={fill(S.SIGNED_IN_AS, { user: user.trim() })}
         change={S.CHANGE} onOpen={() => setOpen(TEST)} last>
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="key-user" className="text-sm text-dim">{c.username_label || 'Username'}</label>
+          <label htmlFor="key-user" className="text-sm text-dim">
+            {c.username_label || t('clusters.keyPanel.username')}</label>
           <div className="flex gap-2">
             <input id="key-user" value={user} placeholder={copy.usernameHint} spellCheck={false}
               autoComplete="username" autoFocus

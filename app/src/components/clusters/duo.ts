@@ -1,12 +1,12 @@
 // How you answer Duo on a cluster (Settings): the same four ways as hpc_hub/connect/prompts.py's duo_action.
+import { t } from '../../i18n'
+
 export type DuoMethod = 'push' | 'phone' | 'sms' | 'passcode'
 
-export const DUO_OPTIONS: { value: DuoMethod; label: string }[] = [
-  { value: 'push', label: 'Push to Duo Mobile' },
-  { value: 'phone', label: 'Phone call' },
-  { value: 'sms', label: 'Text message' },
-  { value: 'passcode', label: 'Type a passcode' },
-]
+// label is read when shown, so it is the text of the language in use then
+const option = (value: DuoMethod) => ({ value, get label() { return t(`clusters.duo.${value}`) } })
+export const DUO_OPTIONS: { value: DuoMethod; readonly label: string }[] =
+  (['push', 'phone', 'sms', 'passcode'] as const).map(option)
 
 /** The saved answer as one of the four ("push2" is a second phone's push; an old saved number is a passcode). */
 export function duoMethod(answer: string | undefined): DuoMethod {
@@ -18,6 +18,6 @@ export function duoMethod(answer: string | undefined): DuoMethod {
 /** What the waiting window says while Duo is on its way (text messages and passcodes ask for a code instead). */
 export function duoWaiting(method: DuoMethod): { title: string; text: string } {
   return method === 'phone'
-    ? { title: 'Answer the call from Duo', text: 'Duo is calling your phone. Answer, then press any key to approve.' }
-    : { title: 'Approve Duo on your phone', text: 'Open Duo Mobile and tap Approve.' }
+    ? { title: t('clusters.duo.callTitle'), text: t('clusters.duo.callText') }
+    : { title: t('clusters.duo.pushTitle'), text: t('clusters.duo.pushText') }
 }

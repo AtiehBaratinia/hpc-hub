@@ -1,6 +1,7 @@
 import { Unplug } from 'lucide-react'
 import { useState } from 'react'
 
+import { t } from '../../i18n'
 import { useGo } from '../../nav'
 import { call } from '../../rpc'
 import { BUSY, type Cluster, type Session } from '../../types/clusters'
@@ -28,7 +29,7 @@ export function NotConnected({ cluster, session, what, compact }:
       if (r?.switch) setSwap(r.switch)
     } catch (e) {
       const msg = (e as Error).message
-      toast(msg, msg.includes('ettings') ? { kind: 'error', action: { label: 'Open Clusters', run: () => go('clusters') } }
+      toast(msg, msg.includes('ettings') ? { kind: 'error', action: { label: t('clusters.notConnected.openClusters'), run: () => go('clusters') } }
         : { kind: 'error' })
     }
   }
@@ -39,34 +40,38 @@ export function NotConnected({ cluster, session, what, compact }:
     body = (
       <div className="flex min-h-[52px] flex-wrap items-center gap-3 rounded-xl border border-line px-[18px] py-2.5">
         <span className="min-w-0 flex-1 text-dim">
-          {busy ? `Connecting to ${name}…` : dropped ? (session?.reconnecting ? `${name} dropped. It connects again once the network is back.`
-            : `${name} dropped. Reconnect to see it.`) : `Connect to see ${name}`}
+          {busy ? t('clusters.notConnected.connectingTo', { name }) : dropped ? (session?.reconnecting
+            ? t('clusters.notConnected.droppedReconnecting', { name }) : t('clusters.notConnected.droppedReconnect', { name }))
+            : t('clusters.notConnected.connectToSee', { name })}
         </span>
-        {busy ? <Spinner size={14} /> : <Button size="sm" onClick={() => connect()}>{dropped ? 'Reconnect' : 'Connect'}</Button>}
+        {busy ? <Spinner size={14} /> : <Button size="sm" onClick={() => connect()}>
+          {dropped ? t('clusters.notConnected.reconnect') : t('clusters.notConnected.connect')}</Button>}
       </div>
     )
   } else if (busy) {
-    body = <EmptyState icon={Unplug} title={`Connecting to ${shortName(cluster)}`} text={session?.detail || session?.state}
+    body = <EmptyState icon={Unplug} title={t('clusters.notConnected.connectingTitle', { name: shortName(cluster) })} text={session?.detail || session?.state}
       action={<Button onClick={() => call('clusters.cancel', { cluster: cluster.id }).catch(() => {})}>
-        <Spinner size={14} />Stop signing in</Button>} />
+        <Spinner size={14} />{t('clusters.signIn.stop')}</Button>} />
   } else if (dropped) {
-    body = <EmptyState icon={Unplug} title={`${cluster.name} dropped`}
+    body = <EmptyState icon={Unplug} title={t('clusters.notConnected.droppedTitle', { name: cluster.name })}
       text={session?.reconnecting
-        ? 'The connection was lost, for example after the laptop slept. HPC Hub connects again by itself once the network is back.'
-        : 'The connection was lost, for example after the laptop slept.'}
-      action={<Button kind="primary" onClick={() => connect()}>Reconnect</Button>} />
+        ? t('clusters.notConnected.lostReconnecting')
+        : t('clusters.notConnected.lost')}
+      action={<Button kind="primary" onClick={() => connect()}>{t('clusters.notConnected.reconnect')}</Button>} />
   } else {
-    body = <EmptyState icon={Unplug} title={`${cluster.name} is not connected`} text={`Connect to see its ${what}.`}
-      action={<Button kind="primary" onClick={() => connect()}>Connect</Button>} />
+    body = <EmptyState icon={Unplug} title={t('clusters.notConnected.notConnectedTitle', { name: cluster.name })}
+      text={t('clusters.notConnected.connectToSeeWhat', { what })}
+      action={<Button kind="primary" onClick={() => connect()}>{t('clusters.notConnected.connect')}</Button>} />
   }
   return (
     <>
       {body}
       {swap && (
-        <AlertDialog title={`Disconnect ${shortName(swap)}?`} keep={`Stay on ${shortName(swap)}`}
-          act={`Switch to ${shortName(cluster)}`} onClose={() => setSwap(null)}
+        <AlertDialog title={t('clusters.switchVpn.title', { name: shortName(swap) })}
+          keep={t('clusters.switchVpn.stay', { name: shortName(swap) })}
+          act={t('clusters.switchVpn.switch', { name: shortName(cluster) })} onClose={() => setSwap(null)}
           onAct={() => { setSwap(null); connect(true) }}>
-          <p>These two VPNs can't run at once: one of them carries all your traffic or all your DNS. {shortName(swap)} disconnects, and its node keeps running.</p>
+          <p>{t('clusters.switchVpn.text', { name: shortName(swap) })}</p>
         </AlertDialog>
       )}
     </>
