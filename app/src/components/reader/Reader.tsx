@@ -18,6 +18,7 @@ import './reader.css'
 import { ALargeSmall, List, Maximize, ScrollText, Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
+import { t } from '../../i18n'
 import { FocusOverlay } from '../pdf/FocusOverlay'
 import type { Narrator } from '../pdf/narrator'
 import { Tool } from '../pdf/tool'
@@ -135,19 +136,19 @@ export default function Reader({ data, latex, memory, narrator, aloud, bar, onPa
         <button onClick={() => setPanel(panel === 'contents' ? '' : 'contents')} disabled={!heads.length}
           aria-expanded={panel === 'contents'} className={`flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2
           font-medium disabled:opacity-40 ${panel === 'contents' ? 'bg-selected' : 'hover:bg-hover'}`}>
-          <List size={14} />Contents</button>
+          <List size={14} />{t('latex.reader.reader.contents')}</button>
         <span className="mx-1 h-[18px] w-px shrink-0 bg-line" />
         <span className="min-w-0 flex-1 truncate text-dim">
           {head && <>{head.b.num && <span className="mr-2 tabular-nums">{head.b.num}</span>}{plain(head.b.c)}</>}</span>
         {paper && paper.pages > 0 && <span className="mr-1.5 shrink-0 whitespace-nowrap tabular-nums text-dim">
-          Page {page} of {paper.pages}</span>}
-        <Tool label="Search (Ctrl+F)" on={searching} disabled={!paper}
+          {t('latex.reader.reader.pageOf', { page, pages: paper.pages })}</span>}
+        <Tool label={t('latex.reader.reader.search')} on={searching} disabled={!paper}
           onClick={() => searching ? closeSearch() : openSearch()}><Search size={16} /></Tool>
-        <Tool label="Reading settings" on={panel === 'look'} onClick={() => setPanel(panel === 'look' ? '' : 'look')}>
+        <Tool label={t('latex.reader.readingSettings')} on={panel === 'look'} onClick={() => setPanel(panel === 'look' ? '' : 'look')}>
           <ALargeSmall size={18} /></Tool>
         {aloud}
-        {onPages && <Tool label="Show the pages" onClick={onPages}><ScrollText size={16} /></Tool>}
-        <Tool label="Full screen (F)" disabled={!paper} onClick={() => setFocused(true)}><Maximize size={16} /></Tool>
+        {onPages && <Tool label={t('latex.reader.reader.showPages')} onClick={onPages}><ScrollText size={16} /></Tool>}
+        <Tool label={t('latex.reader.reader.fullScreenKey')} disabled={!paper} onClick={() => setFocused(true)}><Maximize size={16} /></Tool>
       </div>
       {!focused && bar}
       <div className="relative min-h-0 flex-1">
@@ -155,7 +156,7 @@ export default function Reader({ data, latex, memory, narrator, aloud, bar, onPa
           className="reader-surface absolute inset-0 overflow-y-auto outline-none">
           {failed ? <p className="p-10 text-center text-sm text-dim">{failed}</p>
             : !paper || !ctx ? <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-dim">
-                <Spinner size={24} />Reading the paper…</div>
+                <Spinner size={24} />{t('latex.reader.reader.reading')}</div>
             : <div className="reader-pad" style={{ paddingRight: panel === 'look' ? 380 : undefined }}>
                 <Ctx.Provider value={ctx}>
                   <div ref={column} className="reader-col" style={{ fontFamily: font.family, fontSize: look.size,
@@ -164,7 +165,7 @@ export default function Reader({ data, latex, memory, narrator, aloud, bar, onPa
                     {paper.doc.blocks.map((b, i) => (
                       <div key={i} data-i={i} className="reader-block">
                         {b.page && b.page !== paper.doc.blocks[i - 1]?.page && paper.pages > 0 &&
-                          <span className="reader-page">Page {b.page}</span>}
+                          <span className="reader-page">{t('latex.reader.reader.page', { page: b.page })}</span>}
                         <BlockView b={b} />
                       </div>
                     ))}
@@ -176,7 +177,7 @@ export default function Reader({ data, latex, memory, narrator, aloud, bar, onPa
         {panel === 'contents' && <Contents heads={heads} at={head?.i ?? -1} onGo={goTo} onClose={() => setPanel('')} />}
         {searching && <TextFind input={queryBox} query={query} hit={hit} onStep={step} onClose={closeSearch}
           onQuery={(q) => { setQuery(q); setHit({ n: 0, total: 0 }) }} />}
-        {focused && <FocusOverlay what="Full screen" page={page} pages={paper?.pages ?? 0}
+        {focused && <FocusOverlay what={t('latex.reader.reader.fullScreen')} page={page} pages={paper?.pages ?? 0}
           onExit={() => setFocused(false)} />}
       </div>
     </div>

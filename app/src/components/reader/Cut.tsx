@@ -1,6 +1,7 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { useEffect, useRef, useState } from 'react'
 
+import { t } from '../../i18n'
 import type { Box } from './model'
 import { cut } from './pdftext'
 
@@ -25,7 +26,7 @@ export function Cut({ pdf, page, box, tag, body }:
   return (
     <div ref={el} className="reader-eq">
       <div className="reader-eqb">
-        <span role="img" aria-label="An equation from the PDF" className="reader-cut"
+        <span role="img" aria-label={t('latex.reader.cut.equation')} className="reader-cut"
           style={{ width: `${w}em`, aspectRatio: `${w} / ${h}`, ...(url ? { WebkitMaskImage: `url(${url})`,
             maskImage: `url(${url})` } : { background: 'transparent' }) }} />
       </div>

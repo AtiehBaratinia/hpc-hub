@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
+import { t } from '../../i18n'
 import { readFile } from './load'
 import { ReadablePdf } from './ReadAloud'
 import { OnTop } from '../ui/OnTop'
@@ -40,13 +41,13 @@ export function PdfDialog({ cluster, path, subtitle, onClose }:
               <div className="truncate text-md font-semibold">{name}</div>
               {subtitle && <div className="truncate text-xs text-dim">{subtitle}</div>}
             </div>
-            <button aria-label="Close" title="Close" onClick={onClose}
+            <button aria-label={t('common.close')} title={t('common.close')} onClick={onClose}
               className="grid size-9 place-items-center rounded-full hover:bg-hover"><X size={16} /></button>
           </div>
           <div className={`min-h-0 flex-1 ${focused ? '' : 'border-t border-line'}`}>
             <ReadablePdf data={data} source={source} zoom="auto" memory={`${cluster}:${path}`} loading={!data} progress={progress}
               focus={focused} onFocus={setFocused}
-              message={error ? <p className="text-bad">Could not read the PDF: {error}</p> : undefined} />
+              message={error ? <p className="text-bad">{t('latex.pdf.dialog.couldNotRead', { error })}</p> : undefined} />
           </div>
         </div>
       </div>

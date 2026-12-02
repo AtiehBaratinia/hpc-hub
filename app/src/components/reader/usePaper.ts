@@ -1,6 +1,7 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { useEffect, useState } from 'react'
 
+import { t } from '../../i18n'
 import { call } from '../../rpc'
 import { engine, open } from '../pdf/engine'
 import { loadLatex } from './latex/load'
@@ -32,14 +33,14 @@ export function usePaper(data: Uint8Array | null, latex: { cluster: string; main
           if (text) place(doc.blocks, pageWords(text))
         } catch {
           doc = null
-          if (text) note = 'The LaTeX source could not be read, so this is the text of the PDF.'
+          if (text) note = t('latex.reader.paper.sourceUnreadable')
         }
       }
       if (!doc && text) doc = fromPdf(text)
       if (dead) return
-      if (!doc || !doc.blocks.length) { setFailed(data ? 'This PDF has no text to show.' : 'No PDF yet.'); return }
+      if (!doc || !doc.blocks.length) { setFailed(data ? t('latex.reader.paper.noText') : t('latex.reader.paper.noPdf')); return }
       setPaper({ doc, pdf, pages: text?.count ?? 0, body: text?.body ?? 10, note })
-    })().catch((e: Error) => { if (!dead) setFailed(`Could not read the text: ${e.message}`) })
+    })().catch((e: Error) => { if (!dead) setFailed(t('latex.reader.paper.couldNotRead', { error: e.message })) })
     return () => { dead = true }
   }, [data, latex?.cluster, latex?.main, fromSource])  // eslint-disable-line react-hooks/exhaustive-deps
   return { paper, failed }

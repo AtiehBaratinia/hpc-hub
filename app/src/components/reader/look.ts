@@ -1,18 +1,20 @@
+// label: the font's own name; null for the PDF's look, whose name is a text (latex.reader.lookPanel.likeThePdf).
+// A background's name is the text latex.reader.lookPanel.bg.<id>.
 export const FONTS = [
   { id: 'literata', label: 'Literata', family: '"Literata", Georgia, serif' },
   { id: 'source', label: 'Source Serif', family: '"Source Serif 4", Georgia, serif' },
   { id: 'charter', label: 'Charter', family: '"Charter", "Bitstream Charter", "Charis SIL", Georgia, serif' },
   { id: 'inter', label: 'Inter', family: '"Inter", system-ui, sans-serif' },
   { id: 'atkinson', label: 'Atkinson', family: '"Atkinson Hyperlegible", system-ui, sans-serif' },
-  { id: 'pdf', label: 'Like the PDF', family: '"Latin Modern Roman", "LM Roman 10", "CMU Serif", KaTeX_Main, serif' },
+  { id: 'pdf', label: null, family: '"Latin Modern Roman", "LM Roman 10", "CMU Serif", KaTeX_Main, serif' },
 ] as const
 export const SPACINGS = { tight: 1.4, normal: 1.62, loose: 1.85 }
 export const WIDTHS = { narrow: 28, medium: 34, wide: 44 }  // em
 export const BACKGROUNDS = [
-  { id: 'white', label: 'White', color: '#ffffff' },
-  { id: 'sepia', label: 'Sepia', color: '#f6eedc' },
-  { id: 'grey', label: 'Grey', color: '#e4e4e2' },
-  { id: 'black', label: 'Black', color: '#1c1c1f' },
+  { id: 'white', color: '#ffffff' },
+  { id: 'sepia', color: '#f6eedc' },
+  { id: 'grey', color: '#e4e4e2' },
+  { id: 'black', color: '#1c1c1f' },
 ] as const
 export const SIZES = { min: 14, max: 32 }
 

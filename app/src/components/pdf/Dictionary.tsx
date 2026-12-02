@@ -1,6 +1,7 @@
 import { Play, Volume2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
+import { t } from '../../i18n'
 import { Spinner } from '../ui/Spinner'
 import { hear } from './lookUp'
 import type { WordPick } from './index'
@@ -24,11 +25,11 @@ export function Dictionary({ pick, reader, overlay, onRead, onClose }:
     return () => window.removeEventListener('keydown', key, true)
   }, [onClose])
   return (
-    <aside aria-label="Dictionary" className={`flex w-[320px] shrink-0 flex-col border-l border-line bg-window ${
+    <aside aria-label={t('latex.pdf.dictionary.title')} className={`flex w-[320px] shrink-0 flex-col border-l border-line bg-window ${
       overlay ? 'absolute inset-y-0 right-0 z-20 shadow-[var(--shadow-menu)]' : ''}`}>
       <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line pr-1.5 pl-5">
-        <span className="flex-1 text-xs font-semibold tracking-wide text-dim uppercase">Dictionary</span>
-        <button aria-label="Close dictionary" title="Close" onClick={onClose}
+        <span className="flex-1 text-xs font-semibold tracking-wide text-dim uppercase">{t('latex.pdf.dictionary.title')}</span>
+        <button aria-label={t('latex.pdf.dictionary.close')} title={t('common.close')} onClick={onClose}
           className="grid size-8 place-items-center rounded-md text-dim hover:bg-hover active:bg-pressed">
           <X size={16} /></button>
       </header>
@@ -41,14 +42,14 @@ export function Dictionary({ pick, reader, overlay, onRead, onClose }:
               {sound.length > 1 && <p className="text-sm break-words text-dim">{sound[1]}</p>}
               {saying && saying !== '…' && <p className="text-sm text-bad">{saying}</p>}
             </div>
-            <button aria-label="Hear it" title="Hear it" onClick={say} disabled={saying === '…'}
+            <button aria-label={t('latex.pdf.dictionary.hear')} title={t('latex.pdf.dictionary.hear')} onClick={say} disabled={saying === '…'}
               className="grid size-10 shrink-0 place-items-center rounded-full border border-line-strong
                 hover:bg-hover active:bg-pressed disabled:opacity-50">
               {saying === '…' ? <Spinner size={16} /> : <Volume2 size={18} />}</button>
           </div>
           <button onClick={onRead} className="mt-4 flex h-9 w-full items-center justify-center gap-2 rounded-lg
             border border-line-strong font-medium hover:bg-hover active:bg-pressed">
-            <Play size={14} />Read from here</button>
+            <Play size={14} />{t('latex.pdf.dictionary.readFromHere')}</button>
         </div>
         <Meanings entry={entry} />
       </div>

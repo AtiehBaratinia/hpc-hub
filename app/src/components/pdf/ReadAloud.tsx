@@ -1,6 +1,7 @@
 import { BookOpen, BookOpenText, Headphones } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 
+import { t } from '../../i18n'
 import { ContextMenu } from '../files/ContextMenu'
 import { Spinner } from '../ui/Spinner'
 import { Dictionary } from './Dictionary'
@@ -48,11 +49,12 @@ export function ReadablePdf({ source, extra, onSync, reflow, latex, ...props }: 
 
   const close = () => { reader.close(); setOpen(false) }
   const readFrom = (w: WordPick) => { setOpen(true); reader.readFrom(w.spot) }
-  const toggle = source && <Tool label="Read aloud" on={open} disabled={!props.data}
+  const toggle = source && <Tool label={t('latex.pdf.readAloud.readAloud')} on={open} disabled={!props.data}
     onClick={() => open ? close() : setOpen(true)}><Headphones size={16} /></Tool>
-  const toReader = reflow === undefined && <Tool label="Reader view" disabled={!props.data}
+  const toReader = reflow === undefined && <Tool label={t('latex.pdf.readAloud.readerView')} disabled={!props.data}
     onClick={() => setOwnReflow(true)}><BookOpenText size={16} /></Tool>
-  const mode = onSync && <Tool label={reading ? 'Reading mode: double-click looks a word up' : 'Reading mode'}
+  const mode = onSync && <Tool label={reading ? t('latex.pdf.readAloud.readingModeOn')
+    : t('latex.pdf.readAloud.readingMode')}
     on={reading} disabled={!props.data} onClick={() => read(!reading)}><BookOpen size={16} /></Tool>
 
   return (
@@ -75,8 +77,8 @@ export function ReadablePdf({ source, extra, onSync, reflow, latex, ...props }: 
       {word && <Dictionary key={`${word.text}:${word.x}:${word.y}`} pick={word} reader={reader} overlay={narrow}
         onRead={() => readFrom(word)} onClose={() => setWord(null)} />}
       {menu && <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} sections={[
-        [{ label: `Look up "${menu.text}"`, onClick: () => setWord(menu) }],
-        [{ label: 'Read from here', onClick: () => readFrom(menu) }]]} />}
+        [{ label: t('latex.pdf.readAloud.lookUp', { word: menu.text }), onClick: () => setWord(menu) }],
+        [{ label: t('latex.pdf.readAloud.readFromHere'), onClick: () => readFrom(menu) }]]} />}
     </div>
   )
 }

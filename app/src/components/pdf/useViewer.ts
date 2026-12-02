@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
+import { t } from '../../i18n'
 import { engine, open } from './engine'
 import type { Found } from './FindBox'
 import type { PdfTarget } from './index'
@@ -76,7 +77,7 @@ export function useViewer({ scroller, inner, mem, data, reader, target, focused,
       bus.on('updatefindcontrolstate', count)
       live.current = me
       setReady(true)
-    }).catch((e: Error) => setFailed(`Could not start the PDF viewer: ${e.message}`))
+    }).catch((e: Error) => setFailed(t('latex.pdf.viewer.couldNotStart', { error: e.message })))
     return () => {
       dead = true
       live.current?.doc?.loadingTask.destroy()

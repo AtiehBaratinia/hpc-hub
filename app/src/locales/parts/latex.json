@@ -1,1 +1,142 @@
-{}
+{
+  "reader": {
+    "readingSettings": "Reading settings",
+    "reader": {
+      "contents": "Contents",
+      "pageOf": "Page {page} of {pages}",
+      "search": "Search (Ctrl+F)",
+      "showPages": "Show the pages",
+      "fullScreenKey": "Full screen (F)",
+      "fullScreen": "Full screen",
+      "reading": "Reading the paper…",
+      "page": "Page {page}"
+    },
+    "paper": {
+      "sourceUnreadable": "The LaTeX source could not be read, so this is the text of the PDF.",
+      "noText": "This PDF has no text to show.",
+      "noPdf": "No PDF yet.",
+      "couldNotRead": "Could not read the text: {error}"
+    },
+    "lookPanel": {
+      "reading": "Reading",
+      "reset": "Reset",
+      "font": "Font",
+      "likeThePdf": "Like the PDF",
+      "size": "Size",
+      "smaller": "Smaller",
+      "bigger": "Bigger",
+      "spacing": "Line spacing",
+      "tight": "Tight",
+      "normal": "Normal",
+      "loose": "Loose",
+      "width": "Page width",
+      "narrow": "Narrow",
+      "medium": "Medium",
+      "wide": "Wide",
+      "background": "Background",
+      "bg": {
+        "white": "White",
+        "sepia": "Sepia",
+        "grey": "Grey",
+        "black": "Black"
+      },
+      "math": "Math",
+      "mathSource": "From the LaTeX source",
+      "mathPdf": "Cut from the PDF"
+    },
+    "textFind": {
+      "find": "Find in text",
+      "count": "{n} of {total}",
+      "none": "None",
+      "previous": "Previous (Shift+Enter)",
+      "next": "Next (Enter)"
+    },
+    "contents": {
+      "label": "Contents"
+    },
+    "cut": {
+      "equation": "An equation from the PDF"
+    }
+  },
+  "pdf": {
+    "toolbar": {
+      "page": "Page",
+      "zoomOut": "Zoom out (Ctrl+-)",
+      "zoom": "Zoom",
+      "zoomIn": "Zoom in (Ctrl++)",
+      "search": "Search (Ctrl+F)",
+      "lightPages": "Light pages",
+      "darkPages": "Dark pages"
+    },
+    "zoom": {
+      "automatic": "Automatic",
+      "fitWidth": "Fit width",
+      "fitPage": "Fit page"
+    },
+    "findBox": {
+      "find": "Find in PDF",
+      "count": "{current} of {total}",
+      "none": "None",
+      "previous": "Previous (Shift+Enter)",
+      "next": "Next (Enter)"
+    },
+    "focus": {
+      "justThePdf": "Just the PDF",
+      "justThePdfKey": "Just the PDF (F)"
+    },
+    "focusOverlay": {
+      "hint": "{what}. Press {f} or {esc} to show the bars.",
+      "showBars": "Show bars",
+      "showBarsKey": "Show the bars (F)"
+    },
+    "dictionary": {
+      "title": "Dictionary",
+      "close": "Close dictionary",
+      "hear": "Hear it",
+      "readFromHere": "Read from here"
+    },
+    "meanings": {
+      "lookingUp": "Looking it up…",
+      "example": "\"{example}\"",
+      "similar": "Similar: {words}",
+      "from": "From {source}"
+    },
+    "dialog": {
+      "couldNotRead": "Could not read the PDF: {error}"
+    },
+    "status": {
+      "couldNotOpen": "Could not open the PDF: {error}"
+    },
+    "viewer": {
+      "couldNotStart": "Could not start the PDF viewer: {error}"
+    },
+    "player": {
+      "pause": "Pause",
+      "play": "Play",
+      "gettingReady": "Getting ready",
+      "readAloud": "Read aloud",
+      "stop": "Stop",
+      "voice": "Voice",
+      "speed": "Speed",
+      "close": "Close read aloud"
+    },
+    "tenSeconds": {
+      "back": "Back 10 seconds",
+      "forward": "Forward 10 seconds"
+    },
+    "readAloud": {
+      "readAloud": "Read aloud",
+      "readerView": "Reader view",
+      "readingMode": "Reading mode",
+      "readingModeOn": "Reading mode: double-click looks a word up",
+      "lookUp": "Look up \"{word}\"",
+      "readFromHere": "Read from here"
+    },
+    "narration": {
+      "couldNotPlay": "Could not play: {error}",
+      "gettingVoiceReady": "Getting the voice ready…",
+      "recordingFailed": "The recording could not be played",
+      "loadingRecording": "Loading the recording…"
+    }
+  }
+}

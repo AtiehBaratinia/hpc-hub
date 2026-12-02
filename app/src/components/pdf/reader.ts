@@ -1,3 +1,4 @@
+import { t } from '../../i18n'
 import { call, on } from '../../rpc'
 import { audioUrl, metadata, release, trace, type Narration } from './audio'
 import { SPEEDS, type Box, type Narrator, type Snapshot, type Source, type Spot } from './narrator'
@@ -90,7 +91,7 @@ export class Reader implements Narrator {
     if (this.audio) {
       if (from) this.seekSpot(from)
       else if (this.audio.currentTime === 0) this.audio.currentTime = firstStartOn(this.times, this.words, this.pageNow())
-      this.audio.play().catch((e: Error) => this.set({ text: `Could not play: ${e.message}` }))
+      this.audio.play().catch((e: Error) => this.set({ text: t('latex.pdf.narration.couldNotPlay', { error: e.message }) }))
       return
     }
     if (this.snap.phase === 'preparing' || !this.source) return
@@ -135,7 +136,7 @@ export class Reader implements Narrator {
 
   private async prepare(page: number) {
     const round = this.round, source = this.source!
-    this.set({ phase: 'preparing', text: 'Getting the voice ready…', offline: false })
+    this.set({ phase: 'preparing', text: t('latex.pdf.narration.gettingVoiceReady'), offline: false })
     this.stopEvents?.()
     this.stopEvents = on('readaloud', (d) => this.event(d as Job, round))
     try {
@@ -191,7 +192,7 @@ export class Reader implements Narrator {
     a.addEventListener('error', () => {
       if (a !== this.audio || a === this.falling) return
       if (this.playing?.url && a.src === this.playing.url) void this.fallBack(a, this.playing)
-      else this.set({ playing: false, text: 'The recording could not be played' })
+      else this.set({ playing: false, text: t('latex.pdf.narration.recordingFailed') })
     })
     return a
   }
@@ -202,7 +203,7 @@ export class Reader implements Narrator {
     this.falling = a
     const round = this.round, at = a.currentTime, wasPlaying = !a.paused || this.snap.playing
     n.url = undefined
-    this.set({ text: 'Loading the recording…' })
+    this.set({ text: t('latex.pdf.narration.loadingRecording') })
     try {
       const t0 = performance.now()
       const url = await audioUrl(n)
@@ -239,7 +240,7 @@ export class Reader implements Narrator {
     if (a !== this.audio) return
     if (spot) this.seekSpot(spot)
     else if (at) a.currentTime = at
-    if (play) a.play().catch((e: Error) => this.set({ text: `Could not play: ${e.message}` }))
+    if (play) a.play().catch((e: Error) => this.set({ text: t('latex.pdf.narration.couldNotPlay', { error: e.message }) }))
   }
 
   /** The whole narration takes over from the first part at the same moment (offset: where the part began). */

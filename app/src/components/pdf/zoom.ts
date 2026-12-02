@@ -1,6 +1,15 @@
+import { t } from '../../i18n'
+
 export const FITS = ['page-width', 'page-fit', 'auto']
-export const ZOOMS: [string, string][] = [['auto', 'Automatic'], ['page-width', 'Fit width'], ['page-fit', 'Fit page'],
-  ['0.5', '50%'], ['0.75', '75%'], ['1', '100%'], ['1.25', '125%'], ['1.5', '150%'], ['2', '200%'], ['3', '300%']]
+export const ZOOMS = ['auto', 'page-width', 'page-fit', '0.5', '0.75', '1', '1.25', '1.5', '2', '3']
+
+/** What the zoom menu shows for a value: the fit's name, or the percent. */
+export function zoomLabel(value: string): string {
+  if (value === 'auto') return t('latex.pdf.zoom.automatic')
+  if (value === 'page-width') return t('latex.pdf.zoom.fitWidth')
+  if (value === 'page-fit') return t('latex.pdf.zoom.fitPage')
+  return `${Math.round(Number(value) * 100)}%`
+}
 
 export type Scale = { value: string; percent: number }
 

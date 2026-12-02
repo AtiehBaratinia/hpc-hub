@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import type { RefObject } from 'react'
 
+import { t } from '../../i18n'
 import { Tool } from '../pdf/tool'
 
 export function TextFind({ input, query, hit, onQuery, onStep, onClose }: {
@@ -15,7 +16,7 @@ export function TextFind({ input, query, hit, onQuery, onStep, onClose }: {
   return (
     <div className="absolute top-2 right-3 z-30 flex items-center gap-1 rounded-xl border border-line bg-window
       p-1 shadow-lg">
-      <input ref={input} value={query} placeholder="Find in text" aria-label="Find in text"
+      <input ref={input} value={query} placeholder={t('latex.reader.textFind.find')} aria-label={t('latex.reader.textFind.find')}
         onChange={(e) => onQuery(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter') { e.preventDefault(); onStep(e.shiftKey) }
@@ -24,10 +25,11 @@ export function TextFind({ input, query, hit, onQuery, onStep, onClose }: {
         className={`h-7 w-44 rounded-md bg-pill px-2 text-sm outline-none focus-visible:ring-2
           focus-visible:ring-inset focus-visible:ring-focus ${q && !hit.total ? 'ring-2 ring-bad' : ''}`} />
       <span className="min-w-[52px] text-center text-xs tabular-nums text-dim">
-        {q ? hit.total ? `${hit.n + 1} of ${hit.total}` : 'None' : ''}</span>
-      <Tool label="Previous (Shift+Enter)" onClick={() => onStep(true)}><ChevronUp size={16} /></Tool>
-      <Tool label="Next (Enter)" onClick={() => onStep(false)}><ChevronDown size={16} /></Tool>
-      <Tool label="Close" onClick={onClose}><X size={16} /></Tool>
+        {q ? hit.total ? t('latex.reader.textFind.count', { n: hit.n + 1, total: hit.total })
+          : t('latex.reader.textFind.none') : ''}</span>
+      <Tool label={t('latex.reader.textFind.previous')} onClick={() => onStep(true)}><ChevronUp size={16} /></Tool>
+      <Tool label={t('latex.reader.textFind.next')} onClick={() => onStep(false)}><ChevronDown size={16} /></Tool>
+      <Tool label={t('common.close')} onClick={onClose}><X size={16} /></Tool>
     </div>
   )
 }

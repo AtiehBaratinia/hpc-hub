@@ -3,6 +3,7 @@ import './pdf.css'
 
 import { useEffect, useRef, useState } from 'react'
 
+import { t } from '../../i18n'
 import { FindBox, type Found } from './FindBox'
 import { FocusOverlay } from './FocusOverlay'
 import type { PdfProps } from './index'
@@ -84,7 +85,7 @@ export default function PdfViewer({ data, memory, compact, zoom: start = 'page-w
         {searching && <FindBox input={queryBox} query={query} found={found} compact={compact}
           onQuery={(q) => { setQuery(q); find('', false, q) }} onStep={(back) => find('again', back)}
           onClose={closeSearch} />}
-        {focused && <FocusOverlay what="Just the PDF" page={page} pages={pages} onExit={() => setFocused(false)} />}
+        {focused && <FocusOverlay what={t('latex.pdf.focus.justThePdf')} page={page} pages={pages} onExit={() => setFocused(false)} />}
         {!has && <PdfStatus message={message} failed={failed} loading={loading} progress={progress} />}
       </div>
       {!focused && footer}
