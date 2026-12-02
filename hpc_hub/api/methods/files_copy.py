@@ -30,13 +30,15 @@ class Transfer:
     task: str = ""  # Globus task id
     progress: transfer.Progress = field(default_factory=transfer.Progress)
     name: str = ""  # what is copied (a file or folder's name, "3 items"), for the app's "Copied x"
+    local: str = ""  # upload or download: between this computer and a cluster ("" for a copy between clusters)
 
     def json(self) -> dict:
         """cancelling: a cancel is asked and the copy still runs; cancelled: it ended by a cancel. The app goes by
         these, not by the words, which come in your language."""
         p = self.progress
         stopped = p.cancelled.is_set() or getattr(p.error, "key", "") == CANCELLED
-        return {"id": self.id, "title": self.title, "name": self.name, "how": self.how, "done": p.done,
+        return {"id": self.id, "title": self.title, "name": self.name, "local": self.local, "how": self.how,
+                "done": p.done,
                 "total": p.total,
                 "status": self.status, "finished": p.finished, "error": p.error,
                 "cancelling": p.cancelled.is_set() and not p.finished,
@@ -52,11 +54,11 @@ def emit(t: Transfer) -> None:
     hub().emit("transfer", t.json())
 
 
-def start(title: str, how: str, work, task: str = "", status: str = "", name: str = "") -> Transfer:
+def start(title: str, how: str, work, task: str = "", status: str = "", name: str = "", local: str = "") -> Transfer:
     """Add a transfer to the list and run work(t) in a thread; a raised error ends up on its row. name: what is
-    copied, for the app's messages."""
+    copied, for the app's messages; local: upload or download."""
     t = Transfer(secrets.token_hex(6), title, how, status=status or text.t("backend.files.starting"), task=task,
-                 name=name)
+                 name=name, local=local)
     with _lock:
         _transfers[t.id] = t
     emit(t)

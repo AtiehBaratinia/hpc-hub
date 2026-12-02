@@ -2,6 +2,7 @@
 
 from ..backup.model import Purge
 from ..core.cluster_settings import FILE_KEYCHAIN, TUNNEL, ClusterConfig, ComputeProfile, VpnSettings, VsCodeSettings
+from ..core.text import t
 from .site import Site
 
 
@@ -14,7 +15,7 @@ def cluster() -> ClusterConfig:
         host="bouchet.ycrc.yale.edu",
         username_label="NetID",
         key_page="https://sshkeys.ycrc.yale.edu/",
-        key_page_note="That page only loads on campus or on the VPN.",
+        key_page_note=t("backend.clusters.keyPageCampus"),
         key_help="https://docs.ycrc.yale.edu/clusters-at-yale/access/ssh/",
         reuse_running_job=True,
         paid_partitions="priority",  # public partitions (day, devel, gpu, week...) cost nothing

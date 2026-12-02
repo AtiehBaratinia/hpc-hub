@@ -91,6 +91,17 @@ def test_empty_vscode_command_gets_default(tmp_path):
     assert config.load(path)[1].vscode.command == f"{config.TUNNEL} --name yale"
 
 
+def test_a_saved_built_in_note_is_still_said_by_key(tmp_path):
+    """Settings save every field, the key page's note too, as plain English; loaded again it is the built-in Text,
+    so the app still shows it in its language. A note you changed stays yours."""
+    path = tmp_path / "c.toml"
+    config.save(config.default_clusters(), path)
+    note = config.load(path)[1].key_page_note
+    assert note == "That page only loads on campus or on the VPN." and note.key == "backend.clusters.keyPageCampus"
+    path.write_text('[clusters.yale]\nkey_page_note = "Ask the help desk first."\n')
+    assert config.load(path)[1].key_page_note == "Ask the help desk first."
+
+
 def test_agent_compute_roundtrip(tmp_path):
     path = tmp_path / "c.toml"
     clusters = config.default_clusters()

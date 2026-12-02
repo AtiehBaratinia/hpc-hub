@@ -5,6 +5,7 @@ status_command(job) is the shell line to run on the cluster; status(job, its out
 
 import re
 
+from ..core.text import t
 from ..terminals import links
 from .job_log import log_path
 from .sbatch import BATCH_DIR
@@ -38,15 +39,9 @@ NEVER = re.compile(r"not permitted|not allowed|NotAllowed|Invalid(QOS|Qos|Accoun
 # Lines that mean the command did not start (a wrong path, a missing module), worth showing while it still runs
 TROUBLE = re.compile(r"command not found|No such file or directory|Permission denied|^\s*error\b|\berror:|"
                      r"Traceback|panicked|Unable to|Could not", re.I)
-WHY_ENDED = {
-    "TIMEOUT": "Its time ran out",
-    "CANCELLED": "It was cancelled",
-    "FAILED": "It failed",
-    "OUT_OF_MEMORY": "It ran out of memory",
-    "NODE_FAIL": "Its node failed",
-    "PREEMPTED": "Another job took its node",
-    "COMPLETED": "It stopped",
-}
+# why the job ended, by Slurm's state: its words are backend.vscode.why.*
+WHY_ENDED = {"TIMEOUT": "timeRanOut", "CANCELLED": "cancelled", "FAILED": "failed", "OUT_OF_MEMORY": "outOfMemory",
+             "NODE_FAIL": "nodeFailed", "PREEMPTED": "preempted", "COMPLETED": "stopped"}
 
 
 def status_command(job_id: str) -> str:
@@ -65,18 +60,18 @@ def _field(out: str, tag: str) -> str:
 
 # sacct's states for a job that hasn't finished: with squeue saying nothing, it was squeue that failed
 STILL_ON = ("PENDING", "RUNNING", "CONFIGURING", "COMPLETING", "REQUEUED", "SUSPENDED", "RESIZING")
-UNREADABLE = "Could not read the VS Code job's state from the cluster. Trying again."
+UNREADABLE = "backend.vscode.stateUnread"
 
 
 def status(job_id: str, out: str) -> dict:
     """Raises RuntimeError when the answer is cut off or contradicts itself (a dropped connection, squeue failing):
     that is not a job that ended, and the caller asks again."""
     if not re.search(r"^@@end$", out, re.M):
-        raise RuntimeError(UNREADABLE)
+        raise RuntimeError(t(UNREADABLE))
     queue = _field(out, "state").split("|")
     done = _field(out, "done").split("|")
     if not queue[0] and done[0].split(" ")[0] in STILL_ON:
-        raise RuntimeError(UNREADABLE)
+        raise RuntimeError(t(UNREADABLE))
     log = out.split("@@log\n", 1)[1] if "@@log\n" in out else ""
     log = ANSI.sub("", re.split(r"^@@end$", log, maxsplit=1, flags=re.M)[0])
     lines = [x.rstrip() for x in log.splitlines() if x.strip() and x.strip() != "*"]
@@ -101,13 +96,14 @@ def status(job_id: str, out: str) -> dict:
     }
     if not state:
         got["phase"] = "ended"
-        why = WHY_ENDED.get(got["state"].split(" ")[0], "It is no longer running")
-        got["problem"] = f"The VS Code job ended. {why}." + (f" {trouble[-1].strip()}" if trouble else "")
+        why = t(f"backend.vscode.why.{WHY_ENDED.get(got['state'].split(' ')[0], 'gone')}")
+        got["problem"] = (t("backend.vscode.endedSaid", why=why, said=trouble[-1].strip()) if trouble
+                          else t("backend.vscode.ended", why=why))
     elif state in ("PENDING", "REQUEUED", "SUSPENDED"):
         got["phase"] = "queued"
         if NEVER.search(reason):
             got["stuck"] = True
-            got["problem"] = f"This job can't start with this queue and priority. Slurm says: {reason}."
+            got["problem"] = t("backend.vscode.cantStart", reason=reason)
     elif tunnel:
         got["phase"] = "ready"
     elif device:

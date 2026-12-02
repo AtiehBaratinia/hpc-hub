@@ -1,3 +1,6 @@
+import type { TextKey } from '../i18n'
+import type { Place } from './files'
+
 export type Project = {
   id: string  // cluster:path
   name: string
@@ -16,8 +19,6 @@ export type Project = {
 export type ProjectCluster = { id: string; name: string; connected: boolean }
 
 export type ProjectList = { experimental: boolean; clusters: ProjectCluster[]; projects: Project[] }
-
-import type { Place } from './files'
 
 export type { Place }
 
@@ -51,4 +52,7 @@ export type Transfer = {
 /** projects.status: by project path, for git folders only. changed -1: git took too long to count. */
 export type GitStatus = Record<string, { branch: string; changed: number }>
 
-export const TEMPLATES =['Empty', 'LaTeX paper', 'Python'] as const
+/** What a new project starts from; the backend's names for them (projects.create), shown as TEMPLATE_WORDS. */
+export const TEMPLATES = ['Empty', 'LaTeX paper', 'Python'] as const
+export const TEMPLATE_WORDS = { 'Empty': 'app.projects.template.empty', 'LaTeX paper': 'app.projects.template.latex',
+  'Python': 'app.projects.template.python' } as const satisfies Record<(typeof TEMPLATES)[number], TextKey>

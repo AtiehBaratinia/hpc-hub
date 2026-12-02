@@ -1,9 +1,10 @@
 import { human, minutes } from '../clusters/time'
-import { tn } from '../../i18n'
+import { t, tn } from '../../i18n'
 import { memText } from '../jobs/format'
 
-export const ASK_VS = 'Ask every time'
-export const ASK_VS_SUB = 'Shows this window before VS Code starts.'
+// Read once when the app loads; VsCodeDialog.tsx still takes them as values (the settings page reads them as shown).
+export const ASK_VS = t('terminals.tools.vscode.askEveryTime')
+export const ASK_VS_SUB = t('terminals.tools.vscode.askEveryTimeNote')
 
 /** "2 cores · 8G · 1:12:40 of 8:00:00" (squeue) in words: "2 cores · 8 GB · 1 h 13 min of 8 h". */
 export function inWords(resources: string): string {

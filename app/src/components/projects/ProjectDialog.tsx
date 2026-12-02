@@ -3,7 +3,7 @@ import { useState } from 'react'
 
 import { t, tx } from '../../i18n'
 import { call } from '../../rpc'
-import { TEMPLATES, type Place, type Project, type ProjectCluster } from '../../types/projects'
+import { TEMPLATE_WORDS, TEMPLATES, type Place, type Project, type ProjectCluster } from '../../types/projects'
 import { shortName } from '../clusters/loginCopy'
 import { ChoiceRow } from '../e/ChoiceRow'
 import { EDialog } from '../e/EDialog'
@@ -80,7 +80,7 @@ export function ProjectDialog({ mode, project, clusters, projects, onClose, onSa
               hint: x.connected ? t('app.projects.connected') : t('app.projects.notConnected') }))} />
           {create && <>
             <ChoiceRow label={t('app.projects.dialog.startWith')} value={template} onChange={setTemplate}
-              options={TEMPLATES.map((t) => ({ value: t, label: t }))} />
+              options={TEMPLATES.map((x) => ({ value: x, label: t(TEMPLATE_WORDS[x]) }))} />
             <ToggleRow label={t('app.projects.dialog.git')} checked={git} onChange={setGit} />
           </>}
         </List>

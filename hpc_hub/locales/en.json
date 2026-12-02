@@ -22,7 +22,8 @@
     "retry": "Try again",
     "save": "Save",
     "show": "Show",
-    "yes": "Yes"
+    "yes": "Yes",
+    "chosen": "Chosen"
   },
   "app": {
     "sidebar": {
@@ -559,6 +560,11 @@
         "latex": "LaTeX",
         "removeAsk": "Remove {name}?",
         "removeText": "Only from this list. The folder on the cluster stays."
+      },
+      "template": {
+        "empty": "Empty",
+        "latex": "LaTeX paper",
+        "python": "Python"
       }
     },
     "report": {
@@ -2428,7 +2434,12 @@
       "reject": "Reject"
     },
     "languages": {
-      "notebook": "Notebooks open read-only here. Use VS Code to edit them."
+      "notebook": "Notebooks open read-only here. Use VS Code to edit them.",
+      "names": {
+        "slurm": "Slurm script",
+        "notebook": "Notebook",
+        "text": "Text"
+      }
     },
     "store": {
       "notUtf8": "Not UTF-8 text",
@@ -2530,7 +2541,9 @@
           "one": "Deleted {n} item",
           "other": "Deleted {n} items"
         },
-        "couldNotLoad": "Could not load clusters: {error}"
+        "couldNotLoad": "Could not load clusters: {error}",
+        "browse": "Browse",
+        "transfers": "Transfers"
       },
       "menu": {
         "downloadMany": {
@@ -3140,7 +3153,9 @@
         "codeStep1": "Copy this code.",
         "codeStep2": "Open GitHub, sign in, and paste it.",
         "codeStep3": "Click Authorize. This window goes on by itself.",
-        "openGitHub": "Open GitHub"
+        "openGitHub": "Open GitHub",
+        "askEveryTime": "Ask every time",
+        "askEveryTimeNote": "Shows this window before VS Code starts."
       }
     },
     "research": {
@@ -6701,7 +6716,9 @@
       "pipFailed": "pip failed",
       "couldNotReadWords": "Could not read the words of this PDF",
       "notAWord": "'{word}' is not a word to look up",
-      "noDefinition": "No definition found for '{word}'"
+      "noDefinition": "No definition found for '{word}'",
+      "dictionaryAnswered": "The dictionary answered {code}",
+      "dictionaryUnreachable": "The dictionary could not be reached"
     },
     "compute": {
       "duration": {
@@ -7035,7 +7052,8 @@
       "tokenTimeout": "GitHub did not answer in time. Try again",
       "signInFailed": "The sign-in on {cluster} failed",
       "identityNotSaved": "git could not save your name and email",
-      "notInstallable": "HPC Hub doesn't install {tool}"
+      "notInstallable": "HPC Hub doesn't install {tool}",
+      "installTitle": "Install {name}"
     },
     "schedules": {
       "everyDay": "Every day at {time}",
@@ -7089,7 +7107,21 @@
       "stopping": "Stopping VS Code job {job}…",
       "alreadyRunning": "You already have a VS Code job ({job}). Open that one, or stop it first",
       "badTunnel": "That tunnel name looks wrong",
-      "notClusterLink": "Not a link on the cluster"
+      "notClusterLink": "Not a link on the cluster",
+      "stateUnread": "Could not read the VS Code job's state from the cluster. Trying again.",
+      "ended": "The VS Code job ended. {why}.",
+      "endedSaid": "The VS Code job ended. {why}. {said}",
+      "cantStart": "This job can't start with this queue and priority. Slurm says: {reason}.",
+      "why": {
+        "timeRanOut": "Its time ran out",
+        "cancelled": "It was cancelled",
+        "failed": "It failed",
+        "outOfMemory": "It ran out of memory",
+        "nodeFailed": "Its node failed",
+        "preempted": "Another job took its node",
+        "stopped": "It stopped",
+        "gone": "It is no longer running"
+      }
     },
     "code": {
       "notInstalled": "{agent} isn't installed on {cluster}",
@@ -7142,6 +7174,9 @@
         "dec": "Dec"
       },
       "dayTime": "{month} {day}, {clock}"
+    },
+    "clusters": {
+      "keyPageCampus": "That page only loads on campus or on the VPN."
     }
   }
 }

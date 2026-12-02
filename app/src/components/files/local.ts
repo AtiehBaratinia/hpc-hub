@@ -9,7 +9,7 @@ import { copiedName } from './messages'
 
 type Mine = { kind: 'upload' | 'download'; path?: string; open?: boolean }
 
-const HERE = 'this computer'
+const HERE = 'this computer'  // in an older backend's English title, the only sign of an upload or download
 const mine = new Map<string, Mine>()  // kept across visits to the page
 const early = new Map<string, Transfer>()  // finished before files.upload/download answered with its id
 
@@ -113,7 +113,7 @@ export function useLocalFiles(cluster: string, clusterName: string) {
 
   /** For the page's onFinished: true when it was an upload or download (and said so). */
   const finished = useCallback((x: Transfer) => {
-    if (!x.title.includes(HERE)) return false
+    if (!(x.local !== undefined ? x.local : x.title.includes(HERE))) return false
     const m = mine.get(x.id)
     if (m) { mine.delete(x.id); report(x, m) } else early.set(x.id, x)
     return true

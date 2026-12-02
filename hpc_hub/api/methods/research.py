@@ -158,7 +158,7 @@ def tool_install(cluster: str, tool: str) -> dict:
     name, how, cmd = research.INSTALLERS[tool]
     done = f"{name} is installed. Open a new terminal to use it, and press Check again in HPC Hub's Tools."
     script = installer_script(name, how, cmd, done, path=tool != "lean")  # elan sets up its own PATH
-    return install_tab(s, tool, f"Install {name}", script)
+    return install_tab(s, tool, t("backend.research.installTitle", name=name), script)
 
 
 # -- AI agents -------------------------------------------------------------------------------------------------------

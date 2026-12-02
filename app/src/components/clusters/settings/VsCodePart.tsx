@@ -4,7 +4,6 @@ import { Field } from '../../e/Field'
 import { Section } from '../../e/Section'
 import { Segments } from '../../e/Segments'
 import { ToggleRow } from '../../e/ToggleRow'
-import { ASK_VS, ASK_VS_SUB } from '../../tools/vscodeWords'
 import { NodeFields } from '../node/NodeFields'
 
 const targets = () => [['desktop', t('clusters.settings.vscode.app')], ['browser', t('clusters.settings.vscode.browser')]] as const
@@ -30,7 +29,7 @@ export function VsCodePart({ d, up }: { d: Cluster; up: (change: Partial<Cluster
     <Section>
       <ToggleRow label={t('clusters.settings.vscode.openAuto')} sub={t('clusters.settings.vscode.openAutoSub')}
         checked={vs.open_links} onChange={(open_links) => upVs({ open_links })} />
-      <ToggleRow label={ASK_VS} sub={ASK_VS_SUB} checked={vs.ask ?? true} onChange={(ask) => upVs({ ask })} />
+      <ToggleRow label={t('terminals.tools.vscode.askEveryTime')} sub={t('terminals.tools.vscode.askEveryTimeNote')} checked={vs.ask ?? true} onChange={(ask) => upVs({ ask })} />
     </Section>
     <h3 className="px-5 pt-5 pb-1.5 text-xs font-semibold tracking-wide text-dim uppercase">
       {t('clusters.settings.vscode.ownNode')}</h3>

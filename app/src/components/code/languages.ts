@@ -12,11 +12,13 @@ export type Lang = {
   readOnlyReason?: string // set for files the editor only shows (notebooks)
 }
 
+// a language's name; the ones that are words, not names, come in the app's language (read when shown)
 const NAMES: Record<LangId, string> = {
   python: 'Python', c: 'C', cpp: 'C++', cuda: 'CUDA', markdown: 'Markdown', json: 'JSON', yaml: 'YAML',
-  shell: 'Shell', slurm: 'Slurm script', fortran: 'Fortran', julia: 'Julia', r: 'R', matlab: 'MATLAB',
-  latex: 'LaTeX', bibtex: 'BibTeX', toml: 'TOML', cmake: 'CMake', ipynb: 'Notebook', makefile: 'Makefile',
-  plain: 'Text',
+  shell: 'Shell', get slurm() { return t('code.languages.names.slurm') }, fortran: 'Fortran', julia: 'Julia', r: 'R',
+  matlab: 'MATLAB', latex: 'LaTeX', bibtex: 'BibTeX', toml: 'TOML', cmake: 'CMake',
+  get ipynb() { return t('code.languages.names.notebook') }, makefile: 'Makefile',
+  get plain() { return t('code.languages.names.text') },
 }
 
 const BY_EXT: Record<string, LangId> = {

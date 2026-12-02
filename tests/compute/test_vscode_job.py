@@ -50,6 +50,12 @@ def test_an_ended_job_says_why_with_its_last_lines():
     assert "No such file or directory" in got["problem"] and got["tail"][-1].endswith("No such file or directory")
     timeout = vscode_job.status("42", out(done="TIMEOUT|0:0", log=STARTED))
     assert timeout["phase"] == "ended" and "time ran out" in timeout["problem"]
+    assert timeout["problem"] == "The VS Code job ended. Its time ran out."  # as before
+    said = timeout["problem"].wire()  # by key, so the app shows it in its language
+    assert said["$t"] == "backend.vscode.ended" and said["v"]["why"]["$t"] == "backend.vscode.why.timeRanOut"
+    assert got["problem"].key == "backend.vscode.endedSaid"
+    gone = vscode_job.status("42", out(done="WEIRD|0:0"))["problem"]
+    assert gone == "The VS Code job ended. It is no longer running."
 
 
 def test_a_running_job_stuck_on_an_error_says_so():

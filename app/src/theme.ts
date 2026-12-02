@@ -1,23 +1,24 @@
 export type Appearance = 'system' | 'light' | 'dark' | 'charcoal' | 'daylight' | 'frost' | 'dusk' | 'sand'
 
-/** Every choice with its line in Settings and the colors of its preview: window, sidebar, line, text, button. */
-export const THEMES: { id: Appearance; label: string; note: string; base: 'light' | 'dark' | '';
+/** Every choice and the colors of its preview: window, sidebar, line, text, button. Its name and line in Settings
+ * are app.settings.themes.<id> and <id>Note in the words file. */
+export const THEMES: { id: Appearance; base: 'light' | 'dark' | '';
   sample: [string, string, string, string, string] }[] = [
-  { id: 'system', label: 'System', note: 'Light or dark, as the computer is', base: '',
+  { id: 'system', base: '',
     sample: ['#ffffff', '#f4f4f4', '#e6e6e6', '#0a0a0a', '#0a0a0a'] },
-  { id: 'light', label: 'Light', note: 'White, black buttons', base: 'light',
+  { id: 'light', base: 'light',
     sample: ['#ffffff', '#f4f4f4', '#e6e6e6', '#0a0a0a', '#0a0a0a'] },
-  { id: 'dark', label: 'Dark', note: 'Soft grey, white buttons', base: 'dark',
+  { id: 'dark', base: 'dark',
     sample: ['#1c1c1f', '#252529', '#333338', '#f2f2f4', '#f2f2f4'] },
-  { id: 'charcoal', label: 'Charcoal', note: 'Near-black grey, blue buttons', base: 'dark',
+  { id: 'charcoal', base: 'dark',
     sample: ['#1f1f1f', '#181818', '#2b2b2b', '#cccccc', '#0078d4'] },
-  { id: 'daylight', label: 'Daylight', note: 'White and pale grey, blue buttons', base: 'light',
+  { id: 'daylight', base: 'light',
     sample: ['#ffffff', '#f3f3f3', '#e5e5e5', '#3b3b3b', '#005fb8'] },
-  { id: 'frost', label: 'Frost', note: 'Cool blue-grey, icy cyan buttons', base: 'dark',
+  { id: 'frost', base: 'dark',
     sample: ['#2e3440', '#3b4252', '#434c5e', '#d8dee9', '#82b7c6'] },
-  { id: 'dusk', label: 'Dusk', note: 'Dusky blue-grey, golden buttons', base: 'dark',
+  { id: 'dusk', base: 'dark',
     sample: ['#242936', '#1f2430', '#343a48', '#cccac2', '#ffcc66'] },
-  { id: 'sand', label: 'Sand', note: 'Warm cream paper, gold buttons', base: 'light',
+  { id: 'sand', base: 'light',
     sample: ['#fdf6e3', '#eee8d5', '#ddd6c1', '#073642', '#ac9d57'] },
 ]
 

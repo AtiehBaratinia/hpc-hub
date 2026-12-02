@@ -92,11 +92,11 @@ def _get(url: str, tries: int = 3):
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 raise NotFound(url) from e
-            raise ConnectionError(f"The dictionary answered {e.code}") from e  # server trouble: don't wait
+            raise ConnectionError(t("backend.readAloud.dictionaryAnswered", code=e.code)) from e  # server trouble
         except (urllib.error.URLError, TimeoutError, ValueError):
             pass
         time.sleep(0.3 * (attempt + 1))
-    raise ConnectionError("The dictionary could not be reached")
+    raise ConnectionError(t("backend.readAloud.dictionaryUnreachable"))
 
 
 def parse_free(word: str, payload: list) -> Entry:

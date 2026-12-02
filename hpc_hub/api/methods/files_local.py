@@ -153,7 +153,7 @@ def upload(cluster: str, local_paths: list[str], remote_dir: str) -> dict:
         t.status = text.t("backend.files.doneSize", size=size_text(p.total))
 
     title = text.t("backend.files.uploadTitle", what=what, cluster=s.cfg.short_name, folder=remote_dir)
-    return {"id": start(title, "laptop", work, name=what).id}
+    return {"id": start(title, "laptop", work, name=what, local="upload").id}
 
 
 @method("files.download")
@@ -182,5 +182,6 @@ def download(cluster: str, remote_path: str, local_dir: str, name: str = "") -> 
         t.progress.done = local_size(target)
         t.status = text.t("backend.files.doneSizeWhere", size=size_text(t.progress.done), path=str(target))
 
-    t = start(text.t("backend.files.downloadTitle", name=name, cluster=s.cfg.short_name), "laptop", work, name=name)
+    t = start(text.t("backend.files.downloadTitle", name=name, cluster=s.cfg.short_name), "laptop", work, name=name,
+              local="download")
     return {"id": t.id, "path": str(target)}

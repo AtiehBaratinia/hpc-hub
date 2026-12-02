@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+
 /** A tmux (or screen) session on a cluster. */
 export type TmuxSession = {
   name: string
@@ -92,8 +94,10 @@ export type MarksAnswer = { marks: Mark[]; ended: boolean }
 
 export const COLORS = ['#3584e4', '#2ec27e', '#e5a50a', '#ff7800', '#e01b24', '#9141ac', '#986a44', '#77767b']
 
+/** An agent's name; Ask all and Terminal are words, read when shown so they come in the app's language. */
 export const AGENT_NAMES: Record<string, string> = {
-  claude: 'Claude', codex: 'ChatGPT', agy: 'Antigravity', cursor: 'Cursor', ask: 'Ask all', term: 'Terminal',
+  claude: 'Claude', codex: 'ChatGPT', agy: 'Antigravity', cursor: 'Cursor',
+  get ask() { return t('terminals.tools.askAll.ask') }, get term() { return t('terminals.tools.open.terminal') },
 }
 
 const SHELLS = new Set(['', 'bash', 'zsh', 'sh', 'fish', 'tcsh', 'csh', 'ksh', 'tmux', 'screen'])
@@ -103,5 +107,5 @@ const SHELLS = new Set(['', 'bash', 'zsh', 'sh', 'fish', 'tcsh', 'csh', 'ksh', '
 export function sessionKind(s: Pick<TmuxSession, 'agent' | 'command'>): string {
   if (AGENT_NAMES[s.agent]) return AGENT_NAMES[s.agent]
   if (s.command === 'code') return 'VS Code'
-  return SHELLS.has(s.command.replace(/^-/, '')) ? 'Terminal' : s.command
+  return SHELLS.has(s.command.replace(/^-/, '')) ? t('terminals.tools.open.terminal') : s.command
 }

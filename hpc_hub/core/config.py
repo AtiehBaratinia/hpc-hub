@@ -53,6 +53,8 @@ def _tidy(c: ClusterConfig, default: ClusterConfig) -> None:
     # how the cluster counts SUs is its own fact, never a choice of yours: an older save kept the old default
     # (2026-12-01: Delta's saved 1 hid its 1000, and a node still cost 8192 SU an hour after the fix)
     c.billing_per_su = default.billing_per_su
+    if c.key_page_note == default.key_page_note:  # saved as plain English: the built-in words, for the app's language
+        c.key_page_note = default.key_page_note
     c.vscode.command = c.vscode.command or default.vscode.command  # old configs saved an empty alias
     if c.claude.mode == "auto":  # saved before Auto was the first choice (""), so the list shows it
         c.claude.mode = ""
