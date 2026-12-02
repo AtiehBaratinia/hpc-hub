@@ -11,7 +11,7 @@ SRC = Path(__file__).resolve().parents[1] / "app" / "src" / "components"
 
 def test_minimize_sits_right_beside_close():
     header = re.search(r"<header.*?</header>", (SRC / "e" / "EDialog.tsx").read_text(), re.S).group(0)
-    words = json.loads((SRC.parents[2] / "hpc_hub" / "locales" / "en.json").read_text(encoding="utf-8"))  # the app's words (i18n)
+    words = json.loads((SRC.parents[2] / "hpc_hub" / "locales" / "en.json").read_text(encoding="utf-8"))
     assert words["app"]["e"]["minimize"] == "Minimize this window" and words["common"]["close"] == "Close"
     minimize, close = header.find("aria-label={t('app.e.minimize')}"), header.find("aria-label={t('common.close')}")
     assert 0 <= minimize < close  # in the title bar, just before Close

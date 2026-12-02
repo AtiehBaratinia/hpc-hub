@@ -102,3 +102,23 @@ def test_wall_clock_jump_counts_as_waking(monkeypatch):
     assert a.calls == []
     h.stop.set()
     t.join(2)
+
+
+def test_waking_says_how_long_the_computer_slept(monkeypatch):
+    """For measuring how long the VPN's gateway keeps a session (connect/vpn_sleeps.py): with logind telling of the
+    wake too, where the clocks alone no longer count."""
+    a, _, _ = sessions()
+    slept: list[float] = []
+    h = Health(lambda: [a], every=100, tick=0.02, after_wake=0.01, on_woke=slept.append)
+    h.jumps = False
+    jump = [0.0]
+    real = time.time
+    monkeypatch.setattr(health.time, "time", lambda: real() + jump[0])
+    t = run(h)
+    time.sleep(0.1)
+    jump[0] = 5400  # an hour and a half asleep, then logind says so
+    h.resumed()
+    time.sleep(0.15)
+    h.stop.set()
+    t.join(2)
+    assert len(slept) == 1 and 5399 < slept[0] < 5410

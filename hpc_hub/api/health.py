@@ -21,9 +21,11 @@ _current: "Health | None" = None  # the one python -m hpc_hub.api runs (start)
 
 class Health:
     def __init__(self, sessions: Callable[[], Iterable], every: float = EVERY, tick: float = TICK,
-                 after_wake: float = AFTER_WAKE, on_awake: Callable[[str], None] | None = None):
+                 after_wake: float = AFTER_WAKE, on_awake: Callable[[str], None] | None = None,
+                 on_woke: Callable[[float], None] | None = None):
         self.sessions, self.every, self.tick, self.after_wake = sessions, every, tick, after_wake
         self.on_awake = on_awake  # a cluster's login answered after waking: its terminals may attach again
+        self.on_woke = on_woke  # the computer woke after sleeping this many seconds (connect/vpn_sleeps.py)
         self.jumps = True  # watch the clocks (off once logind tells us instead)
         self.away = False  # the phone app is out of sight: no checks of its own (back, network_changed)
         self.settle = SETTLE
@@ -88,10 +90,17 @@ class Health:
             self._wake.clear()
             now_wall, now_mono = time.time(), time.monotonic()
             # a phone out of sight sleeps between its wake-ups all the time: that is no reason to check
-            slept = self.jumps and not self.away and (now_wall - wall) - (now_mono - mono) > JUMP
+            asleep = (now_wall - wall) - (now_mono - mono)  # the monotonic clock stops while the computer sleeps
+            slept = self.jumps and not self.away and asleep > JUMP
             wall, mono = now_wall, now_mono
             if self._woke or slept:
+                woke_from_sleep = not self._now  # not you coming back to the phone app
                 self._woke, now, self._now = False, self._now, False
+                if self.on_woke and woke_from_sleep and asleep > JUMP:
+                    try:
+                        self.on_woke(asleep)
+                    except Exception:  # noqa: BLE001 - measuring must never stop the checks
+                        pass
                 if not now and self.stop.wait(self.after_wake):
                     return
                 wall, mono = time.time(), time.monotonic()
@@ -140,10 +149,12 @@ def watch_sleep(on_resume: Callable[[], None]) -> bool:
 def start() -> Health:
     """Start watching the hub's sessions (python -m hpc_hub.api calls this once)."""
     global _current
+    from ..connect import vpn_sleeps
     from . import sleep_watch
     from .hub import hub
     h = _current = Health(lambda: hub().sessions.values(),
-                          on_awake=lambda cluster: hub().emit("awake", {"cluster": cluster}))
+                          on_awake=lambda cluster: hub().emit("awake", {"cluster": cluster}),
+                          on_woke=lambda slept: vpn_sleeps.after_wake(hub().sessions.values(), slept))
     # logind through jeepney (the app), else through PyGObject (run from the repository), else the clocks
     h.jumps = not (sleep_watch.start(hub().before_sleep, h.resumed) or watch_sleep(h.resumed))
     threading.Thread(target=h.run, name="health", daemon=True).start()
