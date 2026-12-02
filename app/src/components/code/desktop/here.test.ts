@@ -1,12 +1,13 @@
 // 2026-11-29, owner: download the open file with its own name, and see an .html file in the browser from Code.
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import code from '../../../pages/Code.tsx?raw'
 import bar from './FileBar.tsx?raw'
-import { fileMenu, isPage } from './here'
+import { isPage } from './here'
 import tree from './Tree.tsx?raw'
 import pane from './TreePane.tsx?raw'
 import hook from './useHere.ts?raw'
+import menu from './useTreeMenu.tsx?raw'
 
 describe('a page the browser shows', () => {
   it('is .html or .htm, in any case', () => {
@@ -19,23 +20,11 @@ describe('a page the browser shows', () => {
   })
 })
 
-describe("the tree's right-click menu on a file", () => {
-  it('a page: Open in browser, then Download', () => {
-    const a = { browse: vi.fn(), download: vi.fn() }
-    const menu = fileMenu('/project/lab/jdoe/survey/report.html', a)
-    expect(menu.map((s) => s.map((i) => i.label))).toEqual([['Open in browser'], ['Download to this computer']])
-    menu[0][0].onClick()
-    menu[1][0].onClick()
-    expect(a.browse).toHaveBeenCalledOnce()
-    expect(a.download).toHaveBeenCalledOnce()
-  })
-  it('any other file: only Download', () => {
-    const menu = fileMenu('/home/jdoe/run.sbatch', { browse: () => {}, download: () => {} })
-    expect(menu.flat().map((i) => i.label)).toEqual(['Download to this computer'])
-  })
-  it('opens on right-click of a file, not a folder', () => {
-    expect(tree).toContain('onContextMenu={folder || !onBrowse || !onDownload ? undefined')
-    expect(tree).toContain('fileMenu(menu.path, { browse: () => onBrowse(menu.path), download: () => onDownload(menu.path)')
+describe("the tree's right-click menu on a page", () => {
+  it('has Open in browser and Download, wired to the page', () => {
+    expect(tree).toContain('onContextMenu={(ev) => menu.show(ev, path, e)}')
+    expect(menu).toContain('browse: () => onBrowse?.(path)')
+    expect(menu).toContain('download: () => onDownload?.(path)')
     expect(pane).toContain('onBrowse={onBrowse} onDownload={onDownload}')
   })
 })

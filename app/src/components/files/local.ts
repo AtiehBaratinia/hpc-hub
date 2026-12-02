@@ -11,7 +11,8 @@ const HERE = 'this computer'
 const mine = new Map<string, Mine>()  // kept across visits to the page
 const early = new Map<string, Transfer>()  // finished before files.upload/download answered with its id
 
-async function pickFiles(title: string): Promise<string[]> {
+/** Files of this computer to upload, picked in its own dialog. */
+export async function pickFiles(title: string): Promise<string[]> {
   if (!inTauri) return ['/home/jdoe/Documents/notes.txt']  // design preview
   const { open } = await import('@tauri-apps/plugin-dialog')
   return (await open({ title, multiple: true })) ?? []

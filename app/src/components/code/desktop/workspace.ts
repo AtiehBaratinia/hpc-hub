@@ -18,9 +18,10 @@ export function recentFolders(cluster: string): string[] {
   try { return JSON.parse(read(RECENT + cluster) ?? '[]') as string[] } catch { return [] }
 }
 
-/** Remember path as open on cluster ('' closes it); an opened folder goes to the top of the recent ones. */
-export function rememberFolder(cluster: string, path: string) {
+/** Remember path as open on cluster ('' closes it); an opened folder goes to the top of the recent ones, but not a
+ *  folder the tree only moved to (up one level, a file's folder), so they don't push the projects out. */
+export function rememberFolder(cluster: string, path: string, recent = true) {
   write(OPEN + cluster, path)
-  if (path) write(RECENT + cluster, JSON.stringify([path, ...recentFolders(cluster).filter((p) => p !== path)]
+  if (path && recent) write(RECENT + cluster, JSON.stringify([path, ...recentFolders(cluster).filter((p) => p !== path)]
     .slice(0, KEEP)))
 }

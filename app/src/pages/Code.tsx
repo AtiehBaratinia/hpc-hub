@@ -13,6 +13,7 @@ import { useFolderSessions } from '../components/code/desktop/folderSessions'
 import { GoToFile } from '../components/code/desktop/GoToFile'
 import { closeFolderTerminals } from '../components/code/desktop/panel'
 import { folderName, inside } from '../components/code/desktop/paths'
+import { followRoot } from '../components/code/desktop/treeNav'
 import { readOnlyKeys } from '../components/code/desktop/readOnly'
 import { SizeHint } from '../components/code/desktop/SizeHint'
 import { Start } from '../components/code/desktop/Start'
@@ -86,6 +87,11 @@ export function Code() {
     setRootState(path)
   }, [cluster])
   useEffect(() => { setRootState(openFolder(cluster)) }, [cluster])
+  /** The tree moves (up one level, a file's folder): the open folder changes, the recent ones don't. */
+  const moveRoot = useCallback((path: string) => {
+    rememberFolder(cluster, path, false)
+    setRootState(path)
+  }, [cluster])
   const project = root ? folderName(root, places.home, places.projects) : ''
 
   const live = active && connected && root
@@ -103,6 +109,18 @@ export function Code() {
       show(params.cluster, params.path, params.line ? Number(params.line) : undefined)
     }
   }, [params])  // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the tree follows the file you open (the tree, Go to file, a link, Ask, a tab): one outside its folder moves it
+  // to the closest folder you know that holds it, else to the file's own folder (2026-12-01: "when I open a PDF,
+  // this place didn't change"). The file open when the page opens leaves your folder as it was.
+  const followed = useRef(file?.key)
+  useEffect(() => {
+    if (!file || file.key === followed.current) return
+    followed.current = file.key
+    if (file.cluster !== cluster || (root && inside(file.path, root))) return
+    const known = [places.home, ...places.projects.map((p) => p.path), ...places.recent]
+    moveRoot(followRoot(file.path, root, known))
+  }, [file?.key])  // eslint-disable-line react-hooks/exhaustive-deps
 
   // text that changed from outside the editor (a reload, an accepted change, a restored draft) goes into it
   useEffect(() => {
@@ -197,7 +215,8 @@ export function Code() {
 
   return (
     <div className="flex h-full min-h-0 bg-window">
-      <TreePane cluster={cluster} active={active} session={sessions[cluster]} root={root} switcher={switcher}
+      <TreePane cluster={cluster} active={active} session={sessions[cluster]} root={root} home={places.home}
+        switcher={switcher} onRoot={moveRoot}
         current={file?.cluster === cluster ? file.path : null} onGoTo={() => setGoTo(true)} onOpen={openPath}
         onOther={(p) => go('files', { cluster, path: parentDir(p) })}
         onBrowse={(p) => void toHere('browse', cluster, p)} onDownload={(p) => void toHere('download', cluster, p)} />

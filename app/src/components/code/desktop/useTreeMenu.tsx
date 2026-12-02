@@ -1,0 +1,139 @@
+import { X } from 'lucide-react'
+import { useCallback, useState, type MouseEvent, type ReactNode } from 'react'
+
+import { call } from '../../../rpc'
+import type { Clip, Entry } from '../../../types/files'
+import { useActiveCluster } from '../../clusters/active'
+import { shortName } from '../../clusters/loginCopy'
+import { ConfirmDialog } from '../../files/ConfirmDialog'
+import { ContextMenu } from '../../files/ContextMenu'
+import { basename, isArchive, isDir, parent } from '../../files/format'
+import { pickFiles } from '../../files/local'
+import { NameDialog } from '../../files/NameDialog'
+import type { How } from '../../files/PasteDialog'
+import { usePaste } from '../../files/usePaste'
+import { copyText } from '../../terminals/xterm'
+import { useToast } from '../../useToast'
+import { treeMenu } from './treeNav'
+
+type Menu = { x: number; y: number; path: string; entry: Entry | null }
+
+/** What the tree does to its files: the right-click menu and its dialogs, with the Files page's rename, new folder,
+ *  delete, zip and Copy/Move then Paste. After a change only the folder it touched loads again. */
+export function useTreeMenu({ cluster, root, load, expand, forget, upload, landed, open, onBrowse, onDownload,
+  onRoot }: {
+  cluster: string; root: string
+  load: (dir: string) => void                    // list it again
+  expand: (dir: string) => void                  // unfold it in the tree
+  forget: (path: string) => void                 // gone or renamed: fold it and what is under it
+  upload: (paths: string[], dir: string) => void
+  landed: (id: string, dir: string) => void      // a copy into dir started; dir loads again when it ends
+  open: (path: string, entry: Entry) => void
+  onBrowse?: (path: string) => void; onDownload?: (path: string) => void; onRoot: (path: string) => void
+}) {
+  const toast = useToast()
+  const { clusters, sessions } = useActiveCluster()
+  const here = shortName(clusters?.find((c) => c.id === cluster) ?? { name: cluster })
+  const connected = !!sessions[cluster]?.connected
+  const [menu, setMenu] = useState<Menu | null>(null)
+  const [dialog, setDialog] = useState<ReactNode>(null)
+  const close = useCallback(() => setDialog(null), [])
+  const failed = (e: Error) => toast(`Failed: ${e.message}`)
+  // where Paste goes: the folder right-clicked (a file: its folder), else the tree's folder
+  const into = menu ? (menu.entry && !isDir(menu.entry) ? parent(menu.path) : menu.path) : root
+
+  const start = (c: Clip, skip: string[], how: How, total: number) => {
+    const dir = into
+    call<{ id: string }>('files.copy', { src_cluster: c.cluster, src_path: c.path, dst_cluster: cluster, dst_dir: dir,
+      skip, how, folder: c.folder, total })
+      .then(({ id }) => { landed(id, dir); expand(dir); toast(`Copying ${c.name} to ${basename(dir)}…`) })
+      .catch((e: Error) => toast(`Could not start: ${e.message}`))
+  }
+  const moveInto = (paths: string[], folder: string) => {
+    call<string[]>('files.move', { cluster, paths, folder })
+      .then((why) => {
+        toast(why.length ? `Not moved: ${why.join('; ')}` : `Moved ${paths.map(basename).join(', ')} to ${basename(folder)}`)
+        paths.forEach(forget)
+        new Set([folder, ...paths.map(parent)]).forEach(load)
+        expand(folder)
+      })
+      .catch(failed)
+  }
+  const { held, drop, hold, paste } =
+    usePaste({ cluster, here, path: into, connected, sessions, start, moveInto, setDialog, close })
+
+  const newFolder = (dir: string) => setDialog(
+    <NameDialog title="New folder" action="Create" onClose={close}
+      onDone={(n) => call('files.mkdir', { cluster, path: dir, name: n })
+        .then(() => { toast(`Created ${n}`); load(dir); expand(dir) }).catch(failed)} />)
+  const uploadInto = (dir: string) => {
+    pickFiles(`Upload to ${here}:${dir}`).then((paths) => { if (paths.length) { upload(paths, dir); expand(dir) } })
+      .catch(failed)
+  }
+
+  const act = (path: string, entry: Entry | null) => {
+    const name = basename(path)
+    const dir = parent(path)
+    const done = (msg: string) => () => { toast(msg); load(dir) }
+    return treeMenu(path, entry, !!held && connected, {
+      open: () => entry && open(path, entry),
+      browse: () => onBrowse?.(path),
+      root: () => onRoot(path),
+      copyPath: () => void copyText(path).then((ok) => toast(ok ? `Copied ${path}` : 'Could not copy')),
+      download: () => onDownload?.(path),
+      rename: () => setDialog(<NameDialog title={`Rename ${name}`} action="Rename" initial={name} onClose={close}
+        onDone={(n) => call('files.rename', { cluster, path, name: n })
+          .then(() => { forget(path); done(`Renamed to ${n}`)() }).catch(failed)} />),
+      zip: () => {
+        const unzip = !!entry && isArchive(entry)
+        toast(unzip ? `Extracting ${name}…` : `Zipping ${name} on ${here}…`)
+        call(unzip ? 'files.extract' : 'files.zip', { cluster, path })
+          .then(done(unzip ? `Extracted ${name}` : `Zipped ${name}`)).catch(failed)
+      },
+      copy: () => entry && put(entry, path, false),
+      move: () => entry && put(entry, path, true),
+      delete: () => setDialog(<ConfirmDialog title={`Delete ${name}?`} action="Delete" onClose={close}
+        text={`This permanently deletes it on ${here}${entry && isDir(entry) ? ' with everything inside.' : '.'}`}
+        onYes={() => call('files.delete', { cluster, path })
+          .then(() => { forget(path); done(`Deleted ${name}`)() }).catch(failed)} />),
+      newFolder: () => newFolder(path),
+      upload: () => uploadInto(path),
+      paste,
+    })
+  }
+  /** Copy or Move: put it aside, as on the Files page, and its path on this computer's clipboard too. */
+  const put = (entry: Entry, path: string, move: boolean) => {
+    hold([entry], move, parent(path))
+    navigator.clipboard?.writeText(path).catch(() => {})
+    toast(`${move ? 'Moving' : 'Copied'} ${entry.name}. Right-click a folder, then Paste here`)
+  }
+
+  /** Right-click on a row (entry) or on empty space (entry null, path the tree's folder). */
+  const show = (ev: MouseEvent, path: string, entry: Entry | null) => {
+    ev.preventDefault()
+    ev.stopPropagation()
+    setMenu({ x: ev.clientX, y: ev.clientY, path, entry })
+  }
+
+  const heldLine = held && (
+    <div className="flex shrink-0 items-center gap-1 border-t border-line px-2 py-1 text-xs text-dim">
+      <span className="min-w-0 flex-1 truncate" title={held.items.map((c) => c.path).join('\n')}>
+        {held.move ? 'Moving' : 'Copied'} <b className="text-text">
+          {held.items.length === 1 ? held.items[0].name : `${held.items.length} items`}</b>
+      </span>
+      <button type="button" onClick={paste} disabled={!connected} title={`Paste into ${basename(root)}`}
+        className="h-6 shrink-0 rounded-md px-1.5 font-semibold text-accent hover:bg-hover disabled:opacity-45">
+        {held.move ? 'Move here' : 'Paste here'}</button>
+      <button type="button" onClick={drop} aria-label={held.move ? 'Cancel the move' : 'Forget the copy'}
+        title={held.move ? 'Cancel the move' : 'Forget the copy'}
+        className="grid size-6 shrink-0 place-items-center rounded-md hover:bg-hover hover:text-text"><X size={14} />
+      </button>
+    </div>
+  )
+
+  const element = <>
+    {menu && <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} sections={act(menu.path, menu.entry)} />}
+    {dialog}
+  </>
+  return { show, newFolder, uploadInto, heldLine, element, at: menu?.entry ? menu.path : null }
+}

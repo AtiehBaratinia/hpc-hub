@@ -1,5 +1,6 @@
-import { ChevronDown, ChevronRight, FileCode2, FileText, Folder, FolderOpen, RefreshCw } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { ChevronDown, ChevronRight, CornerLeftUp, File, FileCode2, FileImage, FileText, Folder, FolderOpen }
+  from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 
 import { call } from '../../../rpc'
 import { inTauri } from '../../app/platform'
@@ -7,40 +8,47 @@ import { useTransfers } from '../../files/useTransfers'
 import { useToast } from '../../useToast'
 import { dropDir, logical, uploading } from './treeDrop'
 import type { Entry, Listing } from '../../../types/files'
-import { ContextMenu } from '../../files/ContextMenu'
-import { isDir, isText, join } from '../../files/format'
-import { IconButton } from '../../ui/IconButton'
+import { basename, isDir, join, kind, parent } from '../../files/format'
 import { Spinner } from '../../ui/Spinner'
-import { fileMenu } from './here'
+import { inside } from './paths'
+import { TreeBar } from './TreeBar'
+import { opens, unfold, upOne } from './treeNav'
+import { useTreeMenu } from './useTreeMenu'
 
 type Node = { entries: Entry[] | null; error: string }
 
 const byName = (a: Entry, b: Entry) =>
   Number(isDir(b)) - Number(isDir(a)) || a.name.localeCompare(b.name, undefined, { numeric: true })
 
-/** Text and code we can show; anything else goes to Files. */
-const opens = (e: Entry) => isText(e) || /\.(out|err|log|slurm|sbatch|cfg|ini|c|h|cc|cpp|hpp|cu|f|f90|f95|jl|r|m|R)$/i
-  .test(e.name) || !e.name.includes('.')
+const iconOf = (e: Entry, isOpen: boolean) => isDir(e) ? (isOpen ? FolderOpen : Folder)
+  : kind(e) === 'image' ? FileImage : kind(e) === 'pdf' ? FileText : opens(e) ? FileCode2 : File
 
-/** The open folder's files: folders open in place, loaded the first time. */
-export function Tree({ cluster, root, head, current, onOpen, onOther, onBrowse, onDownload }: {
+/** The open folder's files: folders open in place, loaded the first time. It follows the open file, unfolding the
+ *  folders it is in; ".." and the path line over it move the tree up. */
+export function Tree({ cluster, root, home, head, current, onOpen, onOther, onBrowse, onDownload, onRoot }: {
   cluster: string
   root: string                              // the open folder
+  home: string
   head: ReactNode
-  current: string | null                    // the open file's path, highlighted
+  current: string | null                    // the open file's path, highlighted and shown
   onOpen: (path: string) => void
-  onOther: (path: string) => void           // not text: open it in Files instead
-  onBrowse?: (path: string) => void         // a page, in this computer's browser; with onDownload, a right-click menu
+  onOther: (path: string) => void           // nothing on this page shows it: open it in Files instead
+  onBrowse?: (path: string) => void         // a page, in this computer's browser
   onDownload?: (path: string) => void
+  onRoot: (path: string) => void            // make this folder the tree's
 }) {
   const [nodes, setNodes] = useState<Record<string, Node>>({})
   const [open, setOpen] = useState<Set<string>>(new Set())
   const [hidden, setHidden] = useState(false)
-  const [menu, setMenu] = useState<{ x: number; y: number; path: string } | null>(null)
   const toast = useToast()
   const box = useRef<HTMLDivElement>(null)
   const [target, setTarget] = useState<string | null>(null)  // the folder files dragged here would go to
-  const sent = useRef(new Map<string, string>())  // upload id -> the folder it goes to, reloaded when it lands
+  const sent = useRef(new Map<string, { dir: string; copy: boolean }>())  // upload or copy id: the folder it lands in
+  const known = useRef(nodes)
+  const now = useRef(current)
+  useEffect(() => { known.current = nodes; now.current = current })  // first, so the effects below read them fresh
+  const shown = useRef<string | null>(null)  // the open file the tree last unfolded for
+  const want = useRef<string | null>(null)   // a row to scroll to once it shows
 
   const load = useCallback((dir: string) => {
     setNodes((n) => ({ ...n, [dir]: { entries: n[dir]?.entries ?? null, error: '' } }))
@@ -49,18 +57,38 @@ export function Tree({ cluster, root, head, current, onOpen, onOther, onBrowse, 
       .catch((e: Error) => setNodes((n) => ({ ...n, [dir]: { entries: n[dir]?.entries ?? [], error: e.message } })))
   }, [cluster])
 
+  /** Unfold the folders path is in and scroll to it; fresh: nothing is loaded yet. */
+  const reveal = useCallback((path: string | null, fresh: boolean) => {
+    shown.current = path
+    const dirs = path ? unfold(path, root) : null
+    if (!path || !dirs) return
+    setOpen((o) => new Set([...o, ...dirs]))
+    dirs.forEach((d) => { if (fresh || !known.current[d]) load(d) })
+    if (path.slice(root.length).split('/').some((n) => n.startsWith('.'))) setHidden(true)
+    want.current = path
+  }, [root, load])
+
   useEffect(() => {  // another cluster or folder: start again at its top
     setNodes({})
     setOpen(new Set())
     load(root)
-  }, [cluster, root, load])
+    reveal(now.current, true)
+  }, [cluster, root, load, reveal])
+  useEffect(() => { if (current !== shown.current) reveal(current, false) }, [current, reveal])
+  useEffect(() => {  // the row asked for, once it is there
+    if (!want.current) return
+    const row = [...(box.current?.querySelectorAll<HTMLElement>('[data-path]') ?? [])]
+      .find((r) => r.dataset.path === want.current)
+    if (row) { row.scrollIntoView({ block: 'nearest' }); want.current = null }
+  })
 
   useTransfers((t) => {
-    const dir = sent.current.get(t.id)
-    if (dir === undefined) return
+    const s = sent.current.get(t.id)
+    if (s === undefined) return
     sent.current.delete(t.id)
-    if (t.error) toast(t.error === 'Cancelled' ? 'Upload cancelled' : `Upload failed: ${t.error}`)
-    else { toast(`Uploaded to ${dir.split('/').pop() || dir}`); load(dir) }
+    const word = s.copy ? 'Copy' : 'Upload'
+    if (t.error) toast(t.error === 'Cancelled' ? `${word} cancelled` : `${word} failed: ${t.error}`)
+    else { toast(`${s.copy ? 'Copied' : 'Uploaded'} to ${basename(s.dir)}`); load(s.dir) }
   })
 
   // files dragged here from this computer upload into the folder under the pointer
@@ -68,7 +96,7 @@ export function Tree({ cluster, root, head, current, onOpen, onOther, onBrowse, 
   drop.current.cluster = cluster
   drop.current.upload = (paths, dir) => {
     call<{ id: string }>('files.upload', { cluster, local_paths: paths, remote_dir: dir })
-      .then(({ id }) => { sent.current.set(id, dir); toast(uploading(paths, dir)) })
+      .then(({ id }) => { sent.current.set(id, { dir, copy: false }); toast(uploading(paths, dir)) })
       .catch((e: Error) => toast(`Could not upload: ${e.message}`))
   }
   useEffect(() => {
@@ -110,7 +138,39 @@ export function Tree({ cluster, root, head, current, onOpen, onOther, onBrowse, 
     dirs.forEach(load)
   }
 
-  function rows(dir: string, depth: number): React.ReactNode {
+  const openFile = (path: string, e: Entry) => (opens(e) ? onOpen(path) : onOther(path))
+  const menu = useTreeMenu({
+    cluster, root, load, onBrowse, onDownload, onRoot, open: openFile,
+    expand: (dir) => {
+      if (dir === root) return
+      setOpen((o) => new Set(o).add(dir))
+      if (!known.current[dir]?.entries) load(dir)
+    },
+    forget: (path) => {
+      const gone = (p: string) => inside(p, path)
+      setOpen((o) => new Set([...o].filter((p) => !gone(p))))
+      setNodes((n) => Object.fromEntries(Object.entries(n).filter(([p]) => !gone(p))))
+    },
+    upload: (paths, dir) => drop.current.upload(paths, dir),
+    landed: (id, dir) => sent.current.set(id, { dir, copy: true }),
+  })
+
+  /** Up and down go along the rows, right unfolds a folder, left folds it or goes to the folder it is in. */
+  const onKey = (ev: KeyboardEvent<HTMLDivElement>) => {
+    const all = [...(box.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])]
+    const i = all.indexOf(document.activeElement as HTMLElement)
+    if (i < 0) return
+    const path = all[i].dataset.path ?? ''
+    const folder = all[i].dataset.dir !== undefined
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') all[i + (ev.key === 'ArrowDown' ? 1 : -1)]?.focus()
+    else if (ev.key === 'ArrowRight' && folder && !open.has(path)) toggle(path)
+    else if (ev.key === 'ArrowLeft' && folder && open.has(path)) toggle(path)
+    else if (ev.key === 'ArrowLeft') all.find((r) => r.dataset.path === parent(path))?.focus()
+    else return
+    ev.preventDefault()
+  }
+
+  function rows(dir: string, depth: number): ReactNode {
     const n = nodes[dir]
     if (!n || n.entries === null) {
       return <div data-drop={dir} className="flex h-7 items-center gap-2 text-sm text-dim" style={{ paddingLeft: 12 + depth * 14 }}>
@@ -127,15 +187,16 @@ export function Tree({ cluster, root, head, current, onOpen, onOther, onBrowse, 
       const path = join(dir, e.name)
       const isOpen = open.has(path)
       const folder = isDir(e)
-      const Icon = folder ? (isOpen ? FolderOpen : Folder) : opens(e) ? FileCode2 : FileText
+      const Icon = iconOf(e, isOpen)
       return (
         <div key={path}>
-          <button type="button" title={path} data-drop={folder ? path : dir}
-            onClick={() => (folder ? toggle(path) : opens(e) ? onOpen(path) : onOther(path))}
-            onContextMenu={folder || !onBrowse || !onDownload ? undefined
-              : (ev) => { ev.preventDefault(); setMenu({ x: ev.clientX, y: ev.clientY, path }) }}
+          <button type="button" title={path} data-drop={folder ? path : dir} data-row data-path={path}
+            data-dir={folder ? '' : undefined} aria-expanded={folder ? isOpen : undefined}
+            onClick={() => (folder ? toggle(path) : openFile(path, e))}
+            onContextMenu={(ev) => menu.show(ev, path, e)}
             className={`flex h-7 w-full items-center gap-1.5 truncate rounded-md pr-2 text-left text-sm
-              transition-colors duration-90 hover:bg-hover ${current === path ? 'bg-selected font-semibold' : ''}
+              transition-colors duration-90 hover:bg-hover ${current === path ? 'bg-selected font-semibold'
+                : menu.at === path ? 'bg-hover' : ''}
               ${!folder && !opens(e) ? 'text-dim' : ''} ${folder && target === path ? 'bg-selected ring-2 ring-accent' : ''}`}
             style={{ paddingLeft: 6 + depth * 14 }}>
             {folder ? (isOpen ? <ChevronDown size={14} className="shrink-0 text-dim" />
@@ -149,22 +210,28 @@ export function Tree({ cluster, root, head, current, onOpen, onOther, onBrowse, 
     })
   }
 
+  const up = upOne(root)
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-10 shrink-0 items-center gap-1 px-2">
-        {head}
-        <button type="button" onClick={() => setHidden(!hidden)} title="Show files whose name starts with a dot"
-          className={`rounded-md px-1.5 text-xs font-semibold ${hidden ? 'bg-selected text-text' : 'text-dim hover:bg-hover'}`}>
-          .files</button>
-        <IconButton icon={RefreshCw} label="Refresh" small onClick={refresh} />
-      </div>
-      <div ref={box} data-drop={root} className={`min-h-0 flex-1 overflow-auto px-1 pb-2 ${
-        target === root ? 'rounded-md ring-2 ring-accent ring-inset' : ''}`}>
+      <TreeBar head={head} root={root} home={home} hidden={hidden} onHidden={() => setHidden(!hidden)}
+        onUpload={() => menu.uploadInto(root)} onNewFolder={() => menu.newFolder(root)} onRefresh={refresh}
+        onRoot={onRoot} />
+      <div ref={box} data-drop={root} onKeyDown={onKey} onContextMenu={(ev) => menu.show(ev, root, null)}
+        className={`min-h-0 flex-1 overflow-auto px-1 pb-2 ${target === root ? 'rounded-md ring-2 ring-accent ring-inset' : ''}`}>
+        {up !== null && (
+          <button type="button" data-row data-path={up} title={`Up one level, to ${up}`} aria-label="Up one level"
+            onClick={() => onRoot(up)}
+            className="flex h-7 w-full items-center gap-1.5 rounded-md pr-2 pl-[26px] text-left text-sm
+              transition-colors duration-90 hover:bg-hover">
+            <CornerLeftUp size={14} className="shrink-0 text-dim" />
+            <span>..</span>
+          </button>
+        )}
         {rows(root, 0)}
         {target && <p className="px-2 pt-2 text-xs text-dim">Drop to upload into {target.split('/').pop() || target}</p>}
       </div>
-      {menu && onBrowse && onDownload && <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}
-        sections={fileMenu(menu.path, { browse: () => onBrowse(menu.path), download: () => onDownload(menu.path) })} />}
+      {menu.heldLine}
+      {menu.element}
     </div>
   )
 }

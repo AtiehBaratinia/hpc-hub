@@ -20,9 +20,10 @@ export function usePaste({ cluster, here, path, connected, sessions, start, move
   const [held, setHeldState] = useState<Held | null>(memory.held)
   const setHeld = (h: Held | null) => { memory.held = h; setHeldState(h) }
 
-  const hold = (entries: Entry[], move = false) => {
+  /** Put entries of from (the open folder unless said) aside. */
+  const hold = (entries: Entry[], move = false, from = path) => {
     if (!entries.length) return
-    setHeld({ move, items: entries.map((e) => ({ cluster, clusterName: here, path: join(path, e.name), name: e.name,
+    setHeld({ move, items: entries.map((e) => ({ cluster, clusterName: here, path: join(from, e.name), name: e.name,
       folder: isDir(e) })) })
   }
 

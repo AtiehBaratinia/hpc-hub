@@ -54,6 +54,7 @@ describe('the tree takes the drop', () => {
   it('shows the folder they would go to, and reloads it when the upload lands', () => {
     expect(tree).toContain("target === path ? 'bg-selected ring-2 ring-accent' : ''")
     expect(tree).toContain('Drop to upload into')
-    expect(tree).toMatch(/toast\(`Uploaded to \$\{[^}]+\}`\); load\(dir\)/)
+    expect(tree).toContain("sent.current.set(id, { dir, copy: false })")
+    expect(tree).toContain("toast(`${s.copy ? 'Copied' : 'Uploaded'} to ${basename(s.dir)}`); load(s.dir)")
   })
 })

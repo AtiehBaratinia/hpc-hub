@@ -10,11 +10,11 @@ import { MOD } from './mod'
 import { Tree } from './Tree'
 
 /** The left side: the cluster, the project switcher and the open folder's tree. */
-export function TreePane({ cluster, active, session, root, current, switcher, onGoTo, onOpen, onOther, onBrowse,
-  onDownload }: {
-  cluster: string; active: Cluster | null; session?: Session; root: string; current: string | null
+export function TreePane({ cluster, active, session, root, home, current, switcher, onGoTo, onOpen, onOther, onBrowse,
+  onDownload, onRoot }: {
+  cluster: string; active: Cluster | null; session?: Session; root: string; home: string; current: string | null
   switcher: ReactNode; onGoTo: () => void; onOpen: (path: string) => void; onOther: (path: string) => void
-  onBrowse: (path: string) => void; onDownload: (path: string) => void
+  onBrowse: (path: string) => void; onDownload: (path: string) => void; onRoot: (path: string) => void
 }) {
   const connected = !!session?.connected
   return (
@@ -28,8 +28,8 @@ export function TreePane({ cluster, active, session, root, current, switcher, on
       {!active ? <div className="grid flex-1 place-items-center"><Spinner size={20} /></div>
         : !connected ? <div className="min-h-0 flex-1 overflow-auto"><NotConnected cluster={active}
             session={session} what="files" /></div>
-        : root ? <Tree cluster={cluster} root={root} head={switcher} current={current} onOpen={onOpen}
-            onOther={onOther} onBrowse={onBrowse} onDownload={onDownload} />
+        : root ? <Tree cluster={cluster} root={root} home={home} head={switcher} current={current} onOpen={onOpen}
+            onOther={onOther} onBrowse={onBrowse} onDownload={onDownload} onRoot={onRoot} />
         : <div className="flex h-10 shrink-0 items-center px-2">{switcher}</div>}
     </aside>
   )
