@@ -1,5 +1,5 @@
 """The whole connect flow on the asyncssh login (Windows): password and Duo answered by the session, a compute
-node from salloc (through the bridge), released on disconnect. The cluster is tests/fake_sshd.py, its Slurm
+node from salloc (through the bridge), left running on disconnect. The cluster is tests/fake_sshd.py, its Slurm
 three scripts."""
 
 import os
@@ -73,7 +73,7 @@ def test_duo_login_node_and_disconnect(cluster, sshd):
     s.disconnect()
     assert rec.done.wait(30)
     assert s.state == State.DISCONNECTED and s.ssh is None
-    assert "scancel 42" in (tmp / "slurm.log").read_text()
+    assert "scancel" not in (tmp / "slurm.log").read_text()  # Disconnect leaves the node running
 
 
 def test_wrong_password_stops_asking(cluster):

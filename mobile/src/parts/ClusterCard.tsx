@@ -149,8 +149,8 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
       {open === 'release' && a && <ConfirmDialog title={`Release node ${a.node}?`} danger keep="Keep it"
         confirm="Release node" onConfirm={() => run('clusters.release_node')} onClose={close}
         text={<><p>Anything running on it stops.</p><p>You stay connected, and your files stay where they are.</p></>} />}
-      {open === 'disconnect' && a && <ConfirmDialog title={`Disconnect ${short}?`} danger keep="Stay connected"
-        confirm="Disconnect" text={`This releases node ${a.node}.`} onConfirm={() => run('clusters.disconnect')}
+      {open === 'disconnect' && a && <ConfirmDialog title={`Disconnect ${short}?`} keep="Stay connected"
+        confirm="Disconnect" text={`Node ${a.node} keeps running, with your agents. Connect again to use it. To end it, use Release node.`} onConfirm={() => run('clusters.disconnect')}
         onClose={close} />}
     </section>
   )

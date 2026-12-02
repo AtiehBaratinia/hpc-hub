@@ -550,10 +550,12 @@ class ClusterSession(NodesMixin):
     def _disconnect(self) -> None:
         self._set(State.DISCONNECTING)
         if self.ssh:
-            if self.allocation and not self.allocation.owned:
-                self._log(f"Leaving your job {self.allocation.job_id} running")
-            elif self.allocation:
-                self._release(self.allocation.job_id)
+            # Disconnect never ends your node: the job runs on (its terminals and agents with it) and connecting
+            # again takes it back. Release node does that, on purpose. (2026-12-01: the phone's Disconnect, and the
+            # desktop's, released a node HPC Hub had asked for: "I can't believe you did that".)
+            if self.allocation:
+                self._log(f"Leaving your job {self.allocation.job_id} running on {self.allocation.node}; "
+                          "Release node ends it")
             self.ssh.stop()
             self.ssh = None
         self.allocation = None

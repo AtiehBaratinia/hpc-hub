@@ -62,7 +62,9 @@ def test_full_flow(env):
     s.disconnect()
     assert rec.done.wait(20)
     assert s.state == State.DISCONNECTED
-    assert "scancel 42" in (tmp / "cmds.log").read_text()
+    # 2026-12-01: Disconnect never ends your node; the job runs on and connecting again takes it back
+    assert "scancel" not in (tmp / "cmds.log").read_text()
+    assert any("Leaving your job 42 running on n0001" in line for line in rec.lines)
 
 
 def test_wrong_password(env):
