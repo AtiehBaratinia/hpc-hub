@@ -14,10 +14,13 @@ export function makeTab(key: string, fields: Fields): Tab {
     fontFamily: '"Adwaita Mono", "Source Code Pro", "DejaVu Sans Mono", Menlo, Consolas, monospace',
     fontSize: 14, scrollback: 20000, cursorBlink: true, theme: theme(),
     windowsPty: navigator.userAgent.includes('Windows') ? { backend: 'conpty' } : undefined,
+    // a link the program marked itself (OSC 8: Claude Code marks its login link so): xterm's own way asks with
+    // confirm() and opens a window inside the app, which does nothing here, and it comes before the finder below
+    linkHandler: { activate: (_e, url) => { void openLink(url) } },
   })
   const fit = new FitAddon()
   term.loadAddon(fit)
-  // links, also ones drawn over several rows (Claude's login link): wrappedLinks.ts
+  // links, also ones drawn over several rows or indented in a box (Claude's login link): wrappedLinks.ts
   term.registerLinkProvider({
     provideLinks(line, done) {
       const buf = term.buffer.active

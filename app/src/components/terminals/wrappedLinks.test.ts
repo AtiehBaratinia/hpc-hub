@@ -38,6 +38,76 @@ describe('links over several rows', () => {
   })
 })
 
+// 2026-12-03, Linux beta tester (0.2.9-beta.81, Ubuntu): Claude Code in tmux drew the login link in its padded box,
+// one column in from each side, so no row reached the right edge and every row after the first started with a space:
+// only the first row was a link, and the rest did nothing when clicked
+describe('a link in a padded box: every row indented, cut before the edge', () => {
+  /** Rows the way a box with one column of padding each side draws them: " " + COLS - 2 characters. */
+  const boxed = (s: string, pad = 1, right = 1) =>
+    s.match(new RegExp(`.{1,${COLS - pad - right}}`, 'g'))!.map((r) => ' '.repeat(pad) + r)
+  const rows = [' Browser didn\'t open? Use the url below to sign in (c to copy)', '', ...boxed(LOGIN), '',
+    ' Paste code here if prompted >']
+  const at = screen(...rows)
+  const first = 2, last = 2 + boxed(LOGIN).length - 1
+
+  it('the whole login link is one link, on every row it covers', () => {
+    expect(boxed(LOGIN).length).toBeGreaterThan(3)
+    for (let y = first; y <= last; y++) {
+      const found = linksAt(at, COLS, y)
+      expect(found).toHaveLength(1)
+      expect(found[0].url).toBe(LOGIN)
+      expect(found[0].start).toEqual({ x: 2, y: first })
+      expect(found[0].end).toEqual({ x: 1 + boxed(LOGIN).at(-1)!.trim().length, y: last })
+    }
+  })
+
+  it('the text above and the prompt below are not part of it', () => {
+    expect(linksAt(at, COLS, 0)).toEqual([])
+    expect(linksAt(at, COLS, rows.length - 1)).toEqual([])
+  })
+
+  it('two columns of indent and no right padding (rows reach the edge)', () => {
+    const r = boxed(LOGIN, 2, 0)
+    const found = linksAt(screen(...r), COLS, 2)
+    expect(found.map((f) => f.url)).toEqual([LOGIN])
+    expect(found[0].start).toEqual({ x: 3, y: 0 })
+  })
+
+  it('a short link in the box stays as it is', () => {
+    expect(linksAt(screen(' see https://example.edu/docs', ' next line'), COLS, 0).map((f) => f.url))
+      .toEqual(['https://example.edu/docs'])
+  })
+})
+
+describe('look-alikes that are not one link', () => {
+  // a link that ends one column before the edge, followed by a row of the box
+  const near = ' https://example.edu/' + 'a'.repeat(COLS - 22)
+
+  it('a line of words below is not glued on', () => {
+    expect(linksAt(screen(near, ' and this is the next line'), COLS, 0).map((f) => f.url)).toEqual([near.trim()])
+  })
+
+  it('a row with another indent is not glued on', () => {
+    expect(linksAt(screen(near, '   abc'), COLS, 0).map((f) => f.url)).toEqual([near.trim()])
+    expect(linksAt(screen(near, 'abc'), COLS, 0).map((f) => f.url)).toEqual([near.trim()])
+  })
+
+  it('a link that ends far from the edge is not continued by the word below', () => {
+    expect(linksAt(screen(' https://example.edu/a', ' word'), COLS, 0).map((f) => f.url)).toEqual(['https://example.edu/a'])
+  })
+
+  it('a new link on the row below is its own link', () => {
+    const found = linksAt(screen(near, ' https://two.example/b'), COLS, 1)
+    expect(found.map((f) => f.url)).toEqual(['https://two.example/b'])
+    expect(found[0].start).toEqual({ x: 2, y: 1 })
+  })
+
+  it('a row ending in a quote is where the link ended', () => {
+    const quoted = ' "https://example.edu/' + 'a'.repeat(COLS - 24) + '"'
+    expect(linksAt(screen(quoted, ' abc'), COLS, 0).map((f) => f.url)).toEqual([quoted.trim().slice(1, -1)])
+  })
+})
+
 describe('ordinary links', () => {
   it('a link on one row', () => {
     const found = linksAt(screen('see https://example.edu/docs for more'), COLS, 0)
