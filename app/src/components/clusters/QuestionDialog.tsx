@@ -69,6 +69,7 @@ export function QuestionDialog({ q, cluster, onAnswer }:
       <MainButton className="flex-1" onClick={() => onAnswer(text)}>{t('clusters.question.send')}</MainButton>
     </>}>
       {q.prompt?.trim() && <p className="px-5 pb-1 whitespace-pre-wrap text-dim">{q.prompt.trim()}</p>}
+      {q.note && <p className="px-5 pb-1 text-sm text-dim">{q.note}</p>}
       <form className="px-5 pb-2" onSubmit={(e) => { e.preventDefault(); onAnswer(text) }}>
         <Field label={t('clusters.question.answer')} type="password" value={text} autoFocus onChange={(e) => setText(e.target.value)} />
       </form>

@@ -15,11 +15,14 @@ import { PasswordInstead } from './PasswordInstead'
 import type { Login } from './useLogin'
 
 /** onPortal: set the login up through the cluster's web portal instead (the caller opens KeySetupDialog).
- *  signedIn and onTested go to KeyPanel. children: more rows under the form (Settings' Forget). */
-export function LoginFields({ cluster: c, login, onPortal, signedIn, onTested, children }: {
+ *  signedIn and onTested go to KeyPanel. children: more rows under the form (Settings' Forget). setup: first-time
+ *  setup, where a password that isn't remembered (Remember password, Settings > Advanced, off on a new install) is
+ *  not asked for at all: the username only (owner, 2026-12-03: "we don't want to force users to enter the password"). */
+export function LoginFields({ cluster: c, login, onPortal, signedIn, onTested, setup, children }: {
   cluster: Cluster; login: Login; onPortal?: () => void; signedIn?: boolean; onTested?: (ok: boolean) => void
-  children?: ReactNode
+  setup?: boolean; children?: ReactNode
 }) {
+  const usernameOnly = !!setup && !login.remember
   const [help, setHelp] = useState(false)
   const instead = c.key_page && c.password_too
     ? <div className="px-5 pt-4"><PasswordInstead on={login.usePassword} onChange={login.setUsePassword} /></div>
@@ -38,14 +41,15 @@ export function LoginFields({ cluster: c, login, onPortal, signedIn, onTested, c
     <div className="px-5">
       <Field label={c.username_label || t('clusters.loginFields.username')} value={login.user} autoFocus placeholder={copy.usernameHint}
         onChange={(e) => login.setUser(e.target.value)} />
-      <Field label={copy.password} type="password" value={login.password}
+      {!usernameOnly && <Field label={copy.password} type="password" value={login.password}
         onChange={(e) => login.setPassword(e.target.value)}
-        placeholder={!login.remember ? t('clusters.loginFields.askedOnConnect') : login.saved?.ssh.password ? copy.saved : undefined} />
+        placeholder={!login.remember ? t('clusters.loginFields.askedOnConnect') : login.saved?.ssh.password ? copy.saved : undefined} />}
     </div>
-    <Section note={login.remember ? copy.passwordNote(c) : undefined}>
-      <ToggleRow label={copy.remember} sub={login.remember ? undefined : copy.rememberOff} checked={login.remember}
-        onChange={login.setRemember} />
-    </Section>
+    {usernameOnly ? <p className="px-5 pt-1 text-sm text-dim">{t('clusters.loginFields.notSavedNote')}</p>
+      : <Section note={login.remember ? copy.passwordNote(c) : undefined}>
+        <ToggleRow label={copy.remember} sub={login.remember ? undefined : copy.rememberOff} checked={login.remember}
+          onChange={login.setRemember} />
+      </Section>}
     {secondStep(c) && (c.code_setup ? <Section note={secondStep(c)}>
       <Row icon={ShieldCheck} label={copy.codeSetup} opens onPress={() => setHelp(true)} />
     </Section> : <p className="px-5 pt-3 text-sm text-dim">{secondStep(c)}</p>)}

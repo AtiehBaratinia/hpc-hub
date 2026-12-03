@@ -78,6 +78,8 @@ STEP_JS = """
     guard(); set(pw, p); submit(pw, p); return 'pass';
   }
   if (!pw && user && u && !doneUser) { set(user, u); submit(user, u); return 'user'; }
+  // no password known (Remember password off): the username only, not sent, and you type the password
+  if (pw && !p && user && u && !doneUser) { if (!user.value) set(user, u); return 'user'; }
   return '';
 })(%s, %s, %s, %s);
 """
@@ -143,8 +145,12 @@ class AutoFill:
                 self.off = True
         return False  # WebKit decides as usual
 
+    def _fills(self) -> bool:
+        """Something is left to fill in: the password, or with none known (Remember password off) the username."""
+        return not self.done["pass"] and (bool(self.password) or (bool(self.username) and not self.done["user"]))
+
     def page_loaded(self) -> None:
-        if self.password and not self.timer and not self.done["pass"]:
+        if self._fills() and not self.timer:
             self._later(SETTLE)
 
     def _later(self, ms: int) -> None:
@@ -152,7 +158,7 @@ class AutoFill:
 
     def _step(self) -> bool:
         self.timer = 0
-        if self.done["pass"] or self.off:
+        if not self._fills() or self.off:
             return False
         if not may_fill(self.view.get_uri() or "", self.start):
             self._later(POLL)  # not a page we trust with the password; it may redirect to one

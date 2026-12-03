@@ -109,6 +109,7 @@ export type Session = {
   pick_node?: boolean  // connected, waiting for you to pick a node (ask_node)
   reconnecting?: boolean  // dropped; connects again by itself once the network is back (api/reconnect.py)
   wrong_password?: boolean  // the last sign-in failed because the cluster refused the password
+  needs_password?: boolean  // reconnecting by itself stopped: no password kept (Remember password off), Reconnect asks
 }
 
 /** Saved usernames; password only says whether one is saved, it never comes back. */
@@ -160,7 +161,8 @@ export type Question = {
   title?: string  // confirm: answered "yes", or null for no; a sign-in that isn't the VPN's (a portal)
   prompt?: string
   default?: string
-  note?: string  // web-login: what to say under the waiting dialog; code: what to type (else the authenticator's code)
+  note?: string  // web-login: what to say under the waiting dialog; code: what to type (else the authenticator's code);
+  // ask: where a typed password is kept (Remember password)
   auto?: boolean  // code: 6 digits send it by themselves (false for Duo: its texted codes are 7 digits)
   login_url?: string
   final_url?: string

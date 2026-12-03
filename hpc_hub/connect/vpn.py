@@ -195,6 +195,7 @@ class Vpn:
         self.external_browser = str(SSO_BIN)  # SAML gateways: the sign-in window (bin/hpc-hub-sso)
         self.extra_args: list[str] = []
         self.sms_sent = False  # the last sign-in answered Duo "sms" on a VPN without a menu (see authenticate)
+        self.password_refused = False  # the last sign-in was asked for the password a second time
 
     def _nmcli(self, *args: str, timeout: float = 60) -> subprocess.CompletedProcess:
         return subprocess.run(["nmcli", *args], capture_output=True, text=True, timeout=timeout, env=NM_ENV)
@@ -226,7 +227,7 @@ class Vpn:
     def authenticate(
         self,
         username: str,
-        password: str,
+        password: str | Callable[[], str],
         ask: Callable[[str], str | None],
         on_duo: Callable[[], None],
         cancelled: Callable[[], bool] = lambda: False,
@@ -249,6 +250,7 @@ class Vpn:
 
         asked = {prompts.PASSWORD: 0, prompts.DUO: 0}
         self.sms_sent = False
+        self.password_refused = False
         no_user = []  # the VPN asked for a username and none is saved (a web sign-in never asks: for_connect)
 
         def answer(prompt: str) -> str | None:
@@ -274,7 +276,11 @@ class Vpn:
             if kind in asked:
                 asked[kind] += 1
                 if asked[kind] > 1:
+                    if kind == prompts.PASSWORD:
+                        self.password_refused = True
                     return None  # rejected once; don't hammer the account
+                if callable(password):  # asked only now that the VPN wants it (Remember password off)
+                    return password() or None
                 return password
             return ask(prompt)
 

@@ -24,7 +24,7 @@ def test_chosen_clusters_keep_the_others_settings(tmp_path):
 
 def test_use_clusters_adds_and_drops_sessions(monkeypatch):
     saved = []
-    monkeypatch.setattr(config, "save_chosen", lambda c: saved.append([x.id for x in c]))
+    monkeypatch.setattr(config, "save_chosen", lambda c, *_: saved.append([x.id for x in c]))
     h = Hub(lambda *a: None)
     h.clusters = config.default_clusters()
     h.askpass = None
@@ -53,6 +53,8 @@ def chosen(tmp_path, monkeypatch):
     from hpc_hub.api import hub as hub_mod
     monkeypatch.setattr(config, "APP_FILE", tmp_path / "app.toml")
     monkeypatch.setattr(config, "CONFIG_FILE", tmp_path / "clusters.toml")
+    from hpc_hub.core import credentials
+    monkeypatch.setattr(credentials, "load", lambda c, k: None)  # no keyring: nothing saved
     h = Hub.__new__(Hub)
     h.clusters = config.default_clusters()
     h.use_clusters = lambda ids: setattr(h, "clusters", [c for c in config.default_clusters() if c.id in ids])

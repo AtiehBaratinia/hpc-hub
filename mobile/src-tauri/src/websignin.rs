@@ -67,6 +67,8 @@ const STEP_JS: &str = r#"
     guard(); set(pw, p); submit(pw, p); return 'pass';
   }
   if (!pw && user && u && !doneUser) { set(user, u); submit(user, u); return 'user'; }
+  // no password known (Remember password off): the username only, not sent, and you type the password
+  if (pw && !p && user && u && !doneUser) { if (!user.value) set(user, u); return 'user'; }
   return '';
 })(%s, %s, %s, %s);
 "#;
@@ -148,6 +150,7 @@ struct Args {
     close_is_done: bool,
     final_url: String,
     fill: String,
+    user_only: bool, // no password known (Remember password off): filling in stops after the username
     clicks: String,
     fill_site: String,
     fill_hosts: Vec<String>,
@@ -246,7 +249,12 @@ pub async fn vpn_sign_in<R: Runtime>(app: AppHandle<R>, req: SignIn) -> Result<D
             title: req.title,
             final_url: req.final_url,
             cookies: vec![],
-            fill: if password.is_empty() { String::new() } else { fill_script(&username, &password) },
+            fill: if username.is_empty() && password.is_empty() {
+                String::new()
+            } else {
+                fill_script(&username, &password)
+            },
+            user_only: password.is_empty(),
             clicks: CLICKS_JS.trim().into(),
             fill_site: home,
             fill_hosts: hosts,

@@ -291,8 +291,10 @@ def test_password_not_remembered_is_asked_once_and_kept_in_memory(monkeypatch):
     assert m.for_connect(cfg)[0].password == "typed-now" and asked == []  # typed in settings: no need to ask
     m.forget_logins(cfg.id)
     m.set_login(cfg.id, "ssh", "jdoe", None, remember=False)
-    assert m.for_connect(cfg)[0].password == "secret" and m.for_connect(cfg)[0].password == "secret"
+    assert m.for_connect(cfg)[0].password == "" and asked == []  # asked only when the sign-in wants it
+    assert m.password_for(cfg, "ssh", "jdoe") == "secret" and m.password_for(cfg, "ssh", "jdoe") == "secret"
     assert len(asked) == 1  # once per run
+    assert m.for_connect(cfg)[0].password == "secret" and saved[(cfg.id, "ssh")] == credentials.Login("jdoe", "")
 
 
 def test_forget_can_keep_the_username(monkeypatch):

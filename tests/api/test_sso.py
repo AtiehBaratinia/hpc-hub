@@ -172,6 +172,28 @@ def test_app_window_gets_the_login_from_askpass_not_the_ui(hub):
     assert hub.events[-1] == ("question-done", {"id": q["id"]})
 
 
+def test_with_no_password_known_the_app_window_fills_in_the_username_only(hub):
+    """Remember password off and none typed yet (2026-12-03): the username goes in, you type the password there."""
+    t, out = run(hub.web_login, wulver(), START, Login("jdoe", ""))
+    q = next_question(hub)
+    handler = hub.askpass.handlers[q["fill"]["token"]]
+    assert handler(SSO_USER) == "jdoe" and handler(SSO_PASS) == ""
+    hub.answer(q["id"], json.dumps({"token": "tok123"}))
+    t.join(5)
+    assert out["result"] == ("tok123", "")
+
+
+def test_the_fill_script_fills_the_username_only_without_a_password():
+    """Each window stops after the username when it has no password (sso.rs, sso.py, the phone's websignin.rs)."""
+    js = _rust_const("STEP_JS")
+    assert "if (pw && !p && user && u && !doneUser) { if (!user.value) set(user, u); return 'user'; }" in js
+    root = Path(__file__).parents[2]
+    rs = (root / "app/src-tauri/src/sso.rs").read_text()
+    assert "!r.done_pass && (!r.password.is_empty() || (!r.username.is_empty() && !r.done_user))" in rs
+    assert "user_only: password.is_empty()," in (root / "mobile/src-tauri/src/websignin.rs").read_text()
+    assert "def _fills(self) -> bool:" in (root / "hpc_hub/connect/sso.py").read_text()
+
+
 @pytest.mark.skipif(paths.WINDOWS, reason="Windows keeps %LOCALAPPDATA% private by itself")
 def test_the_app_windows_cookies_are_yours_alone_before_it_opens(hub, tmp_path, monkeypatch):
     monkeypatch.setattr(paths.sys, "platform", "linux")
@@ -189,7 +211,7 @@ def test_the_app_windows_cookies_are_yours_alone_before_it_opens(hub, tmp_path, 
     (json.dumps(["x"]), ("", "Sign-in cancelled")),
 ])
 def test_app_window_errors(hub, answer, want):
-    t, out = run(hub.web_login, wulver(), START, Login("jdoe", ""))
+    t, out = run(hub.web_login, wulver(), START, Login("", ""))
     q = next_question(hub)
     assert q["fill"] is None  # nothing saved to fill in: you type it
     hub.answer(q["id"], answer)

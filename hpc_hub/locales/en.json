@@ -165,7 +165,15 @@
       "uninstallNote": "Removes HPC Hub from this computer.",
       "window": "Window",
       "menuBar": "Menu bar",
-      "menuBarNote": "Shows File, Edit, View, Go and Help across the top of the window."
+      "menuBarNote": "Shows File, Edit, View, Go and Help across the top of the window.",
+      "passwords": "Passwords",
+      "rememberPassword": "Remember password",
+      "rememberPasswordOn": "Saved in this computer's keyring, so HPC Hub doesn't ask again.",
+      "rememberPasswordOff": "HPC Hub asks for it when you connect and keeps it only until you quit.",
+      "removeSavedTitle": "Remove the saved passwords from this computer?",
+      "removeSavedBody": "HPC Hub keeps your usernames and asks for your password when you connect.",
+      "removeSaved": "Remove",
+      "keepSaved": "Keep them"
     },
     "links": {
       "system": "System browser",
@@ -979,7 +987,8 @@
     },
     "loginFields": {
       "username": "Username",
-      "askedOnConnect": "Asked when you connect"
+      "askedOnConnect": "Asked when you connect",
+      "notSavedNote": "HPC Hub asks for your password when you connect. To save it, turn on Remember password in Settings, Advanced."
     },
     "wrongPassword": {
       "title": "Wrong password",
@@ -6210,6 +6219,7 @@
       "cantReach": "Can't reach {name} from this network.",
       "cantReachVpn": "Can't reach {name} from this network. Is the VPN on?",
       "lost": "Connection lost",
+      "needsPassword": "Reconnect needs your password.",
       "unexpected": "Unexpected error: {error}",
       "vpnOnly": "VPN only",
       "signInVpnThenDuo": "Sign in to the VPN, then approve Duo on your phone",
@@ -6384,6 +6394,8 @@
     "logins": {
       "passwordFor": "Password for {username} on {name}",
       "vpnPasswordFor": "VPN password for {username} on {name}",
+      "keptNote": "HPC Hub saves it in this computer's keyring.",
+      "notKeptNote": "HPC Hub keeps it only until you quit.",
       "noPassword": "No password, so not connecting",
       "addUsername": "Add your {name} username in the cluster's settings first",
       "noKind": "No login kind {kind}",

@@ -61,7 +61,7 @@ export function LoginStep({ cluster: c, onNext }: { cluster: Cluster; onNext: ()
     <form className="flex flex-col gap-5" onSubmit={(e) => { e.preventDefault(); if (ready) save() }}>
       <Heading title={head.title} text={head.text} />
       <div>
-        <LoginFields cluster={c} login={login} onTested={setWorks} onPortal={() => setPortal(true)} />
+        <LoginFields cluster={c} login={login} onTested={setWorks} onPortal={() => setPortal(true)} setup />
       </div>
       {error && <p role="alert" className="px-5 font-semibold text-bad">{error}</p>}
       {waiting && !error && <p role="status" className="px-5 text-dim">{waiting}</p>}

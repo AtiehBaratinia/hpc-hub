@@ -642,6 +642,82 @@ def test_closing_the_code_window_stops_the_sign_in(env, monkeypatch):
 
 
 
+# -- Remember password off (2026-12-03): no password is saved, so the sign-in asks for it when it wants one ----------
+
+class PasswordRecorder(Recorder):
+    """Answers the session's password question with typed (None: closed), and keeps what it was asked."""
+    def __init__(self, typed):
+        super().__init__()
+        self.typed, self.asked, self.refused = typed, [], []
+
+    def password(self, s, kind, username, ask):
+        self.asked.append((kind, username, ask))
+        return self.typed if ask else None
+
+    def password_refused(self, s, kind):
+        self.refused.append(kind)
+
+
+def test_a_login_without_a_password_asks_for_it_once_when_the_cluster_wants_it(env):
+    server, _ = env
+    rec = PasswordRecorder("pw")
+    s = ClusterSession(ClusterConfig(id="t", name="Test", host="fake"), server, rec)
+    s.connect(Login("u", ""), None)
+    assert rec.done.wait(20)
+    assert s.state == State.CONNECTED, "\n".join(rec.lines)
+    assert rec.asked == [("ssh", "u", True)]
+    assert not any("pw" in line for line in rec.lines)  # never in the log
+    rec.done.clear()
+    s.disconnect()
+    assert rec.done.wait(20)
+
+
+def test_a_key_login_asks_for_no_password(env, monkeypatch):
+    from hpc_hub.connect import session as session_mod
+
+    class Master:  # signs in with the key: ssh never asks for a password
+        def __init__(self, *a, ask=None, **k):
+            pass
+
+        def start(self, cancelled=lambda: False):
+            from hpc_hub.core.ssh import SshError
+            raise SshError("stop here")
+
+        def stop(self):
+            pass
+
+    monkeypatch.setattr(session_mod, "new_master", lambda *a, **k: Master(*a, **k))
+    monkeypatch.setattr(session_mod, "link_works", lambda ssh: False)
+    server, _ = env
+    rec = PasswordRecorder("pw")
+    s = ClusterSession(ClusterConfig(id="t", name="Test", host="fake"), server, rec)
+    s.connect(Login("u", ""), None)
+    assert rec.done.wait(20)
+    assert rec.asked == []
+
+
+def test_closing_the_password_question_stops_signing_in(env):
+    server, _ = env
+    rec = PasswordRecorder(None)
+    s = ClusterSession(ClusterConfig(id="t", name="Test", host="fake"), server, rec)
+    s.connect(Login("u", ""), None)
+    assert rec.done.wait(20)
+    assert s.state == State.DISCONNECTED and rec.asked == [("ssh", "u", True)]
+
+
+def test_reconnecting_by_itself_without_a_password_asks_nobody_and_says_so(env):
+    """After a drop, the sign-in HPC Hub starts by itself never opens a question: with no password kept it stops,
+    and the card says Reconnect needs your password (no loop: it was the one try for this drop)."""
+    server, _ = env
+    rec = PasswordRecorder("pw")
+    s = ClusterSession(ClusterConfig(id="t", name="Test", host="fake"), server, rec)
+    s.connect(Login("u", ""), None, auto=True)
+    assert rec.done.wait(20)
+    assert rec.asked == [("ssh", "u", False)]  # looked in memory only
+    assert s.state == State.ERROR and s.detail == "Reconnect needs your password."
+    assert s.needs_password
+
+
 # -- Duo without a push: phone call, text message, passcode (2026-11-19: some users have no Duo Push) ---------
 
 class CodeRecorder(Recorder):

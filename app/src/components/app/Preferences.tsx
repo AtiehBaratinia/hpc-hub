@@ -8,6 +8,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { t } from '../../i18n'
 import { call } from '../../rpc'
 import { THEMES } from '../../theme'
+import { ConfirmDialog } from '../e/ConfirmDialog'
 import { EButton } from '../e/EButton'
 import { EDialog } from '../e/EDialog'
 import { Row } from '../e/Row'
@@ -47,15 +48,17 @@ const words = (...parts: (string | undefined)[]) => parts.filter(Boolean).join('
 export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit, onReset }:
   { onClose: () => void; onExperimental: (e: Experiments) => void; onDisconnectAndQuit: () => void
     onReset?: (kind: 'reset' | 'uninstall') => void }) {
-  const [inner, setInner] = useState<'' | 'phone' | 'about' | 'export' | 'import'>('')
+  const [inner, setInner] = useState<'' | 'phone' | 'about' | 'export' | 'import' | 'removePasswords'>('')
   const toast = useToast()
   const [prefs, setPrefs] = useState<Preferences | null>(null)
   const [found, setFound] = useState<Profiles | null>(null)
   const [setup, setSetup] = useState<SetupStatus | null>(null)
   const [page, setPage] = useState<PageId>(() => lastPage())
   const [query, setQuery] = useState('')
+  const [remember, setRemember] = useState<boolean | null>(null)  // Remember password (logins.py)
   useEffect(() => {
     call<SetupStatus>('setup.status').then(setSetup).catch(() => {})
+    call<{ on: boolean }>('logins.remember').then((r) => setRemember(r.on)).catch(() => {})
     call<Preferences>('preferences.get').then(setPrefs).catch((e: Error) => toast(t('app.settings.couldNotLoad', { error: e.message })))
     getProfiles().then(setFound)
   }, [toast])
@@ -76,6 +79,12 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
     }).catch((e: Error) => toast(t('app.settings.couldNotSave', { error: e.message })))
   }
   const go = (p: PageId) => { setQuery(''); setPage(p); rememberPage(p) }
+  // off removes the saved passwords (asked first, removePasswords); the usernames stay
+  const setRemembered = (on: boolean) => {
+    setRemember(on)
+    call<{ on: boolean }>('logins.set_remember', { on }).then((r) => setRemember(r.on))
+      .catch((e: Error) => { setRemember(!on); toast(t('app.settings.couldNotSave', { error: e.message })) })
+  }
 
   const body = () => {
     if (!prefs || !found) return <div className="grid h-40 place-items-center"><Spinner size={24} /></div>
@@ -143,6 +152,9 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
       // Windows and Linux only: a Mac always has its own menu bar at the top of the screen
       menuBar: () => !canShowMenuBar ? [] : toggle('menuBar', t('app.settings.menuBar'), t('app.settings.menuBarNote'),
         !!prefs.menu_bar, (on) => save({ menu_bar: on })),
+      rememberPassword: () => remember === null ? [] : toggle('rememberPassword', t('app.settings.rememberPassword'),
+        t(remember ? 'app.settings.rememberPasswordOn' : 'app.settings.rememberPasswordOff'), remember,
+        (on) => (on ? setRemembered(true) : setInner('removePasswords'))),
       papers: () => toggle('papers', t('app.settings.papers.title'), t('app.settings.papersNote'),
         prefs.experimental_papers, (on) => save({ experimental_papers: on })),
       skills: () => toggle('skills', t('app.settings.skills'), t('app.settings.skillsNote'),
@@ -218,6 +230,9 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
       {inner === 'about' && <AboutDialog onClose={() => setInner('')} />}
       {inner === 'export' && <ExportDialog onClose={() => setInner('')} />}
       {inner === 'import' && <ImportDialog onClose={() => setInner('')} />}
+      {inner === 'removePasswords' && <ConfirmDialog title={t('app.settings.removeSavedTitle')}
+        text={t('app.settings.removeSavedBody')} keep={t('app.settings.keepSaved')} confirm={t('app.settings.removeSaved')}
+        danger onConfirm={() => setRemembered(false)} onClose={() => setInner('')} />}
     </EDialog>
   )
 }

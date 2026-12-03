@@ -34,6 +34,7 @@ class SignInArgs {
   var closeIsDone: Boolean = false // a page you fill in yourself: Done answers instead of cancelling
   var finalUrl: String = "" // reaching it = signed in: answers the cookies set for it (the VPN's sign-in)
   var fill: String = "" // the fill script with your login in it (websignin.rs); empty: you type it
+  var userOnly: Boolean = false // no password known (Remember password off): the username only, you type the rest
   var clicks: String = "" // notes a link you clicked yourself, so filling in stops
   var fillSite: String = "" // pages there (and on fillHosts) may get the login, over https only
   var fillHosts: Array<String> = arrayOf()
@@ -103,7 +104,7 @@ class WebSignInPlugin(private val activity: Activity) : Plugin(activity) {
       }
       step = step@{
         timer = false
-        if (done || donePass || off || fill.isEmpty()) return@step
+        if (done || donePass || off || fill.isEmpty() || (args.userOnly && doneUser)) return@step
         val url = web.url ?: ""
         if (!mayFill(url)) {
           later(POLL) // not a page we trust with the password; it may redirect to one
@@ -141,7 +142,7 @@ class WebSignInPlugin(private val activity: Activity) : Plugin(activity) {
             if (done) return
             if (args.finalUrl.isNotEmpty() && url.startsWith(args.finalUrl)) return finish(jar(args.finalUrl))
             if (!early && args.clicks.isNotEmpty()) view.evaluateJavascript(args.clicks, null)
-            if (fill.isNotEmpty() && !donePass && !off && !timer) later(SETTLE)
+            if (fill.isNotEmpty() && !donePass && !(args.userOnly && doneUser) && !off && !timer) later(SETTLE)
           }
         }
         loadUrl(args.url)

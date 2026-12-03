@@ -24,7 +24,8 @@ def session_json(s: ClusterSession) -> dict:
     return {"id": s.cfg.id, "state": s.state.value, "detail": s.detail, "connected": s.connected,
             "node": a.node if a else "", "job": a.job_id if a else "", "owned": a.owned if a else False,
             "pick_node": s.pick_node, "reconnecting": s.waiting,
-            "wrong_password": s.wrong_password and s.state == State.ERROR}
+            "wrong_password": s.wrong_password and s.state == State.ERROR,
+            "needs_password": s.needs_password and s.state == State.ERROR}
 
 
 CONNECTED: list[Callable[[str], None]] = []  # run (on a thread of their own) when a cluster connects
@@ -94,7 +95,7 @@ class Hub:
         self.save_clusters()
 
     def save_clusters(self) -> None:
-        config.save_chosen(self.clusters)
+        config.save_chosen(self.clusters, config.CONFIG_FILE)  # the file as it is now: a test points it elsewhere
 
     def session(self, cluster: str) -> ClusterSession:
         if self.blocked:
@@ -158,8 +159,9 @@ class Hub:
     def lost(self, s: ClusterSession) -> None:
         """Its connection dropped: connect again by itself once the network is back (reconnect.py)."""
         from . import reconnect
-        from .methods.clusters import _blocker, _logins
-        if reconnect.start(s, _logins, _blocker):
+        from .methods.clusters import _blocker
+        from .methods.logins import for_connect
+        if reconnect.start(s, for_connect, _blocker):
             self.log(s, "Connection lost; HPC Hub connects again by itself once the network is back")
 
     def come_back(self) -> None:
@@ -181,6 +183,15 @@ class Hub:
 
     def ask(self, s: ClusterSession, prompt: str) -> str | None:
         return self.question("ask", {"cluster": s.cfg.id, "name": s.cfg.name, "prompt": prompt})
+
+    def password(self, s: ClusterSession, kind: str, username: str, ask: bool = True) -> str | None:
+        """A password the sign-in wants and wasn't given (Remember password off): see logins.password_for."""
+        from .methods.logins import password_for
+        return password_for(s.cfg, kind, username, ask)
+
+    def password_refused(self, s: ClusterSession, kind: str) -> None:
+        from .methods.logins import password_refused
+        password_refused(s.cfg, kind)
 
     def code(self, s: ClusterSession, prompt: str, note: str = "", auto: bool = True) -> str | None:
         """A code to type. note: what to tell you (else: the authenticator app's 6 digits); auto: 6 digits send it by
@@ -213,13 +224,14 @@ class Hub:
             if token or err != "in-app":
                 return token, err
         paths.private_window_data()  # its cookies remember you (Duo too), so they are yours alone
+        # no password known (Remember password off, none typed yet): the username only, you type the password there
         fill = {SSO_USER: login.username, SSO_PASS: login.password}
         key = self.askpass.register(fill.get)
         try:
             answer = self.question("web-login", {
                 **data, "login_url": start.login_url, "final_url": start.final_url,
                 "token_cookie": start.token_cookie, "error_cookie": start.error_cookie,
-                "fill": {"socket": self.askpass.address, "token": key} if login.password else None})
+                "fill": {"socket": self.askpass.address, "token": key} if login.username or login.password else None})
         finally:
             self.askpass.unregister(key)
         try:

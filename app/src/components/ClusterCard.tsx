@@ -125,7 +125,7 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
               ? t(s.reconnecting ? 'clusters.card.droppedReconnecting' : 'clusters.card.droppedDetail',
                 { detail: s.detail ?? '' })
               : s.detail}</span>
-            {s.state === 'Error' && s.detail && !dropped(s) && <ReportLink className="ml-auto" error={`${c.name}: ${s.detail}`}
+            {s.state === 'Error' && s.detail && !s.needs_password && !dropped(s) && <ReportLink className="ml-auto" error={`${c.name}: ${s.detail}`}
               cluster={c.id} />}
           </div>
         )}

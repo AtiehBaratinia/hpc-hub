@@ -40,6 +40,10 @@ class Listener(Protocol):
                   profile: str = "", title: str = "", note: str = "") -> tuple[str, str]: ...  # profile: "" or CHOICE
     def pick_browser(self, session: "ClusterSession") -> str: ...  # "" = app window, see vpn.browser
     def confirm(self, session: "ClusterSession", title: str, text: str) -> bool: ...  # yes or no
+    # optional: the password of a login that came without one (Remember password off): typed earlier in this run,
+    # else asked now (ask). None: none. password_refused: the one typed was refused (api/methods/logins.py)
+    # def password(self, session, kind: str, username: str, ask: bool) -> str | None: ...
+    # def password_refused(self, session, kind: str) -> None: ...
 
 
 LOST = t("backend.connect.lost")
@@ -71,6 +75,7 @@ class ClusterSession(NodesMixin):
         self.quiet = False  # that try asks nothing: the phone app is out of sight (api/reconnect, api/away)
         self.held = False  # a quiet try needed a new sign-in: it goes on when you open the phone app again
         self.wrong_password = False  # the last sign-in failed because the password was refused
+        self.needs_password = False  # the last sign-in (reconnecting by itself) had no password and asked nobody
 
     @property
     def allocation(self) -> Allocation | None:
@@ -233,10 +238,38 @@ class ClusterSession(NodesMixin):
             self.listener.state_changed(self)
 
     # -- workers -------------------------------------------------------------
+    def _password(self, login: Login, kind: str) -> str:
+        """The login's password, asked for only now that a sign-in wants it: with Remember password off none is
+        saved, and a key login never asks (2026-12-03). Typed once, it stays in memory until HPC Hub quits.
+        Reconnecting by itself asks nobody: without one from earlier it stops, and the card says Reconnect needs
+        your password. Closing the question stops signing in. A cluster that takes keys only gets none ("")."""
+        if login.password or not login.username:
+            return login.password
+        get = getattr(self.listener, "password", None)
+        if not get:
+            return ""
+        typed = get(self, kind, login.username, not self.auto)
+        if typed is None:
+            if self.auto:
+                self.needs_password = True
+            else:
+                self._cancel.set()
+            return ""
+        login.password = typed
+        return typed
+
+    def _refused(self, kind: str) -> None:
+        refused = getattr(self.listener, "password_refused", None)
+        if refused:
+            refused(self, kind)
+
     def _connect(self, ssh_login: Login, vpn_login: Login | None) -> None:
         handler_state = {prompts.PASSWORD: 0, prompts.DUO: 0}
         asked = []
         self.wrong_password = False
+        self.needs_password = False
+        # the VPN's own login, or the cluster's (same_login_as_ssh): which password a VPN prompt is
+        vpn_kind = "vpn" if self.cfg.vpn.enabled and not self.cfg.vpn.same_login_as_ssh else "ssh"
 
         stopped = []  # you closed a question (Stop signing in): ssh asks again, and gets no answer, not a new window
 
@@ -270,9 +303,10 @@ class ClusterSession(NodesMixin):
                     if kind == prompts.PASSWORD and ssh_login.password:
                         self.wrong_password = True
                     return None
-                if not ssh_login.password:
+                password = self._password(ssh_login, "ssh")
+                if not password and not (self.needs_password or self._cancel.is_set()):
                     self._log("The cluster asked for a password: your SSH key is not on it yet")
-                return ssh_login.password or None
+                return password or None
             return asking(self.listener.ask(self, prompt))
 
         if not self.vpn_only and self.cfg.host and ssh_login.username:
@@ -308,7 +342,7 @@ class ClusterSession(NodesMixin):
                         self._log(f"On {net or 'the campus network'}, {self.cfg.host} is reachable directly, "
                                   "skipping VPN")
                 else:
-                    self._bring_up_vpn(vpn_login or ssh_login, token)
+                    self._bring_up_vpn(vpn_login or ssh_login, token, vpn_kind if vpn_login else "ssh")
                     self.vpn_used = True
             if self.vpn_only:
                 self._set(State.CONNECTED, t("backend.connect.vpnOnly"))
@@ -320,7 +354,12 @@ class ClusterSession(NodesMixin):
             self.ssh.start(cancelled=self._cancel.is_set)
             self._log("SSH session ready")
         except (VpnError, SshError, OSError) as e:
-            if self.wrong_password and not self._cancel.is_set():
+            if self.wrong_password:
+                self._refused("ssh")
+            if self.needs_password and not self._cancel.is_set():
+                self._log("Signing in again needs your password, which HPC Hub doesn't keep, so it waits for you")
+                self._fail(t("backend.connect.needsPassword"))
+            elif self.wrong_password and not self._cancel.is_set():
                 self._fail(wrong_password(self.cfg, ssh_login.username))
             else:
                 self._fail(plain(self._no_code_hint(message(e), asked), self.cfg))
@@ -425,7 +464,7 @@ class ClusterSession(NodesMixin):
             self._set(State.DUO, wait)
         return text
 
-    def _bring_up_vpn(self, login: Login, token: str) -> None:
+    def _bring_up_vpn(self, login: Login, token: str, kind: str = "ssh") -> None:
         vpn = self.vpn
         if vpn.is_active():
             self._log("VPN already up")
@@ -444,7 +483,7 @@ class ClusterSession(NodesMixin):
 
         def sign_in(duo: str = "") -> dict[str, str]:
             return vpn.authenticate(
-                login.username, login.password,
+                login.username, lambda: self._password(login, kind),
                 ask=lambda prompt: self.listener.ask(self, prompt),
                 on_duo=lambda: None,
                 cancelled=self._cancel.is_set,
@@ -456,6 +495,8 @@ class ClusterSession(NodesMixin):
             try:
                 auth = sign_in()
             except VpnError:
+                if getattr(vpn, "password_refused", False):
+                    self._refused(kind)
                 if not vpn.sms_sent or self._cancel.is_set():
                     raise
                 # a VPN without a menu fails on "sms" and texts the codes: sign in again with one of them

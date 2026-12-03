@@ -21,11 +21,11 @@ export type RowId = 'theme' | 'clusters' | 'chromeProfiles' | 'linksDefault'
   | 'selectToCopy' | 'selectEverywhere' | 'rightClickPaste' | 'monitorBar' | 'lookUp'
   | 'pairPhone'
   | 'checkUpdates' | 'beta' | 'report' | 'about'
-  | 'menuBar' | 'papers' | 'skills' | 'schedules' | 'paperAgent' | 'export' | 'import' | 'reset'
+  | 'menuBar' | 'rememberPassword' | 'papers' | 'skills' | 'schedules' | 'paperAgent' | 'export' | 'import' | 'reset'
   | 'uninstall'
 
 export type SectionId = 'theme' | 'clusters' | 'links' | 'copyPaste' | 'terminals' | 'chats' | 'phone'
-  | 'updates' | 'help' | 'window' | 'tryEarly' | 'paperAgent' | 'backUp' | 'startOver'
+  | 'updates' | 'help' | 'window' | 'passwords' | 'tryEarly' | 'paperAgent' | 'backUp' | 'startOver'
 
 /** The pages' headings, in order, and the rows under each. */
 export const LAYOUT: { page: PageId; section: SectionId; title: TextKey; rows: RowId[] }[] = [
@@ -39,6 +39,8 @@ export const LAYOUT: { page: PageId; section: SectionId; title: TextKey; rows: R
   { page: 'updates', section: 'updates', title: 'app.settings.updates', rows: ['checkUpdates', 'beta'] },
   { page: 'help', section: 'help', title: 'app.settings.help', rows: ['report', 'about'] },
   { page: 'advanced', section: 'window', title: 'app.settings.window', rows: ['menuBar'] },
+  // off on a new install: some don't feel safe saving it (owner, 2026-12-03); on, as before, saved in the keyring
+  { page: 'advanced', section: 'passwords', title: 'app.settings.passwords', rows: ['rememberPassword'] },
   { page: 'advanced', section: 'tryEarly', title: 'app.settings.tryEarly', rows: ['papers', 'skills', 'schedules'] },
   { page: 'advanced', section: 'paperAgent', title: 'app.settings.papers.title', rows: ['paperAgent'] },
   // the Chrome profile picker: few want it, and it looks at Chrome (owner, 2026-12-02: "it should be in advanced")

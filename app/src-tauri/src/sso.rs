@@ -71,6 +71,8 @@ const STEP_JS: &str = r#"
     guard(); set(pw, p); submit(pw, p); return 'pass';
   }
   if (!pw && user && u && !doneUser) { set(user, u); submit(user, u); return 'user'; }
+  // no password known (Remember password off): the username only, not sent, and you type the password
+  if (pw && !p && user && u && !doneUser) { if (!user.value) set(user, u); return 'user'; }
   return '';
 })(%s, %s, %s, %s);
 "#;
@@ -246,6 +248,11 @@ fn finish(app: &AppHandle, run: &Shared, token: String, error: &str) {
     let _ = app.emit_to("main", "sso-result", done);
 }
 
+/// Something is left to fill in: the password, or with none known (Remember password off) the username only.
+fn fills(r: &Run) -> bool {
+    !r.done_pass && (!r.password.is_empty() || (!r.username.is_empty() && !r.done_user))
+}
+
 fn later(w: &WebviewWindow, run: &Shared, ms: u64) {
     if let Ok(mut r) = run.lock() {
         r.timer = true;
@@ -263,7 +270,7 @@ fn step(w: &WebviewWindow, run: &Shared) {
     let script = {
         let Ok(mut r) = run.lock() else { return };
         r.timer = false;
-        if r.done_pass || r.off || r.finished {
+        if !fills(&r) || r.off || r.finished {
             return;
         }
         if !may_fill(&uri, &r.start) {
@@ -356,7 +363,7 @@ fn loaded(w: &WebviewWindow, run: &Shared, url: &Url) {
         });
         return;
     }
-    let start = !r.password.is_empty() && !r.timer && !r.done_pass;
+    let start = fills(&r) && !r.timer;
     drop(r);
     if start {
         later(w, run, SETTLE);
