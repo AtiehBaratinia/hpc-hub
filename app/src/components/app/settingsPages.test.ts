@@ -79,8 +79,8 @@ describe('Search settings', () => {
   })
 
   it('the box is over the list, and picking a page clears it', () => {
-    expect(src).toContain("<SearchField value={query} onChange={setQuery} placeholder={t('app.settings.search')} />")
-    expect(src).toContain("const go = (p: PageId) => { setQuery(''); setPage(p); rememberPage(p) }")
+    expect(src).toContain("<SearchField value={query} onChange={find} placeholder={t('app.settings.search')} />")
+    expect(src).toContain("const go = (p: PageId) => { toTop(grid.current); setQuery(''); setPage(p); rememberPage(p) }")
   })
 })
 

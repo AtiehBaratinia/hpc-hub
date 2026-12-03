@@ -3,7 +3,7 @@
 // finds rows on every page; Settings opens on the page used last; Disconnect all and quit has a bar of its own along
 // the bottom.
 import { CircleHelp, Contrast, Power, RefreshCw, Server, Settings2, Smartphone, SquareTerminal, type LucideIcon } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { t } from '../../i18n'
 import { call } from '../../rpc'
@@ -32,7 +32,7 @@ import { PairPhoneDialog } from './PairPhoneDialog'
 import { PaperAgentRow } from './PaperAgent'
 import { PhonePage } from './PhonePage'
 import { needsSignIn, setupUrl, university, type SetupStatus } from './setup'
-import { lastPage, LAYOUT, PAGES, rememberPage, search, type Item, type PageId, type RowId } from './settingsPages'
+import { lastPage, LAYOUT, PAGES, rememberPage, search, toTop, type Item, type PageId, type RowId } from './settingsPages'
 import { ThemePicker } from './ThemePicker'
 import { experimentsOf, type Experiments, type Preferences, type Profiles } from './types'
 
@@ -54,6 +54,7 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
   const [setup, setSetup] = useState<SetupStatus | null>(null)
   const [page, setPage] = useState<PageId>(() => lastPage())
   const [query, setQuery] = useState('')
+  const grid = useRef<HTMLDivElement>(null)
   useEffect(() => {
     call<SetupStatus>('setup.status').then(setSetup).catch(() => {})
     call<Preferences>('preferences.get').then(setPrefs).catch((e: Error) => toast(t('app.settings.couldNotLoad', { error: e.message })))
@@ -75,7 +76,9 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
       setMenuBar(!!p.menu_bar)
     }).catch((e: Error) => toast(t('app.settings.couldNotSave', { error: e.message })))
   }
-  const go = (p: PageId) => { setQuery(''); setPage(p); rememberPage(p) }
+  // to the top first, while the old page is still there to scroll (see toTop)
+  const go = (p: PageId) => { toTop(grid.current); setQuery(''); setPage(p); rememberPage(p) }
+  const find = (q: string) => { if (!!q.trim() !== !!query.trim()) toTop(grid.current); setQuery(q) }
 
   const body = () => {
     if (!prefs || !found) return <div className="grid h-40 place-items-center"><Spinner size={24} /></div>
@@ -193,12 +196,12 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
         <EButton small kind="quiet" icon={Power} onClick={onDisconnectAndQuit}
           className="border border-bad text-bad">{t('app.settings.disconnectQuit')}</EButton>
       </div>}>
-      <div className="grid min-h-[470px] min-[700px]:grid-cols-[200px_minmax(0,1fr)]">
+      <div ref={grid} className="grid min-h-[470px] min-[700px]:grid-cols-[200px_minmax(0,1fr)]">
         <nav aria-label={t('app.settings.title')} className="flex flex-col gap-0.5 self-start p-2
           max-[700px]:flex-row max-[700px]:flex-wrap max-[700px]:border-b max-[700px]:border-line
           min-[700px]:sticky min-[700px]:top-0">
           <div className="mb-1.5 max-[700px]:w-full">
-            <SearchField value={query} onChange={setQuery} placeholder={t('app.settings.search')} />
+            <SearchField value={query} onChange={find} placeholder={t('app.settings.search')} />
           </div>
           {PAGES.map((p) => {
             const Icon = ICONS[p.id]

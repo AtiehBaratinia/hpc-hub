@@ -79,3 +79,11 @@ export function lastPage(store: Store | null = local()): PageId {
 export function rememberPage(page: PageId, store: Store | null = local()): void {
   try { store?.setItem(KEY, page) } catch { /* blocked: it opens on General next time */ }
 }
+
+/** Back to the top of the dialog's scrolling area, before a page or a search replaces what is in it. Leaving it to
+ *  the browser (the area grows shorter and the scroll is clipped) is not enough: Linux's window kept drawing the old
+ *  scroll, so a short page (Help, after scrolling down Advanced) showed as blank with half the list missing (owner,
+ *  2026-12-03). */
+export function toTop(inside: { parentElement: { scrollTop: number } | null } | null): void {
+  if (inside?.parentElement) inside.parentElement.scrollTop = 0
+}
