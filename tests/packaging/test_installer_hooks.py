@@ -29,7 +29,7 @@ def test_the_installer_runs_the_hook_before_copying():
 
 def test_it_stops_the_backend_and_openconnect_from_the_install_folder_only():
     text = macro("NSIS_HOOK_PREINSTALL")
-    assert "'hpc-hub-backend.exe', 'openconnect.exe'" in text
+    assert "'hpc-hub-backend.exe', 'openconnect.exe', 'hpc-hub-vpn-tunnel.exe'" in text
     assert "ExecutablePath.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase)" in text
     assert "Stop-Process -Id $$x.ProcessId -Force" in text and "Wait-Process" in text
     # a 32-bit installer can't read a 64-bit process's path with Get-Process: Win32_Process gives it
@@ -50,3 +50,14 @@ def test_after_installing_windows_refreshes_its_icon_cache():
     assert "shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)" in text  # SHCNE_ASSOCCHANGED
     assert '"$SYSDIR\\ie4uinit.exe" -show' in text
     assert text.count("Push $0") == 1 and text.count("Pop $0") == 2
+
+
+def test_every_program_hpc_hub_leaves_running_is_stopped_before_an_update():
+    """2026-12-03, Windows 11: the installer couldn't write ...\\vpn\\hpc-hub-vpn-tunnel.exe (HPC Hub's own VPN keeps
+    running when HPC Hub closes), and the half-done update left the old backend: "No method workspace.read". The
+    names come from the code that starts them, so a new one can't be missed."""
+    from hpc_hub.connect import vpn_local
+    text = macro("NSIS_HOOK_PREINSTALL")
+    for name in ("hpc-hub-backend.exe", "openconnect.exe", "hpc-hub-vpn-tunnel.exe"):
+        assert f"'{name}'" in text, name
+    assert vpn_local.TUNNEL in ("hpc-hub-vpn-tunnel", "hpc-hub-vpn-tunnel.exe")  # the name it runs as

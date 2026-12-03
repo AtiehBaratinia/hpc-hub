@@ -7,10 +7,14 @@
 ; quick fix then wouldn't install, "a file it shouldn't: fix.json"). Only programs whose file is in $INSTDIR are
 ; stopped (another copy of HPC Hub elsewhere is left alone); the folder goes through the environment, so a quote in
 ; it can't change the command. Win32_Process gives every process's path to a 32-bit installer too.
+; HPC Hub's own VPN (hpc-hub-vpn-tunnel.exe, beside its openconnect.exe) stays up when HPC Hub closes, so an update
+; met it running: "Error opening file for writing: ...\vpn\hpc-hub-vpn-tunnel.exe", and the half-done update left
+; the old backend under the new window (2026-12-03: "No method workspace.read"). It is stopped too; it ends without
+; signing out, so the next Connect takes up the same VPN sign-in.
 !macro NSIS_HOOK_PREINSTALL
   Push $0
   System::Call 'Kernel32::SetEnvironmentVariable(t "HPCHUB_INSTDIR", t "$INSTDIR")i.r0'
-  nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$d = [IO.Path]::GetFullPath($$env:HPCHUB_INSTDIR).TrimEnd('\') + '\'; $$p = @(Get-CimInstance Win32_Process | Where-Object { @('hpc-hub-backend.exe', 'openconnect.exe') -contains $$_.Name -and $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase) }); foreach ($$x in $$p) { Stop-Process -Id $$x.ProcessId -Force -ErrorAction SilentlyContinue }; if ($$p) { Wait-Process -Id $$p.ProcessId -Timeout 15 -ErrorAction SilentlyContinue }"`
+  nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$d = [IO.Path]::GetFullPath($$env:HPCHUB_INSTDIR).TrimEnd('\') + '\'; $$p = @(Get-CimInstance Win32_Process | Where-Object { @('hpc-hub-backend.exe', 'openconnect.exe', 'hpc-hub-vpn-tunnel.exe') -contains $$_.Name -and $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase) }); foreach ($$x in $$p) { Stop-Process -Id $$x.ProcessId -Force -ErrorAction SilentlyContinue }; if ($$p) { Wait-Process -Id $$p.ProcessId -Timeout 15 -ErrorAction SilentlyContinue }"`
   Pop $0
   Pop $0
 !macroend
