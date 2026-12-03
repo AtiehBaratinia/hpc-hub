@@ -7,6 +7,7 @@ import json
 import platform
 import socket
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -28,6 +29,8 @@ SHOT_PREFIX = "data:image/png;base64,"
 SHOT_BYTES = 2_500_000  # decoded
 LOG_LINES = 120  # of the cluster the error is about
 OTHER_LOG_LINES = 30  # of each cluster, for an error that is about none
+UPDATE_LOG = "hpc-hub-update.log"  # Windows: what the installer found running (app/src-tauri/windows/hooks.nsh)
+UPDATE_LOG_LINES = 10
 KNOWN_SECONDS = 60  # the keyring is read once a minute at most, not on every key typed in the note
 
 _known: tuple[float, scrub.Known] | None = None
@@ -165,8 +168,21 @@ def _cluster_logs(cluster: str) -> list[str]:
     return out
 
 
+def _install() -> str:
+    """Which version the backend program itself is, beside the window's, and on Windows what the last update's
+    installer found running. 2026-12-03: four updates in a row left a tester's old backend under the new window,
+    and her reports showed only the window's version."""
+    out = [f"Window {quickfix.app_version()}, backend program {quickfix.built_as() or 'from source'}"]
+    try:
+        tail = (Path(tempfile.gettempdir()) / UPDATE_LOG).read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, ValueError):
+        tail = []
+    out += tail[-UPDATE_LOG_LINES:]
+    return "Install\n" + "\n".join(out)
+
+
 def _log(cluster: str, lines: list[str]) -> str:
-    parts = []
+    parts = [_install()]
     failed = recent.failed()[-15:]
     if failed:
         parts.append("Recent errors\n" + "\n".join(

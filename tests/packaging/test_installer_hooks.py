@@ -27,13 +27,37 @@ def test_the_installer_runs_the_hook_before_copying():
     assert text.count("Push $0") == 1 and text.count("Pop $0") == 2  # nsExec's answer, then $0 as it was
 
 
-def test_it_stops_the_backend_and_openconnect_from_the_install_folder_only():
+def command() -> str:
     text = macro("NSIS_HOOK_PREINSTALL")
-    assert "'hpc-hub-backend.exe', 'openconnect.exe', 'hpc-hub-vpn-tunnel.exe'" in text
-    assert "ExecutablePath.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase)" in text
-    assert "Stop-Process -Id $$x.ProcessId -Force" in text and "Wait-Process" in text
-    # a 32-bit installer can't read a 64-bit process's path with Get-Process: Win32_Process gives it
-    assert "Get-CimInstance Win32_Process" in text and "Get-Process" not in text
+    line = text[text.index("nsExec::Exec"):]
+    return line[:line.index("\n")]
+
+
+def test_it_stops_every_program_from_the_install_folder_only():
+    """2026-12-03: a list of names kept missing one, and the same tester's updates kept leaving the old backend. Every
+    program whose file is in the folder is stopped, whatever its name, again until none is left. Tried in the Windows
+    11 VM with a folder named O'Hub inst: a program there with a new name was stopped in under 2 s and its file could
+    be replaced; the same program outside the folder kept running."""
+    text = command()
+    assert "Get-CimInstance Win32_Process" in text and "Get-Process" not in text  # a 32-bit installer sees 64-bit paths
+    assert "$$_.ExecutablePath.StartsWith($$d,[StringComparison]::OrdinalIgnoreCase)" in text
+    assert "$$_.ProcessId -ne $$PID" in text  # never itself
+    assert ".Name -eq" not in text and "-contains $$_.Name" not in text  # no list of names
+    assert "for($$i=0;$$p -and $$i -lt 40;$$i++)" in text and "Stop-Process -Id $$_.ProcessId -Force" in text
+
+
+def test_it_writes_what_it_found_where_a_report_reads_it():
+    from hpc_hub.api.methods import report
+    text = command()
+    assert "Join-Path $$env:TEMP 'hpc-hub-update.log'" in text
+    assert report.UPDATE_LOG == "hpc-hub-update.log"
+
+
+def test_the_command_fits_in_an_nsis_string():
+    """NSIS's standard build cuts strings at 1024 characters: a longer command would run cut short."""
+    expanded = command().replace("$$", "$").replace("$SYSDIR", "C:\\Windows\\System32")
+    assert len(expanded) < 1000
+    assert '"' not in expanded.split('-Command "', 1)[1].rstrip('"`')  # one quoted argument for PowerShell
 
 
 def test_the_folder_goes_through_the_environment_never_the_command():
@@ -50,14 +74,3 @@ def test_after_installing_windows_refreshes_its_icon_cache():
     assert "shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)" in text  # SHCNE_ASSOCCHANGED
     assert '"$SYSDIR\\ie4uinit.exe" -show' in text
     assert text.count("Push $0") == 1 and text.count("Pop $0") == 2
-
-
-def test_every_program_hpc_hub_leaves_running_is_stopped_before_an_update():
-    """2026-12-03, Windows 11: the installer couldn't write ...\\vpn\\hpc-hub-vpn-tunnel.exe (HPC Hub's own VPN keeps
-    running when HPC Hub closes), and the half-done update left the old backend: "No method workspace.read". The
-    names come from the code that starts them, so a new one can't be missed."""
-    from hpc_hub.connect import vpn_local
-    text = macro("NSIS_HOOK_PREINSTALL")
-    for name in ("hpc-hub-backend.exe", "openconnect.exe", "hpc-hub-vpn-tunnel.exe"):
-        assert f"'{name}'" in text, name
-    assert vpn_local.TUNNEL in ("hpc-hub-vpn-tunnel", "hpc-hub-vpn-tunnel.exe")  # the name it runs as

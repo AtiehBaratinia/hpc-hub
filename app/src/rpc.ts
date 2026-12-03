@@ -3,12 +3,13 @@ import { listen } from '@tauri-apps/api/event'
 
 import { fromWire, isWire } from './i18n'
 import { inTauri } from './components/app/platform'
+import { missingMethod } from './components/app/unfinishedUpdate'
 import { noteFailure } from './components/report/recent'
 import { Parts, type Part } from './rpcParts'
 
 
 type Waiting = { resolve: (v: unknown) => void; reject: (e: Error) => void; method: string }
-type Message = { id?: number | null; result?: unknown; error?: { message: string
+type Message = { id?: number | null; result?: unknown; error?: { code?: number; message: string
   data?: { ref?: number; kind?: string; details?: Record<string, unknown> } };
   method?: string; params?: { name: string; data: unknown } & Partial<Part> }
 
@@ -41,6 +42,7 @@ function receive(line: string) {
     waiting.delete(m.id)
     if (m.error) {
       noteFailure(w.method, m.error.message, m.error.data?.ref)  // a bug report about it sends its traceback
+      if (m.error.code === -32601) missingMethod(w.method)  // an older backend than this window: unfinishedUpdate.ts
       w.reject(failure(m.error.message, m.error.data?.kind, m.error.data?.details))
     } else w.resolve(m.result)
   }

@@ -213,7 +213,11 @@
       "notInstalled": "The update didn't install: {error}.",
       "notInstalledRestarts": "The update didn't install: {error}. HPC Hub restarts in a few seconds.",
       "noAnswer": "no answer from GitHub",
-      "unfinished": "The update didn't finish. Part of HPC Hub is still on {version}. Quit the app and run the installer again.",
+      "unfinished": "The update didn't finish. Part of HPC Hub is still on {version}. Install again puts it right.",
+      "unfinishedOlder": "The update didn't finish. Part of HPC Hub is still an older version. Install again puts it right.",
+      "again": "Install again",
+      "againNotes": "Installs this version again. The last update didn't finish, so part of HPC Hub is still older. Your work on the cluster keeps running.",
+      "againNone": "Couldn't find this version to install again. Download it from the releases page.",
       "restarted": "HPC Hub's window stopped and was loaded again. Your clusters, jobs and terminals kept running."
     },
     "backupFile": {

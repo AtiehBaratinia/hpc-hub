@@ -9,12 +9,17 @@
 ; it can't change the command. Win32_Process gives every process's path to a 32-bit installer too.
 ; HPC Hub's own VPN (hpc-hub-vpn-tunnel.exe, beside its openconnect.exe) stays up when HPC Hub closes, so an update
 ; met it running: "Error opening file for writing: ...\vpn\hpc-hub-vpn-tunnel.exe", and the half-done update left
-; the old backend under the new window (2026-12-03: "No method workspace.read"). It is stopped too; it ends without
-; signing out, so the next Connect takes up the same VPN sign-in.
+; the old backend under the new window (2026-12-03: "No method workspace.read"). It ends without signing out, so the
+; next Connect takes up the same VPN sign-in.
+; A list of names kept missing one (the same tester's next updates still left the old backend), so every program whose
+; file is in $INSTDIR is stopped, whatever its name, and stopped again until none is left (up to 20 s: one that was
+; just ending, or started again meanwhile). What ran there and what still runs goes to %TEMP%\hpc-hub-update.log,
+; which a problem report includes (hpc_hub/api/methods/report.py). The command stays under NSIS's 1024-character
+; string limit (tests/packaging/test_installer_hooks.py).
 !macro NSIS_HOOK_PREINSTALL
   Push $0
   System::Call 'Kernel32::SetEnvironmentVariable(t "HPCHUB_INSTDIR", t "$INSTDIR")i.r0'
-  nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$d = [IO.Path]::GetFullPath($$env:HPCHUB_INSTDIR).TrimEnd('\') + '\'; $$p = @(Get-CimInstance Win32_Process | Where-Object { @('hpc-hub-backend.exe', 'openconnect.exe', 'hpc-hub-vpn-tunnel.exe') -contains $$_.Name -and $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$d, [StringComparison]::OrdinalIgnoreCase) }); foreach ($$x in $$p) { Stop-Process -Id $$x.ProcessId -Force -ErrorAction SilentlyContinue }; if ($$p) { Wait-Process -Id $$p.ProcessId -Timeout 15 -ErrorAction SilentlyContinue }"`
+  nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$d=[IO.Path]::GetFullPath($$env:HPCHUB_INSTDIR).TrimEnd('\')+'\';$$l=Join-Path $$env:TEMP 'hpc-hub-update.log';$$m={@(Get-CimInstance Win32_Process|?{$$_.ExecutablePath -and $$_.ProcessId -ne $$PID -and $$_.ExecutablePath.StartsWith($$d,[StringComparison]::OrdinalIgnoreCase)})};$$n={($$args[0]|%{$$_.Name+' '+$$_.ProcessId})-join ', '};$$p=&$$m;Set-Content $$l -Encoding UTF8 ((Get-Date -f s)+' into '+$$d+' running: '+(&$$n $$p));for($$i=0;$$p -and $$i -lt 40;$$i++){$$p|%{Stop-Process -Id $$_.ProcessId -Force -EA 0};sleep -m 500;$$p=&$$m};Add-Content $$l -Encoding UTF8 ((Get-Date -f s)+' still running: '+(&$$n $$p))"`
   Pop $0
   Pop $0
 !macroend

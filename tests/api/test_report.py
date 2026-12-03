@@ -66,6 +66,28 @@ def test_a_user_report_has_no_error_and_long_fields_are_cut(made_up):
         report.preview(kind="nope")
 
 
+def test_a_report_says_which_version_the_backend_program_is_and_what_the_installer_found(made_up, monkeypatch,
+                                                                                         tmp_path):
+    """2026-12-03: four updates in a row left a Windows tester's old backend under the new window, and her reports
+    showed only the window's version. Now they show both, and the installer's own note (windows/hooks.nsh)."""
+    monkeypatch.setenv("HPC_HUB_APP_VERSION", "0.2.9-beta.81")
+    monkeypatch.setattr(report.quickfix, "built_as", lambda: "0.2.6")
+    monkeypatch.setattr(report.tempfile, "gettempdir", lambda: str(tmp_path))
+    (tmp_path / report.UPDATE_LOG).write_text(
+        "\ufeff2026-12-03T12:25:51 into C:\\Users\\jdoe\\AppData\\Local\\HPC Hub\\ running: hpc-hub-backend.exe 5004\n"
+        "2026-12-03T12:25:52 still running: \n", encoding="utf-8")
+    log = report.preview(kind="user")["log"]
+    assert log.startswith("Install\nWindow 0.2.9-beta.81, backend program 0.2.6\n")
+    assert "running: hpc-hub-backend.exe 5004" in log and "still running:" in log
+    assert "jdoe" not in log  # the folder's user name is scrubbed like the rest
+
+
+def test_without_an_installer_note_a_report_still_says_both_versions(made_up, monkeypatch, tmp_path):
+    monkeypatch.setattr(report.tempfile, "gettempdir", lambda: str(tmp_path))
+    monkeypatch.setattr(report.quickfix, "built_as", lambda: "")
+    assert "backend program from source" in report.preview(kind="user")["log"]
+
+
 class StandIn:
     """The report server, on this computer: answers what each test sets, keeps what it was sent."""
 

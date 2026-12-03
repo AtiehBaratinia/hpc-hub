@@ -10,8 +10,8 @@ import { EDialog } from '../e/EDialog'
 import { MainButton } from '../e/MainButton'
 import { useToast } from '../useToast'
 import { openLink } from './openLink'
-import { unfinishedUpdate } from './unfinishedUpdate'
-import { installUpdate, RELEASES, setOpener, startUpdateChecks, useUpdateState } from './updates'
+import { onUnfinished, unfinishedUpdate } from './unfinishedUpdate'
+import { installUpdate, reinstall, RELEASES, setOpener, startUpdateChecks, useUpdateState } from './updates'
 import { restartNote } from './windowRestart'
 
 const mb = (n: number) => t('app.update.mb', { n: Math.round(n / 1_000_000) })
@@ -58,10 +58,12 @@ export function UpdateChecker() {
     startUpdateChecks((version) => toast(t('app.update.readyToast', { version }),
       { action: { label: t('app.update.update'), run: () => setOpen(true) } }))
     void restartNote().then((note) => { if (note) toast(note, { stay: true }) })  // the window came back from a crash
-    void unfinishedUpdate().then((note) => {  // an update that left an older backend in place
-      if (note) toast(note, { kind: 'error', action: { label: t('app.update.download'), run: () => { void openLink(RELEASES) } } })
-    })
-    return () => setOpener(null)
+    // an update that left an older backend in place: said once, from app.version or a method it doesn't have yet;
+    // Install again puts this version in again from here (no download page, which offers the release, not the beta)
+    const off = onUnfinished((note) => toast(note, { kind: 'error',
+      action: { label: t('app.update.again'), run: () => { void reinstall() } } }))
+    void unfinishedUpdate()
+    return () => { setOpener(null); off() }
   }, [toast])
   return open ? <UpdateDialog onClose={() => setOpen(false)} /> : null
 }

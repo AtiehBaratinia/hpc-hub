@@ -11,6 +11,7 @@ import { t } from '../../i18n'
 import { call } from '../../rpc'
 import { inTauri } from './platform'
 import { quietChecks, SHOWN_EVERY_MS } from './quietChecks'
+import { unfinished } from './unfinishedUpdate'
 import { gone, newer, takesOver } from './versions'
 
 export type UpdateState =
@@ -72,7 +73,7 @@ export async function checkUpdates(): Promise<UpdateState> {
     const demo = demoVersion()
     if (demo) found = demoUpdate(demo)
     else if (!inTauri) found = null
-    else found = await newest()
+    else found = await newest() ?? (unfinished() ? await again() : null)  // never "newest" over an old backend
     set(found ? { kind: 'available', version: found.version, notes: found.body ?? '' } : { kind: 'none' })
   } catch (e) {
     set({ kind: 'error', text: t('app.update.couldNotCheck', { error: message(e) }) })
@@ -95,6 +96,33 @@ async function newest(): Promise<Found | null> {
   const pick = !ahead ? normal : !normal ? ahead : newer(ahead.version, normal.version) ? ahead : normal
   for (const other of [normal, ahead]) if (other && other !== pick) void other.close().catch(() => {})
   return (pick as unknown as Found | null) ?? fix
+}
+
+/** This very version again, to install over itself: an update that didn't finish left an older backend
+ * (unfinishedUpdate.ts). The beta's file first with Beta updates on, then the release's; whichever is this version (or
+ * newer) is the one. */
+async function again(): Promise<Found | null> {
+  const { Update } = await import('@tauri-apps/plugin-updater')
+  const m = await invoke<ConstructorParameters<typeof Update>[0] | null>('check_reinstall', { beta: await betaOn() })
+  if (!m) return null
+  const u = new Update(m) as unknown as Found
+  u.body = t('app.update.againNotes')  // its own notes are for people coming from an older version
+  return u
+}
+
+/** Install again (the note that the update didn't finish): this version over itself, in the update window. */
+export async function reinstall(): Promise<void> {
+  if (state.kind === 'downloading' || state.kind === 'installing') { openUpdateDialog(); return }
+  set({ kind: 'checking' })
+  openUpdateDialog()
+  try {
+    const f = await newest() ?? await again()  // a newer one, if there is one, fixes it too
+    if (!f) { set({ kind: 'error', text: t('app.update.againNone') }); return }
+    setFound(f)
+    await installUpdate()
+  } catch (e) {
+    set({ kind: 'error', text: t('app.update.couldNotCheck', { error: message(e) }) })
+  }
 }
 
 type QuickFixState = { version: string; running: number | null; offered: { number: number; notes: string } | null }

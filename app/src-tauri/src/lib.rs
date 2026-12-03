@@ -32,15 +32,46 @@ async fn check_beta_update(webview: tauri::Webview) -> Result<Option<serde_json:
     let url = tauri::Url::parse(BETA_UPDATES).map_err(|e| e.to_string())?;
     let updater = webview.updater_builder().endpoints(vec![url]).map_err(|e| e.to_string())?
         .build().map_err(|e| e.to_string())?;
-    let Some(update) = updater.check().await.map_err(|e| e.to_string())? else { return Ok(None) };
-    let found = serde_json::json!({
+    let update = updater.check().await.map_err(|e| e.to_string())?;
+    Ok(update.map(|u| offer(&webview, u)))
+}
+
+/// Install again: this very version (or a newer one) over itself, when an update didn't finish and left an older
+/// backend next to this window (app/src/components/app/unfinishedUpdate.ts). The plugin's own check offers only a
+/// newer version, so this one also takes the same one. With Beta updates on the beta's file first, then the
+/// release's; the first that has this version or a newer one.
+#[tauri::command]
+async fn check_reinstall(webview: tauri::Webview, beta: bool) -> Result<Option<serde_json::Value>, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let mut files = vec![];
+    if beta {
+        files.push(Some(tauri::Url::parse(BETA_UPDATES).map_err(|e| e.to_string())?));
+    }
+    files.push(None); // the release's file, from tauri.conf.json
+    let mut last = Ok(None);
+    for file in files {
+        let mut builder = webview.updater_builder().version_comparator(|current, remote| remote.version >= current);
+        if let Some(url) = file {
+            builder = builder.endpoints(vec![url]).map_err(|e| e.to_string())?;
+        }
+        let updater = builder.build().map_err(|e| e.to_string())?;
+        match updater.check().await {
+            Ok(Some(u)) => return Ok(Some(offer(&webview, u))),
+            Ok(None) => last = Ok(None),
+            Err(e) => last = Err(e.to_string()),
+        }
+    }
+    last
+}
+
+/// An update, as the window's Update class takes it: kept in the resources table, the window gets its rid.
+fn offer(webview: &tauri::Webview, update: tauri_plugin_updater::Update) -> serde_json::Value {
+    let mut found = serde_json::json!({
         "currentVersion": update.current_version, "version": update.version, "date": null,
         "body": update.body, "rawJson": update.raw_json,
     });
-    let rid = webview.resources_table().add(update);
-    let mut found = found;
-    found["rid"] = rid.into();
-    Ok(Some(found))
+    found["rid"] = webview.resources_table().add(update).into();
+    found
 }
 
 /// HPC Hub's window, back in front: not minimized, shown, focused. Opening HPC Hub again while it runs does this
@@ -93,6 +124,7 @@ pub fn run() {
             links::open_url,
             update_ready,
             check_beta_update,
+            check_reinstall,
             quickfix::quick_fix_started,
             window_crash::window_restarted
         ])
