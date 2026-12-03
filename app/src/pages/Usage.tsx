@@ -16,7 +16,7 @@ import { StorageTab } from '../components/usage/StorageTab'
 import { busiest } from '../components/usage/summary'
 import { SuTab } from '../components/usage/SuTab'
 import { useRemote } from '../components/usage/useRemote'
-import type { View } from '../components/usage/view'
+import { viewOf, type View } from '../components/usage/view'
 import { t } from '../i18n'
 import { useGo, usePageParams } from '../nav'
 import type { Account, Guide, Partition, People, Storage } from '../types/usage'
@@ -33,7 +33,7 @@ export function Usage() {
   const { all, setAll } = useAllClusters()
   const params = usePageParams()
   const go = useGo()
-  const [tab, setTab] = useState<View>('overview')
+  const [tab, setTab] = useState<View>(() => viewOf(params.tab))  // a tab asked for: the chat's Limits button
   const [days, setDays] = useState<string>('30')
   const [pick, setPick] = useState('')
   const [tick, setTick] = useState(0)

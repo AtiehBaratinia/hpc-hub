@@ -5,7 +5,7 @@
 // shows only on hover, the Model and Effort lists as panels from the bottom, Stop beside Send. The phone has no
 // terminal (2026-12-01 owner: "the terminal is very hard to use"), so nothing there leads into one: a menu of the
 // agent's own is closed with Esc, and a / command that opens one is left for the computer.
-import { ArrowDown, Brain, Check, ChevronDown, Copy, FileText, ListTodo, Pencil, Search, Square, SquareTerminal, Wrench } from 'lucide-react'
+import { ArrowDown, Brain, Check, ChevronDown, Copy, FileText, Gauge, ListTodo, Pencil, Search, Square, SquareTerminal, Wrench } from 'lucide-react'
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { t, tx } from '../../i18n'
@@ -13,6 +13,7 @@ import { useGo } from '../../nav'
 import { copyText } from '../app/clipboard'
 import { ContextMenu, type MenuItem } from '../files/ContextMenu'
 import { chatMenu } from './chatMenu'
+import { openLimits } from './limits'
 import { chromeProfilesListed, getProfiles, openLink, pickProfile } from '../app/openLink'
 import { MarkdownView } from '../markdown/MarkdownView'
 import { splitHits } from '../reader/hits'
@@ -513,6 +514,14 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
           ))}
         </div>
         </>
+  // what one job can ask for on this cluster: Usage › Limits, a page change like the sidebar's (not a window)
+  const limits = tab.cluster && (
+    <button type="button" onClick={() => openLimits(go, tab.cluster)} title={t('terminals.chat.view.limitsTip')}
+      className={`flex shrink-0 items-center gap-1.5 rounded-lg border border-line-strong px-2.5 text-sm text-dim
+        hover:bg-hover hover:text-text ${phone ? 'h-9 whitespace-nowrap active:bg-pressed' : 'h-8'}`}>
+      <Gauge size={14} aria-hidden />{t('terminals.chat.view.limits')}
+    </button>
+  )
   const small = phone ? 'h-10 px-3.5 text-sm active:bg-pressed' : 'h-8 px-3 text-sm'  // a button in a card
 
   return (
@@ -528,14 +537,16 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
         <div className="flex h-12 shrink-0 items-center gap-2 border-b border-line pl-3">
           {toggle}
           {controls
-            ? <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pr-3 [scrollbar-width:none]">{controls}</div>
-            : <div className="min-w-0 flex-1 pr-3">{title}</div>}
+            ? <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto pr-3 [scrollbar-width:none]">{controls}{limits}</div>
+            : <><div className={`min-w-0 flex-1${limits ? '' : ' pr-3'}`}>{title}</div>
+              {limits && <div className="shrink-0 pr-3">{limits}</div>}</>}
         </div>
       ) : (
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-4 py-2">
         {toggle}
         {title}
         <span className="flex-1" />
+        {limits}
         {controls}
       </div>
       )}

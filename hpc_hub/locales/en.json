@@ -2733,6 +2733,8 @@
         "effort": "Effort",
         "sends": "Sends {command} to {who}.",
         "permissionMode": "Permission mode",
+        "limits": "Limits",
+        "limitsTip": "The most one job can ask for on each queue of this cluster, and its priorities (opens Usage)",
         "stillStarting": "{who} is still starting",
         "unknownPhone": "Open this older chat in HPC Hub on your computer. New or resumed chats appear here.",
         "unknown": "Open this older chat in the terminal. New or resumed chats appear here.",
