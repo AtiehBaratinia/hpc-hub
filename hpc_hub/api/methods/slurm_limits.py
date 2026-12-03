@@ -81,14 +81,27 @@ def _only(partition: str, choices: list[str], yours: list[str]) -> str:
 
 
 @method("clusters.limits")
-def guide_for(cluster: str) -> dict:
+def guide_for(cluster: str, saved: bool = False) -> dict:
     """What each queue lets one job ask for, read from Slurm now (see guide.guide), with what an hour costs on it.
-    Also keeps what it read for the job dialogs. known is false when Slurm answered nothing."""
+    Also keeps what it read for the job dialogs. known is false when Slurm answered nothing. saved: what was read last
+    time instead, from this computer, at once and without the cluster (the Limits tab shows it while it reads anew;
+    2026-12-03, the owner: "knowing limit is very slow")."""
+    if saved:
+        s = hub().session(cluster)
+        got = limits.cached(s.cfg.id)
+        return _answer(s, got) | {"saved": True} if got and got.partitions else {**NONE, "saved": True}
     s = hub().connected(cluster)
     got = limits.fetch(s.ssh, s.cfg.id)
     if not got.partitions:
-        return {"known": False, "queues": [], "qos": [], "others": 0}
+        return dict(NONE)
     s.limits = got
+    return _answer(s, got)
+
+
+NONE = {"known": False, "queues": [], "qos": [], "others": 0, "accounts": []}
+
+
+def _answer(s, got: limits.Limits) -> dict:
     out = guide.guide(got)
     for q in out["queues"]:
         q["billing"] = _billing(s.cfg, got.billing_for(q["name"]), q["name"])

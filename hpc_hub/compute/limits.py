@@ -10,13 +10,35 @@ from ..core.text import t
 from . import gpus
 from .job_text import duration_parts, joined
 
-FETCH = ("sinfo -h -o '%P|%l|%c|%m'; echo @QOS; "
-         "sacctmgr -nP show qos format=name,maxwall,maxtres,maxtrespu,usagefactor 2>/dev/null; "
-         "echo @ASSOC; sacctmgr -nP show assoc user=\"$USER\" format=account,qos,defaultqos 2>/dev/null; "
-         "echo @USER; sacctmgr -nP show user \"$USER\" format=defaultaccount 2>/dev/null; "
-         "echo @GRES; sinfo -h -o '%P|%G' 2>/dev/null; "
-         "echo @PARTS; scontrol show partition -o 2>/dev/null; "
-         "echo @FLAGS; scontrol show config 2>/dev/null | grep -i '^PriorityFlags'; true")
+# Each question to Slurm, in the order parse reads them. They run at the same time (fetch_command): one after another
+# they added up, and the Limits tab waited for all of them (2026-12-03, the owner: "knowing limit is very slow").
+# The job counts are questions of their own, so a Slurm that doesn't know those fields can't spoil the rest
+# (Slurm 23 refuses a whole query over one field it doesn't know).
+QUESTIONS = (
+    ("", "sinfo -h -o '%P|%l|%c|%m'"),
+    ("@QOS", "sacctmgr -nP show qos format=name,maxwall,maxtres,maxtrespu,usagefactor"),
+    ("@ASSOC", "sacctmgr -nP show assoc user=\"$USER\" format=account,qos,defaultqos"),
+    ("@USER", "sacctmgr -nP show user \"$USER\" format=defaultaccount"),
+    ("@GRES", "sinfo -h -o '%P|%G'"),
+    ("@PARTS", "scontrol show partition -o"),
+    ("@FLAGS", "scontrol show config | grep -i '^PriorityFlags'"),
+    ("@QOSJOBS", "sacctmgr -nP show qos format=name,maxjobspu,maxsubmitpu"),
+    ("@ASSOCJOBS", "sacctmgr -nP show assoc user=\"$USER\" format=account,maxjobs,maxsubmitjobs"),
+)
+
+
+def fetch_command() -> str:
+    """One shell command that asks every question at once, each into a file of its own, then prints the answers in
+    order under their markers."""
+    start = ['d=$(mktemp -d 2>/dev/null) || d=/tmp/hpchub-limits-$$; mkdir -p "$d"']
+    start += [f'( {cmd} ) > "$d/{i}" 2>/dev/null &' for i, (_, cmd) in enumerate(QUESTIONS)]
+    out = ["wait"]
+    for i, (marker, _) in enumerate(QUESTIONS):
+        out += ([f"echo {marker}"] if marker else []) + [f'cat "$d/{i}"']
+    return "; ".join(start[:1]) + "; " + " ".join(start[1:]) + " " + "; ".join(out) + '; rm -rf "$d"; true'
+
+
+FETCH = fetch_command()
 RULES = ("AllowQos", "DenyQos", "AllowAccounts", "DenyAccounts", "QoS", "MaxNodes", "DefaultTime", "DefMemPerCPU",
          "OverSubscribe", "PreemptMode", "TotalNodes", "State")  # kept from scontrol show partition
 NEVER_PICKED = {"course"}  # HPC Hub never picks these on its own; you may pick one yourself
@@ -75,6 +97,10 @@ class Limits:
     qos_per_job: dict[str, dict[str, int]] = field(default_factory=dict)  # qos -> caps on one job
     qos_per_user: dict[str, dict[str, int]] = field(default_factory=dict)  # qos -> caps on all your jobs together
     rules: dict[str, dict[str, str]] = field(default_factory=dict)  # partition -> scontrol's words about it
+    # how many of your jobs may run, and be in the queue (waiting or running), at once: per priority (QoS
+    # MaxJobsPerUser, MaxSubmitJobsPerUser) and per group you bill (your association's MaxJobs, MaxSubmitJobs)
+    qos_jobs: dict[str, dict[str, int]] = field(default_factory=dict)  # qos -> {"running": 32, "submitted": 64}
+    account_jobs: dict[str, dict[str, int]] = field(default_factory=dict)  # account -> the same
 
     def usable_qos(self, partition: str) -> list[str]:
         """The QoS you may use on this partition."""
@@ -247,7 +273,7 @@ def parse(text: str) -> Limits:
     section = "part"
     gres_lines = []
     for line in text.splitlines():
-        if line in ("@QOS", "@ASSOC", "@USER", "@GRES", "@PARTS", "@FLAGS"):
+        if line in ("@QOS", "@ASSOC", "@USER", "@GRES", "@PARTS", "@FLAGS", "@QOSJOBS", "@ASSOCJOBS"):
             section = line[1:].lower()
             continue
         if section == "gres":
@@ -302,6 +328,11 @@ def parse(text: str) -> Limits:
                 out.account_qos[account] += [q for q in mine if q not in out.account_qos[account]]
             out.allowed_qos += [q for q in mine if q not in out.allowed_qos]
             out.default_qos = out.default_qos or default
+        elif section in ("qosjobs", "assocjobs") and len(cells) == 3 and cells[0]:
+            kept = out.qos_jobs if section == "qosjobs" else out.account_jobs
+            counts = {k: int(v) for k, v in zip(("running", "submitted"), cells[1:]) if v.strip().isdigit()}
+            for k, v in counts.items():  # an association per queue: the smallest counts
+                kept.setdefault(cells[0], {})[k] = min(v, kept.get(cells[0], {}).get(k, v))
         elif section == "user" and cells[0]:
             out.default_account = cells[0]
     out.gres = gpus.parse("\n".join(gres_lines))

@@ -104,9 +104,11 @@ const GUIDE: Record<string, Guide> = {
     queue('debug', 2, 480, { default_time: null, cores: 4, memory_gb: 16,
       billing: { weights: { cpu: 1, mem: 0.25 }, max: 'gres', factor: 0 } }),
   ], qos: [
-    { name: 'standard', longest: 4320, per_job: {}, per_user: { 'gpu:l40': 0 }, factor: 1, queues: ['general', 'gpu'] },
+    { name: 'standard', longest: 4320, per_job: {}, per_user: { 'gpu:l40': 0 }, factor: 1, queues: ['general', 'gpu'],
+      running: null, submitted: null },
     { name: 'low', longest: 4320, per_job: {}, per_user: {}, factor: 0, queues: ['general', 'gpu'] },
-    { name: 'debug', longest: 480, per_job: { cpu: 4, mem: 16 }, per_user: { cpu: 4, mem: 16 }, factor: 0, queues: ['debug'] },
+    { name: 'debug', longest: 480, per_job: { cpu: 4, mem: 16 }, per_user: { cpu: 4, mem: 16 }, factor: 0, queues: ['debug'],
+      running: 1, submitted: null },
   ] },
   yale: { known: true, others: 0, queues: [
     queue('devel', 4, 360, { default: true, cores: 4, memory_gb: 180, billing: { weights: { cpu: 1 }, max: '', factor: 0, free: 'partition' } }),
@@ -121,8 +123,10 @@ const GUIDE: Record<string, Guide> = {
     queue('preempt', 726, 10080, { max_nodes: 32, cores: 4096, can_be_stopped: true,
       billing: { weights: { cpu: 2880, mem: 1440 }, max: 'all', factor: 1, per_su: 3600 } }),
   ], qos: [
-    { name: 'shared-normal', longest: 2880, per_job: { cpu: 127, node: 1 }, per_user: { cpu: 8192, node: 64 }, factor: 1, queues: ['shared'] },
-    { name: 'normal', longest: 2880, per_job: { cpu: 4096, node: 32 }, per_user: { cpu: 8192, node: 64 }, factor: 1, queues: ['compute'] },
+    { name: 'shared-normal', longest: 2880, per_job: { cpu: 127, node: 1 }, per_user: { cpu: 8192, node: 64 }, factor: 1, queues: ['shared'],
+      running: 4096, submitted: 4096 },
+    { name: 'normal', longest: 2880, per_job: { cpu: 4096, node: 32 }, per_user: { cpu: 8192, node: 64 }, factor: 1, queues: ['compute'],
+      running: 32, submitted: 64 },
   ] },
 }
 

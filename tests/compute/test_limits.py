@@ -130,3 +130,59 @@ def test_delta_bills_in_thousandths_of_an_su():
     assert delta.cluster().billing_per_su == 1000
     hour = max(4 * 1000, 16 * 512) / delta.cluster().billing_per_su  # MAX_TRES: the bigger part
     assert round(hour, 3) == 8.192
+
+
+# 2026-12-03, the owner: "knowing limit is very slow", and the Limits tab should say how many jobs may run, and be
+# submitted, at once.
+JOBS = ("@QOSJOBS\nnormal|32|64\npreempt-normal||128\ndebug-normal|2|2\nweird|x|\n"
+        "@ASSOCJOBS\nab12|10|\nab12|4|50\ncd34||\n")
+
+
+def test_how_many_jobs_may_run_and_wait_at_once():
+    lim = limits.parse("shared*|2-00:00:00|128|249325\n@ASSOC\nab12|normal,debug-normal|normal\n" + JOBS)
+    assert lim.qos_jobs == {"normal": {"running": 32, "submitted": 64}, "preempt-normal": {"submitted": 128},
+                            "debug-normal": {"running": 2, "submitted": 2}}  # "x" and empty: no limit
+    assert lim.account_jobs == {"ab12": {"running": 4, "submitted": 50}}  # one per queue: the smallest counts
+
+
+def test_the_job_counts_are_questions_of_their_own():
+    """A Slurm that doesn't know a field refuses the whole query: the job counts can only lose themselves."""
+    asked = dict(limits.QUESTIONS)
+    assert "maxjobspu,maxsubmitpu" in asked["@QOSJOBS"] and "maxjobs,maxsubmitjobs" in asked["@ASSOCJOBS"]
+    assert all("maxjobs" not in cmd for marker, cmd in limits.QUESTIONS if marker not in ("@QOSJOBS", "@ASSOCJOBS"))
+
+
+def test_every_question_runs_at_once_and_the_answers_come_back_in_order(tmp_path):
+    """Run for real in bash with stand-in Slurm programs that each wait: together they take one wait, not nine, and
+    parse reads the same as from the questions one after another."""
+    import os
+    import shutil
+    import subprocess
+    import time
+    if not shutil.which("bash"):
+        import pytest
+        pytest.skip("no bash")
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    answers = {
+        "sinfo": 'case "$*" in *%G*) echo "gpu|gpu:a100:4";; *) echo "shared*|2-00:00:00|128|249325";; esac',
+        "sacctmgr": 'case "$*" in *maxjobspu*) echo "normal|32|64";; *maxsubmitjobs*) echo "ab12|4|50";;'
+                    ' *usagefactor*) echo "normal|2-00:00:00|||1.000000";; *defaultqos*) echo "ab12|normal|normal";;'
+                    ' *defaultaccount*) echo ab12;; esac',
+        "scontrol": 'case "$*" in *partition*) echo "PartitionName=shared MaxNodes=1";;'
+                    ' *) echo "PriorityFlags = MAX_TRES";; esac',
+    }
+    for name, body in answers.items():
+        (bin_ / name).write_text(f"#!/bin/bash\nsleep 0.5\n{body}\n")
+        (bin_ / name).chmod(0o755)
+    env = {**os.environ, "PATH": f"{bin_}:{os.environ['PATH']}", "USER": "jdoe", "TMPDIR": str(tmp_path)}
+    start = time.monotonic()
+    out = subprocess.run(["bash", "-c", limits.FETCH], capture_output=True, text=True, env=env, timeout=30).stdout
+    took = time.monotonic() - start
+    assert took < 3, took  # nine questions of half a second each, one after another, would take 4.5 s
+    lim = limits.parse(out)
+    assert lim.default_partition == "shared" and lim.default_qos == "normal" and lim.default_account == "ab12"
+    assert lim.qos_jobs == {"normal": {"running": 32, "submitted": 64}}
+    assert lim.account_jobs == {"ab12": {"running": 4, "submitted": 50}} and lim.billing_max == "all"
+    assert lim.rules["shared"] == {"MaxNodes": "1"} and lim.gres
+    assert not [p for p in tmp_path.iterdir() if p.name != "bin"]  # its folder of answers is gone

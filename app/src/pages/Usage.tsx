@@ -51,6 +51,9 @@ export function Usage() {
   const storage = useRemote<Storage>('usage.storage', ready ? { cluster: id, account: name } : null, tick)
   const load = useRemote<Partition[]>('usage.load', id && single ? { cluster: id } : null, tick)
   const guide = useRemote<Guide>('clusters.limits', id && single && tab === 'limits' ? { cluster: id } : null, tick)
+  // what was read last time, from this computer: shown at once while Slurm is asked again
+  const savedGuide = useRemote<Guide>('clusters.limits', id && single && tab === 'limits'
+    ? { cluster: id, saved: true } : null)
   const noAccounts = tab === 'load' || tab === 'limits'  // what these show doesn't depend on the group
 
   if (clustersError) return <EmptyState icon={CircleAlert} title={t('clusters.usage.page.couldNotLoadClusters')}
@@ -90,7 +93,8 @@ export function Usage() {
       {tab === 'storage' && <StorageTab storage={storage.data} error={storage.error}
         onBackup={() => go('backup', { cluster: cluster.id })} />}
       {tab === 'load' && <LoadTab parts={load.data} error={load.error} />}
-      {tab === 'limits' && <LimitsTab guide={guide.data} error={guide.error} />}
+      {tab === 'limits' && <LimitsTab guide={guide.data ?? (savedGuide.data?.known ? savedGuide.data : null)}
+        error={guide.error} />}
     </div>
   )
 

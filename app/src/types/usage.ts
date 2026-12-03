@@ -71,6 +71,12 @@ export type GuideQueue = {
   billing: Billing | null
 }
 /** caps: cpu, node, mem (GB), gpu, gpu:<type>. */
+/** running, submitted: how many of your jobs may run, and be in the queue (waiting or running), at once; null: no
+ *  limit. Older backends leave them out. */
 export type GuideQos = { name: string; longest: number | null; per_job: Record<string, number>
-  per_user: Record<string, number>; factor: number; queues: string[] }
-export type Guide = { known: boolean; queues: GuideQueue[]; qos: GuideQos[]; others: number }
+  per_user: Record<string, number>; factor: number; queues: string[]; running?: number | null
+  submitted?: number | null }
+export type GuideAccount = { name: string; running: number | null; submitted: number | null }
+/** saved: what was read last time, from this computer, while Slurm is asked again */
+export type Guide = { known: boolean; queues: GuideQueue[]; qos: GuideQos[]; others: number
+  accounts?: GuideAccount[]; saved?: boolean }

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { t, tn } from '../../i18n'
-import type { Guide, GuideQueue } from '../../types/usage'
+import type { Guide, GuideAccount, GuideQueue } from '../../types/usage'
 import { human } from '../clusters/time'
 import { n } from './format'
 import { capsText, costText, factorText } from './limitsText'
@@ -19,6 +19,10 @@ function Cell({ value, sub }: { value: ReactNode; sub?: string }) {
 }
 
 const size = (v: number | null) => (v === null ? t('clusters.usage.limits.notListed') : n(v))
+
+/** A count of jobs at once: no number is no limit. */
+const jobs = (v: number | null | undefined) => (v === null || v === undefined
+  ? <span className="text-dim">{t('clusters.usage.limits.noLimit')}</span> : n(v))
 
 function about(q: GuideQueue): string {
   return [q.nodes !== null ? tn('clusters.usage.limits.nodes', q.nodes) : '',
@@ -57,10 +61,19 @@ function QueueRow({ q, gpus }: { q: GuideQueue; gpus: boolean }) {
   )
 }
 
+/** Your group's own cap on jobs at once, naming only the counts it sets. */
+function groupJobs(a: GuideAccount): string {
+  const v = { group: a.name, running: a.running === null ? '' : n(a.running),
+    submitted: a.submitted === null ? '' : n(a.submitted) }
+  return v.running && v.submitted ? t('clusters.usage.limits.groupJobs', v)
+    : v.running ? t('clusters.usage.limits.groupRunning', v)
+      : v.submitted ? t('clusters.usage.limits.groupSubmitted', v) : ''
+}
+
 /** Per queue, the most one job may ask for and what it costs; then the same for each priority. Read from Slurm. */
 export function LimitsTab({ guide, error }: { guide: Guide | null; error: string }) {
   const note = error ? t('clusters.usage.limits.couldNotRead', { error }) : !guide ? t('clusters.usage.limits.reading')
-    : !guide.known ? t('clusters.usage.limits.unknown')
+    : !guide.known ? t('clusters.usage.limits.unknown') : guide.saved ? t('clusters.usage.limits.saved')
       : guide.others ? tn('clusters.usage.limits.readNowOthers', guide.others) : t('clusters.usage.limits.readNow')
   const gpus = (guide?.queues ?? []).some((q) => q.gpus.length)
   const noLimit = <span className="text-dim">{t('clusters.usage.limits.noLimit')}</span>
@@ -87,7 +100,8 @@ export function LimitsTab({ guide, error }: { guide: Guide | null; error: string
         )}
       </Section>
       {!!guide?.qos.length && (
-        <Section title={t('clusters.usage.limits.priorities')} note={t('clusters.usage.limits.prioritiesNote')}>
+        <Section title={t('clusters.usage.limits.priorities')} note={[t('clusters.usage.limits.prioritiesNote'),
+          ...(guide.accounts ?? []).map(groupJobs)].filter(Boolean).join(' ')}>
           <div className="overflow-x-auto border-y border-line">
             <table className="w-full border-collapse text-base tabular-nums">
               <thead>
@@ -96,6 +110,8 @@ export function LimitsTab({ guide, error }: { guide: Guide | null; error: string
                   <th className={HEAD}>{t('clusters.usage.limits.longestTime')}</th>
                   <th className={HEAD}>{t('clusters.usage.limits.oneJob')}</th>
                   <th className={HEAD}>{t('clusters.usage.limits.allJobs')}</th>
+                  <th className={HEAD}>{t('clusters.usage.limits.runningAtOnce')}</th>
+                  <th className={HEAD}>{t('clusters.usage.limits.submittedAtOnce')}</th>
                   <th className="pr-4 pl-2 font-semibold">{t('clusters.usage.limits.sus')}</th>
                 </tr>
               </thead>
@@ -109,6 +125,8 @@ export function LimitsTab({ guide, error }: { guide: Guide | null; error: string
                     <Cell value={q.longest === null ? t('clusters.usage.limits.noLimit') : human(q.longest)} />
                     <Cell value={capsText(q.per_job) || noLimit} />
                     <Cell value={capsText(q.per_user) || noLimit} />
+                    <Cell value={jobs(q.running)} />
+                    <Cell value={jobs(q.submitted)} />
                     <td className="py-2.5 pr-4 pl-2 align-top">{factorText(q.factor)}</td>
                   </tr>
                 ))}

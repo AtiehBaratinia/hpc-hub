@@ -66,6 +66,11 @@ def guide(lim: Limits) -> dict:
         "queues": [_queue(lim, p) for p in yours],
         "qos": [{"name": q, "longest": lim.qos.get(q), "per_job": lim.qos_per_job.get(q, {}),
                  "per_user": lim.qos_per_user.get(q, {}), "factor": lim.usage_factor.get(q, 1.0),
+                 "running": lim.qos_jobs.get(q, {}).get("running"),
+                 "submitted": lim.qos_jobs.get(q, {}).get("submitted"),
                  "queues": [p for p in yours if q in lim.usable_qos(p)]} for q in lim.allowed_qos if q in used],
         "others": len(lim.partitions) - len(yours),
+        # your groups' own caps on jobs at once, where they set any
+        "accounts": [{"name": a, "running": c.get("running"), "submitted": c.get("submitted")}
+                     for a, c in lim.account_jobs.items() if c and a in lim.account_qos],
     }
