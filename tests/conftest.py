@@ -9,11 +9,19 @@
 
 import os
 import sys
+import tempfile
 from pathlib import Path
 
-import pytest
+# Before anything imports hpc_hub: its settings, caches and data go to a folder of the test run's own, never the
+# person's real ones (2026-12-02: a test saved over the owner's ~/.config/hpc-hub/clusters.toml, because a module
+# read the real path when it loaded). config.CONFIG_DIR and paths.log_dir() are made from these at import.
+_HOME = Path(tempfile.mkdtemp(prefix="hpchub-tests-"))
+for _name in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "APPDATA", "LOCALAPPDATA"):
+    os.environ[_name] = str(_HOME / _name.lower())
 
-from tests.helpers import GNU_PATH
+import pytest  # noqa: E402
+
+from tests.helpers import GNU_PATH  # noqa: E402
 
 HERE = Path(__file__).parent
 WINDOWS = sys.platform == "win32"
@@ -211,3 +219,4 @@ def _never_the_real_keyring(request, monkeypatch):
     monkeypatch.setattr(credentials, "_lookup", lambda attrs: store.get(key(attrs)))
     monkeypatch.setattr(credentials, "_clear", lambda attrs: store.pop(key(attrs), None))
     yield
+
