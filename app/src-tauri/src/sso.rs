@@ -24,6 +24,8 @@ const SSO_PASS: &str = "hpc-hub:sso-password";
 /// hpc_hub/connect/sso.py (tests/api/test_sso.py checks they are the same); the four %s are filled in order.
 const STEP_JS: &str = r#"
 (function (u, p, doneUser, donePass) {
+  // you used the page yourself while it was being filled in: HPC Hub stops and leaves the rest to you
+  if (window.hpchubYours) return 'off';
   const shown = el => el && el.offsetParent !== null && !el.disabled;
   const pick = sel => [...document.querySelectorAll(sel)].find(shown);
   const set = (el, v) => {
@@ -41,13 +43,32 @@ const STEP_JS: &str = r#"
     const btn = pick('#idSIButton9, button[type=submit], input[type=submit]');
     if (btn) btn.click();
     else if (el.form) el.form.requestSubmit ? el.form.requestSubmit() : el.form.submit();
+    setTimeout(wipe, 3000);  // sent: the saved password doesn't stay in the box, even if the page stays
   }, 700);
+  // The saved password is never shown (owner, 2026-12-02: someone at the computer could see it): it is taken out
+  // of every box when a box holding it stops being a password box ("show password"), and when you click or type
+  // in the page yourself, which also stops the filling in (you type the password then).
+  const clear = el => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '');
+    el.dispatchEvent(new Event('input', {bubbles: true}));
+  };
+  const wipe = () => document.querySelectorAll('input').forEach(el => { if (p && el.value === p) clear(el); });
+  const guard = () => {
+    if (window.hpchubGuard) return;
+    window.hpchubGuard = true;
+    const yours = e => { if (e.isTrusted) { window.hpchubYours = true; wipe(); } };
+    addEventListener('pointerdown', yours, true);
+    addEventListener('keydown', yours, true);
+    setInterval(() => document.querySelectorAll('input').forEach(el => {
+      if (p && el.value === p && el.type !== 'password') clear(el);
+    }), 100);
+  };
   const user = pick('input[name=loginfmt], input[type=email], input[name=username], ' +
                     'input#username, input[name=j_username], input[name=identifier]');
   const pw = pick('input[type=password]');
   if (pw && p && !donePass) {
     if (user && u && !user.value) set(user, u);
-    set(pw, p); submit(pw, p); return 'pass';
+    guard(); set(pw, p); submit(pw, p); return 'pass';
   }
   if (!pw && user && u && !doneUser) { set(user, u); submit(user, u); return 'user'; }
   return '';

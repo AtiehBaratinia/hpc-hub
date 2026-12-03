@@ -225,3 +225,29 @@ def test_phone_sign_in_page_uses_the_desktop_scripts():
     phone = "mobile/src-tauri/src/websignin.rs"
     for name in ("STEP_JS", "CLICKS_JS"):
         assert _rust_const(name, phone).strip() == _rust_const(name).strip(), name
+
+
+def test_the_saved_password_is_never_left_to_be_seen():
+    """Owner, 2026-12-02: while the sign-in window is open, someone at the computer could show the password the app
+    typed in (a page's "show password" eye). The fill script (all three copies, checked above) takes it out of the
+    box after Sign in, empties any box that holds it and stops being a password box, and when you click or type in
+    the page yourself it empties it and the filling in stops. Checked in a browser on a page with an eye button:
+    the right password is still sent, then the box is empty."""
+    js = _rust_const("STEP_JS")
+    assert js.count("%s") == 4  # the four values, filled in by each copy's caller
+    assert "setTimeout(wipe, 3000)" in js  # 1: out of the box after Sign in, even if the page stays
+    assert "el.value === p && el.type !== 'password'" in js  # 2: shown as text: emptied
+    assert "e.isTrusted" in js and "window.hpchubYours = true; wipe();" in js  # 3: your own click or key
+    assert "if (window.hpchubYours) return 'off';" in js  # ... and the filling in stops
+    assert js.index("guard(); set(pw, p)") > 0  # the guard is on before the password goes in
+
+
+def test_every_window_stops_filling_in_when_you_use_the_page():
+    rs = (Path(__file__).parents[2] / "app/src-tauri/src/sso.rs").read_text()
+    assert '"off" => r.off = true' in rs
+    py = (Path(__file__).parents[2] / "hpc_hub/connect/sso.py").read_text()
+    assert 'if did == "off":' in py and "self.off = True" in py
+    kt = (Path(__file__).parents[2] / "mobile/src-tauri/gen/android/app/src/main/java/io/github/bavanda/hpchub"
+          / "WebSignInPlugin.kt")
+    if kt.exists():
+        assert '"off" -> off = true' in kt.read_text()
