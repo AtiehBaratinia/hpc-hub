@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState, type ComponentType } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from 'react'
 
 import { Server } from 'lucide-react'
 
@@ -160,6 +160,11 @@ export default function App() {
   const Current = PAGES[page]
   const experimental = t('app.experimentalPage', { page: titleOf(page) })
   const toggle = () => (narrow ? setFloating(!floating) : setSidebar(!sidebarWanted))
+  // each page starts at its top: the area around the pages stays while they change, and kept the last one's scroll
+  // (owner, 2026-12-02: the Jobs filters were under the header)
+  const pageArea = useRef<HTMLDivElement>(null)
+  useEffect(() => { pageArea.current?.scrollTo({ top: 0 }) }, [page])
+
   return (
     <NavContext.Provider value={{ go, params }}>
     <ToastProvider>
@@ -174,7 +179,7 @@ export default function App() {
         <main className="flex min-w-0 flex-1 flex-col">
           <HeaderBar title={titleOf(page)} onSidebar={toggle} sidebar={sidebar && !narrow}
             chip={picksCluster(page, params.tab) ? <ClusterPicker /> : undefined} />
-          <div className="min-h-0 flex-1 overflow-auto">
+          <div ref={pageArea} className="min-h-0 flex-1 overflow-auto">
             <PageBoundary key={page}>
             <Suspense fallback={<div className="grid h-full place-items-center"><Spinner size={24} /></div>}>
               <DemoCrash />

@@ -78,7 +78,9 @@ export function Jobs() {
 
   return (
     <div className="flex h-full flex-col">
-      {!off && <div className="flex shrink-0 items-center gap-2 px-4 py-3">
+      {/* pinned under the header: when the area around the page scrolled a little (owner, 2026-12-02, 0.2.7), the
+          filters slid under the header; sticky keeps them in sight whatever scrolls it */}
+      {!off && <div className="sticky top-0 z-20 flex shrink-0 items-center gap-2 bg-window px-4 py-3">
         <Select label={t('clusters.jobs.page.whichJobs')} value={scope} onChange={setScope} options={scopes()} />
         {scope === 'group' && groups.length > 1 && <Select label={t('clusters.jobs.page.group')} value={group}
           onChange={setGroup}
