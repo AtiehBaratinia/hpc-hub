@@ -89,9 +89,9 @@ def apply(code: str) -> list[str]:
         ssh_keys.save(got.key)
     for e in entries:
         cfg = known[e.cluster]
-        set_login(cfg.id, "ssh", e.username, e.password or None, cfg.remember_password)
+        set_login(cfg.id, "ssh", e.username, e.password or None)
         if e.vpn_user:
-            set_login(cfg.id, "vpn", e.vpn_user, e.vpn_password or None, cfg.remember_password)
+            set_login(cfg.id, "vpn", e.vpn_user, e.vpn_password or None)
     with _lock:
         if _held.get("code") == held:
             _held.clear()

@@ -5,6 +5,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { useEffect, useRef, useState } from 'react'
 
 import { DuoDialog } from '@shared/components/clusters/DuoDialog'
+import { askAnswer } from '@shared/components/clusters/askAnswer'
 import { copy } from '@shared/components/clusters/loginCopy'
 import { load, useClusters } from '@shared/components/clusters/store'
 import { useEvent } from '@shared/hooks'
@@ -34,6 +35,7 @@ export function Questions() {
   const { clusters, sessions } = useClusters()
   const [questions, setQuestions] = useState<Question[]>(demoQuestions)
   const [text, setText] = useState('')
+  const [remember, setRemember] = useState(false)  // Remember my password: unchecked at first (logins.py)
   useEffect(load, [])
   // the cluster's own name, from the cluster it is about
   const nameOf = (id: string, fallback = id) => clusters?.find((c) => c.id === id)?.name ?? fallback
@@ -41,6 +43,7 @@ export function Questions() {
   function answer(q: Question, value: string | null) {
     setQuestions((all) => all.filter((x) => x.id !== q.id))
     setText('')
+    setRemember(false)
     call('question.answer', { id: q.id, answer: value }).catch((e: Error) => toast(e.message))
   }
 
@@ -113,7 +116,7 @@ export function Questions() {
     const prompt = q.prompt?.trim() ?? ''
     const short = !!prompt && prompt.length <= 40 && !prompt.includes('\n')
     const label = short ? prompt.replace(/:\s*$/, '') : t('phone.questions.password')
-    const send = () => answer(q, code ? digits(text) : text)
+    const send = () => answer(q, code ? digits(text) : askAnswer(q, text, remember))
     return (
       <Sheet title={code ? t('phone.questions.codeFor', { name }) : copy.signIn({ name, org: '' })} onClose={stop}
         actions={<>
@@ -136,6 +139,9 @@ export function Questions() {
                   font-semibold tracking-[0.2em] tabular-nums outline-none placeholder:text-line-strong
                   focus:border-accent focus:ring-1 focus:ring-accent" />
             : <Field label={label} type="password" autoFocus value={text} onChange={(e) => setText(e.target.value)} />}
+          {!code && q.remember !== undefined && <label className="flex min-h-12 items-center gap-3">
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)}
+              className="size-5 accent-[var(--color-accent)]" />{t('clusters.question.rememberPassword')}</label>}
         </form>
       </Sheet>
     )

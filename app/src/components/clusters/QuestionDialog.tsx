@@ -9,6 +9,8 @@ import { Field } from '../e/Field'
 import { List } from '../e/List'
 import { MainButton } from '../e/MainButton'
 import { Row } from '../e/Row'
+import { CheckRow } from '../e/CheckRow'
+import { askAnswer } from './askAnswer'
 import { AuthenticatorHelp } from './AuthenticatorHelp'
 import { ChromeWindowLogin } from './ChromeWindowLogin'
 import { WebLogin } from './WebLogin'
@@ -19,7 +21,9 @@ export function QuestionDialog({ q, cluster, onAnswer }:
   { q: Question; cluster?: Cluster; onAnswer: (answer: string | null) => void }) {
   const [text, setText] = useState('')
   const [help, setHelp] = useState(false)
+  const [remember, setRemember] = useState(!!q.remember)  // unchecked at first (logins.py password_for)
   const cancel = () => onAnswer(null)
+  const send = () => onAnswer(askAnswer(q, text, remember))
 
   if (q.kind === 'chrome-window') return <ChromeWindowLogin q={q} onAnswer={onAnswer} />
   if (q.kind === 'web-login') return <WebLogin q={q} onAnswer={onAnswer} />
@@ -66,13 +70,14 @@ export function QuestionDialog({ q, cluster, onAnswer }:
   return (
     <EDialog title={t('clusters.question.asking', { name: q.name })} width={440} onClose={cancel} actions={<>
       <EButton onClick={cancel}>{t('clusters.signIn.stop')}</EButton>
-      <MainButton className="flex-1" onClick={() => onAnswer(text)}>{t('clusters.question.send')}</MainButton>
+      <MainButton className="flex-1" onClick={send}>{t('clusters.question.send')}</MainButton>
     </>}>
       {q.prompt?.trim() && <p className="px-5 pb-1 whitespace-pre-wrap text-dim">{q.prompt.trim()}</p>}
-      {q.note && <p className="px-5 pb-1 text-sm text-dim">{q.note}</p>}
-      <form className="px-5 pb-2" onSubmit={(e) => { e.preventDefault(); onAnswer(text) }}>
+      <form className="px-5 pb-2" onSubmit={(e) => { e.preventDefault(); send() }}>
         <Field label={t('clusters.question.answer')} type="password" value={text} autoFocus onChange={(e) => setText(e.target.value)} />
       </form>
+      {q.remember !== undefined && <CheckRow label={t('clusters.question.rememberPassword')} checked={remember}
+        onChange={setRemember} />}
     </EDialog>
   )
 }

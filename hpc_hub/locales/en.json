@@ -165,15 +165,7 @@
       "uninstallNote": "Removes HPC Hub from this computer.",
       "window": "Window",
       "menuBar": "Menu bar",
-      "menuBarNote": "Shows File, Edit, View, Go and Help across the top of the window.",
-      "passwords": "Passwords",
-      "rememberPassword": "Remember password",
-      "rememberPasswordOn": "Saved in this computer's keyring, so HPC Hub doesn't ask again.",
-      "rememberPasswordOff": "HPC Hub asks for it when you connect and keeps it only until you quit.",
-      "removeSavedTitle": "Remove the saved passwords from this computer?",
-      "removeSavedBody": "HPC Hub keeps your usernames and asks for your password when you connect.",
-      "removeSaved": "Remove",
-      "keepSaved": "Keep them"
+      "menuBarNote": "Shows File, Edit, View, Go and Help across the top of the window."
     },
     "links": {
       "system": "System browser",
@@ -988,7 +980,7 @@
     "loginFields": {
       "username": "Username",
       "askedOnConnect": "Asked when you connect",
-      "notSavedNote": "HPC Hub asks for your password when you connect. To save it, turn on Remember password in Settings, Advanced."
+      "notSavedNote": "HPC Hub asks for your password when you connect. Check Remember my password there to save it."
     },
     "wrongPassword": {
       "title": "Wrong password",
@@ -1010,7 +1002,8 @@
       "code": "Code",
       "noCode": "No code yet? How to set it up",
       "asking": "{name} is asking",
-      "answer": "Answer"
+      "answer": "Answer",
+      "rememberPassword": "Remember my password"
     },
     "queuePickers": {
       "queue": "Queue",
@@ -2016,14 +2009,12 @@
       "usernameHint": "e.g. ab123",
       "password": "Password",
       "saved": "Saved (type to replace)",
-      "remember": "Remember password",
-      "rememberOff": "You'll type it each time you open HPC Hub.",
       "savedIn": "Kept on this computer.",
       "skip": "Do this later",
       "passwordNote": "Kept on this computer.",
       "forgetTitle": "Forget the saved {short} password?",
       "forgetBody": "You'll type it next time you connect. Your {label} stays.",
-      "forget": "Forget password",
+      "forget": "Forget saved password",
       "keep": "Keep it",
       "continue": "Continue",
       "secondCode": "You'll need a code from your authenticator app.",
@@ -6394,8 +6385,6 @@
     "logins": {
       "passwordFor": "Password for {username} on {name}",
       "vpnPasswordFor": "VPN password for {username} on {name}",
-      "keptNote": "HPC Hub saves it in this computer's keyring.",
-      "notKeptNote": "HPC Hub keeps it only until you quit.",
       "noPassword": "No password, so not connecting",
       "addUsername": "Add your {name} username in the cluster's settings first",
       "noKind": "No login kind {kind}",

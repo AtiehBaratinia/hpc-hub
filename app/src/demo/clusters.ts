@@ -227,7 +227,6 @@ export const answers: Record<string, unknown> = {
   'clusters.login': ({ cluster }: { cluster: string }): Logins => ({
     ssh: { username: new URLSearchParams(location.search).has('nouser') ? '' : 'jdoe', password: cluster !== 'sdsc' },
     vpn: { username: cluster === 'yale' ? 'jane.doe@example.edu' : '', password: false },
-    remember: true,
   }),
   'clusters.set_login': () => null,
   // the password "wrong" is refused, like the cluster asking for it again

@@ -120,7 +120,6 @@ class ClusterConfig:
     port: int = 22
     duo_answer: str = "push"
     second_factor: str = "duo"  # duo (push to your phone) or code (authenticator app, TOTP)
-    remember_password: bool = True  # False: the keyring keeps only the username; asked once per run
     org: str = ""  # who runs it, for copy like "NJIT doesn't support SSH keys yet"
     short: str = ""  # the name after the first mention on a screen ("Yale" for "Yale Bouchet"); "" = from name
     portal: str = ""  # web portal where you can add your SSH key after signing in in Chrome

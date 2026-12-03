@@ -35,10 +35,6 @@ class AppSettings:
     # always uses HPC Hub's own (connect/vpn_local.py). Kept so app.toml files that have it load as before
     vpn_mode: str = ""
     hidden_groups: str = ""  # groups to bill left out of Get one: "wulver/2026-spring-...,sdsc/abc123"
-    # Settings > Advanced > Remember password (2026-12-03, the owner: some people don't feel safe saving it): "on"
-    # saves passwords in the system keyring, "off" keeps a typed one in memory until HPC Hub quits. "" = never
-    # chosen: on when a password is saved (an install from before), else off (api/methods/logins.remembered)
-    remember_passwords: str = ""
 
 
 EXPERIMENTS = ("experimental_papers", "experimental_skills", "experimental_schedules")

@@ -12,17 +12,16 @@ export function useLogin(cluster: string) {
   const [failed, setFailed] = useState('')
   const [user, setUser] = useState('')
   const [password, setPassword] = useState('')
-  const [remember, setRemember] = useState(true)
   const [usePassword, setUsePassword] = useState(false)  // a key cluster that takes a password too
   useEffect(() => {
     call<Logins>('clusters.login', { cluster }).then((l) => {
       setSaved(l)
       setUser(l.ssh.username)
-      setRemember(l.remember ?? true)
     }).catch((e: Error) => setFailed(e.message)).finally(() => setLoaded(true))
   }, [cluster])
-  const changed = !!password || (!!saved && (user !== saved.ssh.username || remember !== (saved.remember ?? true)))
-  const save = () => call('clusters.set_login', { cluster, kind: 'ssh', username: user, password, remember })
-  return { saved, setSaved, loaded, failed, user, setUser, password, setPassword, remember, setRemember,
-    usePassword, setUsePassword, changed, save }
+  const changed = !!password || (!!saved && user !== saved.ssh.username)
+  /** A password typed is saved in the keyring; remember false keeps it until HPC Hub quits (logins.py set_login). */
+  const save = (remember = true) => call('clusters.set_login', { cluster, kind: 'ssh', username: user, password, remember })
+  return { saved, setSaved, loaded, failed, user, setUser, password, setPassword, usePassword, setUsePassword, changed,
+    save }
 }

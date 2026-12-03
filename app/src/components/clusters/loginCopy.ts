@@ -45,8 +45,6 @@ export const copy = {
   get usernameHint() { return t('clusters.login.usernameHint') },
   get password() { return t('clusters.login.password') },
   get saved() { return t('clusters.login.saved') },
-  get remember() { return t('clusters.login.remember') },
-  get rememberOff() { return t('clusters.login.rememberOff') },
   get codeSetup() { return t('clusters.login.codeSetup') },
   get savedIn() { return t('clusters.login.savedIn') },
   get skip() { return t('clusters.login.skip') },

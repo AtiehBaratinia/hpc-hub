@@ -42,7 +42,7 @@ def connect(cluster: str, vpn_only: bool = False, switch: bool = False, username
     s = hub().session(cluster)
     saved = credentials.load(s.cfg.id, credentials.SSH)
     if username.strip() and (not saved or not saved.username):
-        set_login(s.cfg.id, credentials.SSH, username, None, s.cfg.remember_password)
+        set_login(s.cfg.id, credentials.SSH, username)
     ssh, vpn = for_connect(s.cfg, vpn_only)
     other = _blocker(s)
     if not other:

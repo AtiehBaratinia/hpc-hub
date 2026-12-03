@@ -12,7 +12,7 @@ import type { Login } from '@shared/components/clusters/useLogin'
 import { Spinner } from '@shared/components/ui/Spinner'
 import { t } from '@shared/i18n'
 import { secondStep, type Cluster } from '@shared/types/clusters'
-import { BackLayer, Button, Dialog, Field, MainButton, Row, Section, ToggleRow, useToast } from '../../ui'
+import { BackLayer, Button, Dialog, Field, MainButton, Row, Section, useToast } from '../../ui'
 import { pairingCode, scanPairing } from '../scanPairing'
 import { KeySteps } from './KeySteps'
 
@@ -50,10 +50,13 @@ export function useScan(onScanned: (names: string[]) => void): [() => Promise<vo
   return [open, shown || null]
 }
 
-export function LoginForm({ cluster: c, login, onScanned, signedIn, onTested, children }: {
+/** setup: the first start, which asks for the username only, as the desktop's setup does (2026-12-03): Connect asks
+ *  for the password, with Remember my password unchecked. */
+export function LoginForm({ cluster: c, login, onScanned, signedIn, onTested, setup, children }: {
   cluster: Cluster; login: Login; onScanned: (names: string[]) => void; signedIn?: boolean
-  onTested?: (ok: boolean) => void; children?: ReactNode
+  onTested?: (ok: boolean) => void; setup?: boolean; children?: ReactNode
 }) {
+  const saved = !!login.saved?.ssh.password
   const [scan, scanWindow] = useScan(onScanned)
   const [help, setHelp] = useState(false)
   const keys = !!c.key_page && !login.usePassword
@@ -78,15 +81,12 @@ export function LoginForm({ cluster: c, login, onScanned, signedIn, onTested, ch
         <Field label={c.username_label || t('phone.clusters.login.username')} value={login.user} placeholder={copy.usernameHint}
           autoCapitalize="none" autoCorrect="off" autoComplete="username"
           onChange={(e) => login.setUser(e.target.value)} />
-        <Field label={copy.password} type="password" value={login.password} autoComplete="current-password"
-          onChange={(e) => login.setPassword(e.target.value)}
-          placeholder={!login.remember ? t('phone.clusters.login.askedWhenConnect')
-            : login.saved?.ssh.password ? copy.saved : undefined} />
+        {!(setup && !saved) && <Field label={copy.password} type="password" value={login.password}
+          autoComplete="current-password" onChange={(e) => login.setPassword(e.target.value)}
+          placeholder={saved ? copy.saved : t('phone.clusters.login.askedWhenConnect')} />}
       </div>
-      <Section note={login.remember ? t('phone.clusters.login.keptOnPhone') : undefined}>
-        <ToggleRow label={copy.remember} sub={login.remember ? undefined : copy.rememberOff} checked={login.remember}
-          onChange={login.setRemember} />
-      </Section>
+      {setup && !saved ? <p className="px-5 pt-1 text-sm text-dim">{t('clusters.loginFields.notSavedNote')}</p>
+        : saved && <p className="px-5 pt-1 text-sm text-dim">{t('phone.clusters.login.keptOnPhone')}</p>}
       {secondStep(c) && (c.code_setup ? <Section note={secondStep(c)}>
         <Row icon={ShieldCheck} label={copy.codeSetup} opens onPress={() => setHelp(true)} />
       </Section> : <p className="px-5 pt-3 text-sm text-dim">{secondStep(c)}</p>)}

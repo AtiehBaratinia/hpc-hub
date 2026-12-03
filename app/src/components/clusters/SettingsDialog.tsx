@@ -31,7 +31,7 @@ export function SettingsDialog({ cluster, hint, onClose, start = '', advanced = 
   const [d, setD] = useState<Cluster>(cluster)
   const [info, setInfo] = useState<SettingsInfo | null>(null)
   const login = useLogin(cluster.id)
-  const { saved, user, remember } = login
+  const { saved, user } = login
   const [vpnTyped, setVpnUser] = useState<string | null>(null)  // null: the saved one
   const vpnUser = vpnTyped ?? saved?.vpn.username ?? ''
   const [vpnPassword, setVpnPassword] = useState('')
@@ -59,8 +59,7 @@ export function SettingsDialog({ cluster, hint, onClose, start = '', advanced = 
       putCluster(await call<Cluster>('cluster_settings.save', { cluster: d.id, changes: changes(d, info?.agents) }))
       if (user.trim()) await login.save()
       if (ownVpnLogin(d.vpn) && vpnUser.trim()) {
-        await call('clusters.set_login', { cluster: d.id, kind: 'vpn', username: vpnUser, password: vpnPassword,
-          remember })
+        await call('clusters.set_login', { cluster: d.id, kind: 'vpn', username: vpnUser, password: vpnPassword })
       }
       toast(t('clusters.settings.dialog.saved', { name: shortName(d) }))
       onClose()

@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Cluster } from '../../types/clusters'
+import { CheckRow } from '../e/CheckRow'
 import { EDialog } from '../e/EDialog'
 import { Field } from '../e/Field'
 import { MainButton } from '../e/MainButton'
@@ -16,13 +17,16 @@ export function WrongPasswordDialog({ cluster: c, detail, onClose }:
   const login = useLogin(c.id)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // Remember my password: as before, checked when the refused one was saved (it is replaced), else unchecked
+  const [kept, setKept] = useState<boolean | null>(null)
+  const remember = kept ?? !!login.saved?.ssh.password
   const label = c.username_label ?? t('clusters.wrongPassword.username')
 
   async function retry() {
     setBusy(true)
     setError('')
     try {
-      await login.save()
+      await login.save(remember)
       await call('clusters.connect', { cluster: c.id })
       onClose()
     } catch (e) {
@@ -43,6 +47,7 @@ export function WrongPasswordDialog({ cluster: c, detail, onClose }:
         <p className="text-sm text-dim">{t('clusters.wrongPassword.oneTry')}</p>
         {error && <p role="alert" className="pt-1 font-semibold text-bad">{error}</p>}
       </form>
+      <CheckRow label={t('clusters.question.rememberPassword')} checked={remember} onChange={setKept} />
     </EDialog>
   )
 }

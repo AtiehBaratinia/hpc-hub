@@ -175,7 +175,7 @@ def test_update_saves_only_safe_settings(hub):
 
 def test_logins_go_in_but_passwords_never_come_out(hub, keyring):
     assert logins.login("sdsc") == {"ssh": {"username": "", "password": False},
-                                      "vpn": {"username": "", "password": False}, "remember": True}
+                                      "vpn": {"username": "", "password": False}}
     logins.set_login("sdsc", "ssh", " jdoe ", "secret")
     assert keyring["sdsc", "ssh"] == Login("jdoe", "secret")
     logins.set_login("sdsc", "ssh", "jdoe2", "")  # empty keeps the saved password
@@ -287,7 +287,7 @@ def test_password_not_remembered_is_asked_once_and_kept_in_memory(monkeypatch):
                           "session": lambda self, c: type("S", (), {"cfg": cfg})()})()
     monkeypatch.setattr(m, "hub", lambda: fake)
     m.set_login(cfg.id, "ssh", "jdoe", "typed-now", remember=False)
-    assert saved[(cfg.id, "ssh")] == credentials.Login("jdoe", "") and not cfg.remember_password  # no password kept
+    assert saved[(cfg.id, "ssh")] == credentials.Login("jdoe", "")  # no password kept
     assert m.for_connect(cfg)[0].password == "typed-now" and asked == []  # typed in settings: no need to ask
     m.forget_logins(cfg.id)
     m.set_login(cfg.id, "ssh", "jdoe", None, remember=False)

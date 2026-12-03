@@ -61,7 +61,7 @@ function LoginStep({ cluster: c, onNext, onScanned }:
   return (
     <form className="flex flex-col gap-5" onSubmit={(e) => { e.preventDefault(); if (ready) save() }}>
       <Heading title={copy.signIn({ ...c, name: shortName(c) })} />
-      <div><LoginForm cluster={c} login={login} onScanned={onScanned} onTested={setWorks} /></div>
+      <div><LoginForm cluster={c} login={login} onScanned={onScanned} onTested={setWorks} setup /></div>
       {error && <p role="alert" className="px-5 font-semibold text-bad">{error}</p>}
       <div className="flex flex-col items-center gap-1 px-5 pt-2">
         <MainButton type="submit" disabled={!ready || busy}>{copy.continue}</MainButton>

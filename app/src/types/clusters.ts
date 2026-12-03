@@ -113,7 +113,7 @@ export type Session = {
 }
 
 /** Saved usernames; password only says whether one is saved, it never comes back. */
-export type Logins = Record<'ssh' | 'vpn', { username: string; password: boolean }> & { remember?: boolean }
+export type Logins = Record<'ssh' | 'vpn', { username: string; password: boolean }>
 
 /** Slurm's billing weights: SUs an hour per core, per GB and per GPU ("gpu:a100"; "gpu" for any), how they add up
  *  ('gres': the bigger of cores and memory, plus the GPUs; 'all': the biggest; '': all added), and the priority's
@@ -161,8 +161,8 @@ export type Question = {
   title?: string  // confirm: answered "yes", or null for no; a sign-in that isn't the VPN's (a portal)
   prompt?: string
   default?: string
-  note?: string  // web-login: what to say under the waiting dialog; code: what to type (else the authenticator's code);
-  // ask: where a typed password is kept (Remember password)
+  note?: string  // web-login: what to say under the waiting dialog; code: what to type (else the authenticator's code)
+  remember?: boolean  // ask, for a password: Remember my password, and how it starts (answered as JSON: askAnswer)
   auto?: boolean  // code: 6 digits send it by themselves (false for Duo: its texted codes are 7 digits)
   login_url?: string
   final_url?: string
