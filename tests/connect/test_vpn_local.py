@@ -349,9 +349,12 @@ def test_vpn_only_uses_the_helper_on_windows_and_macos(windows, monkeypatch, nam
     assert type(s.vpn) is vpn_helper.HelperVpn and s.vpn.vpn_only
 
 
-def test_after_a_restart_vpn_only_from_before_is_picked_up_on_the_helper(windows, monkeypatch):
+@pytest.mark.parametrize("name", ["windows", "mac"])
+def test_after_a_restart_vpn_only_from_before_is_picked_up_on_the_helper(windows, monkeypatch, name):
+    """Owner's screenshot, 2026-12-03 (Windows, 0.2.8): after an update the card said "VPN only" with Disconnect,
+    for HPC Hub's own VPN still up without its SSH login. Only a real VPN only (on the helper) is that."""
     from hpc_hub.connect.session import State
-    system(monkeypatch, "mac")
+    system(monkeypatch, name)
     up = {"own": False, "helper": True}
     monkeypatch.setattr(vpn_local.LocalVpn, "is_active", lambda self: up["own"])
     monkeypatch.setattr(vpn_helper.HelperVpn, "is_active", lambda self: up["helper"])
