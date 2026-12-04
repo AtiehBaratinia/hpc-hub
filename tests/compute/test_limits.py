@@ -159,9 +159,11 @@ def test_every_question_runs_at_once_and_the_answers_come_back_in_order(tmp_path
     import shutil
     import subprocess
     import time
-    if not shutil.which("bash"):
+    import sys
+    if not shutil.which("bash") or sys.platform == "win32":
         import pytest
-        pytest.skip("no bash")
+        # the command runs in the cluster's bash; Windows' bash (WSL, Git) can't take this PATH or these programs
+        pytest.skip("needs a Unix bash")
     bin_ = tmp_path / "bin"
     bin_.mkdir()
     answers = {
