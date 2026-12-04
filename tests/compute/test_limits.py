@@ -158,8 +158,8 @@ def test_every_question_runs_at_once_and_the_answers_come_back_in_order(tmp_path
     import os
     import shutil
     import subprocess
-    import time
     import sys
+    import time
     if not shutil.which("bash") or sys.platform == "win32":
         import pytest
         # the command runs in the cluster's bash; Windows' bash (WSL, Git) can't take this PATH or these programs
