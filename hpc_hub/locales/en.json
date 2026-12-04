@@ -2746,6 +2746,7 @@
         "menuOpen": "{who} has a menu open that only the terminal can work. Your message sends once it is closed.",
         "closeMenu": "Close it (Esc)",
         "openInTerminal": "Open in terminal",
+        "signInHere": "{who} needs you to sign in. Its link is here in the terminal; the chat is a click away when you're done.",
         "working": "{who} is working",
         "stop": "Stop",
         "stopWho": "Stop {who}",
@@ -2989,6 +2990,9 @@
       "tipOn": "Slurm job {id} on {node}"
     },
     "links": {
+      "opened": "Opened in your browser.",
+      "openedCopied": "Opened in your browser. The link is copied too, in case your browser didn't come up.",
+      "notOpenedCopied": "Couldn't open your browser. The link is copied: paste it into your browser.",
       "opening": "Opening it on this computer…",
       "couldNotOpen": "Could not open it: {error}",
       "savedTo": "Saved to {path}",
@@ -6928,6 +6932,7 @@
       "waitingInTerminal": "{agent} is waiting for you in the terminal",
       "waiting": "{agent} is waiting",
       "menuOpen": "{agent} has a menu open",
+      "signIn": "{agent} needs you to sign in",
       "continue": "Continue",
       "notAKey": "Not a key the chat sends: {pressed}",
       "notAKeyFor": "Not a key the chat sends to {agent}: {pressed}",

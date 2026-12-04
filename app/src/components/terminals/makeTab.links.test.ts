@@ -7,7 +7,7 @@ type Link = { text: string; range: { start: { x: number; y: number }; end: { x: 
 type Provider = { provideLinks: (line: number, done: (links: Link[] | undefined) => void) => void }
 const h = vi.hoisted(() => ({
   options: {} as { linkHandler?: { activate: (e: unknown, url: string) => void } },
-  providers: [] as Provider[], rows: [] as string[], cols: 40,
+  providers: [] as Provider[], rows: [] as string[], cols: 40, notes: [] as string[], copies: true, profiles: false,
 }))
 
 vi.mock('@xterm/xterm', () => ({
@@ -21,20 +21,24 @@ vi.mock('@xterm/xterm', () => ({
   },
 }))
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: class {} }))
-vi.mock('../app/openLink', () => ({ openLink: vi.fn(async () => {}) }))
-vi.mock('./xterm', () => ({ theme: () => ({}), clipboardKeys: () => {} }))
-vi.mock('./tabNotify', () => ({ tabNotify: () => {} }))
+vi.mock('../app/openLink', () => ({ openLink: vi.fn(async () => {}), chromeProfilesListed: () => h.profiles }))
+vi.mock('./xterm', () => ({ theme: () => ({}), clipboardKeys: () => {}, copyText: vi.fn(async () => h.copies) }))
+vi.mock('./tabNotify', () => ({ tabNotify: (text: string) => { h.notes.push(text) } }))
 vi.stubGlobal('document', { createElement: () => ({}) })
 
 import { openLink } from '../app/openLink'
-import { makeTab } from './makeTab'
+import { clickLink, makeTab } from './makeTab'
+import { copyText } from './xterm'
 
 const LOGIN = 'https://claude.com/cai/oauth/authorize?code=true&client_id=00000000-0000-0000-0000-000000000000' +
   '&response_type=code&redirect_uri=https%3A%2F%2Fplatform.example.com%2Fcallback&scope=user%3Ainference' +
   '&state=AbCdEfGh123'
 const fields = { cluster: 'wulver', session: 'tmux-1', kind: 'tmux', node: 'n0042', title: 'Claude', color: '' } as const
 
-beforeEach(() => { h.providers = []; h.rows = []; vi.mocked(openLink).mockClear() })
+beforeEach(() => {
+  h.providers = []; h.rows = []; h.notes = []; h.copies = true; h.profiles = false
+  vi.mocked(openLink).mockReset().mockResolvedValue(undefined); vi.mocked(copyText).mockClear()
+})
 
 describe('terminal links open in the browser', () => {
   it('a link the program marked (OSC 8) opens through openLink, not xterm\'s confirm and window.open', () => {
@@ -59,5 +63,32 @@ describe('terminal links open in the browser', () => {
       links![0].activate()
       expect(openLink).toHaveBeenLastCalledWith(LOGIN)
     }
+  })
+})
+
+// 2026-12-04 owner (Ubuntu, after the fix above): "still the link when I click nothing happend": the click worked, the
+// browser didn't show. A click now always says what happened, and the link is on the clipboard either way.
+describe('a clicked link is never silent', () => {
+  it('opens, copies, and says so', async () => {
+    await clickLink(LOGIN)
+    expect(openLink).toHaveBeenCalledWith(LOGIN)
+    expect(copyText).toHaveBeenCalledWith(LOGIN)
+    expect(h.notes).toEqual(['Opened in your browser. The link is copied too, in case your browser didn\'t come up.'])
+  })
+  it('when the browser could not be started: the link is copied to paste', async () => {
+    vi.mocked(openLink).mockRejectedValue(new Error('no browser'))
+    await clickLink(LOGIN)
+    expect(h.notes).toEqual(['Couldn\'t open your browser. The link is copied: paste it into your browser.'])
+  })
+  it('nothing copied and not opened: the reason shows', async () => {
+    h.copies = false
+    vi.mocked(openLink).mockRejectedValue(new Error('no browser'))
+    await clickLink(LOGIN)
+    expect(h.notes[0]).toContain('no browser')
+  })
+  it('the Chrome profile picker shows instead of a note', async () => {
+    h.profiles = true
+    await clickLink(LOGIN)
+    expect(h.notes).toEqual([])
   })
 })

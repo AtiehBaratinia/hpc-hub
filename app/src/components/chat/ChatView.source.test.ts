@@ -36,7 +36,7 @@ describe('terminal links', () => {
   // 2026-11-18: Claude's long login link, cut into full rows, was not a link (owner's report)
   it('every tab finds links with the finder that joins cut rows, and opens the whole address', () => {
     expect(tab).toContain('linksAt(row, term.cols, line - 1)')
-    expect(tab).toContain('openLink(f.url)')
+    expect(tab).toContain('clickLink(f.url)')
     expect(tab).not.toContain('WebLinksAddon')
   })
 })

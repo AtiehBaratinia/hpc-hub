@@ -475,6 +475,18 @@ def _press_enter(lines: list[str]) -> dict | None:
             "options": [{"key": "enter", "label": t("backend.chat.continue")}], "permission": False}
 
 
+# Claude's sign-in pages (first start, or /login): its link and a box for the code, which only the terminal can work
+SIGN_IN = ("paste code here if prompted", "use the url below to sign in", "opening browser to sign in",
+           "select login method")
+
+
+def _signing_in(lines: list[str]) -> bool:
+    """Claude shows its sign-in in place of the input box (2026-12-04 owner: "when user want to login, it won't
+    switch from chat to terminal": the view said only that Claude was still starting)."""
+    bottom = "\n".join(lines[-30:]).lower()
+    return any(words in bottom for words in SIGN_IN)
+
+
 MODES = (("accept edits", "edits"), ("plan mode", "plan"), ("auto mode", "auto"), ("bypass permissions", "auto"),
          ("don't ask", "auto"))
 
@@ -541,6 +553,9 @@ def parse_screen(text: str) -> dict:
     up = where is not None
     if ask is None and not up and not busy:
         ask = _press_enter(lines) or _terminal_menu(lines)
+    if not up and not busy and _signing_in(lines):  # the view goes to the terminal, where the sign-in is done
+        ask = {**(ask or {"question": t("backend.chat.signIn", agent="Claude"), "detail": "", "options": [],
+                          "permission": False, "menu": True}), "signIn": True}
     ready = up or "shift+tab" in tail or "for shortcuts" in tail
     box = up and not ask
     # a shell command Claude runs now can go on in the background (Ctrl+B), as Claude says under it

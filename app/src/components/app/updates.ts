@@ -179,14 +179,22 @@ export async function installUpdate(): Promise<void> {
     set({ kind: 'installing', version, notes: body })
     if (inTauri) { await invoke('update_ready'); stopped = true }  // nothing is lost on the cluster
     await found.install()  // on Windows the installer takes over and the app closes here
-    if (inTauri) {
-      const { relaunch } = await import('@tauri-apps/plugin-process')
-      await relaunch()
-    }
+    if (inTauri) await restartApp()
   } catch (e) {
     const text = t(stopped ? 'app.update.notInstalledRestarts' : 'app.update.notInstalled', { error: message(e) })
     set({ kind: 'error', version, notes: body, text })
-    if (stopped) setTimeout(() => { void import('@tauri-apps/plugin-process').then((p) => p.relaunch()) }, 5000)
+    if (stopped) setTimeout(() => { void restartApp() }, 5000)
+  }
+}
+
+/** Start again: the window's own way (restart_app in src-tauri/src/lib.rs: on Linux the new copy starts once this one
+ * has quit, 2026-12-04 owner: "when the app get update, it won't open auto"), Tauri's in a window without it. */
+export async function restartApp(): Promise<void> {
+  try {
+    await invoke('restart_app')
+  } catch {
+    const { relaunch } = await import('@tauri-apps/plugin-process')
+    await relaunch()
   }
 }
 

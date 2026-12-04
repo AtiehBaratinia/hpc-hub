@@ -31,6 +31,22 @@ pub fn host(vars: &[(String, String)]) -> Option<Vec<(String, String)>> {
     Some(env)
 }
 
+/// The same as changes to make to the running environment, for a program started with it plus these (a browser, the
+/// updated app): Some(value) to set, None to remove. None when the app isn't an AppImage.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn changes(vars: &[(String, String)]) -> Option<Vec<(String, Option<String>)>> {
+    let clean = host(vars)?;
+    let mut out = Vec::new();
+    for (key, value) in vars {
+        match clean.iter().find(|(k, _)| k == key) {
+            None => out.push((key.clone(), None)),
+            Some((_, v)) if v != value => out.push((key.clone(), Some(v.clone()))),
+            _ => {}
+        }
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,5 +80,29 @@ mod tests {
     #[test]
     fn outside_an_appimage_nothing_changes() {
         assert!(host(&vars(&[("PATH", "/usr/bin"), ("LD_LIBRARY_PATH", "/opt/x/lib")])).is_none());
+    }
+
+    #[test]
+    fn a_program_started_from_the_window_gets_only_the_changes() {
+        let m = "/tmp/.mount_HPC-HuAb12";
+        let got = changes(&vars(&[
+            ("APPDIR", m),
+            ("LD_LIBRARY_PATH", &format!("{m}/usr/lib/:{m}/usr/lib/x86_64-linux-gnu/:")),
+            ("PATH", &format!("{m}/usr/bin/:/usr/local/bin:/usr/bin")),
+            ("GTK_PATH", &format!("{m}//usr/lib/gtk-3.0")),
+            ("PYTHONHOME", &format!("{m}/usr/")),
+            ("GSETTINGS_SCHEMA_DIR", &format!("{m}/usr/share/glib-2.0/schemas/:/tmp/.mount_HPC-HuOld9/usr/share")),
+            ("HOME", "/home/jdoe"),
+        ]))
+        .unwrap();
+        let want: Vec<(String, Option<String>)> = vec![
+            ("LD_LIBRARY_PATH".into(), None),
+            ("PATH".into(), Some(format!("/usr/local/bin:/usr/bin:{m}/usr/bin/"))),
+            ("GTK_PATH".into(), None),
+            ("PYTHONHOME".into(), None),
+            ("GSETTINGS_SCHEMA_DIR".into(), None),
+        ];
+        assert_eq!(got, want);
+        assert!(changes(&vars(&[("PATH", "/usr/bin")])).is_none());
     }
 }

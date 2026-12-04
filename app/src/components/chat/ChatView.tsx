@@ -26,6 +26,7 @@ import { chatAgentOf, CHAT_AGENTS } from './agents'
 import { arrive, rises, type Arrivals } from './arrivals'
 import { isEcho, loadDraft, saveDraft, type Sent } from './draft'
 import { EFFORTS, gaveBack, hookBlocked, isHookNote, items, MODELS, MODES, modelFamily, needsTerminal, sameItem, starting, toolHolds, type Item, type Mode } from './model'
+import { goesToSignIn } from './signIn'
 import { pend, pendingNote, pends, settle, type Pending } from './pending'
 import { openSpot } from './openSpot'
 import type { Spot } from './paths'
@@ -303,6 +304,12 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
   useEffect(() => saveDraft(tab, draft), [tab, draft])
   const wait = starting(screen)  // Claude is still starting: say so, and nothing to switch yet
   const ask = screen?.ask ?? null
+  // Claude's sign-in is done in the terminal: there by itself, once each time it shows (signIn.ts)
+  useEffect(() => {
+    if (phone || !shown || !goesToSignIn(tab.key, screen ? !!screen.ask?.signIn : null)) return
+    onTerminal()
+    toast(t('terminals.chat.view.signInHere', { who }))
+  }, [screen, shown]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // your message at once, dimmed until Claude's file has it (2026-11-24 report: sending looked like nothing happened)
   const [pending, setPending] = useState<Pending[]>([])

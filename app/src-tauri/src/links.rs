@@ -31,11 +31,36 @@ pub async fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> 
             if let Ok(Ok(())) = rx.recv() {
                 return Ok(());
             }
-            // GTK couldn't (no browser registered with it): the opener, as before
+            // GTK couldn't (no browser registered with it): xdg-open, as this computer has it
+        }
+        if crate::hostenv::changes(&env_vars()).is_some() && xdg_open(&url).is_ok() {
+            return Ok(());
         }
     }
     let _ = &app;
     tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "linux")]
+fn env_vars() -> Vec<(String, String)> {
+    std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect()
+}
+
+/// xdg-open with this computer's environment, not the AppImage's (hostenv.rs).
+#[cfg(target_os = "linux")]
+fn xdg_open(url: &str) -> Result<(), String> {
+    use std::process::{Command, Stdio};
+    let mut cmd = Command::new("xdg-open");
+    cmd.arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    for (key, value) in crate::hostenv::changes(&env_vars()).unwrap_or_default() {
+        match value {
+            Some(v) => cmd.env(key, v),
+            None => cmd.env_remove(key),
+        };
+    }
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    std::thread::spawn(move || child.wait());  // it may wait for the browser: reaped when it ends
+    Ok(())
 }
 
 /// The browser, given GNOME's focus token. GTK 3 announces a startup id to the shell (gtk-shell), which GNOME takes as
@@ -55,6 +80,14 @@ fn in_front(win: &gtk::ApplicationWindow, url: &str) -> Result<(), String> {
         return gtk::show_uri_on_window(Some(win), url, gtk::current_event_time()).map_err(|e| e.to_string());
     };
     ctx.set_timestamp(gtk::current_event_time());
+    // the browser with this computer's libraries, not the AppImage's: with those it may not start at all
+    // (2026-12-04 owner, Ubuntu 26.04: "the link when I click nothing happend")
+    for (key, value) in crate::hostenv::changes(&env_vars()).unwrap_or_default() {
+        match value {
+            Some(v) => ctx.setenv(key, v),
+            None => ctx.unsetenv(key),
+        }
+    }
     if let Some(token) = ctx.startup_notify_id(&browser, &[gtk::gio::File::for_uri(url)]) {
         ctx.setenv("XDG_ACTIVATION_TOKEN", token.as_str());
         ctx.setenv("DESKTOP_STARTUP_ID", token.as_str());

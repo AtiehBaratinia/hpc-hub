@@ -337,6 +337,37 @@ def test_a_press_enter_page_gets_a_continue_button():
     assert "prompt injection" in ask["detail"]
 
 
+# 2026-12-04 owner: "when user want to login, it won't switch from chat to terminal": the view said Claude was starting
+
+def test_claudes_sign_in_page_is_a_sign_in_the_view_sends_to_the_terminal():
+    screen = "\n".join([" Welcome to Claude Code v2.1.220", "",
+                        " Browser didn't open? Use the url below to sign in (c to copy)", "",
+                        "https://claude.com/cai/oauth/authorize?code=true&client_id=abc&state=xyz", "",
+                        " Paste code here if prompted >"])
+    s = chat_view.parse_screen(screen)
+    assert s["ask"] == {"question": "Claude needs you to sign in", "detail": "", "options": [], "permission": False,
+                        "menu": True, "signIn": True}
+    assert not s["box"] and not s["busy"]
+
+
+def test_the_login_method_menu_keeps_its_choices_and_says_sign_in():
+    screen = "\n".join([" Claude Code can be used with your Claude subscription or billed based on API usage", "",
+                        " Select login method:", "",
+                        " ❯ 1. Claude account with subscription · Pro, Max, Team, or Enterprise", "",
+                        "   2. Anthropic Console account · API usage billing", "",
+                        "   3. 3rd-party platform · Amazon Bedrock, Microsoft Foundry, or Vertex AI"])
+    ask = chat_view.parse_screen(screen)["ask"]
+    assert ask["signIn"] and [o["key"] for o in ask["options"]] == ["1", "2", "3"]
+
+
+def test_talk_about_signing_in_above_the_input_box_is_no_sign_in():
+    screen = "\n".join([" ⏺ To sign in again, run /login: the page says Paste code here if prompted", "",
+                        "╭────────────────────────╮", "│ >                      │", "╰────────────────────────╯",
+                        "  ? for shortcuts"])
+    s = chat_view.parse_screen(screen)
+    assert s["ask"] is None and s["box"]
+
+
 # 2026-12-01: the Chat view's menus said "Effort: As started" and had no Fable; Claude's answers carry both
 
 def test_the_latest_answer_says_which_model_and_effort_claude_uses():

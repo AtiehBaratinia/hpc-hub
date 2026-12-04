@@ -21,6 +21,51 @@ fn update_ready(app: tauri::AppHandle) {
     backend::stop(&app);
 }
 
+/// After an update: HPC Hub starts again. On Linux (the AppImage) the new copy starts once this one has quit, the
+/// way the desktop starts it: Tauri's own restart starts it while this copy still runs and with the AppImage's
+/// settings (2026-12-04 owner: "when the app get update, it won't open auto"). Elsewhere, Tauri's restart.
+#[tauri::command]
+fn restart_app(app: tauri::AppHandle) {
+    #[cfg(target_os = "linux")]
+    if let Some(image) = std::env::var_os("APPIMAGE") {
+        if start_after_exit(&image).is_ok() {
+            app.exit(0);
+            return;
+        }
+    }
+    app.request_restart();
+}
+
+/// $1: this copy's process, $2: the program. Waits for $1 to end (a zombie counts as ended: it holds nothing), at
+/// most 30 s, then starts $2.
+#[cfg(any(target_os = "linux", test))]
+const AFTER_EXIT: &str = r#"i=0
+while s=$(ps -o stat= -p "$1" 2>/dev/null) && [ "${s#Z}" = "$s" ] && [ $i -lt 150 ]; do sleep 0.2; i=$((i+1)); done
+exec "$2""#;
+
+/// The updated AppImage, started on its own once this copy has quit, with this computer's environment (hostenv.rs)
+/// and without the old mount's names: the AppImage sets its own.
+#[cfg(target_os = "linux")]
+fn start_after_exit(image: &std::ffi::OsStr) -> std::io::Result<()> {
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+    let mut cmd = Command::new("/bin/sh");
+    cmd.args(["-c", AFTER_EXIT, "sh"]).arg(std::process::id().to_string()).arg(image);
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
+    let vars: Vec<(String, String)> =
+        std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
+    for (key, value) in hostenv::changes(&vars).unwrap_or_default() {
+        match value {
+            Some(v) => cmd.env(key, v),
+            None => cmd.env_remove(key),
+        };
+    }
+    for key in ["APPDIR", "APPIMAGE", "ARGV0", "OWD"] {
+        cmd.env_remove(key);
+    }
+    cmd.spawn().map(|_| ())
+}
+
 /// The beta channel's update file: a rolling pre-release, which the normal check (releases/latest) never sees.
 const BETA_UPDATES: &str = "https://github.com/bavanDA/hpc-hub/releases/download/beta/latest.json";
 
@@ -125,6 +170,7 @@ pub fn run() {
             update_ready,
             check_beta_update,
             check_reinstall,
+            restart_app,
             quickfix::quick_fix_started,
             window_crash::window_restarted
         ])
@@ -137,4 +183,34 @@ pub fn run() {
             RunEvent::Reopen { .. } => bring_back(app),
             _ => {}
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AFTER_EXIT;
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
+    /// The new copy starts only once the old one has quit (it holds the one-copy lock until then).
+    #[cfg(unix)]
+    #[test]
+    fn after_an_update_the_new_copy_starts_once_the_old_one_has_quit() {
+        let dir = std::env::temp_dir().join(format!("hpc-hub-restart-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mark = dir.join("started");
+        let program = dir.join("app.sh");
+        std::fs::write(&program, format!("#!/bin/sh\ndate +%s%N > '{}'\n", mark.display())).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut old = Command::new("sleep").arg("1").spawn().unwrap();
+        let begun = Instant::now();
+        let mut waiter = Command::new("/bin/sh")
+            .args(["-c", AFTER_EXIT, "sh"]).arg(old.id().to_string()).arg(&program).spawn().unwrap();
+        std::thread::sleep(Duration::from_millis(500));
+        assert!(!mark.exists(), "started while the old copy still ran");
+        old.wait().unwrap();  // reaped, as the desktop does
+        waiter.wait().unwrap();
+        assert!(mark.exists() && begun.elapsed() >= Duration::from_millis(900));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
