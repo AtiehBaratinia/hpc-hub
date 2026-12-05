@@ -74,3 +74,17 @@ def test_after_installing_windows_refreshes_its_icon_cache():
     assert "shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)" in text  # SHCNE_ASSOCCHANGED
     assert '"$SYSDIR\\ie4uinit.exe" -show' in text
     assert text.count("Push $0") == 1 and text.count("Pop $0") == 2
+
+
+def test_uninstalling_removes_the_vpn_helper_but_an_update_does_not():
+    """2026-12-05, the owner: uninstalling HPC Hub should remove the VPN helper too (a Windows service in Program
+    Files that stayed after the app was gone). The app's own copy runs "uninstall" as admin, since the installed copy
+    can't delete its own running file; only when the helper is there, and never during an update."""
+    text = macro("NSIS_HOOK_PREUNINSTALL")
+    assert "${If} $UpdateMode <> 1" in text
+    assert '${FileExists} "$PROGRAMFILES64\\HPC Hub VPN\\hpc-hub-vpn-helper.exe"' in text
+    assert 'ExecShellWait "runas" "$INSTDIR\\vpn\\hpc-hub-vpn-helper.exe" "uninstall" SW_HIDE' in text
+    helper = (ROOT / "app" / "vpn-helper" / "src" / "main.rs").read_text(encoding="utf-8")
+    assert 'pub const DIR: &str = r"C:\\Program Files\\HPC Hub VPN";' in helper  # where the hook looks
+    conf = json.loads((TAURI / "tauri.windows.conf.json").read_text(encoding="utf-8"))
+    assert conf["bundle"]["resources"] == {"vpn/": "vpn/"}  # the shipped copy is in $INSTDIR\vpn

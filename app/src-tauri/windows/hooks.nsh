@@ -35,3 +35,19 @@
   Pop $0
   Pop $0
 !macroend
+
+; Uninstalling HPC Hub removes its VPN helper too (2026-12-05, the owner: "it should remove the vpn helper"): the
+; helper is a Windows service HPC Hub installed the first time the VPN connected, in C:\Program Files\HPC Hub VPN
+; (app/vpn-helper, docs/design/vpn-helper.md), and it stayed running after the app was gone. The copy shipped in the
+; app's own folder runs "uninstall" (the one in Program Files can't delete its own running file), as admin: Windows
+; asks once, and saying no leaves the helper and uninstalls the rest. An update never runs this: the installer
+; skips the old uninstaller in update mode, and $UpdateMode is checked here too.
+!macro NSIS_HOOK_PREUNINSTALL
+  ${If} $UpdateMode <> 1
+  ${AndIf} ${FileExists} "$PROGRAMFILES64\HPC Hub VPN\hpc-hub-vpn-helper.exe"
+  ${AndIf} ${FileExists} "$INSTDIR\vpn\hpc-hub-vpn-helper.exe"
+    ClearErrors
+    ExecShellWait "runas" "$INSTDIR\vpn\hpc-hub-vpn-helper.exe" "uninstall" SW_HIDE
+    ClearErrors
+  ${EndIf}
+!macroend
