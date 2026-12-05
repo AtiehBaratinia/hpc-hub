@@ -98,7 +98,7 @@ def page(tmp_path):
             time.sleep(0.1)
         p = Page(int(port_file.read_text().split()[0]))
         deadline = time.monotonic() + 15
-        while p.js("document.readyState") != "complete" and time.monotonic() < deadline:
+        while not p.js("!!document.getElementById('go')") and time.monotonic() < deadline:  # the page, not about:blank
             time.sleep(0.1)
         yield p
         p.ws.close()
