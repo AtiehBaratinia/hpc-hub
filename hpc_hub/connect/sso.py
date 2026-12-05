@@ -46,28 +46,39 @@ STEP_JS = """
   };
   // press Next / Sign in a moment later, once the page has taken the value ("cannot be left blank" otherwise)
   const submit = (el, v) => setTimeout(() => {
+    if (window.hpchubYours) return;  // you clicked or typed meanwhile: it's yours to send
     if (el.value !== v) set(el, v);
     const btn = pick('#idSIButton9, button[type=submit], input[type=submit]');
     if (btn) btn.click();
     else if (el.form) el.form.requestSubmit ? el.form.requestSubmit() : el.form.submit();
     setTimeout(wipe, 3000);  // sent: the saved password doesn't stay in the box, even if the page stays
   }, 700);
-  // The saved password is never shown (owner, 2026-12-02: someone at the computer could see it): it is taken out
-  // of every box when a box holding it stops being a password box ("show password"), and when you click or type
-  // in the page yourself, which also stops the filling in (you type the password then).
+  // The saved password is never shown (owner, 2026-12-02: someone at the computer could see it). A box the app
+  // typed it into is emptied when it stops being a password box ("show password"), 3 s after Sign in, and when you
+  // click or type in that box yourself (you type the password then). Any click or key of yours stops the filling
+  // in. What you typed is yours and stays, and so does a box you send with Sign in or Enter (2026-12-04: every
+  // click emptied the box, so Sign in sent it empty: "It make the password section empty!").
+  const filled = window.hpchubFilled || (window.hpchubFilled = new WeakSet());
   const clear = el => {
+    filled.delete(el);
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '');
     el.dispatchEvent(new Event('input', {bubbles: true}));
   };
-  const wipe = () => document.querySelectorAll('input').forEach(el => { if (p && el.value === p) clear(el); });
+  const ours = el => filled.has(el) && el.value === p;
+  const wipe = () => document.querySelectorAll('input').forEach(el => { if (ours(el)) clear(el); });
   const guard = () => {
     if (window.hpchubGuard) return;
     window.hpchubGuard = true;
-    const yours = e => { if (e.isTrusted) { window.hpchubYours = true; wipe(); } };
+    const yours = e => {
+      if (!e.isTrusted) return;
+      window.hpchubYours = true;
+      const sends = e.type === 'keydown' && (e.key === 'Enter' || e.key === 'Tab');
+      if (ours(e.target) && !sends) clear(e.target);
+    };
     addEventListener('pointerdown', yours, true);
     addEventListener('keydown', yours, true);
     setInterval(() => document.querySelectorAll('input').forEach(el => {
-      if (p && el.value === p && el.type !== 'password') clear(el);
+      if (ours(el) && el.type !== 'password') clear(el);
     }), 100);
   };
   const user = pick('input[name=loginfmt], input[type=email], input[name=username], ' +
@@ -75,7 +86,7 @@ STEP_JS = """
   const pw = pick('input[type=password]');
   if (pw && p && !donePass) {
     if (user && u && !user.value) set(user, u);
-    guard(); set(pw, p); submit(pw, p); return 'pass';
+    guard(); set(pw, p); filled.add(pw); submit(pw, p); return 'pass';
   }
   if (!pw && user && u && !doneUser) { set(user, u); submit(user, u); return 'user'; }
   // no password known (Remember password off): the username only, not sent, and you type the password

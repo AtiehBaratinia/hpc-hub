@@ -253,13 +253,14 @@ def test_the_saved_password_is_never_left_to_be_seen():
     """Owner, 2026-12-02: while the sign-in window is open, someone at the computer could show the password the app
     typed in (a page's "show password" eye). The fill script (all three copies, checked above) takes it out of the
     box after Sign in, empties any box that holds it and stops being a password box, and when you click or type in
-    the page yourself it empties it and the filling in stops. Checked in a browser on a page with an eye button:
-    the right password is still sent, then the box is empty."""
+    that box yourself it empties it and the filling in stops. Only boxes the app typed into: what you typed, and a
+    box you send with Sign in or Enter, stay (2026-12-04). Run in Chrome: test_sso_fill_in_chrome.py."""
     js = _rust_const("STEP_JS")
     assert js.count("%s") == 4  # the four values, filled in by each copy's caller
     assert "setTimeout(wipe, 3000)" in js  # 1: out of the box after Sign in, even if the page stays
-    assert "el.value === p && el.type !== 'password'" in js  # 2: shown as text: emptied
-    assert "e.isTrusted" in js and "window.hpchubYours = true; wipe();" in js  # 3: your own click or key
+    assert "if (ours(el) && el.type !== 'password') clear(el);" in js  # 2: shown as text: emptied
+    assert "e.isTrusted" in js and "window.hpchubYours = true;" in js  # 3: your own click or key in that box
+    assert "const ours = el => filled.has(el) && el.value === p;" in js  # ... only what the app typed
     assert "if (window.hpchubYours) return 'off';" in js  # ... and the filling in stops
     assert js.index("guard(); set(pw, p)") > 0  # the guard is on before the password goes in
 
