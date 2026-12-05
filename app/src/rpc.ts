@@ -64,6 +64,9 @@ export async function call<T>(method: string, params: Record<string, unknown> = 
   const id = next++
   const answer = new Promise<T>((resolve, reject) =>
     waiting.set(id, { resolve: resolve as (v: unknown) => void, reject, method }))
+  // the answer can come before the send is done ("Connect to Wulver first" at once): a failure then had no one
+  // waiting on it yet, and the page offered a bug report for an error its caller handles. The caller still gets it
+  answer.catch(() => {})
   await invoke('rpc_send', { line: JSON.stringify({ jsonrpc: '2.0', id, method, params }) })
   return answer
 }
