@@ -7,6 +7,7 @@ the same password yourself, sent an empty box."""
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -16,10 +17,12 @@ from pathlib import Path
 
 import pytest
 
-from hpc_hub.connect.sso import STEP_JS
 from hpc_hub.core import browser
 from hpc_hub.core.websocket import WebSocket
 
+# the copy in the app's sign-in window (sso.rs): hpc_hub/connect/sso.py needs GTK, and test_sso.py checks they match
+STEP_JS = re.search(r'const STEP_JS: &str = r#"(.*?)"#;',
+                    (Path(__file__).parents[2] / "app/src-tauri/src/sso.rs").read_text(), re.S).group(1)
 CHROME = browser.chrome()
 pytestmark = pytest.mark.skipif(not CHROME, reason="needs Chrome")
 
