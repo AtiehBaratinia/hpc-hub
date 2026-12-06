@@ -59,6 +59,11 @@ describe('your pictures, small, with a click to see them whole', () => {
     expect(img).not.toContain('blob:')
     expect(view).toContain('const url = `data:${blob.type};base64,${data}`')
     expect(view).not.toContain('createObjectURL')
+  })
+  it('whole, with nothing but the picture: never its file name (2026-12-06 owner: "why do you show the name")', async () => {
+    const pics = (await import('./pictures.tsx?raw')).default
+    expect(pics).toContain('<Whole src={src} onClose={() => setOpen(false)} />')
+    expect(pics).not.toMatch(/lastIndexOf\('\/'\)|title=\{name/)
     expect(view).toContain('const { words, paths } = splitPictures(text)')
     expect(view).toContain('<Said text={p.text}')  // the copy on its way too
   })

@@ -7,7 +7,8 @@ import { useEffect, useState } from 'react'
 
 import { t } from '../../i18n'
 import { call } from '../../rpc'
-import { Dialog } from '../ui/Dialog'
+import { OnTop } from '../ui/OnTop'
+import { useEscape } from '../ui/useEscape'
 
 /** path on the cluster -> the picture, as this computer has it (pasted here) or read from the cluster once */
 const known = new Map<string, Promise<string | null>>()
@@ -40,7 +41,23 @@ function usePicture(cluster: string, path: string, url?: string): string | null 
   return src
 }
 
-const name = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+/** The picture whole, over the app: nothing but the picture (its file name means nothing to you, 2026-12-06 owner:
+ *  "why do you show the name"). x, Esc or a click beside it closes it. */
+function Whole({ src, onClose }: { src: string; onClose: () => void }) {
+  useEscape(onClose)
+  return (
+    <OnTop>
+      <div role="dialog" aria-modal="true" aria-label={t('terminals.chat.picture.alt')} onMouseDown={onClose}
+        className="dialog-scrim fixed inset-0 z-40 grid place-items-center bg-scrim p-6">
+        <img src={src} alt={t('terminals.chat.picture.alt')} onMouseDown={(e) => e.stopPropagation()}
+          className="dialog-in max-h-[88vh] max-w-full rounded-lg object-contain shadow-[var(--shadow-dialog)]" />
+        <button onClick={onClose} aria-label={t('common.close')}
+          className="absolute top-4 right-4 grid size-9 place-items-center rounded-full bg-window text-dim shadow-[var(--shadow-dialog)] hover:text-fg">
+          <X size={18} /></button>
+      </div>
+    </OnTop>
+  )
+}
 
 /** One picture, small; a click shows it whole. url: already here (just pasted); busy: still going up. */
 export function Thumb({ cluster, path, url, busy = false, onRemove }: { cluster: string; path: string; url?: string
@@ -50,7 +67,7 @@ export function Thumb({ cluster, path, url, busy = false, onRemove }: { cluster:
   const label = t('terminals.chat.picture.open')
   return (
     <div className="group relative size-16 shrink-0">
-      <button onClick={() => src && src !== 'gone' && setOpen(true)} aria-label={label} title={name(path) || label}
+      <button onClick={() => src && src !== 'gone' && setOpen(true)} aria-label={label} title={label}
         className="grid size-16 place-items-center overflow-hidden rounded-lg border border-line-strong bg-control">
         {src && src !== 'gone'
           ? <img src={src} alt={t('terminals.chat.picture.alt')} className={`size-full object-cover ${busy ? 'opacity-50' : ''}`} />
@@ -61,11 +78,7 @@ export function Thumb({ cluster, path, url, busy = false, onRemove }: { cluster:
       {onRemove && <button onClick={onRemove} aria-label={t('terminals.chat.picture.remove')}
         className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border border-line-strong bg-window text-dim hover:text-fg">
         <X size={12} /></button>}
-      {open && src && src !== 'gone' && (
-        <Dialog title={name(path) || t('terminals.chat.picture.alt')} onClose={() => setOpen(false)} width={900}>
-          <img src={src} alt={t('terminals.chat.picture.alt')} className="mx-auto max-h-[75vh] max-w-full object-contain" />
-        </Dialog>
-      )}
+      {open && src && src !== 'gone' && <Whole src={src} onClose={() => setOpen(false)} />}
     </div>
   )
 }
