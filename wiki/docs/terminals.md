@@ -67,6 +67,9 @@ image into a terminal, HPC Hub saves it on the cluster and types its path, and t
 1. Copy an image or take a screenshot.
 2. In the terminal, press **Ctrl+V** or **Ctrl+Shift+V**, or right-click and select **Paste**.
 
+In the **Chat** view, select the message box and press **Ctrl+V**: the image's path goes into your message, where
+the cursor is. Add your question and send it.
+
 The image is saved in `~/.hpc-hub/pastes` on the cluster, where only you can read it. Images older than 7 days are
 deleted the next time you paste one. PNG, JPEG, GIF and WebP work, up to 20 MB.
 

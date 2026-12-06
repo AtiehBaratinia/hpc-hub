@@ -6,11 +6,11 @@
 // terminal (2026-12-01 owner: "the terminal is very hard to use"), so nothing there leads into one: a menu of the
 // agent's own is closed with Esc, and a / command that opens one is left for the computer.
 import { ArrowDown, Brain, Check, ChevronDown, Copy, FileText, Gauge, ListTodo, Pencil, Search, Square, SquareTerminal, Wrench } from 'lucide-react'
-import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent as PasteEvent, type ReactNode } from 'react'
 
 import { t, tx } from '../../i18n'
 import { useGo } from '../../nav'
-import { copyText } from '../app/clipboard'
+import { copyText, readImage } from '../app/clipboard'
 import { ContextMenu, type MenuItem } from '../files/ContextMenu'
 import { chatMenu } from './chatMenu'
 import { openLimits } from './limits'
@@ -21,6 +21,7 @@ import { TextFind } from '../reader/TextFind'
 import { useToast } from '../useToast'
 import { call } from '../../rpc'
 import { codexSlug, effortChoices, effortLine, effortValue, modelChoices, modelLine, type CodexModel } from './codexModels'
+import { toBase64 } from '../terminals/imageData'
 import type { Tab } from '../terminals/tabs'
 import { chatAgentOf, CHAT_AGENTS } from './agents'
 import { arrive, rises, type Arrivals } from './arrivals'
@@ -29,6 +30,7 @@ import { atRest, EFFORTS, gaveBack, hookBlocked, isHookNote, items, MODELS, MODE
 import { goesToSignIn } from './signIn'
 import { pend, pendingNote, pends, settle, type Pending } from './pending'
 import { openSpot } from './openSpot'
+import { mayHoldPicture, pictureIn, withPath } from './pasteImage'
 import type { Spot } from './paths'
 import { useChat } from './useChat'
 import { useDictionary } from './dictionarySetting'
@@ -415,6 +417,22 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
   const follow = () => { atEnd.current = true; setBelow(false); toEnd(true) }
 
   const fail = (e: Error) => toast(e.message, { kind: 'error' })
+  // a picture pasted into the message box goes up to the cluster, and its path into your message (pasteImage.ts)
+  const pastePicture = (blob: Blob) => {
+    toast(t('terminals.view.pastingImage'))
+    toBase64(blob).then((data) => call<string>('terminals.paste_image', { cluster: tab.cluster, data, kind: blob.type })).then((path) => {
+      const el = input.current
+      if (!el) return
+      const got = document.activeElement === el ? withPath(el.value, path, el.selectionStart, el.selectionEnd) : withPath(el.value, path)
+      setDraft(got.text)
+      requestAnimationFrame(() => { el.focus(); el.setSelectionRange(got.caret, got.caret) })
+    }).catch((e: Error) => toast(e.message || t('terminals.view.couldNotPasteImage'), { kind: 'error' }))
+  }
+  const onPaste = (e: PasteEvent) => {
+    const blob = pictureIn(e.clipboardData)
+    if (blob) { e.preventDefault(); pastePicture(blob) }
+    else if (mayHoldPicture(e.clipboardData)) void readImage().then((b) => { if (b) pastePicture(b) })  // some webviews give a paste no picture
+  }
   // the same function from draw to draw: a new one would draw every link and path in the chat again (Open's users)
   const opening = useRef({ cluster: tab.cluster, cwd: state.cwd, go, toast })
   useLayoutEffect(() => { opening.current = { cluster: tab.cluster, cwd: state.cwd, go, toast } })
@@ -724,7 +742,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
             {phone && <button onClick={() => setSlash(!slash)} aria-label={t('terminals.chat.view.commands')} aria-expanded={slash}
               className="size-10 shrink-0 rounded-full font-mono text-dim active:bg-pressed">/</button>}
             <textarea ref={input} id={`msg-${tab.key}`} rows={phone ? 1 : 2} value={draft} placeholder={t('terminals.chat.view.message', { who })}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => setDraft(e.target.value)} onPaste={onPaste}
               onKeyDown={(e) => { if (!phone && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }}
               enterKeyHint={phone ? 'enter' : undefined}
               className={`resize-none bg-transparent outline-none placeholder:text-faint ${phone
