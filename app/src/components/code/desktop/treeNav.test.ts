@@ -154,6 +154,27 @@ describe('picking several', () => {
     const p = pick(null, rows[3], '/home/jdoe/d', rows, 'toggle')
     expect(pick(p, rows[1], '/home/jdoe/d', rows, 'range')?.paths).toEqual([rows[1], rows[2], rows[3]])
   })
+  // 2026-12-06 report: click a file, then Shift+click one further down: only that one was picked (the first
+  // click picks nothing, it opens the file), while going up from an earlier pick took the rows between
+  it('Shift+click with nothing picked starts from the row you clicked last, down or up', () => {
+    const d = '/home/jdoe/d'
+    expect(pick(null, rows[3], d, rows, 'range', rows[0])).toEqual({ dir: d, paths: rows, anchor: rows[0] })
+    expect(pick(null, rows[0], d, rows, 'range', rows[2])?.paths).toEqual([rows[0], rows[1], rows[2]])
+    expect(pick(null, rows[1], d, rows, 'range', rows[1])?.paths).toEqual([rows[1]])
+    // and Shift+click again moves the other end, keeping where it started
+    const p = pick(null, rows[3], d, rows, 'range', rows[1])
+    expect(pick(p, rows[0], d, rows, 'range', rows[1])?.paths).toEqual([rows[0], rows[1]])
+  })
+  it('a last click in another folder, or none, picks only the row', () => {
+    const d = '/home/jdoe/d'
+    expect(pick(null, rows[2], d, rows, 'range', '/home/jdoe/x/f')?.paths).toEqual([rows[2]])
+    expect(pick(null, rows[2], d, rows, 'range')?.paths).toEqual([rows[2]])
+    expect(pick(null, rows[2], d, rows, 'toggle', rows[0])?.paths).toEqual([rows[2]])  // Ctrl/⌘ adds one, as before
+  })
+  it('the tree remembers the row a plain click opened', () => {
+    expect(tree).toContain("pick(picked, path, dir, siblings, ev.shiftKey ? 'range' : 'toggle', clicked.current)")
+    expect(tree).toContain('clicked.current = path')
+  })
   it('a click in another folder starts again there', () => {
     const p = pick(null, rows[0], '/home/jdoe/d', rows, 'toggle')
     expect(pick(p, '/home/jdoe/x/f', '/home/jdoe/x', ['/home/jdoe/x/f'], 'range'))
