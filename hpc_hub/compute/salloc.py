@@ -14,6 +14,18 @@ from .slurm import MAIN_JOB, Allocation, SlurmError, cancel, node_of
 from .slurm_args import checked, resource_args
 
 JOB_RE = re.compile(r"(Granted|Pending) job allocation (\d+)")
+ERROR_RE = re.compile(r"^salloc: error: (.+)$")
+REASONS_MAX = 3  # a site's own lines ahead of Slurm's refusal: enough to say why, short enough for the card
+
+
+def refusal(last: str, errors: list[str]) -> str:
+    """Slurm's refusal with the reasons the cluster gave before it. Its last line alone is often only "Job
+    submit/allocate failed: Access/permission denied", and the lines ahead of it say what to change (2026-12-06,
+    NCSA Delta: "Jobs requesting no GPU resources must be submitted under CPU type accounts")."""
+    reasons = [e for e in dict.fromkeys(errors) if e not in last][-REASONS_MAX:]
+    if not reasons or not ERROR_RE.match(last):
+        return last
+    return " ".join(x if x.endswith((".", "!", "?")) else x + "." for x in (last, *reasons))
 
 
 def salloc_command(p: ComputeProfile, job_name: str = MAIN_JOB) -> str:
@@ -36,6 +48,7 @@ def allocate(
     proc = ssh.popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 
     job_id, granted, last = "", False, ""
+    errors: list[str] = []
     stopped = threading.Event()
 
     def stop() -> None:
@@ -60,6 +73,9 @@ def allocate(
             continue
         last = line
         log(f"slurm: {line}")
+        said = ERROR_RE.match(line)
+        if said:
+            errors.append(said.group(1))
         m = JOB_RE.search(line)
         if m:
             job_id = m.group(2)
@@ -79,5 +95,5 @@ def allocate(
             cancel(ssh, job_id)
         if cancelled():
             raise SlurmError(t("backend.compute.cancelled"))
-        raise SlurmError(last or t("backend.compute.commandFailed", command="salloc"))
+        raise SlurmError(refusal(last, errors) or t("backend.compute.commandFailed", command="salloc"))
     return Allocation(job_id, node_of(ssh, job_id))

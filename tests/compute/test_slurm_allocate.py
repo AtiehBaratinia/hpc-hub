@@ -53,6 +53,34 @@ def test_refused_says_why_and_cancels_what_it_got():
     assert "scancel 78" in ssh.ran
 
 
+DELTA = ["salloc: error: Jobs requesting no GPU resources must be submitted under CPU type accounts",
+         "salloc: error: Please use the accounts command to list available CPU accounts",
+         "salloc: error: Job submit/allocate failed: Access/permission denied"]
+
+
+def test_refused_gives_the_reasons_the_cluster_printed_before_slurms_last_line():
+    """2026-12-06, NCSA Delta with only a GPU allocation: the card said only "Access/permission denied"."""
+    with pytest.raises(slurm.SlurmError) as e:
+        salloc.allocate(Ssh(DELTA, code=1), ComputeProfile(), lambda line: None)
+    assert str(e.value) == ("salloc: error: Job submit/allocate failed: Access/permission denied. "
+                            "Jobs requesting no GPU resources must be submitted under CPU type accounts. "
+                            "Please use the accounts command to list available CPU accounts.")
+
+
+@pytest.mark.parametrize("last, errors, said", [
+    ("salloc: error: Job submit/allocate failed: Invalid account", ["Job submit/allocate failed: Invalid account"],
+     "salloc: error: Job submit/allocate failed: Invalid account"),  # one line: as it was
+    ("salloc: error: Unable to allocate resources: Invalid qos", ["Invalid qos", "Invalid qos"],
+     "salloc: error: Unable to allocate resources: Invalid qos"),  # already in the last line: not said twice
+    ("salloc: Relinquishing job allocation 5", ["a warning that came earlier"],
+     "salloc: Relinquishing job allocation 5"),  # the last line is no refusal: nothing is added to it
+    ("salloc: error: failed", ["one", "two.", "three", "four"], "salloc: error: failed. two. three. four."),
+    ("", [], ""),
+])
+def test_refusal(last, errors, said):
+    assert salloc.refusal(last, errors) == said
+
+
 def test_cancelled_while_waiting():
     ssh = Ssh(["salloc: Pending job allocation 79"], code=0)
     with pytest.raises(slurm.SlurmError, match="Cancelled"):
