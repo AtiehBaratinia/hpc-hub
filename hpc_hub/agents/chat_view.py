@@ -411,16 +411,47 @@ STYLED = re.compile(r"\x1b\[[0-9;]*m")
 TERMINAL_CODES = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 
 
+GREYS = {"240", "241", "242", "243", "244", "245", "246", "247", "248"}
+
+
 def _dim(raw_row: str) -> bool:
-    """Does the text after the prompt start dim (SGR 2) or in grey: Claude's hint, not something typed?"""
-    after = raw_row[raw_row.find("❯") + 1:] if "❯" in raw_row else raw_row
-    after = after.lstrip(" \u00a0")
-    m = STYLED.match(after)
-    if not m:
-        return False
-    params = m.group(0)[2:-1].split(";")
-    return "2" in params or "90" in params or (params[:2] == ["38", "5"] and params[2:3] and params[2] in
-                                                 {"240", "241", "242", "243", "244", "245", "246", "247", "248"})
+    """Is the first thing after the prompt dim (SGR 2) or grey: Claude's hint, not something typed? The style in
+    force there, not only a code right before it: while Claude works its prompt is dim too, and tmux then writes one
+    code ahead of the prompt for both (2026-12-06 report: "Press up to edit queued messages" came up as a message
+    you hadn't sent, and landed in the box)."""
+    dim = grey = False
+    past_prompt = "❯" not in raw_row
+    i = 0
+    while i < len(raw_row):
+        m = STYLED.match(raw_row, i)
+        if m:
+            params = m.group(0)[2:-1].split(";")
+            k = 0
+            while k < len(params):
+                c = params[k]
+                if c in ("", "0"):
+                    dim = grey = False
+                elif c == "2":
+                    dim = True
+                elif c == "22":
+                    dim = False
+                elif c == "38":  # a colour by number (38;5;n) or by its parts (38;2;r;g;b)
+                    grey = params[k + 1:k + 2] == ["5"] and params[k + 2:k + 3] and params[k + 2] in GREYS
+                    k += 2 if params[k + 1:k + 2] == ["5"] else 4
+                elif c == "90":
+                    grey = True
+                elif c == "39" or (c.isdigit() and (30 <= int(c) <= 37 or 91 <= int(c) <= 97)):
+                    grey = False
+                k += 1
+            i = m.end()
+            continue
+        ch = raw_row[i]
+        i += 1
+        if not past_prompt:
+            past_prompt = ch == "❯"
+        elif ch not in " \u00a0":
+            return bool(dim or grey)
+    return False
 
 
 def _draft(lines: list[str], raw: list[str]) -> str:
