@@ -15,6 +15,7 @@ from .sbatch import BATCH_DIR
 JOB_NAME = "hpc-hub-desktop"
 DIR = f"{BATCH_DIR}/desktop"  # under $HOME: one folder per job
 FIRST_PORT = 5900  # VNC: display N listens on 5900 + N
+TURBOVNC = "/opt/TurboVNC/bin/vncserver"  # where TurboVNC installs itself; tried before the PATH's vncserver
 
 XSTARTUP = """#!/bin/sh
 unset SESSION_MANAGER DBUS_SESSION_BUS_ADDRESS
@@ -34,7 +35,7 @@ umask 077
 d="$HOME/{DIR}/$SLURM_JOB_ID"
 mkdir -p "$d"
 vnc=""
-for c in /opt/TurboVNC/bin/vncserver "$(command -v vncserver 2>/dev/null)"; do
+for c in {TURBOVNC} "$(command -v vncserver 2>/dev/null)"; do
   [ -n "$c" ] && [ -x "$c" ] && {{ vnc=$c; break; }}
 done
 if [ -z "$vnc" ]; then
