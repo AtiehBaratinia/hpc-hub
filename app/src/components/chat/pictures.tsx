@@ -1,0 +1,77 @@
+// Pictures pasted into the chat (2026-12-06, the owner: the path in the box looked bad, "so she can click on it and
+// see what she pasted"). Above the box while you write, and in your messages after: a small picture, and a click
+// shows it whole. The ones pasted on this computer show at once; others (after a restart, or from another computer)
+// come from the cluster, where they are kept 7 days.
+import { ImageOff, Loader2, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+
+import { t } from '../../i18n'
+import { call } from '../../rpc'
+import { Dialog } from '../ui/Dialog'
+
+/** path on the cluster -> the picture, as this computer has it (pasted here) or read from the cluster once */
+const known = new Map<string, Promise<string | null>>()
+
+/** A picture pasted here: shown from this computer, never read back from the cluster. */
+export function rememberPicture(path: string, url: string) {
+  known.set(path, Promise.resolve(url))
+}
+
+function load(cluster: string, path: string): Promise<string | null> {
+  let got = known.get(path)
+  if (!got) {
+    got = call<{ kind: string; mime: string; data?: string }>('files.read', { cluster, path })
+      .then((f) => (f.kind === 'image' && f.data ? `data:${f.mime};base64,${f.data}` : null))
+      .catch(() => { known.delete(path); return null })  // not connected now: tried again next time
+    known.set(path, got)
+  }
+  return got
+}
+
+/** The picture at path: its address, null while it comes, or 'gone' (deleted after 7 days, or no connection). */
+function usePicture(cluster: string, path: string, url?: string): string | null | 'gone' {
+  const [src, setSrc] = useState<string | null | 'gone'>(url ?? null)
+  useEffect(() => {
+    if (url) { setSrc(url); return }
+    let live = true
+    void load(cluster, path).then((u) => { if (live) setSrc(u ?? 'gone') })
+    return () => { live = false }
+  }, [cluster, path, url])
+  return src
+}
+
+const name = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+
+/** One picture, small; a click shows it whole. url: already here (just pasted); busy: still going up. */
+export function Thumb({ cluster, path, url, busy = false, onRemove }: { cluster: string; path: string; url?: string
+  busy?: boolean; onRemove?: () => void }) {
+  const src = usePicture(cluster, path, url)
+  const [open, setOpen] = useState(false)
+  const label = t('terminals.chat.picture.open')
+  return (
+    <div className="group relative size-16 shrink-0">
+      <button onClick={() => src && src !== 'gone' && setOpen(true)} aria-label={label} title={name(path) || label}
+        className="grid size-16 place-items-center overflow-hidden rounded-lg border border-line-strong bg-control">
+        {src && src !== 'gone'
+          ? <img src={src} alt={t('terminals.chat.picture.alt')} className={`size-full object-cover ${busy ? 'opacity-50' : ''}`} />
+          : src === 'gone' ? <ImageOff size={18} className="text-dim" aria-label={t('terminals.chat.picture.gone')} />
+          : <Loader2 size={16} className="animate-spin text-dim" />}
+        {busy && src && src !== 'gone' && <Loader2 size={16} className="absolute animate-spin text-fg" />}
+      </button>
+      {onRemove && <button onClick={onRemove} aria-label={t('terminals.chat.picture.remove')}
+        className="absolute -top-1.5 -right-1.5 grid size-5 place-items-center rounded-full border border-line-strong bg-window text-dim hover:text-fg">
+        <X size={12} /></button>}
+      {open && src && src !== 'gone' && (
+        <Dialog title={name(path) || t('terminals.chat.picture.alt')} onClose={() => setOpen(false)} width={900}>
+          <img src={src} alt={t('terminals.chat.picture.alt')} className="mx-auto max-h-[75vh] max-w-full object-contain" />
+        </Dialog>
+      )}
+    </div>
+  )
+}
+
+/** The pictures of one message of yours, in a row. */
+export function Pictures({ cluster, paths }: { cluster: string; paths: string[] }) {
+  if (!paths.length) return null
+  return <div className="flex flex-wrap justify-end gap-1.5">{paths.map((p, i) => <Thumb key={`${i}-${p}`} cluster={cluster} path={p} />)}</div>
+}

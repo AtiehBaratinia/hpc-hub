@@ -38,10 +38,24 @@ describe('a picture pasted into the message box', () => {
   it('goes up to the cluster and its path into the message', () => {
     expect(view).toContain('onChange={(e) => setDraft(e.target.value)} onPaste={onPaste}')
     expect(view).toContain("call<string>('terminals.paste_image', { cluster: tab.cluster, data, kind: blob.type })")
-    expect(view).toContain('withPath(el.value, path, el.selectionStart, el.selectionEnd)')
+    expect(view).toContain('rememberPicture(path, url)')
+    expect(view).toContain('const msg = withPics ? withPictures(text, pics.map((x) => x.path ?? \'\')) : text.trim()')
   })
   it("asks the system's clipboard when the paste itself brings nothing", () => {
     expect(view).toContain('else if (mayHoldPicture(e.clipboardData)) void readImage()')
+  })
+})
+
+describe('your pictures, small, with a click to see them whole', () => {
+  // 2026-12-06, the owner: the path in the box looked bad, "so she can click on it and see what she pasted"
+  it('wait above the box, and show in your messages in place of their paths', () => {
+    expect(view).toContain('{pics.map((x) => <Thumb key={x.id}')
+    expect(view).toContain('const { words, paths } = splitPictures(text)')
+    expect(view).toContain('<Said text={p.text}')  // the copy on its way too
+  })
+  it('need a few words to go with them: a path alone Claude Code makes an attachment, and the copy would never settle', () => {
+    expect(view).toContain("if (withPics && !text.trim()) { toast(t('terminals.chat.picture.addWords')); return }")
+    expect(view).toContain("if (withPics && pics.some((x) => !x.path)) { toast(t('terminals.chat.picture.uploading')); return }")
   })
 })
 
@@ -111,7 +125,8 @@ describe('stopping and editing a message (2026-11-22 report: messages ran togeth
   it('Stop goes through chat.stop (Esc only while Claude works), and a message not sent comes back to the box', () => {
     expect(view).toContain('stop().catch(fail)')
     expect(view).not.toContain("key('escape')")
-    expect(view).toMatch(/const keep = \(e: Error\) => \{ setDraft\(\(d\) => d\.trim\(\) \? d : msg\); if \(p\) drop\(p\); fail\(e\) \}/)
+    expect(view).toContain('setDraft((d) => d.trim() ? d : text.trim())')  // your words back, and your pictures
+    expect(view).toContain('if (withPics) setPics((ps) => ps.length ? ps : kept)')
     expect(view).toContain('void send(msg).catch(keep)')
   })
 })

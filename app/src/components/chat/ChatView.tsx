@@ -30,7 +30,8 @@ import { atRest, EFFORTS, gaveBack, hookBlocked, isHookNote, items, MODELS, MODE
 import { goesToSignIn } from './signIn'
 import { pend, pendingNote, pends, settle, type Pending } from './pending'
 import { openSpot } from './openSpot'
-import { mayHoldPicture, pictureIn, withPath } from './pasteImage'
+import { mayHoldPicture, pictureIn, splitPictures, withPictures } from './pasteImage'
+import { Pictures, rememberPicture, Thumb } from './pictures'
 import type { Spot } from './paths'
 import { useChat } from './useChat'
 import { useDictionary } from './dictionarySetting'
@@ -50,6 +51,7 @@ const Open = createContext<(s: Spot) => void>(() => {})
 const Who = createContext('Claude')
 // on a phone: the phone's layout, and Android's Back for what opens over the chat
 const Phone = createContext(false)
+const Where = createContext('')  // the tab's cluster: your pictures come from there
 const Over = createContext(false)  // the session is over: a command with no result was cut off, not running
 /** Android's Back closes what is open (the phone's useBackLayer). */
 export type UseBack = (onBack: () => void, active: boolean) => void
@@ -155,6 +157,16 @@ function ToolCard({ t: tool, rise }: { t: Tool; rise: string }) {
   )
 }
 
+/** A message of yours: the pictures you pasted (pictures.tsx), then your words, without the pictures' paths. */
+function Said({ text, className }: { text: string; className: string }) {
+  const cluster = useContext(Where)
+  const { words, paths } = splitPictures(text)
+  return <>
+    <Pictures cluster={cluster} paths={paths} />
+    {words && <div className={`${className}${paths.length ? ' mt-1.5' : ''}`}><Hl text={words} /></div>}
+  </>
+}
+
 /** One item of the chat. memo: drawn again only when it changed (sameItem) or starts to rise, not for every read
  * of the chat or key typed in the box (2,000 items took 110 ms each time). */
 const Row = memo(function Row({ it, rise }: { it: Item; rise: string }) {
@@ -164,13 +176,14 @@ const Row = memo(function Row({ it, rise }: { it: Item; rise: string }) {
   if (it.kind === 'user' && it.again) {  // stopped before an answer, sent again below: kept, quietly
     return (
       <div className={`flex ${most} flex-col items-end gap-1 self-end${rise}`}>
-        <div className="rounded-2xl border border-dashed border-line-strong px-4 py-2.5 whitespace-pre-wrap text-dim"><Hl text={it.text} /></div>
+        <Said text={it.text} className="rounded-2xl border border-dashed border-line-strong px-4 py-2.5 whitespace-pre-wrap text-dim" />
         <span className="text-xs text-dim">{t('terminals.chat.view.stoppedBefore', { who })}</span>
       </div>
     )
   }
   if (it.kind === 'user') {
-    return <div className={`${most} self-end rounded-2xl bg-control px-4 py-2.5 whitespace-pre-wrap [overflow-wrap:anywhere]${rise}`}><Hl text={it.text} /></div>
+    return <div className={`flex ${most} flex-col items-end self-end${rise}`}>
+      <Said text={it.text} className="rounded-2xl bg-control px-4 py-2.5 whitespace-pre-wrap [overflow-wrap:anywhere]" /></div>
   }
   if (it.kind === 'command') {
     return <div className={`self-end font-mono text-sm text-dim${rise}`}><Hl text={it.text} /></div>
@@ -417,17 +430,23 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
   const follow = () => { atEnd.current = true; setBelow(false); toEnd(true) }
 
   const fail = (e: Error) => toast(e.message, { kind: 'error' })
-  // a picture pasted into the message box goes up to the cluster, and its path into your message (pasteImage.ts)
+  // a picture pasted into the message box goes up to the cluster and waits above the box, shown small; its path goes
+  // with your message when you send it (pasteImage.ts, pictures.tsx)
+  const [pics, setPics] = useState<{ id: number; url: string; path: string | null }[]>([])
+  const picIds = useRef(0)
   const pastePicture = (blob: Blob) => {
-    toast(t('terminals.view.pastingImage'))
+    const id = ++picIds.current
+    const url = URL.createObjectURL(blob)
+    setPics((ps) => [...ps, { id, url, path: null }])
     toBase64(blob).then((data) => call<string>('terminals.paste_image', { cluster: tab.cluster, data, kind: blob.type })).then((path) => {
-      const el = input.current
-      if (!el) return
-      const got = document.activeElement === el ? withPath(el.value, path, el.selectionStart, el.selectionEnd) : withPath(el.value, path)
-      setDraft(got.text)
-      requestAnimationFrame(() => { el.focus(); el.setSelectionRange(got.caret, got.caret) })
-    }).catch((e: Error) => toast(e.message || t('terminals.view.couldNotPasteImage'), { kind: 'error' }))
+      rememberPicture(path, url)
+      setPics((ps) => ps.map((x) => (x.id === id ? { ...x, path } : x)))
+    }).catch((e: Error) => {
+      setPics((ps) => ps.filter((x) => x.id !== id))
+      toast(e.message || t('terminals.view.couldNotPasteImage'), { kind: 'error' })
+    })
   }
+  const unpick = (id: number) => setPics((ps) => ps.filter((x) => x.id !== id))
   const onPaste = (e: PasteEvent) => {
     const blob = pictureIn(e.clipboardData)
     if (blob) { e.preventDefault(); pastePicture(blob) }
@@ -442,27 +461,41 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
   }, [])
   const drop = (p: Pending) => setPending((ps) => ps.filter((x) => x.id !== p.id))
   const submit = (text = draft) => {
-    const msg = text.trim()
+    const mine = text === draft  // a command from the / menu leaves what you typed in the box, and its pictures
+    const withPics = mine && pics.length > 0
+    if (withPics && !text.trim()) { toast(t('terminals.chat.picture.addWords')); return }  // a path alone: an attachment Claude names [Image #1]
+    if (withPics && pics.some((x) => !x.path)) { toast(t('terminals.chat.picture.uploading')); return }
+    const msg = withPics ? withPictures(text, pics.map((x) => x.path ?? '')) : text.trim()
     if (!msg) return
     if (phone && needsTerminal(msg, agent.commands)) {  // its menu needs the terminal, which the phone doesn't have
       toast(t('terminals.chat.view.phoneMenu', { command: msg.split(/\s/)[0] }))
       return
     }
-    const mine = text === draft  // a command from the / menu leaves what you typed in the box
     const p = pends(msg) ? pend(msg, shownItems, pending, Date.now(), `pending-${++sends.current}`) : null
     if (p) { setPending((ps) => [...ps, p]); setNow(p.at) }
     // not sent (a question or a menu is open): your text comes back to the box, never lost, and its copy goes
-    const keep = (e: Error) => { setDraft((d) => d.trim() ? d : msg); if (p) drop(p); fail(e) }
+    const kept = pics
+    const keep = (e: Error) => {
+      setDraft((d) => d.trim() ? d : text.trim())
+      if (withPics) setPics((ps) => ps.length ? ps : kept)
+      if (p) drop(p)
+      fail(e)
+    }
     if (needsTerminal(msg, agent.commands)) {
       void send(msg).then(onTerminal).catch(keep)
       toast(t('terminals.chat.view.commandMenu'))
     } else {
       void send(msg).catch(keep)
     }
-    if (mine) setDraft('')
+    if (mine) { setDraft(''); setPics([]) }
     sent.current = { text: msg, at: Date.now(), seen: false }
     follow()  // what you send always takes you to the end
   }
+  const strip = pics.length > 0 && (  // what you pasted, small, above your words: a click shows it, x takes it out
+    <div className={`flex flex-wrap gap-2 ${phone ? 'px-1 pt-1.5' : 'pt-1.5'}`}>
+      {pics.map((x) => <Thumb key={x.id} cluster={tab.cluster} path={x.path ?? ''} url={x.url} busy={!x.path} onRemove={() => unpick(x.id)} />)}
+    </div>
+  )
   const command = (c: string) => {
     setSlash(false)
     if (!agent.controls || (c !== '/model' && c !== '/effort')) submit(c)  // ChatGPT's /model: its menu, in the terminal
@@ -559,6 +592,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
     <Open.Provider value={open}>
     <Phone.Provider value={phone}>
     <Over.Provider value={over}>
+    <Where.Provider value={tab.cluster}>
     <Back.Provider value={useBack}>
     <div className="absolute inset-0 z-[6] flex flex-col bg-view">
       {phone ? (
@@ -640,7 +674,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
           {shownItems.map((it) => <Row key={it.id} it={it} rise={rise(it.id)} />)}
           {left.map((p) => (  // yours, on its way: dimmed until Claude's file has it, then that one stands here
             <div key={p.id} className={`chat-in flex ${phone ? 'max-w-[88%]' : 'max-w-[78%]'} flex-col items-end gap-1 self-end`}>
-              <div className="rounded-2xl bg-control px-4 py-2.5 whitespace-pre-wrap opacity-60 [overflow-wrap:anywhere]"><Hl text={p.text} /></div>
+              <Said text={p.text} className="rounded-2xl bg-control px-4 py-2.5 whitespace-pre-wrap opacity-60 [overflow-wrap:anywhere]" />
               <span className="flex items-center gap-1 text-xs text-dim">{pendingNote(p, !!screen?.busy, now, who, over)}
                 {over && <CopyButton text={p.text} />}</span>
             </div>
@@ -736,12 +770,15 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
               )}
             </div>
           )}
+          {phone && strip}
           <div className={phone ? 'flex items-end gap-1.5 rounded-3xl border border-line-strong bg-window p-1'
             : 'flex flex-col gap-2 rounded-2xl border border-line-strong bg-window px-3 py-2.5'}>
+            {!phone && strip}
             <label htmlFor={`msg-${tab.key}`} className="sr-only">{t('terminals.chat.view.message', { who })}</label>
             {phone && <button onClick={() => setSlash(!slash)} aria-label={t('terminals.chat.view.commands')} aria-expanded={slash}
               className="size-10 shrink-0 rounded-full font-mono text-dim active:bg-pressed">/</button>}
-            <textarea ref={input} id={`msg-${tab.key}`} rows={phone ? 1 : 2} value={draft} placeholder={t('terminals.chat.view.message', { who })}
+            <textarea ref={input} id={`msg-${tab.key}`} rows={phone ? 1 : 2} value={draft}
+              placeholder={pics.length ? t('terminals.chat.picture.addWords') : t('terminals.chat.view.message', { who })}
               onChange={(e) => setDraft(e.target.value)} onPaste={onPaste}
               onKeyDown={(e) => { if (!phone && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit() } }}
               enterKeyHint={phone ? 'enter' : undefined}
@@ -768,6 +805,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
       </div>
     </div>
     </Back.Provider>
+    </Where.Provider>
     </Over.Provider>
     </Phone.Provider>
     </Open.Provider>

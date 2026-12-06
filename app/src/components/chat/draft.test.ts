@@ -56,7 +56,7 @@ describe('the chat view keeps it', () => {
   })
   it('a command from the / menu never wipes what you typed', () => {
     expect(view).toContain('const mine = text === draft')
-    expect(view).toContain("if (mine) setDraft('')")
+    expect(view).toContain("if (mine) { setDraft(''); setPics([]) }")
     expect(view).not.toContain("if (c === '/model' || c === '/effort') setDraft(c + ' ')")
     expect(view).toContain("else if (!draft.trim()) setDraft(c + ' ')")
   })

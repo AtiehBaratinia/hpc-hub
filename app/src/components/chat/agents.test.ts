@@ -82,7 +82,7 @@ describe("ChatGPT's chat", () => {
   })
 
   it('says its own name', () => {
-    expect(view).toContain("placeholder={t('terminals.chat.view.message', { who })}")
+    expect(view).toContain("t('terminals.chat.view.message', { who })}")
     expect(view).toContain("label={t('terminals.chat.view.copyReply', { who })}")
     expect([en.terminals.chat.view.message, en.terminals.chat.view.copyReply]).toEqual(['Message {who}', "Copy {who}'s reply"])
     expect(view).not.toMatch(/>Claude is |"Message Claude"|Copy Claude's reply/)

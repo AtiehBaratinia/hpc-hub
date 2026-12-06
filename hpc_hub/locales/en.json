@@ -2718,6 +2718,14 @@
   },
   "terminals": {
     "chat": {
+      "picture": {
+        "alt": "Pasted picture",
+        "open": "Show the picture",
+        "remove": "Remove the picture",
+        "gone": "This picture is no longer on the cluster",
+        "uploading": "The picture is still going up to the cluster. Send in a moment.",
+        "addWords": "Add a few words about the picture, then send"
+      },
       "view": {
         "copyReply": "Copy {who}'s reply",
         "stoppedBefore": "Stopped before {who} answered · sent again below",

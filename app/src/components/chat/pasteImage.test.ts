@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { mayHoldPicture, pictureIn, withPath } from './pasteImage'
+import { mayHoldPicture, pictureIn, splitPictures, withPictures } from './pasteImage'
 
 const png = new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: 'image/png' })
 const file = (type: string, blob: Blob | null = png) => ({ kind: 'file', type, getAsFile: () => blob })
@@ -24,21 +24,21 @@ describe('a picture pasted into the message box', () => {
   })
 })
 
-describe("the picture's path in your message", () => {
-  const path = '/home/jdoe/.hpc-hub/pastes/paste-20260101-120000-ab12cd.png'
-  it('goes into an empty box, ready for your words', () => {
-    expect(withPath('', path)).toEqual({ text: `${path} `, caret: path.length + 1 })
+describe('a message with pictures', () => {
+  const a = '/home/jdoe/.hpc-hub/pastes/paste-20260101-090000-a1b2c3.png'
+  const b = '/home/jdoe/.hpc-hub/pastes/paste-20261206-025001-x9Yt2a.jpg'
+  it('goes to the agent as your words, then each picture', () => {
+    expect(withPictures('why is this red? ', [a, b])).toBe(`why is this red? ${a} ${b}`)
+    expect(withPictures('plain', [])).toBe('plain')
   })
-  it('goes where the cursor is, set off by spaces', () => {
-    expect(withPath('why is this red?', path).text).toBe(`why is this red? ${path} `)
-    expect(withPath('look at and fix', path, 7, 7)).toEqual({ text: `look at ${path} and fix`, caret: 8 + path.length })
-    expect(withPath('look at\n', path).text).toBe(`look at\n${path} `)
+  it('shows as your words and the pictures, never their paths', () => {
+    expect(splitPictures(withPictures('why is this red?', [a, b]))).toEqual({ words: 'why is this red?', paths: [a, b] })
+    expect(splitPictures(`look at ${a} and fix it`)).toEqual({ words: 'look at and fix it', paths: [a] })
+    expect(splitPictures(`line one\n${a}`)).toEqual({ words: 'line one', paths: [a] })
   })
-  it('takes the place of what is selected', () => {
-    expect(withPath('see HERE now', path, 4, 8).text).toBe(`see ${path} now`)
-    expect(withPath('see HERE now', path, 8, 4).text).toBe(`see ${path} now`)
-  })
-  it('a cursor past the end is the end', () => {
-    expect(withPath('hi', path, 99, 99).text).toBe(`hi ${path} `)
+  it('another path you wrote stays in your words', () => {
+    const own = 'open /home/jdoe/plots/fig1.png and /home/jdoe/.hpc-hub/pastes/notes.txt'
+    expect(splitPictures(own)).toEqual({ words: own, paths: [] })
+    expect(splitPictures('see ~/paste-1.png')).toEqual({ words: 'see ~/paste-1.png', paths: [] })
   })
 })
