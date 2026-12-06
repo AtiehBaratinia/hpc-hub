@@ -188,7 +188,10 @@ def test_out_of_sight_the_wait_looks_rarely_but_a_network_change_wakes_it(monkey
     assert s.connects == [(True, True)]  # a quiet try: nothing that asks for Duo
 
 
-def test_in_sight_the_try_is_the_desktops():
+def test_in_sight_the_phones_try_may_sign_in(monkeypatch):
+    """You have HPC Hub open on the phone: a new sign-in (and its Duo) is one you are there for. (On a computer the
+    try never signs in: tests/api/test_reconnect.py.)"""
+    monkeypatch.setattr(sys, "platform", "android")
     s = Dropped()
     reconnect.start(s, lambda cfg: (Login("jdoe", "pw"), None), lambda s: None, on=lambda: True,
                     back=lambda cfg: True, poll=0.01, quiet=lambda: False)
@@ -240,6 +243,7 @@ def test_a_quiet_try_goes_on_with_the_login_from_before(monkeypatch):
 
 
 def test_a_quiet_try_that_needs_a_new_sign_in_waits_for_you(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "android")
     s, rec, old, new = quiet_try(monkeypatch, answers=False)
     assert not new  # no new login, so no Duo push to a phone in a pocket
     assert s.held and old.stopped and s.ssh is None
@@ -305,6 +309,7 @@ def test_coming_back_while_the_quiet_try_still_waited_signs_in_then(monkeypatch)
     hub = SimpleNamespace(sessions={"a": s}, started=[])
     hub.lost = hub.started.append
     hub.come_back = lambda: Hub.come_back(hub)
+    monkeypatch.setattr(sys, "platform", "android")
     monkeypatch.setattr(away, "_away", True)
     Hub.held(hub, s)
     assert hub.started == [] and s.held  # still out of sight: it waits for you

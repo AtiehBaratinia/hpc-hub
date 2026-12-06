@@ -3,6 +3,7 @@ login asks, answered from the UI."""
 
 import json
 import secrets
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -175,7 +176,7 @@ class Hub:
     def held(self, s: ClusterSession) -> None:
         """A quiet try ended waiting for you, but you came back while it waited for the old login: sign in now."""
         from . import away
-        if not away.is_away():
+        if sys.platform == "android" and not away.is_away():  # on a computer it waits for your Reconnect
             self.come_back()
 
     def log(self, s: ClusterSession, line: str) -> None:

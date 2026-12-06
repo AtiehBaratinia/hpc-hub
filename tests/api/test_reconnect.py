@@ -2,6 +2,7 @@
 connected". Nothing on a sleeping laptop can hold a connection open, so a dropped cluster now connects again by
 itself once the network is back (one try, so Duo asks at most once), using the same job."""
 
+import sys
 import threading
 import time
 from types import SimpleNamespace
@@ -305,3 +306,44 @@ def test_ssh_keeps_a_quiet_login_long_enough_for_the_network_to_come_back():
     assert int(opts["ServerAliveInterval"]) * int(opts["ServerAliveCountMax"]) >= 150
     src = open(ssh.__file__.replace("ssh.py", "ssh_async.py"), encoding="utf-8").read()
     assert "NEAR = (15, 12)" in src and "keepalive_interval=_pace[0]" in src  # Windows: the same 3 minutes
+
+
+# -- on a computer the try never starts a new sign-in ------------------------------------------------------------
+# 2026-12-06 report: "When laptop goes to sleep and I want to open it, suddenly hpc sends a Duo push to my phone!
+# ... never send duo push out of the blue to the user."
+
+def test_on_a_computer_the_try_by_itself_asks_nothing():
+    s = Fake()
+    assert go(s)  # as the hub starts it: nothing about the phone
+    assert s.connected.wait(5)
+    finished(s)
+    assert s.quiet is True  # only the login from before the drop: no password typed for you, no Duo push
+
+
+def test_on_the_phone_in_front_of_you_it_may_sign_in(monkeypatch):
+    monkeypatch.setattr(sys, "platform", "android")
+    s = Fake()
+    assert go(s)
+    assert s.connected.wait(5)
+    finished(s)
+    assert s.quiet is False
+
+
+def test_a_login_that_is_gone_waits_for_your_reconnect_and_starts_no_new_try(monkeypatch):
+    """The whole way on a computer: the old login is gone, so no new one is made, the card says the connection was
+    lost, and nothing tries again behind your back (the hub's held() is the phone's)."""
+    from hpc_hub.api.hub import Hub
+    made, rec = [], Listener()
+    s = session(rec)
+    monkeypatch.setattr(ClusterSession, "_login_still_open", lambda self, live: False)
+    monkeypatch.setattr(session_mod, "new_master", lambda *a, **k: made.append(a) or SimpleNamespace(stop=lambda: None))
+    s.auto, s.quiet = True, True
+    s._connect(Login("jdoe", "pw"), None)
+    assert (s.state, s.detail, s.held) == (State.ERROR, LOST, True)
+    assert len(made) == 1  # the look at the old login; no second one to sign in with
+    assert any("press Reconnect" in line for line in rec.lines)
+    hub = SimpleNamespace(sessions={"t": s}, started=[])
+    hub.lost = hub.started.append
+    hub.come_back = lambda: Hub.come_back(hub)
+    Hub.held(hub, s)
+    assert hub.started == [] and s.held

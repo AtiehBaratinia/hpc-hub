@@ -1,8 +1,11 @@
 """A cluster whose connection dropped (the laptop slept, the Wi-Fi changed) connects again by itself once the
-network is back, as if you pressed Reconnect: the job you had is used again, and terminals and chats attach to their
-tmux sessions, which ran on while you were away. It tries once per drop, so Duo asks at most once; when that try
-fails the card says why and Reconnect is yours. A VPN that signs in on a web page is left for you (no window opens
-by itself). Always on (2026-12-02, owner: "it can be enabled always"; Disconnect still stops it): the old switch's
+network is back, when that takes nothing from you: the login from before the drop answers again, the job you had is
+used again, and terminals and chats attach to their tmux sessions, which ran on while you were away. It tries once
+per drop. A new sign-in is never started for you on a computer: it sends a Duo push, and one that comes when you
+open the laptop, with nothing on screen asking for it, is one you can't tell from somebody else signing in as you
+(2026-12-06 report: "never send duo push out of the blue"). The card then says the connection was lost, and
+Reconnect is yours. A VPN that signs in on a web page is left for you too (no window opens by itself). Always
+on (2026-12-02, owner: "it can be enabled always"; Disconnect still stops it): the old switch's
 auto_reconnect in app.toml is read no more.
 
 On the phone, while HPC Hub is out of sight (api/away.py), the try is a quiet one: it only waits for the login from
@@ -10,6 +13,7 @@ before the drop to answer again (session._login_still_open). A sign-in that woul
 HPC Hub (again), rather than sending a push you didn't ask for to the phone in your pocket. Android's network
 callback wakes the wait (kick) instead of it looking every 10 s, and out of sight it looks only every 5 minutes."""
 
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -39,6 +43,12 @@ def _away() -> bool:
     return away.is_away()
 
 
+def _may_sign_in() -> bool:
+    """May a try start a new sign-in (Duo) when the old login is gone? Only on the phone with HPC Hub in front: you
+    just opened it. Never on a computer."""
+    return sys.platform == "android"
+
+
 def enabled() -> bool:
     return True
 
@@ -60,7 +70,7 @@ def _still_lost(s) -> bool:
 
 def start(s, logins: Callable, blocker: Callable, on: Callable[[], bool] = enabled,
           back: Callable = network_back, wait: float = WAIT, poll: float = POLL,
-          quiet: Callable[[], bool] = _away) -> bool:
+          quiet: Callable[[], bool] = _away, may_sign_in: Callable[[], bool] = _may_sign_in) -> bool:
     """s was just marked lost: wait for the network on a thread, then connect once. False: not started (turned
     off, or already waiting)."""
     if not on():
@@ -70,12 +80,12 @@ def start(s, logins: Callable, blocker: Callable, on: Callable[[], bool] = enabl
             return False
         _waiting.add(s.cfg.id)
     s.set_waiting(True)
-    threading.Thread(target=_run, args=(s, logins, blocker, back, wait, poll, quiet), name=f"reconnect-{s.cfg.id}",
-                     daemon=True).start()
+    threading.Thread(target=_run, args=(s, logins, blocker, back, wait, poll, quiet, may_sign_in),
+                     name=f"reconnect-{s.cfg.id}", daemon=True).start()
     return True
 
 
-def _run(s, logins, blocker, back, wait, poll, quiet=lambda: False) -> None:
+def _run(s, logins, blocker, back, wait, poll, quiet=lambda: False, may_sign_in=lambda: False) -> None:
     try:
         deadline = time.monotonic() + wait
         while True:
@@ -96,7 +106,7 @@ def _run(s, logins, blocker, back, wait, poll, quiet=lambda: False) -> None:
         if blocker(s):  # another cluster's VPN is up now; switching is your call
             return
         s.set_waiting(False)
-        s.connect(ssh, vpn, s.vpn_only, auto=True, quiet=quiet())
+        s.connect(ssh, vpn, s.vpn_only, auto=True, quiet=quiet() or not may_sign_in())
     except Exception:  # noqa: BLE001 - Reconnect still works by hand
         pass
     finally:

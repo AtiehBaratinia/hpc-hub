@@ -390,9 +390,11 @@ class ClusterSession(NodesMixin):
         return False
 
     def _hold(self) -> None:
-        """A quiet try (the phone app out of sight) found the login gone: signing in again is left for when you open
-        HPC Hub, so a Duo push never comes while the phone is in your pocket. The card says dropped meanwhile."""
-        self._log("Signing in again needs you, so it waits until you open HPC Hub")
+        """A quiet try (on a computer, or the phone app out of sight) found the login gone: signing in again is left
+        for you (Reconnect; on the phone, opening HPC Hub), so a Duo push never comes that you didn't ask for. The
+        card says dropped meanwhile."""
+        self._log("Signing in again needs you, so it waits until you open HPC Hub" if sys.platform == "android"
+                  else "The cluster ended your login, and signing in again sends Duo: press Reconnect when you want it")
         if self.ssh:
             self.ssh.stop()
             self.ssh = None
