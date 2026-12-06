@@ -19,6 +19,7 @@ import json
 import os
 import shutil
 import sys
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -145,6 +146,11 @@ def verify(data: bytes, signature: str, pubkey: str = "") -> None:
 
 
 def _get(url: str, limit: int) -> bytes:
+    if url.endswith(".json"):
+        # the list of fixes changes in place, and GitHub's download servers hand out the one before for a minute or
+        # two after a new fix: the offer read the new list and Install the old one, "There is no newer quick fix"
+        # (2026-12-06). A new query each time asks past their copy. The zips carry their number in their name.
+        url += f"?fresh={time.time_ns()}"
     req = urllib.request.Request(url, headers={"User-Agent": f"HPC Hub/{app_version()}"})
     with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
         data = r.read(limit + 1)

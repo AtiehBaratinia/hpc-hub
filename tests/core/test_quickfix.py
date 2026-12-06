@@ -343,3 +343,30 @@ def test_the_frozen_backend_carries_its_version_outside_hpc_hub():
     spec = (Path(__file__).resolve().parents[2] / "packaging" / "backend.spec").read_text(encoding="utf-8")
     assert 'datas.append((str(BUILT_AS), "."))' in spec and '"hpc-hub-build.txt"' in spec
     assert quickfix.BUILT_AS == "hpc-hub-build.txt" and "_MEIPASS" in Path(quickfix.__file__).read_text()
+
+
+def test_the_list_of_fixes_is_read_fresh_each_time(monkeypatch):
+    """2026-12-06, the owner: fix 107 was offered, and Install said "There is no newer quick fix for this version".
+    The list changes in place, and GitHub's download servers handed out the one before for a minute after a new fix:
+    the offer read the new list, the install the old one (106, already in use). Each read now asks past their copy.
+    The zips carry their number in their name, so they never go stale."""
+    asked = []
+
+    class Answer(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+    monkeypatch.setattr(quickfix.urllib.request, "urlopen",
+                        lambda req, timeout: (asked.append(req.full_url), Answer(b"{}"))[1])
+    quickfix._get(quickfix.FEED, 1024)
+    quickfix._get(quickfix.FEED, 1024)
+    quickfix._get(quickfix.RELEASE_FEED, 1024)
+    zip_url = quickfix.DOWNLOADS + "beta/quick-fix-107.zip"
+    quickfix._get(zip_url, 1024)
+    assert asked[0].startswith(quickfix.FEED + "?fresh=") and asked[1].startswith(quickfix.FEED + "?fresh=")
+    assert asked[0] != asked[1]  # each read its own
+    assert asked[2].startswith(quickfix.RELEASE_FEED + "?fresh=")
+    assert asked[3] == zip_url
