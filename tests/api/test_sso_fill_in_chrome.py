@@ -90,13 +90,20 @@ def page(tmp_path):
                             env=env)
     try:
         port_file = profile / "DevToolsActivePort"
+
+        def port() -> str:
+            try:
+                return port_file.read_text().strip()
+            except OSError:  # not there yet, or (Windows) Chrome still writing it: locked
+                return ""
+
         deadline = time.monotonic() + 30
-        while not (port_file.exists() and port_file.read_text().strip()):
+        while not port():
             if time.monotonic() > deadline or proc.poll() is not None:
                 log.flush()
                 pytest.skip(f"Chrome didn't start headless here: {(tmp_path / 'chrome.log').read_text()[-1500:]}")
             time.sleep(0.1)
-        p = Page(int(port_file.read_text().split()[0]))
+        p = Page(int(port().split()[0]))
         deadline = time.monotonic() + 15
         while not p.js("!!document.getElementById('go')") and time.monotonic() < deadline:  # the page, not about:blank
             time.sleep(0.1)

@@ -76,7 +76,9 @@ def test_runs_every_interval_and_after_waking():
     time.sleep(0.15)  # a check that was already due runs before the counting starts
     a.calls.clear()
     h.resumed()
-    time.sleep(0.2)
+    deadline = time.monotonic() + 3  # waited for, not slept: a busy CI machine (macOS) runs the loop late
+    while a.calls != ["healthy", "node"] and time.monotonic() < deadline:
+        time.sleep(0.02)
     assert a.calls == ["healthy", "node"]
     h.stop.set()
     t.join(2)
