@@ -2861,7 +2861,7 @@
       "pending": {
         "waiting": "Waiting for {who}…",
         "sending": "Sending…",
-        "notSent": "Not sent: the chat ended before {who} took it."
+        "notSent": "Not sent: the chat ended before {who} took it. It is back in the message box."
       },
       "menu": {
         "copyPath": "Copy path",

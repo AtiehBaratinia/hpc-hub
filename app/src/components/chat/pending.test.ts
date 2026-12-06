@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Item } from './model'
-import { PENDING_MS, QUEUED_MS, pend, pendingNote, pends, settle } from './pending'
+import { PENDING_MS, QUEUED_MS, pend, pendingNote, pends, settle, unsentInto } from './pending'
 
 const user = (id: string, text: string): Item => ({ kind: 'user', id, text })
 const reply = (id: string, text: string): Item => ({ kind: 'text', id, text })
@@ -67,7 +67,26 @@ describe('a message you send', () => {
   // 2026-12-06 report: a message sent while Claude worked said "Waiting for Claude…" on a chat that had ended
   it('says it was not sent once the chat is over', () => {
     const p = pend('look at the screenshots folder', [], [], 1_000, 'p1')
-    expect(pendingNote(p, true, 1_000 + QUEUED_MS, 'Claude', true)).toBe('Not sent: the chat ended before Claude took it.')
+    expect(pendingNote(p, true, 1_000 + QUEUED_MS, 'Claude', true)).toBe('Not sent: the chat ended before Claude took it. It is back in the message box.')
     expect(settle([p], [], '', 1_000 + QUEUED_MS).left).toEqual([p])  // the view's clock stops there: it stays
+  })
+})
+
+describe('messages the agent never took, once the chat is over', () => {
+  const a = pend('look at the screenshots folder', [], [], 1_000, 'p1')
+  const b = pend('and fix the paste', [], [a], 2_000, 'p2')
+  it('go back into an empty box, in the order you sent them', () => {
+    expect(unsentInto('', [a, b])).toBe('look at the screenshots folder\n\nand fix the paste')
+  })
+  it('go after what you were typing', () => {
+    expect(unsentInto('one more thing: ', [a])).toBe('one more thing:\n\nlook at the screenshots folder')
+  })
+  it('go in once, however often the view looks', () => {
+    const once = unsentInto('', [a, b])
+    expect(unsentInto(once, [a, b])).toBe(once)
+    expect(unsentInto('look  at the\nscreenshots folder', [a])).toBe('look  at the\nscreenshots folder')
+  })
+  it('nothing waiting leaves the box as it is', () => {
+    expect(unsentInto('typing', [])).toBe('typing')
   })
 })

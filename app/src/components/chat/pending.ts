@@ -37,6 +37,17 @@ export function pend(text: string, items: Item[], waiting: Pending[], at: number
   return { id, text, at, before: yours(items, text).length + same }
 }
 
+/** Your message box once the chat is over, with the messages the agent never took back in it (after what you were
+ * typing, each once), so they are there to send when the chat is open again. */
+export function unsentInto(draft: string, waiting: Pending[]): string {
+  let text = draft
+  for (const p of waiting) {
+    if (flat(text).includes(flat(p.text))) continue
+    text = text.trim() ? `${text.trimEnd()}\n\n${p.text}` : p.text
+  }
+  return text
+}
+
 /** What the dimmed copy says under it. Claude takes a message sent while it works only between two steps. */
 export const pendingNote = (p: Pending, busy: boolean, now: number, who = 'Claude', over = false) =>
   over ? t('terminals.chat.pending.notSent', { who })  // its session ended before it took this one

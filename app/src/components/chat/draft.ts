@@ -19,6 +19,18 @@ export function saveDraft(t: { cluster: string; session: string }, text: string)
   } catch { /* storage off: kept while the view shows */ }
 }
 
+/** A chat that came back (Open again, Continue) runs under a new session name: what was in the old one's box goes
+ * with it, ahead of anything already typed for the new one (2026-12-06 report: a message Claude never took was
+ * lost when the chat was opened again). */
+export function moveDraft(cluster: string, from: string, to: string) {
+  if (!from || !to || from === to) return
+  const old = loadDraft({ cluster, session: from })
+  if (!old.trim()) return
+  const there = loadDraft({ cluster, session: to })
+  saveDraft({ cluster, session: to }, there.trim() ? `${old.trimEnd()}\n\n${there}` : old)
+  saveDraft({ cluster, session: from }, '')
+}
+
 // What Claude's own box shows just after you send is your message on its way (the paste before Enter takes it, or
 // Claude's "[Pasted text #1 +12 lines]" for it), not text to bring back into yours. The view took it for a message
 // Claude gave back and put it in the box again, so the box still showed it after it was sent (2026-11-24 report).
