@@ -50,6 +50,15 @@ describe('your pictures, small, with a click to see them whole', () => {
   // 2026-12-06, the owner: the path in the box looked bad, "so she can click on it and see what she pasted"
   it('wait above the box, and show in your messages in place of their paths', () => {
     expect(view).toContain('{pics.map((x) => <Thumb key={x.id}')
+  })
+  it('as data: addresses, the only kind the app shows besides its own files', async () => {
+    // 2026-12-06: a blob: address showed only "Pasted picture" in the app (its CSP), though it showed in a browser
+    const conf = JSON.parse((await import('../../../src-tauri/tauri.conf.json?raw')).default) as { app: { security: { csp: string } } }
+    const img = conf.app.security.csp.split(';').map((x) => x.trim()).find((x) => x.startsWith('img-src')) ?? ''
+    expect(img.split(/\s+/)).toContain('data:')
+    expect(img).not.toContain('blob:')
+    expect(view).toContain('const url = `data:${blob.type};base64,${data}`')
+    expect(view).not.toContain('createObjectURL')
     expect(view).toContain('const { words, paths } = splitPictures(text)')
     expect(view).toContain('<Said text={p.text}')  // the copy on its way too
   })

@@ -436,9 +436,13 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
   const picIds = useRef(0)
   const pastePicture = (blob: Blob) => {
     const id = ++picIds.current
-    const url = URL.createObjectURL(blob)
-    setPics((ps) => [...ps, { id, url, path: null }])
-    toBase64(blob).then((data) => call<string>('terminals.paste_image', { cluster: tab.cluster, data, kind: blob.type })).then((path) => {
+    // a data: address, not a blob: one: the app's CSP shows pictures only from itself and data: (tauri.conf.json;
+    // 2026-12-06, a blob: one showed only "Pasted picture" in the app, though it showed in the browser)
+    toBase64(blob).then((data) => {
+      const url = `data:${blob.type};base64,${data}`
+      setPics((ps) => [...ps, { id, url, path: null }])
+      return call<string>('terminals.paste_image', { cluster: tab.cluster, data, kind: blob.type }).then((path) => ({ path, url }))
+    }).then(({ path, url }) => {
       rememberPicture(path, url)
       setPics((ps) => ps.map((x) => (x.id === id ? { ...x, path } : x)))
     }).catch((e: Error) => {
