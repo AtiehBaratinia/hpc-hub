@@ -26,6 +26,11 @@ export type Screen = { busy: boolean; mode: Mode; ask: Ask | null; gone?: boolea
 
 /** Claude is still starting: nothing to answer or switch yet (2026-11-20 report: nothing said so). */
 export const starting = (s: Screen | null) => !!s && s.ready === false && !s.ask && !s.gone
+/** The agent's screen once its session is over (it ended, or went with its node). The last look stays as it was,
+ * and nothing looks again: so it said "working", with Stop, a question to answer or text in its box, for an agent
+ * that is no longer there (2026-12-06 report: an ended chat read as a lost connection). Over: at rest. */
+export const atRest = (s: Screen | null, over: boolean): Screen | null =>
+  s && over ? { ...s, busy: false, background: false, ask: null, draft: '' } : s
 export type Mode = 'ask' | 'edits' | 'plan' | 'auto'
 
 export type DiffLine = { kind: 'same' | 'del' | 'add'; text: string }

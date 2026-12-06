@@ -2787,7 +2787,8 @@
         },
         "movedTo": "moved to {path}",
         "failed": "failed",
-        "running": "running"
+        "running": "running",
+        "interrupted": "interrupted"
       },
       "model": {
         "fable": "Newest, for the hardest problems",
@@ -2851,7 +2852,8 @@
       },
       "pending": {
         "waiting": "Waiting for {who}…",
-        "sending": "Sending…"
+        "sending": "Sending…",
+        "notSent": "Not sent: the chat ended before {who} took it."
       },
       "menu": {
         "copyPath": "Copy path",

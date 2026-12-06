@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { describe as describeTool, gaveBack, toolHolds, diff, items, needsTerminal, sameItem, shortPath, starting, type ChatEvent, type Screen } from './model'
+import { describe as describeTool, atRest, gaveBack, toolHolds, diff, items, needsTerminal, sameItem, shortPath, starting, type ChatEvent, type Screen } from './model'
 
 describe('the chat as items', () => {
   const events: ChatEvent[] = [
@@ -134,5 +134,18 @@ describe('telling which items changed between two reads', () => {
     expect(sameItem(user, { ...user, id: 'u2' })).toBe(false)
     expect(sameItem(user, { ...user, again: true })).toBe(false)
     expect(sameItem(user, { ...user, kind: 'text' })).toBe(false)
+  })
+})
+
+describe('a chat whose session is over', () => {
+  // 2026-12-06 report: an ended chat still said "Claude is working" with Stop, as its last look had
+  const last: Screen = { busy: true, background: true, mode: 'auto', box: true, draft: 'Press up to edit queued messages',
+    ask: { question: 'Run it?', detail: '', options: [], permission: true } }
+  it('is at rest: not working, nothing to answer, nothing in its box', () => {
+    expect(atRest(last, true)).toEqual({ busy: false, background: false, mode: 'auto', box: true, draft: '', ask: null })
+  })
+  it('a running one is shown as it is', () => {
+    expect(atRest(last, false)).toBe(last)
+    expect(atRest(null, true)).toBeNull()
   })
 })

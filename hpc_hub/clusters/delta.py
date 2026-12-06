@@ -31,7 +31,14 @@ def cluster() -> ClusterConfig:
 SITE = Site(
     # /work/hdd "is now your scratch volume", and the table says Purged: No for it
     purge=Purge(days=0, source_url=DOCS + "data_mgmt.html"),
-    # the docs ask GPUs by count (--gpus-per-node), per queue: 4 x A100, 4 x A40, 8 x A100, 8 x H200
-    gpu_docs=(("", "gpuA100x4"), ("", "gpuA40x4"), ("", "gpuA100x8"), ("", "gpuH200x8")),
+    # Slurm's own names for them (sinfo -o '%P|%G', 2026-12-06), per queue
+    gpu_docs=(("nvidia_a40", "gpuA40x4"), ("nvidia_a100", "gpuA100x4"), ("nvidia_a100", "gpuA100x8"),
+              ("mi100", "gpuMI100x8"), ("h200", "gpuH200x8")),
+    # "GPU Memory (GB)" in architecture.html: Delta's A100s have 40 GB, not 80. The MI100 nodes' ninth GPU is an
+    # MI210, and the docs give no memory for it. Unnamed, only the H200 had a memory, so every GPU size picked it
+    # (2026-12-06 report: 16 GB asked for an H200, on a queue that has none)
+    gpu_types=(("nvidia_a40", "A40", 48), ("nvidia_a100", "A100", 40), ("mi100", "MI100", 32),
+               ("mi210", "MI210", 0)),
+    catch_all_queues=("full",),  # sinfo lists it with every node's GPUs; the docs' queue table doesn't have it
     help_email="help@ncsa.illinois.edu",
 )

@@ -43,6 +43,23 @@ def test_claudes_dim_hint_in_an_empty_box_is_not_a_draft():
     assert chat_view.parse_screen(typed)["draft"] == 'Try "refactor <filepath>"'
 
 
+@pytest.mark.parametrize("row, draft", [
+    # as tmux gives them while Claude works: its prompt is dim too, so one code ahead of the prompt covers both
+    ("\x1b[2m❯\u00a0Press up to edit queued messages\x1b[0m\x1b[39m\x1b[49m", ""),
+    ("\x1b[2m❯\u00a0\x1b[37mPress up to edit queued messages\x1b[0m\x1b[39m\x1b[49m", ""),
+    ("\x1b[2m❯\u00a0\x1b[0m\x1b[39m\x1b[49m", ""),
+    # typed while Claude works: the dim ends with the prompt
+    ("\x1b[2m❯\u00a0\x1b[0m\x1b[39m\x1b[49mfix the plot", "fix the plot"),
+    ("\x1b[2m❯\u00a0\x1b[0m\x1b[39m\x1b[49mPress up to edit queued messages", "Press up to edit queued messages"),
+])
+def test_a_hint_under_a_dim_prompt_is_not_a_draft(row, draft):
+    rule = "\x1b[37m" + "─" * 60
+    screen = "\n".join(["● Working on it.", "", rule, row, rule,
+                        "\x1b[39m  ⏵⏵ auto mode on \x1b[2m(shift+tab to cycle)\x1b[0m"])
+    got = chat_view.parse_screen(screen)
+    assert got["box"] and got["draft"] == draft
+
+
 @pytest.mark.parametrize("rows, draft", [
     (["❯ "], ""),
     (["> "], ""),

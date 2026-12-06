@@ -28,10 +28,18 @@ def node(tmp_path):
     return home, bin_
 
 
+def body(tmp_path, *size) -> str:
+    """The job's script, looking for TurboVNC in the test's folder: a machine that has the real one (a cluster's own
+    node) would start a real desktop here, listening on a port, and the test would wait for it until it timed out."""
+    script = desktop_job.body(*size)
+    assert desktop_job.TURBOVNC in script
+    return script.replace(desktop_job.TURBOVNC, str(tmp_path / "no-turbovnc/vncserver"))
+
+
 @on_linux_cluster
-def test_the_job_starts_a_private_desktop(node):
+def test_the_job_starts_a_private_desktop(node, tmp_path):
     home, bin_ = node
-    run = subprocess.run(["bash", "-c", desktop_job.body(1920, 1080)], capture_output=True, text=True, timeout=30,
+    run = subprocess.run(["bash", "-c", body(tmp_path, 1920, 1080)], capture_output=True, text=True, timeout=30,
                          env={"HOME": str(home), "PATH": f"{bin_}:/usr/bin:/bin", "SLURM_JOB_ID": "777"})
     d = home / ".hpc-hub/desktop/777"
     assert "@@ready" in run.stdout, run.stdout + run.stderr
@@ -46,10 +54,8 @@ def test_the_job_starts_a_private_desktop(node):
 
 @on_linux_cluster
 def test_no_vnc_server_says_so(tmp_path):
-    run = subprocess.run(["bash", "-c", desktop_job.body()], capture_output=True, text=True, timeout=30,
+    run = subprocess.run(["bash", "-c", body(tmp_path)], capture_output=True, text=True, timeout=30,
                          env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "SLURM_JOB_ID": "1"})
-    if os.path.exists("/opt/TurboVNC/bin/vncserver"):
-        pytest.skip("this machine has TurboVNC")
     assert run.returncode == 1 and "@@error This cluster's compute nodes have no VNC server" in run.stdout
 
 

@@ -107,7 +107,8 @@ export function TerminalView({ tab, shown, rail = false, plain = false }: { tab:
       )}
       <div className="relative flex min-h-0 flex-1 flex-col">
         {rail ? <HistoryFrame tab={tab} shown={shown}>{terminal}</HistoryFrame> : terminal}
-        {chat && <ChatView tab={tab} shown={shown} title={title} toggle={toggle} onTerminal={() => setView('terminal')} />}
+        {chat && <ChatView tab={tab} shown={shown} title={title} toggle={toggle} over={isDead(facts.mark)}
+          onTerminal={() => setView('terminal')} />}
         {card && <EndDock tab={tab} facts={facts} />}
       </div>
       {tab.session && tab.cluster && (card ? <DeadBar facts={facts} />

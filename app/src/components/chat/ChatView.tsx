@@ -26,7 +26,7 @@ import type { Tab } from '../terminals/tabs'
 import { chatAgentOf, CHAT_AGENTS } from './agents'
 import { arrive, rises, type Arrivals } from './arrivals'
 import { isEcho, loadDraft, saveDraft, type Sent } from './draft'
-import { EFFORTS, gaveBack, hookBlocked, isHookNote, items, MODELS, MODES, modelFamily, needsTerminal, sameItem, starting, toolHolds, type Item, type Mode } from './model'
+import { atRest, EFFORTS, gaveBack, hookBlocked, isHookNote, items, MODELS, MODES, modelFamily, needsTerminal, sameItem, starting, toolHolds, type Item, type Mode } from './model'
 import { goesToSignIn } from './signIn'
 import { pend, pendingNote, pends, settle, type Pending } from './pending'
 import { openSpot } from './openSpot'
@@ -50,6 +50,7 @@ const Open = createContext<(s: Spot) => void>(() => {})
 const Who = createContext('Claude')
 // on a phone: the phone's layout, and Android's Back for what opens over the chat
 const Phone = createContext(false)
+const Over = createContext(false)  // the session is over: a command with no result was cut off, not running
 /** Android's Back closes what is open (the phone's useBackLayer). */
 export type UseBack = (onBack: () => void, active: boolean) => void
 const noBack: UseBack = () => {}
@@ -102,6 +103,7 @@ function ToolCard({ t: tool, rise }: { t: Tool; rise: string }) {
   const [open, setOpen] = useState(false)
   const q = useContext(Find)
   const phone = useContext(Phone)
+  const over = useContext(Over)
   const Icon = ICON[tool.name] ?? Wrench
   if (tool.todos) {
     return (
@@ -129,7 +131,7 @@ function ToolCard({ t: tool, rise }: { t: Tool; rise: string }) {
         <span className="min-w-0 truncate font-mono text-[12.5px] text-dim"><Hl text={tool.target} /></span>
         <span className="flex-1" />
         {tool.error && <span className="text-xs text-bad">{t('terminals.chat.tool.failed')}</span>}
-        {tool.result === null && !tool.error && <span className="text-xs text-dim">{t('terminals.chat.tool.running')}</span>}
+        {tool.result === null && !tool.error && <span className="text-xs text-dim">{t(over ? 'terminals.chat.tool.interrupted' : 'terminals.chat.tool.running')}</span>}
         {body && <ChevronDown size={14} className={`shrink-0 text-dim transition-transform ${shown ? 'rotate-180' : ''}`} />}
       </button>
       {shown && (
@@ -244,9 +246,11 @@ function Menu<T extends string>({ label, value, choices, onPick, note }: { label
 
 const ANSWER_SHOWS_MS = 6000  // a pick still on Claude's screen after this: its buttons come back
 
-/** phone: the Android app's layout; useBack: Android's Back closes the Model and Effort panels there. */
-export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false, useBack = noBack }: { tab: Tab
-  shown: boolean; title: ReactNode; toggle: ReactNode; onTerminal: () => void; phone?: boolean; useBack?: UseBack }) {
+/** phone: the Android app's layout; useBack: Android's Back closes the Model and Effort panels there; over: the
+ * session is not running any more (it ended, or went with its node), so nothing here is still on its way. */
+export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false, useBack = noBack, over = false }: { tab: Tab
+  shown: boolean; title: ReactNode; toggle: ReactNode; onTerminal: () => void; phone?: boolean; useBack?: UseBack
+  over?: boolean }) {
   const toast = useToast()
   const input = useRef<HTMLTextAreaElement>(null)
   const go = useGo()
@@ -280,7 +284,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
   const openFind = () => { setFinding(true); requestAnimationFrame(() => { findBox.current?.focus(); findBox.current?.select() }) }
   const closeFind = () => { setFinding(false); setQuery('') }
   const step = (back: boolean) => setHit((h) => h.total ? { ...h, n: (h.n + (back ? h.total - 1 : 1)) % h.total } : h)
-  const screen = state.screen
+  const screen = useMemo(() => atRest(state.screen, over), [state.screen, over])
   // what sits unsent in Claude's input box: a message it gave back when you stopped it before it answered, or the
   // one you went back to. It comes into the box below to edit; sending replaces it (2026-11-22 report)
   // Not the message you just sent, on its way in (2026-11-24 report: it came back into the box once sent)
@@ -318,10 +322,10 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
   const [now, setNow] = useState(() => Date.now())
   const sends = useRef(0)
   useEffect(() => {
-    if (!pending.length) return
+    if (!pending.length || over) return  // over: the clock stops, so what waits stays, marked not sent
     const tick = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(tick)
-  }, [pending.length])
+  }, [pending.length, over])
   const { left, took: inFile } = settle(pending, shownItems, given, now)
   useEffect(() => { if (left.length < pending.length) setPending(left) }, [left.length, pending.length])  // eslint-disable-line react-hooks/exhaustive-deps
   const swapped = useRef(new Set<string>())  // yours, in Claude's file in a dimmed copy's place: no second rise
@@ -554,6 +558,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
     <Who.Provider value={who}>
     <Open.Provider value={open}>
     <Phone.Provider value={phone}>
+    <Over.Provider value={over}>
     <Back.Provider value={useBack}>
     <div className="absolute inset-0 z-[6] flex flex-col bg-view">
       {phone ? (
@@ -636,7 +641,8 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
           {left.map((p) => (  // yours, on its way: dimmed until Claude's file has it, then that one stands here
             <div key={p.id} className={`chat-in flex ${phone ? 'max-w-[88%]' : 'max-w-[78%]'} flex-col items-end gap-1 self-end`}>
               <div className="rounded-2xl bg-control px-4 py-2.5 whitespace-pre-wrap opacity-60 [overflow-wrap:anywhere]"><Hl text={p.text} /></div>
-              <span className="text-xs text-dim">{pendingNote(p, !!screen?.busy, now, who)}</span>
+              <span className="flex items-center gap-1 text-xs text-dim">{pendingNote(p, !!screen?.busy, now, who, over)}
+                {over && <CopyButton text={p.text} />}</span>
             </div>
           ))}
           {ask && (
@@ -762,6 +768,7 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
       </div>
     </div>
     </Back.Provider>
+    </Over.Provider>
     </Phone.Provider>
     </Open.Provider>
     </Who.Provider>
