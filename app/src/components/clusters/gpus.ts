@@ -43,6 +43,18 @@ export function withGpu(p: Profile, g: Gpu | null, count = 1): Profile {
   return { ...p, gpus: n, gpu_type: g.type, partition }
 }
 
+/** The profile after you picked its queue: a GPU that queue doesn't have gives way to one it has (the smallest; the
+ *  list has them smallest first), the count kept in range. Picking a GPU moved the queue to one that has it, but
+ *  picking a queue left the GPU, so the request named a GPU the queue has none of and Slurm refused it (2026-12-06
+ *  report: 1 GPU (h200) on gpuMI100x8, "Requested node configuration is not available"). The same profile when it
+ *  asks for no GPU, the queue has its GPU, or the queue has none of the GPUs known. */
+export function gpuForQueue(p: Profile, gpus: Gpu[]): Profile {
+  if (!p.gpus || chosen(p, gpus)?.partitions.includes(p.partition)) return p
+  const g = gpus.find((x) => x.partitions.includes(p.partition))
+  if (!g) return p
+  return { ...p, gpu_type: g.type, gpus: g.slice ? 1 : Math.min(p.gpus, g.max_per_job || 1) }
+}
+
 /** One way to get the GPU memory you need: count of this GPU. blocked: the priority you picked doesn't allow it. */
 export type GpuFit = { gpu: Gpu; count: number; blocked: boolean }
 
