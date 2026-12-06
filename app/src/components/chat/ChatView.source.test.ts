@@ -32,6 +32,18 @@ describe('the chat view can be read, copied and followed', () => {
   })
 })
 
+describe('a picture pasted into the message box', () => {
+  // 2026-12-06 report: a screenshot pastes into ChatGPT's or Claude's own box, and here nothing happened
+  it('goes up to the cluster and its path into the message', () => {
+    expect(view).toContain('onChange={(e) => setDraft(e.target.value)} onPaste={onPaste}')
+    expect(view).toContain("call<string>('terminals.paste_image', { cluster: tab.cluster, data, kind: blob.type })")
+    expect(view).toContain('withPath(el.value, path, el.selectionStart, el.selectionEnd)')
+  })
+  it("asks the system's clipboard when the paste itself brings nothing", () => {
+    expect(view).toContain('else if (mayHoldPicture(e.clipboardData)) void readImage()')
+  })
+})
+
 describe('terminal links', () => {
   // 2026-11-18: Claude's long login link, cut into full rows, was not a link (owner's report)
   it('every tab finds links with the finder that joins cut rows, and opens the whole address', () => {
