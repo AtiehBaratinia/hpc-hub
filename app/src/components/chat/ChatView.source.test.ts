@@ -5,6 +5,7 @@ import { en } from '../../i18n'
 
 import tab from '../terminals/makeTab.ts?raw'
 import view from './ChatView.tsx?raw'
+import terminalView from '../terminals/TerminalView.tsx?raw'
 import code from '../markdown/CodeBlock.tsx?raw'
 import page from '../markdown/MarkdownView.tsx?raw'
 
@@ -29,6 +30,15 @@ describe('the chat view can be read, copied and followed', () => {
   })
   it('a link opens in the browser the app uses for links, not inside the window', () => {
     expect(page).toContain("onClick={go(() => void (to.kind === 'web' ? openLink(to.url) : openSystem(to.url)))}")
+  })
+})
+
+describe('a chat whose session is over', () => {
+  it('is drawn at rest, on the computer and the phone', () => {
+    expect(view).toContain('const screen = useMemo(() => atRest(state.screen, over), [state.screen, over])')
+    expect(terminalView).toContain('over={isDead(facts.mark)}')
+    expect(view).toContain("t(over ? 'terminals.chat.tool.interrupted' : 'terminals.chat.tool.running')")
+    expect(view).toContain('if (!pending.length || over) return')  // the clock stops: what waits stays, to be copied
   })
 })
 
@@ -102,7 +112,7 @@ describe('the chat feels live', () => {
     expect(view).toContain('settle(pending, shownItems, given, now)')
     expect(view).toContain('{left.map((p) => (')
     expect(view).toContain('opacity-60')
-    expect(view).toContain('pendingNote(p, !!screen?.busy, now, who)')
+    expect(view).toContain('pendingNote(p, !!screen?.busy, now, who, over)')
   })
 
   it('follows the end whenever the chat grows, not only on a new item, and sending always goes there', () => {
