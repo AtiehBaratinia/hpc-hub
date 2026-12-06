@@ -20,6 +20,7 @@ const NAMES: Record<string, string> = {
   a100: 'A100', a100_10g: 'A100, 10 GB slice', a100_20g: 'A100, 20 GB slice', a100_40g: 'A100, 40 GB slice',
   a100_80gb: 'A100', v100: 'V100', h100: 'H100', h200: 'H200', b200: 'B200', l40: 'L40', l40s: 'L40S', a40: 'A40',
   a5000: 'RTX A5000', rtx_5000_ada: 'RTX 5000 Ada', rtx_pro_6000_blackwell: 'RTX PRO 6000 Blackwell',
+  nvidia_a100: 'A100', nvidia_a40: 'A40', mi100: 'MI100', mi210: 'MI210',  // NCSA Delta's names for them
 }
 
 /** "A100, 10 GB slice", "2 × H100", "2 × GPU": never a bare count. */

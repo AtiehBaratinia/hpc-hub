@@ -11,6 +11,9 @@ class Site:
     purge: Purge | None = None  # the scratch purge rule its docs give (Backup)
     gpu_docs: tuple[tuple[str, str], ...] = ()  # (gres type, queue) its docs list, until a sign-in reads Slurm
     untyped_gpu: tuple[str, int] | None = None  # name and GB of the GPUs Slurm lists without a type
+    # (gres type, name, GB) for the types it names its own way, or whose memory here isn't the usual one
+    gpu_types: tuple[tuple[str, str, int], ...] = ()
+    catch_all_queues: tuple[str, ...] = ()  # queues over every node, which its docs don't offer: never picked for you
     scan_args: str = ""  # extra sbatch arguments for Backup's scan job
     help_email: str = ""  # the help desk it publishes
     code_sign_in: str = ""  # how to sign in on its authenticator setup page (code_setup)
