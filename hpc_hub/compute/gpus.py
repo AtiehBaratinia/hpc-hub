@@ -45,8 +45,13 @@ def parse(text: str) -> dict[str, list[str]]:
     return {p: v for p, v in out.items() if v}
 
 
-def describe(gtype: str, untyped: tuple[str, int] | None = None) -> tuple[str, int, bool]:
-    """(label, memory GB, is a slice) for a gres type."""
+def describe(gtype: str, untyped: tuple[str, int] | None = None,
+             own: tuple[tuple[str, str, int], ...] = ()) -> tuple[str, int, bool]:
+    """(label, memory GB, is a slice) for a gres type. own: the cluster's names for its types (Site.gpu_types),
+    which come first."""
+    mine = {k: (name, mem) for k, name, mem in own}
+    if gtype in mine:
+        return (*mine[gtype], False)
     if gtype in KNOWN:
         name, mem = KNOWN[gtype]
     elif not gtype:
@@ -64,17 +69,24 @@ def describe(gtype: str, untyped: tuple[str, int] | None = None) -> tuple[str, i
 def options(gres: dict[str, list[str]], cluster_id: str = "") -> list[Gpu]:
     """One entry per GPU type, with the partitions that have it; slices first, smallest first."""
     found: dict[str, Gpu] = {}
+    site = clusters.site(cluster_id)
     for part, entries in gres.items():
         for e in entries:
             m = GRES.match(e)
             if not m:
                 continue
             gtype, count = m.group(1) or "", int(m.group(2))
-            label, mem, is_slice = describe(gtype, clusters.site(cluster_id).untyped_gpu)
+            label, mem, is_slice = describe(gtype, site.untyped_gpu, site.gpu_types)
             g = found.setdefault(gtype, Gpu(gtype, label, mem, is_slice))
             if part not in g.partitions:
                 g.partitions.append(part)
             g.max_per_job = 1 if is_slice else max(g.max_per_job, count)
+    # a GPU's first queue is the one picked with it: never a catch-all over every node while it has one of its own,
+    # and among its own the plain one ahead of its "-interactive" and "-preempt" kin
+    for g in found.values():
+        has = tuple(g.partitions)
+        g.partitions = sorted(has, key=lambda part: (part in site.catch_all_queues, not any(
+            other != part and other.startswith(part) for other in has)))
     return sorted(found.values(), key=lambda g: (not g.slice, g.memory_gb or 999, g.label))
 
 
@@ -92,7 +104,7 @@ def amount(tres: str, cluster_id: str = "") -> str:
     found = [(t, int(n)) for t, n in typed] or [("", int(n)) for n in plain]
     out = []
     for gtype, n in found:
-        name, _, is_slice = describe(gtype, clusters.site(cluster_id).untyped_gpu)
+        name, _, is_slice = describe(gtype, clusters.site(cluster_id).untyped_gpu, clusters.site(cluster_id).gpu_types)
         out.append(name if n == 1 and is_slice else f"{n} × {name}")
     return ", ".join(out)
 

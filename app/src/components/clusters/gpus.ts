@@ -20,6 +20,7 @@ const NAMES: Record<string, string> = {
   a100: 'A100', a100_10g: 'A100, 10 GB slice', a100_20g: 'A100, 20 GB slice', a100_40g: 'A100, 40 GB slice',
   a100_80gb: 'A100', v100: 'V100', h100: 'H100', h200: 'H200', b200: 'B200', l40: 'L40', l40s: 'L40S', a40: 'A40',
   a5000: 'RTX A5000', rtx_5000_ada: 'RTX 5000 Ada', rtx_pro_6000_blackwell: 'RTX PRO 6000 Blackwell',
+  nvidia_a100: 'A100', nvidia_a40: 'A40', mi100: 'MI100', mi210: 'MI210',  // NCSA Delta's names for them
 }
 
 /** "A100, 10 GB slice", "2 × H100", "2 × GPU": never a bare count. */
@@ -40,6 +41,18 @@ export function withGpu(p: Profile, g: Gpu | null, count = 1): Profile {
   const n = g.slice ? 1 : Math.min(Math.max(1, count), g.max_per_job || 1)
   const partition = g.partitions.length && !g.partitions.includes(p.partition) ? g.partitions[0] : p.partition
   return { ...p, gpus: n, gpu_type: g.type, partition }
+}
+
+/** The profile after you picked its queue: a GPU that queue doesn't have gives way to one it has (the smallest; the
+ *  list has them smallest first), the count kept in range. Picking a GPU moved the queue to one that has it, but
+ *  picking a queue left the GPU, so the request named a GPU the queue has none of and Slurm refused it (2026-12-06
+ *  report: 1 GPU (h200) on gpuMI100x8, "Requested node configuration is not available"). The same profile when it
+ *  asks for no GPU, the queue has its GPU, or the queue has none of the GPUs known. */
+export function gpuForQueue(p: Profile, gpus: Gpu[]): Profile {
+  if (!p.gpus || chosen(p, gpus)?.partitions.includes(p.partition)) return p
+  const g = gpus.find((x) => x.partitions.includes(p.partition))
+  if (!g) return p
+  return { ...p, gpu_type: g.type, gpus: g.slice ? 1 : Math.min(p.gpus, g.max_per_job || 1) }
 }
 
 /** One way to get the GPU memory you need: count of this GPU. blocked: the priority you picked doesn't allow it. */

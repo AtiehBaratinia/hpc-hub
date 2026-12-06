@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Profile } from '../../types/clusters'
-import { chosen, fitting, gpuAmount, gpuName, gpuSummary, isPreset, presets, withGpu, type Gpu } from './gpus'
+import { chosen, fitting, gpuAmount, gpuForQueue, gpuName, gpuSummary, isPreset, presets, withGpu, type Gpu } from './gpus'
 
 const gpu = (change: Partial<Gpu>): Gpu =>
   ({ type: 'a100', label: 'A100', memory_gb: 80, slice: false, partitions: ['gpu'], max_per_job: 4, ...change })
@@ -56,5 +56,35 @@ describe('presets', () => {
     const [small, medium] = presets([])
     expect(isPreset({ ...size, cpus: 2, mem_gb: 8 }, small)).toBe(true)
     expect(isPreset(size, medium)).toBe(false)
+  })
+})
+
+// 2026-12-06 report (NCSA Delta): the queue changed to gpuMI100x8 with an H200 picked, and Slurm refused the request
+describe('picking a queue with a GPU picked', () => {
+  const h200 = gpu({ type: 'h200', label: 'H200', memory_gb: 141, partitions: ['gpuH200x8', 'full'], max_per_job: 8 })
+  const mi100 = gpu({ type: 'mi100', label: 'MI100', memory_gb: 32, partitions: ['gpuMI100x8', 'full'], max_per_job: 8 })
+  const mi210 = gpu({ type: 'mi210', label: 'MI210', memory_gb: 0, partitions: ['gpuMI100x8', 'full'], max_per_job: 1 })
+  const all = [mi100, h200, mi210]  // as the backend lists them: smallest first, unknown memory last
+  const asked: Profile = { ...size, partition: 'gpuH200x8', gpus: 1, gpu_type: 'h200' }
+  it('a GPU the queue lacks gives way to the smallest it has', () => {
+    expect(gpuForQueue({ ...asked, partition: 'gpuMI100x8' }, all)).toMatchObject({ partition: 'gpuMI100x8', gpu_type: 'mi100', gpus: 1 })
+  })
+  it('keeps the count, within what the new GPU allows', () => {
+    expect(gpuForQueue({ ...asked, gpus: 6, partition: 'gpuMI100x8' }, all).gpus).toBe(6)
+    expect(gpuForQueue({ ...asked, gpus: 6, partition: 'gpuMI100x8' }, [mi210, h200])).toMatchObject({ gpu_type: 'mi210', gpus: 1 })
+    expect(gpuForQueue({ ...asked, gpus: 2, partition: 'gpu' }, [slice, h200])).toMatchObject({ gpu_type: 'a100_10g', gpus: 1 })
+  })
+  it('leaves a request the queue can meet, one with no GPU, and a queue it knows no GPUs of', () => {
+    const fine = { ...asked, partition: 'full' }
+    expect(gpuForQueue(fine, all)).toBe(fine)
+    const none: Profile = { ...size, partition: 'gpuMI100x8' }
+    expect(gpuForQueue(none, all)).toBe(none)
+    const elsewhere = { ...asked, partition: 'general' }
+    expect(gpuForQueue(elsewhere, all)).toBe(elsewhere)
+  })
+  it('is wired to the queue window, and the GPU part starts over on the new GPU', async () => {
+    const src = (await import('./node/NodeFields.tsx?raw')).default
+    expect(src).toContain('onChange={changeQueue}')
+    expect(src).toContain('<GpuPart key={switched}')
   })
 })

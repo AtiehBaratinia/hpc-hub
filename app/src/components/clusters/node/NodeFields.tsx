@@ -8,7 +8,7 @@ import { NumberRow } from '../../e/NumberRow'
 import { Row } from '../../e/Row'
 import { Segments } from '../../e/Segments'
 import { BringBackSlot } from '../../terminals/workspace/BringBack'
-import { chosen, presets, withGpu } from '../gpus'
+import { chosen, gpuForQueue, presets, withGpu } from '../gpus'
 import { queueText } from '../priority'
 import { suText } from '../su'
 import { minutes, slurmTime } from '../time'
@@ -34,6 +34,13 @@ export function NodeFields({ cluster, value: p, onChange, onValid, extra = true,
   const quick = presets(gpus)
   const [on, setOn] = useState(() => sizeOf(p, quick, keptFor(cluster).tab))
   const change = (q: Profile) => { remember(cluster, on, q); onChange(q) }
+  // a queue picked in its window: a GPU it doesn't have gives way to one it has, and the GPU part starts over on it
+  const [switched, setSwitched] = useState(0)
+  const changeQueue = (q: Profile) => {
+    const fixed = gpuForQueue(q, gpus)
+    if (fixed !== q) setSwitched((n) => n + 1)
+    change(fixed)
+  }
   const set = (c: Partial<Profile>) => change({ ...p, ...c })
   const g = chosen(p, gpus)
   const ok = fits(p, limits, g)
@@ -98,10 +105,10 @@ export function NodeFields({ cluster, value: p, onChange, onValid, extra = true,
           {t('clusters.node.fields.gpuQueueOnly', { queue: p.partition })}</p>)}
       {now && <MaintenanceNote cluster={cluster} asked={minutes(p.time) ?? 240}
         onShorten={(m) => set({ time: slurmTime(m) })} />}
-      {!!p.gpus && gpus.length > 0 && <GpuPart gpus={gpus} limits={limits} value={p} onChange={change} />}
+      {!!p.gpus && gpus.length > 0 && <GpuPart key={switched} gpus={gpus} limits={limits} value={p} onChange={change} />}
       {su && <List><Row label={t('clusters.node.fields.cost')} sub={su.sub} value={su.value} /></List>}
       {now && <BringBackSlot cluster={cluster} value={p} onChange={change} />}
-      {open && <Queue cluster={cluster} limits={limits} value={p} onChange={change} extra={extra}
+      {open && <Queue cluster={cluster} limits={limits} value={p} onChange={changeQueue} extra={extra}
         only={p.gpus ? gpuQueues : undefined} hide={p.gpus ? undefined : limits?.gpu_queues}
         onClose={() => setOpen(false)} />}
     </>
