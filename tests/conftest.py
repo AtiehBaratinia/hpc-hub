@@ -19,6 +19,12 @@ _HOME = Path(tempfile.mkdtemp(prefix="hpchub-tests-"))
 for _name in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "APPDATA", "LOCALAPPDATA"):
     os.environ[_name] = str(_HOME / _name.lower())
 
+# Run from inside tmux (a terminal or an agent of HPC Hub's own), tmux follows $TMUX to that server and never looks
+# at TMUX_TMPDIR: the tmux tests' sessions, and their "tmux kill-server", went to the person's real one (2026-12-06:
+# running the tests from a Claude tab ended every tab on the node). Without these the tests' own TMUX_TMPDIR holds.
+for _name in ("TMUX", "TMUX_PANE"):
+    os.environ.pop(_name, None)
+
 import pytest  # noqa: E402
 
 from tests.helpers import GNU_PATH  # noqa: E402
