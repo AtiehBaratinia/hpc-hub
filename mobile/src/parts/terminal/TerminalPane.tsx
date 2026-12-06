@@ -62,7 +62,7 @@ export function TerminalPane({ tab, shown }: { tab: Tab; shown: boolean }) {
       ))}
       <div className="relative min-h-0 flex-1">
         <ChatView tab={tab} shown={shown} phone useBack={useBackLayer} toggle={null} title={where}
-          onTerminal={() => {}} />
+          over={isDead(facts.mark)} onTerminal={() => {}} />
         {card && <EndDock tab={tab} facts={facts} />}
       </div>
       {tab.session && tab.cluster && <div className="phone-monitor">

@@ -64,4 +64,10 @@ describe('a message you send', () => {
     expect(pendingNote(p, true, 1_000 + QUEUED_MS)).toBe('Waiting for Claude…')
     expect(pendingNote(p, false, 1_000 + QUEUED_MS)).toBe('Sending…')
   })
+  // 2026-12-06 report: a message sent while Claude worked said "Waiting for Claude…" on a chat that had ended
+  it('says it was not sent once the chat is over', () => {
+    const p = pend('look at the screenshots folder', [], [], 1_000, 'p1')
+    expect(pendingNote(p, true, 1_000 + QUEUED_MS, 'Claude', true)).toBe('Not sent: the chat ended before Claude took it.')
+    expect(settle([p], [], '', 1_000 + QUEUED_MS).left).toEqual([p])  // the view's clock stops there: it stays
+  })
 })

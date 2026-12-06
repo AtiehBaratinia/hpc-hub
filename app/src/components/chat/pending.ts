@@ -38,5 +38,6 @@ export function pend(text: string, items: Item[], waiting: Pending[], at: number
 }
 
 /** What the dimmed copy says under it. Claude takes a message sent while it works only between two steps. */
-export const pendingNote = (p: Pending, busy: boolean, now: number, who = 'Claude') =>
-  busy && now - p.at >= QUEUED_MS ? t('terminals.chat.pending.waiting', { who }) : t('terminals.chat.pending.sending')
+export const pendingNote = (p: Pending, busy: boolean, now: number, who = 'Claude', over = false) =>
+  over ? t('terminals.chat.pending.notSent', { who })  // its session ended before it took this one
+  : busy && now - p.at >= QUEUED_MS ? t('terminals.chat.pending.waiting', { who }) : t('terminals.chat.pending.sending')
