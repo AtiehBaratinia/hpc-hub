@@ -14,7 +14,7 @@ import urllib.request
 from dataclasses import asdict
 from pathlib import Path
 
-from ...core import config, credentials, quickfix, scrub
+from ...core import applog, config, credentials, quickfix, scrub
 from ...core.text import Text, t
 from ...projects import store
 from .. import recent
@@ -31,6 +31,8 @@ LOG_LINES = 120  # of the cluster the error is about
 OTHER_LOG_LINES = 30  # of each cluster, for an error that is about none
 UPDATE_LOG = "hpc-hub-update.log"  # Windows: what the installer found running (app/src-tauri/windows/hooks.nsh)
 UPDATE_LOG_LINES = 10
+APP_LOG_LINES = 60  # of HPC Hub's own log (core/applog.py): the runs before, and how each ended
+WINDOW_LOG_LINES = 20  # of the window's (app/src-tauri/src/applog.rs)
 KNOWN_SECONDS = 60  # the keyring is read once a minute at most, not on every key typed in the note
 
 _known: tuple[float, scrub.Known] | None = None
@@ -190,7 +192,19 @@ def _log(cluster: str, lines: list[str]) -> str:
             for f in failed))
     if lines:
         parts.append("In the app\n" + "\n".join(str(x) for x in lines[-40:]))
-    return "\n\n".join(parts + _cluster_logs(cluster))
+    return "\n\n".join(parts + _app_logs() + _cluster_logs(cluster))
+
+
+def _app_logs() -> list[str]:
+    """The end of HPC Hub's own logs, which outlive a window that closed by itself (2026-12-06: one did, and
+    nothing said why)."""
+    out = []
+    for title, name, n in (("HPC Hub's log", applog.NAME, APP_LOG_LINES),
+                           ("Window log", applog.WINDOW, WINDOW_LOG_LINES)):
+        got = applog.tail(n, name)
+        if got:
+            out.append(f"{title}\n" + "\n".join(got))
+    return out
 
 
 @method("report.preview")

@@ -85,11 +85,18 @@ pub fn start(app: &AppHandle) -> std::io::Result<Backend> {
     Ok(Backend { stdin: Mutex::new(Some(stdin)), child: Mutex::new(child) })
 }
 
+/// The window is closing (or stops the backend for an update): a notification, no answer wanted.
+pub const BYE: &str = "{\"jsonrpc\":\"2.0\",\"method\":\"app.bye\"}\n";
+
 /// On exit: closing stdin lets the backend finish by itself (a frozen one then removes its unpacked files),
 /// and it is killed if it takes too long.
 pub fn stop(app: &AppHandle) {
     let Some(backend) = app.try_state::<Backend>() else { return };
     if let Ok(mut stdin) = backend.stdin.lock() {
+        // said first: the backend's log tells a window that closed from one that died (hpc_hub/core/applog.py)
+        if let Some(s) = stdin.as_mut() {
+            let _ = s.write_all(BYE.as_bytes()).and_then(|_| s.flush());
+        }
         stdin.take();
     }
     let Ok(mut child) = backend.child.lock() else { return };
@@ -114,6 +121,16 @@ mod tests {
         assert!(override_backend(None).is_none());
         let src = include_str!("backend.rs");
         assert!(src.contains("override_backend(std::env::var_os(\"HPC_HUB_BACKEND\"))"));
+    }
+
+    #[test]
+    fn closing_says_bye_first_as_one_notification_line() {
+        let msg: serde_json::Value = serde_json::from_str(BYE.trim_end()).unwrap();
+        assert_eq!((msg["method"].as_str(), msg.get("id")), (Some("app.bye"), None));
+        assert!(BYE.ends_with('\n') && BYE.matches('\n').count() == 1);
+        let src = include_str!("backend.rs");
+        let stop = &src[src.find("pub fn stop(").unwrap()..];
+        assert!(stop.find("BYE.as_bytes()").unwrap() < stop.find("stdin.take()").unwrap());
     }
 
     #[test]

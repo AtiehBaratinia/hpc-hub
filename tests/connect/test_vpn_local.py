@@ -678,3 +678,65 @@ def test_the_phone_keeps_its_pipe(tmp_path, monkeypatch):
     proc = vpn._spawn(_says("hello"))
     assert proc.stderr is not None
     proc.communicate(timeout=30)
+
+
+# -- Linux AppImage: the forwarder outlives the window ---------------------------------------------------------
+# 2026-12-06: the forwarder ran from the AppImage's mount, which goes when the window closes: it died (SIGBUS), the
+# VPN left up for the next window carried nothing, and that window signed in again (Duo) beside it.
+
+def _appimage(tmp_path, monkeypatch, body: bytes = b"tunnel v1"):
+    mount = tmp_path / ".mount_HPC-ab12"
+    tunnel = mount / "usr" / "lib" / "HPC Hub" / "vpn" / vpn_local.TUNNEL
+    tunnel.parent.mkdir(parents=True)
+    tunnel.write_bytes(body)
+    monkeypatch.setenv("APPDIR", str(mount))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setattr(vpn_local, "LINUX", True)
+    return mount, tunnel
+
+
+def test_in_an_appimage_the_forwarder_runs_from_a_copy_outside_it(tmp_path, monkeypatch):
+    mount, tunnel = _appimage(tmp_path, monkeypatch)
+    copy = vpn_local.lasting(tunnel)
+    assert mount not in copy.parents and (tmp_path / "data" / "hpc-hub" / "vpn") in copy.parents
+    assert copy.name == vpn_local.TUNNEL  # its name is how a stale one is found (_end_tunnel)
+    assert copy.read_bytes() == b"tunnel v1"
+    if os.name != "nt":
+        assert os.access(copy, os.X_OK)
+    assert vpn_local.lasting(tunnel) == copy  # the same copy next time
+
+
+def test_a_new_version_gets_its_own_copy_and_the_old_one_goes(tmp_path, monkeypatch):
+    _, tunnel = _appimage(tmp_path, monkeypatch)
+    old = vpn_local.lasting(tunnel)
+    tunnel.write_bytes(b"tunnel v2")
+    new = vpn_local.lasting(tunnel)
+    assert new != old and new.read_bytes() == b"tunnel v2" and not old.exists()
+
+
+def test_outside_an_appimage_or_off_linux_the_forwarder_stays_where_it_is(tmp_path, monkeypatch):
+    _, tunnel = _appimage(tmp_path, monkeypatch)
+    elsewhere = tmp_path / "usr-lib" / vpn_local.TUNNEL
+    elsewhere.parent.mkdir()
+    elsewhere.write_bytes(b"x")
+    assert vpn_local.lasting(elsewhere) == elsewhere  # a .deb or .rpm install stays put
+    monkeypatch.setattr(vpn_local, "LINUX", False)
+    assert vpn_local.lasting(tunnel) == tunnel
+    monkeypatch.setattr(vpn_local, "LINUX", True)
+    monkeypatch.delenv("APPDIR")
+    assert vpn_local.lasting(tunnel) == tunnel
+
+
+def test_when_it_cant_be_copied_the_vpn_still_starts_from_the_appimage(tmp_path, monkeypatch):
+    _, tunnel = _appimage(tmp_path, monkeypatch)
+    (tmp_path / "data").write_text("a file, not a folder")
+    assert vpn_local.lasting(tunnel) == tunnel
+
+
+def test_the_vpn_starts_the_copy(tmp_path, monkeypatch):
+    mount, tunnel = _appimage(tmp_path, monkeypatch)
+    oc = tmp_path / "openconnect"
+    oc.write_bytes(b"")
+    monkeypatch.setattr(vpn_local, "programs", lambda: (oc, tunnel))
+    vpn = vpn_local.LocalVpn(cluster("vpn.example.edu"), print)
+    assert vpn.ocproxy == str(vpn_local.lasting(tunnel)) and str(mount) not in vpn.script(4022)

@@ -15,6 +15,7 @@ up on the forwarder. openconnect for Windows learned it from packaging/vpn/openc
 the tunnel is a named pipe (VPNPIPE), and when the forwarder closes it, openconnect logs out and exits, so that is
 how it is stopped there."""
 
+import hashlib
 import os
 import shlex
 import shutil
@@ -75,6 +76,35 @@ def missing() -> str:
         return "this copy of HPC Hub has no VPN programs"
     gone = [str(path) for path in found if not path.is_file()]
     return f"{' and '.join(gone)} not found" if gone else ""
+
+
+def lasting(tunnel: Path) -> Path:
+    """Linux, in an AppImage: the forwarder as a copy outside it, which outlives the window. The AppImage's files are
+    there only while HPC Hub runs (a mount in /tmp, APPDIR), so the forwarder started from it died when the window
+    closed (SIGBUS) and the VPN, left up for the next window, carried nothing: that one signed in again, with Duo,
+    and the first stayed signed in (2026-12-06). One copy per version, in <data>/hpc-hub/vpn/<its hash>; the other
+    versions' go (one still running keeps its file until it ends). Anywhere else, or when it can't be copied, the
+    forwarder where it is."""
+    appdir = os.environ.get("APPDIR")
+    if not LINUX or not appdir or Path(appdir) not in tunnel.parents:
+        return tunnel
+    try:
+        data = tunnel.read_bytes()
+        tag = hashlib.sha256(data).hexdigest()[:16]
+        home = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "hpc-hub" / "vpn"
+        copy = home / tag / TUNNEL
+        if not (copy.is_file() and copy.stat().st_size == len(data)):
+            copy.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            part = copy.with_name(TUNNEL + ".part")
+            part.write_bytes(data)
+            part.chmod(0o700)
+            os.replace(part, copy)
+        for old in home.iterdir():
+            if old.name != tag:
+                shutil.rmtree(old, ignore_errors=True)
+        return copy
+    except OSError:
+        return tunnel
 
 
 def system_openconnect() -> Path | None:
@@ -146,7 +176,7 @@ class LocalVpn(vpn_android.AndroidVpn):
     def __init__(self, cfg: ClusterConfig, log: Callable[[str], None]):
         super().__init__(cfg, log)
         found = programs()
-        self.openconnect, self.ocproxy = (str(found[0]), str(found[1])) if found else ("openconnect", TUNNEL)
+        self.openconnect, self.ocproxy = (str(found[0]), str(lasting(found[1]))) if found else ("openconnect", TUNNEL)
         self.external_browser = ""
         cafile = Path(self.openconnect).with_name("cert.pem")
         # macOS: the shipped openconnect knows no system certificates, so it gets a list (as with the helper)
