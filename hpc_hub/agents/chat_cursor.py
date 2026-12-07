@@ -91,7 +91,7 @@ for raw in data[skip:done].split(b"\n"):
     here, at = at, at + len(raw) + 1
     try:
         d = json.loads(raw.decode("utf-8", "replace"))
-    except ValueError:
+    except ValueError:  # quiet: a line still being written: read next time
         continue
     if isinstance(d, dict):
         d = shrink(d)

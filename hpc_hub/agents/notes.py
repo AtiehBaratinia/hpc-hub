@@ -18,6 +18,7 @@ import shlex
 from pathlib import Path
 
 from ..compute import job_size
+from ..core import applog
 from ..core.ssh import SshMaster
 
 BEGIN, END = "<!-- hpc-hub: job size -->", "<!-- /hpc-hub: job size -->"
@@ -54,7 +55,7 @@ begin, end = sys.argv[2], sys.argv[3]
 added_at = os.path.expanduser(sys.argv[4])
 try:
     added = json.load(open(added_at))
-except (OSError, ValueError):
+except (OSError, ValueError):  # quiet: never written: nothing taken out yet
     added = {}
 for name in sys.argv[5:]:
     path = os.path.expanduser(name)
@@ -62,7 +63,7 @@ for name in sys.argv[5:]:
         continue  # that agent was never used here
     try:
         old = open(path).read()
-    except OSError:
+    except OSError:  # quiet: no file yet: the note is the whole of it
         old = ""
     block = begin + "\n" + note + end
     a, b = old.find(begin), old.find(end)
@@ -91,7 +92,7 @@ def put(path, text):
     try:
         if open(path).read() == text:
             return
-    except OSError:
+    except OSError:  # quiet: no file yet: it is written
         pass
     mode = stat.S_IMODE(os.stat(path).st_mode) if os.path.exists(path) else 0o600
     with open(path + ".hpchub", "w") as f:
@@ -107,7 +108,7 @@ for name in sys.argv[6:]:
     path = os.path.realpath(os.path.expanduser(name))  # a linked file is changed where it lives, the link stays
     try:
         old = open(path).read()
-    except OSError:
+    except OSError:  # quiet: no such file: nothing to take out
         continue
     a = old.find(begin)
     b = old.find(end, a + len(begin)) if a >= 0 else -1
@@ -138,7 +139,13 @@ def launch_command(note: str | None = None) -> str:
 
 def prepare(ssh: SshMaster) -> None:
     """Before an agent starts: the launch note, hpchub-size on the cluster, and Antigravity's note where it reads it."""
+    say = getattr(ssh, "log", applog.note)
     try:
-        ssh.run(f"{launch_command()}; {job_size.install_line()} && {write_command()}", timeout=60)
-    except Exception:  # noqa: BLE001 - the agent starts without them
-        pass
+        res = ssh.run(f"{launch_command()}; {job_size.install_line()} && {write_command()}", timeout=60)
+    except Exception as e:  # noqa: BLE001 - the agent starts without them, and the log says why
+        say(f"Agents: the launch note and hpchub-size couldn't be put on the cluster: {type(e).__name__}: {e}")
+        return
+    if res.returncode != 0:
+        said = res.stderr.strip()
+        say(f"Agents: putting the launch note and hpchub-size on the cluster failed (exit code {res.returncode})"
+            + (f": {said.splitlines()[-1]}" if said else ""))

@@ -5,7 +5,9 @@ import posixpath
 import shlex
 import threading
 import time
+import traceback
 
+from ..core import applog
 from ..core.ssh import SshMaster
 from ..core.text import t
 from . import github
@@ -169,8 +171,8 @@ _lock = threading.Lock()
 
 
 def auto(ssh: SshMaster, path: str, kind: str) -> None:
-    """After a save or a compile: keep a version in the background, at most every 5 minutes per folder. Quiet
-    about everything (not a repository, no git, off)."""
+    """After a save or a compile: keep a version in the background, at most every 5 minutes per folder. Never shown
+    (not a repository, no git, off); an error goes in the cluster's log only."""
     folder = posixpath.dirname(path) if posixpath.splitext(path)[1] else path
     key = (id(ssh), folder)
     with _lock:
@@ -194,8 +196,9 @@ def auto(ssh: SshMaster, path: str, kind: str) -> None:
             if time.monotonic() - _pruned.get(top, -86400) >= 86400:
                 _pruned[top] = time.monotonic()
                 prune(ssh, root)
-        except Exception:  # noqa: BLE001 (a version is a bonus, never an error to show)
-            pass
+        except Exception:  # noqa: BLE001 (a version is a bonus, never an error to show, but logged)
+            getattr(ssh, "log", applog.note)(f"Saved versions: keeping a version of {folder} failed:\n"
+                                             f"{traceback.format_exc().rstrip()}")
     threading.Thread(target=work, daemon=True, name="saved-version").start()
 
 

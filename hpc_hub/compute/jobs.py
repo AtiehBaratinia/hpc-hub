@@ -108,7 +108,7 @@ def parse_jobs(text: str, per_su: int = 1) -> list[JobInfo]:
         elif part == QOS_LIST and len(parts) >= 2:
             try:
                 factors[parts[0]] = float(parts[1])
-            except ValueError:
+            except ValueError:  # quiet: a QOS without a number counts as 1
                 pass
         elif not part and len(parts) in (10, 11, 12) and parts[0]:
             parts[4] = parts[4].split()[0] if parts[4] else ""  # "CANCELLED by 123" -> CANCELLED

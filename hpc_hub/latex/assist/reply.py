@@ -13,7 +13,7 @@ def json_object(text: str) -> dict | None:
         return None
     try:
         d = json.loads(t[a:b + 1])
-    except ValueError:
+    except ValueError:  # quiet: not a JSON reply: the caller says the answer couldn't be read
         return None
     return d if isinstance(d, dict) else None
 

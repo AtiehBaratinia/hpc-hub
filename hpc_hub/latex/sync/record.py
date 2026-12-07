@@ -4,6 +4,7 @@ import json
 import posixpath
 import shlex
 
+from ...core import applog
 from ...core.ssh import SshMaster
 from ...files import remote_fs
 from ..git_shell import SEP, g, parts, run
@@ -37,5 +38,9 @@ def save(ssh: SshMaster, st: dict) -> None:
 
 def clear(ssh: SshMaster, st: dict) -> None:
     G = g(st["root"])
-    ssh.run(f"{G} update-ref -d {ORIG}; {G} update-ref -d {ASIDE}; rm -f {shlex.quote(state_path(st['git_dir']))}",
-            timeout=30)
+    res = ssh.run(f"{G} update-ref -d {ORIG}; {G} update-ref -d {ASIDE}; "
+                  f"rm -f {shlex.quote(state_path(st['git_dir']))}", timeout=30)
+    if res.returncode != 0:  # what is left says a sync is still going on
+        said = res.stderr.strip()
+        getattr(ssh, "log", applog.note)(f"Sync: clearing what a sync left in {st['root']} failed (exit code "
+                                         f"{res.returncode})" + (f": {said.splitlines()[-1]}" if said else ""))

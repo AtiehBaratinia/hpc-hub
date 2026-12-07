@@ -5,6 +5,7 @@ import shlex
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..core import applog
 from ..core.ssh import SshMaster
 from ..core.text import t
 from ..files import remote_fs
@@ -52,7 +53,12 @@ def parse(text: str, target: str = "") -> list[Skill]:
 
 
 def _scan(ssh: SshMaster, folders: list[str]) -> str:
-    return ssh.run(f"bash -c {shlex.quote(SCAN)} _ " + " ".join(folders), timeout=60).stdout
+    res = ssh.run(f"bash -c {shlex.quote(SCAN)} _ " + " ".join(folders), timeout=60)
+    if res.returncode != 0 and not res.stdout.strip():  # the page then lists none: say why
+        said = res.stderr.strip()
+        getattr(ssh, "log", applog.note)(f"Skills: looking for skills failed (exit code {res.returncode})"
+                                         + (f": {said.splitlines()[-1]}" if said else ""))
+    return res.stdout
 
 
 def installed(ssh: SshMaster) -> list[Skill]:
@@ -116,7 +122,11 @@ def catalog(folder: Path = CATALOG) -> list[Skill]:
 
 def install_local(ssh: SshMaster, picked: list[Skill], targets: list[str]) -> None:
     for target in targets:
-        dest = f"{ssh.run('echo $HOME').stdout.strip()}/{TARGETS[target][1]}"
+        home = ssh.run('echo $HOME').stdout.strip()
+        if not home.startswith("/"):  # 2026-12-06: no answer made it /.claude/skills, at the file system's top
+            getattr(ssh, "log", applog.note)("Skills: the cluster didn't say where your home folder is")
+            raise ValueError(t("backend.skills.couldNotPrepare", folder=f"~/{TARGETS[target][1]}"))
+        dest = f"{home}/{TARGETS[target][1]}"
         names = " ".join(shlex.quote(f"{dest}/{Path(sk.path).name}") for sk in picked)
         res = ssh.run(f"mkdir -p {shlex.quote(dest)} && rm -rf {names}")
         if res.returncode != 0:

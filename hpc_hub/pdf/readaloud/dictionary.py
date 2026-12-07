@@ -9,6 +9,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ...core import applog
 from ...core.text import t
 from .respelling import respell
 from .text import display
@@ -84,6 +85,7 @@ def base_forms(word: str) -> list[str]:
 
 
 def _get(url: str, tries: int = 3):
+    why = ""
     for attempt in range(tries):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept": "application/json"})
@@ -92,11 +94,17 @@ def _get(url: str, tries: int = 3):
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 raise NotFound(url) from e
+            applog.note(f"Dictionary: {_host(url)} answered {e.code}")
             raise ConnectionError(t("backend.readAloud.dictionaryAnswered", code=e.code)) from e  # server trouble
-        except (urllib.error.URLError, TimeoutError, ValueError):
-            pass
+        except (urllib.error.URLError, TimeoutError, ValueError) as e:  # logged below, if no try works
+            why = f"{type(e).__name__}: {e}"
         time.sleep(0.3 * (attempt + 1))
+    applog.note(f"Dictionary: {_host(url)} couldn't be reached after {tries} tries ({why})")
     raise ConnectionError(t("backend.readAloud.dictionaryUnreachable"))
+
+
+def _host(url: str) -> str:
+    return urllib.parse.urlsplit(url).netloc
 
 
 def parse_free(word: str, payload: list) -> Entry:
@@ -143,7 +151,7 @@ def _first(candidates: list[str], fetch) -> Entry | None:
     for c in candidates:
         try:
             return fetch(c)
-        except (NotFound, ConnectionError):
+        except (NotFound, ConnectionError):  # quiet: the next form is tried; _get logged a connection failure
             continue
     return None
 
@@ -152,16 +160,23 @@ def lookup(raw: str) -> Entry:
     word = term(raw)
     f = _cache(word)
     if f.exists():
-        raw_entry = json.loads(f.read_text())
-        raw_entry["meanings"] = [(pos, [Sense(**s) for s in senses]) for pos, senses in raw_entry["meanings"]]
-        return Entry(**raw_entry)
+        try:
+            raw_entry = json.loads(f.read_text())
+            raw_entry["meanings"] = [(pos, [Sense(**s) for s in senses]) for pos, senses in raw_entry["meanings"]]
+            return Entry(**raw_entry)
+        except (OSError, ValueError, KeyError, TypeError) as e:  # 2026-12-06: a damaged one failed that word for good
+            applog.note(f"Dictionary: the saved entry of a word can't be read ({type(e).__name__}: {e}); "
+                        "it is looked up again")
     candidates = [word] + base_forms(word)[:3]  # the dictionary form has the pronunciation and examples
     entry = _first(candidates, lambda w: parse_free(w, _get(FREE_DICT + urllib.parse.quote(w)))) or _first(
         candidates, lambda w: parse_wiktionary(w, _get(WIKTIONARY + urllib.parse.quote(w), tries=2)))
     if entry is None:
         raise NotFound(t("backend.readAloud.noDefinition", word=word))
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps({"word": entry.word, "phonetic": entry.phonetic, "respelling": entry.respelling,
-                             "audio": entry.audio, "source": entry.source,
-                             "meanings": [(pos, [s.__dict__ for s in senses]) for pos, senses in entry.meanings]}))
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"word": entry.word, "phonetic": entry.phonetic, "respelling": entry.respelling,
+                                 "audio": entry.audio, "source": entry.source,
+                                 "meanings": [(pos, [s.__dict__ for s in senses]) for pos, senses in entry.meanings]}))
+    except OSError as e:  # a full disk: the word is still shown, only not kept for next time
+        applog.note(f"Dictionary: a word's entry couldn't be saved: {type(e).__name__}: {e}")
     return entry

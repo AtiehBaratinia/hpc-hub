@@ -10,6 +10,8 @@ import socket
 import struct
 import threading
 
+from ..core import applog
+
 GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC11B85"
 MAX_HEADER = 16384
 CHUNK = 65536
@@ -36,14 +38,16 @@ class Bridge:
         self.closed = True
         try:
             self.sock.close()
-        except OSError:
+        except OSError:  # quiet: closing a socket that is already gone
             pass
 
     def _accept(self) -> None:
         while not self.closed:
             try:
                 conn, _ = self.sock.accept()
-            except OSError:
+            except OSError as e:
+                if not self.closed:  # closed: its end, as asked; else the Desktop takes no more viewers
+                    applog.note(f"Desktop: the viewer bridge stopped taking connections: {type(e).__name__}: {e}")
                 return
             threading.Thread(target=self._serve, args=(conn,), daemon=True).start()
 
@@ -53,15 +57,20 @@ class Bridge:
             head = _read_head(conn)
             reply = handshake(head, self.token) if head is not None else None
             if reply is None:
+                applog.note("Desktop: the viewer bridge refused a connection without its token")
                 try:
                     conn.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
-                except OSError:
+                except OSError:  # quiet: that viewer has gone already
                     pass
                 return
             try:
                 vnc = socket.create_connection(self.target, timeout=10)
-            except OSError:
-                conn.sendall(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
+            except OSError as e:  # the forwarded VNC port: the desktop's server or its tunnel is gone
+                applog.note(f"Desktop: the desktop's VNC port {self.target[1]} didn't answer: {type(e).__name__}: {e}")
+                try:
+                    conn.sendall(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
+                except OSError:  # quiet: that viewer has gone already
+                    pass
                 return
             conn.sendall(reply)
             conn.settimeout(None)
@@ -78,7 +87,7 @@ def _read_head(conn: socket.socket) -> bytes | None:
     while b"\r\n\r\n" not in data:
         try:
             got = conn.recv(4096)
-        except OSError:
+        except OSError:  # quiet: a viewer that left (or said nothing for 10 s) is refused
             return None
         if not got or len(data) > MAX_HEADER:
             return None
@@ -90,7 +99,7 @@ def handshake(head: bytes, token: str) -> bytes | None:
     """The 101 answer to a WebSocket upgrade for /<token>; None for anything else."""
     try:
         lines = head.decode("latin-1").split("\r\n")
-    except UnicodeDecodeError:
+    except UnicodeDecodeError:  # quiet: not a request, refused
         return None
     parts = lines[0].split(" ")
     if len(parts) != 3 or parts[0] != "GET" or parts[1].lstrip("/").split("?")[0] != token:
@@ -157,7 +166,7 @@ def _to_vnc(viewer: socket.socket, vnc: socket.socket, done: threading.Event) ->
                 viewer.sendall(frame(data, 10))
             elif opcode in (0, 1, 2):
                 vnc.sendall(data)
-    except (OSError, ConnectionError):
+    except (OSError, ConnectionError):  # quiet: the viewer closed or went away: the session's end
         pass
     finally:
         done.set()
@@ -171,7 +180,7 @@ def _to_viewer(vnc: socket.socket, viewer: socket.socket, done: threading.Event)
             if not data:
                 break
             viewer.sendall(frame(data))
-    except OSError:
+    except OSError:  # quiet: the desktop or the viewer closed: the session's end
         pass
     finally:
         done.set()
@@ -181,5 +190,5 @@ def _to_viewer(vnc: socket.socket, viewer: socket.socket, done: threading.Event)
 def _shut(s: socket.socket) -> None:
     try:
         s.shutdown(socket.SHUT_RDWR)
-    except OSError:
+    except OSError:  # quiet: already shut by the other side
         pass

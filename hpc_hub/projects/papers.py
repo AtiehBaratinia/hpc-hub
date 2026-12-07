@@ -8,6 +8,7 @@ import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from ..core import applog
 from ..core.ssh import SshMaster
 
 # .tex files that start a document, in home, project and scratch; newest first. Hidden folders are left out, but
@@ -71,10 +72,14 @@ def _papers_file(cluster: str) -> Path:
 
 
 def save_papers(cluster: str, papers: list[Paper]) -> None:
-    """What the last search found, so the list shows at once next time."""
-    f = _papers_file(cluster)
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_text(json.dumps({"at": int(time.time()), "papers": [asdict(x) for x in papers]}))
+    """What the last search found, so the list shows at once next time. One that can't be kept (a full disk) is
+    said in the log: 2026-12-06, it failed the search itself, which had found them."""
+    try:
+        f = _papers_file(cluster)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps({"at": int(time.time()), "papers": [asdict(x) for x in papers]}))
+    except OSError as e:
+        applog.note(f"Papers: the papers found on {cluster} couldn't be kept for next time: {type(e).__name__}: {e}")
 
 
 def load_papers(cluster: str) -> tuple[list[Paper], int]:
@@ -82,5 +87,5 @@ def load_papers(cluster: str) -> tuple[list[Paper], int]:
     try:
         raw = json.loads(_papers_file(cluster).read_text())
         return [Paper(**x) for x in raw["papers"]], int(raw["at"])
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError):  # quiet: no search yet (or damaged): the next one fills it
         return [], 0

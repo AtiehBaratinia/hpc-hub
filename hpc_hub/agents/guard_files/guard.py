@@ -10,7 +10,7 @@ cmd = (json.load(sys.stdin).get("tool_input") or {}).get("command", "")
 try:
     with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "guard.json")) as f:
         on = json.load(f)
-except (OSError, ValueError):
+except (OSError, ValueError):  # quiet: no guard.json: the safe defaults (trash on, asks on)
     on = {"trash": True, "ask": ["scancel", "force_push", "discard"]}
 START = (r"(?:^|[;&|(`{]|\$\(|\b(?:xargs|sudo|exec|env|nohup|command|nice)(?:\s+-\S+)*\s+|\btimeout\s+\S+\s+"
          r"|-exec(?:dir)?\s+)\s*(?:\w+=\S*\s+)*")

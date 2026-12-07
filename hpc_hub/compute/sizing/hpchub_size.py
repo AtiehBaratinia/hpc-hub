@@ -18,7 +18,7 @@ import sys
 try:
     from . import size_advise as advise
     from . import size_measure as m
-except (ImportError, SystemError):  # on the cluster: the files sit next to each other
+except (ImportError, SystemError):  # quiet: on the cluster, where the files sit next to each other
     import size_advise as advise
     import size_measure as m
 
@@ -105,8 +105,8 @@ def main(argv):
     if m.refresh(data):
         try:
             m.save(data)
-        except OSError:
-            pass
+        except OSError as e:  # a full home: the advice still comes, from what sacct said now
+            sys.stderr.write("hpchub-size: the job history couldn't be kept: %s\n" % e)
     if not words:
         print(json.dumps(data["kinds"]) if as_json else recent(data))
         return 0
@@ -115,7 +115,10 @@ def main(argv):
         try:
             with open(os.path.expanduser(script)) as f:
                 text = f.read()
-        except OSError:
+        except FileNotFoundError:  # quiet: a program, not a script file: no #SBATCH lines to read
+            text = ""
+        except OSError as e:
+            sys.stderr.write("hpchub-size: %s can't be read (%s): its #SBATCH lines are left out\n" % (script, e))
             text = ""
     merged = advise_opts(text, opts)
     rep = advise.report(data["kinds"], merged, script, args, os.getcwd(), queue_of(merged.get("partition", "")))
