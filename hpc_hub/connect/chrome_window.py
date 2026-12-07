@@ -66,7 +66,7 @@ def read_port_file(path: Path) -> tuple[int, str] | None:
     try:
         port, ws_path = path.read_text().split("\n")[:2]
         return int(port), ws_path.strip()
-    except (OSError, ValueError):
+    except (OSError, ValueError):  # quiet: not written yet; the caller waits for it and says when it never comes
         return None
 
 
@@ -75,7 +75,7 @@ def _decoded(raw: list[bytes]) -> list[dict]:
     for r in raw:
         try:
             msg = json.loads(r)
-        except ValueError:
+        except ValueError:  # quiet: not a DevTools message; nothing waits for it
             continue
         if isinstance(msg, dict):
             out.append(msg)
@@ -130,7 +130,7 @@ class _Pipe:
         while True:
             try:
                 done, _ = os.waitpid(self.pid, os.WNOHANG)
-            except ChildProcessError:
+            except ChildProcessError:  # quiet: reaped already, which is what we wait for
                 return True
             if done or time.monotonic() >= end:
                 return bool(done)
@@ -139,7 +139,7 @@ class _Pipe:
     def kill(self, hard: bool) -> None:
         try:
             os.killpg(self.pid, signal.SIGKILL if hard else signal.SIGTERM)
-        except OSError:
+        except OSError:  # quiet: gone already
             pass
 
     def release(self) -> None:
@@ -189,7 +189,7 @@ class _Port:
         try:
             self.proc.wait(seconds)
             return True
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired:  # quiet: False says it; close() kills it then
             return False
 
     def kill(self, hard: bool) -> None:
@@ -198,7 +198,7 @@ class _Port:
                 self.proc.kill()
             else:
                 self.proc.terminate()
-        except OSError:
+        except OSError:  # quiet: gone already
             pass
 
     def release(self) -> None:
@@ -249,7 +249,7 @@ class Window:
         for target in old:
             try:
                 self.call("Target.closeTarget", {"targetId": target})
-            except ChromeError:
+            except ChromeError:  # quiet: the blank tab stays open beside the sign-in, harmless
                 pass
 
     def close(self) -> None:
@@ -258,7 +258,7 @@ class Window:
         self.running = False
         try:
             self.call("Browser.close", timeout=CLOSE_WAIT)
-        except ChromeError:
+        except ChromeError:  # quiet: it is ended below instead
             pass
         if not self.link.reaped(CLOSE_WAIT):
             for hard in (False, True):
@@ -285,14 +285,14 @@ def sign_in(start: SsoStart, cancelled: Callable[[], bool], timeout: float = 600
     open_already = t("backend.browser.chromeOpenAlready")
     try:
         win = Window(binary, folder or profile_dir(), args)
-    except Closed:  # Chrome handed the page to a window of ours that is still open, and quit
+    except Closed:  # quiet: the error returned says so; Chrome handed the page to a window of ours still open
         return "", open_already
-    except (OSError, ChromeError) as e:
+    except (OSError, ChromeError) as e:  # quiet: the error returned is shown, and the sign-in's log says it
         return "", t("backend.browser.chromeDidNotStart", error=message(e))
     try:
         try:
             old = win.cookies(host)
-        except Closed:
+        except Closed:  # quiet: the error returned says so
             return "", open_already
         win.open(start.login_url)
         end = time.monotonic() + timeout
@@ -307,9 +307,9 @@ def sign_in(start: SsoStart, cancelled: Callable[[], bool], timeout: float = 600
             while time.monotonic() < pause:
                 win.pump(pause - time.monotonic())
         return "", t("backend.vpn.signInCancelled")
-    except Closed:
+    except Closed:  # quiet: the error returned says so
         return "", t("backend.browser.chromeClosed")
-    except (ChromeError, OSError) as e:
+    except (ChromeError, OSError) as e:  # quiet: the error returned is shown, and the sign-in's log says it
         return "", t("backend.browser.chromeSaid", error=message(e))
     finally:
         win.close()

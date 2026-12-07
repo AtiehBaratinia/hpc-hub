@@ -54,7 +54,7 @@ def _wanted() -> tuple[Path, Path] | None:
         return here / OPENCONNECT, here / TUNNEL
     try:
         folder = vpn_helper.bundle()
-    except VpnError:
+    except VpnError:  # quiet: None is the answer (run from source, no app resources)
         return None
     oc, tunnel = folder / "openconnect" / OPENCONNECT, folder / TUNNEL
     if LINUX and not oc.is_file():  # Linux ships only the tunnel: the computer's openconnect does the rest
@@ -172,7 +172,7 @@ def _tidy(keep: Path) -> None:
         mark = old / DONE
         try:
             age = now - (mark.stat().st_mtime if mark.is_file() else old.stat().st_mtime)
-        except OSError:
+        except OSError:  # quiet: tidying is best effort; it is looked at again next time
             continue
         if age > (KEEP_DAYS * 86400 if mark.is_file() else 86400):
             shutil.rmtree(old, ignore_errors=True)
@@ -208,7 +208,7 @@ def image(pid: int) -> str:
     if not WINDOWS:
         try:
             return Path(os.readlink(f"/proc/{pid}/exe")).name
-        except OSError:
+        except OSError:  # quiet: no such process (or not ours to read): "" is the answer
             return ""
     import ctypes
     from ctypes import wintypes
@@ -236,12 +236,13 @@ def started(pid: int) -> str:
         try:
             return subprocess.run(["ps", "-p", str(pid), "-o", "lstart="], capture_output=True, text=True,
                                   timeout=5).stdout.strip()
-        except (OSError, subprocess.SubprocessError):
+        except (OSError, subprocess.SubprocessError) as e:  # unknown: the program's name alone tells (_noted)
+            applog.note(f"vpn: ps couldn't say when pid {pid} started: {type(e).__name__}: {e}")
             return ""
     if not WINDOWS:
         try:  # field 22, clock ticks after boot; the program's name (field 2) may hold spaces and brackets
             return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
-        except (OSError, IndexError):
+        except (OSError, IndexError):  # quiet: ended meanwhile; unknown, so the program's name alone tells
             return ""
     import ctypes
     from ctypes import wintypes
@@ -262,8 +263,10 @@ def end(pid: int) -> None:
     """Stop pid now (TerminateProcess on Windows)."""
     try:
         os.kill(pid, signal.SIGTERM)
-    except OSError:  # it ended already
+    except ProcessLookupError:  # quiet: it ended already
         pass
+    except OSError as e:  # Windows says so for one that ended too (invalid handle), but also when it can't
+        applog.note(f"vpn: pid {pid} couldn't be ended: {type(e).__name__}: {e}")
 
 
 def _ours(pid: int, name: str) -> bool:
@@ -331,7 +334,11 @@ class LocalVpn(vpn_android.AndroidVpn):
         started, rest, done = time.monotonic(), b"", False
         with f:
             while True:
-                chunk = f.read()
+                try:
+                    chunk = f.read()
+                except OSError as e:  # the VPN goes on; only its messages stop reaching the log
+                    self.log(f"vpn: its messages couldn't be read any more ({e}), so the log won't show them")
+                    return
                 if chunk:
                     *lines, rest = (rest + chunk).split(b"\n")
                     self._say(lines, last)
@@ -348,7 +355,7 @@ class LocalVpn(vpn_android.AndroidVpn):
         """The last line in the messages file: a VPN picked up from before has no _pump, so the log lacks it."""
         try:
             lines = self.messages_file().read_text(encoding="utf-8", errors="replace").splitlines()
-        except OSError:  # none: no last words to add
+        except OSError:  # quiet: none, so no last words to add
             return ""
         return next((line.strip() for line in reversed(lines) if line.strip()), "")[:300]
 
@@ -388,13 +395,13 @@ class LocalVpn(vpn_android.AndroidVpn):
         pid_file = self._pid_file()
         try:
             tunnel = int(pid_file.read_text().strip())
-        except (OSError, ValueError):  # no forwarder noted: nothing to end
+        except (OSError, ValueError):  # quiet: no forwarder noted, so nothing to end
             tunnel = 0
         if tunnel and _ours(tunnel, TUNNEL):
             end(tunnel)
         try:
             pid_file.unlink()
-        except OSError:  # none
+        except OSError:  # quiet: none; a note left names a pid that is checked (_ours) before use
             pass
 
 

@@ -14,7 +14,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from ..core import tunnels
+from ..core import applog, tunnels
 from ..core.config import ClusterConfig
 from ..core.paths import runtime_dir
 from ..core.text import message, t
@@ -35,6 +35,7 @@ _started: dict[str, subprocess.Popen] = {}  # cluster id -> openconnect, started
 _stoppers: dict[str, Callable[[int, subprocess.Popen | None], None]] = {}  # cluster id -> how it stops
 _signed: dict[str, dict[str, str]] = {}  # cluster id -> the sign-in its openconnect runs on (memory only)
 _said_gone: set[tuple[str, int]] = set()  # (cluster id, pid) of an openconnect whose end the log already told
+_said_note: set[str] = set()  # what the log said already about notes that can't be read (once each, not every check)
 _lock = threading.Lock()
 
 
@@ -56,18 +57,36 @@ def _state_file(cluster: str) -> Path:
 
 
 def _read_state(cluster: str) -> dict | None:
+    """The note of the VPN this HPC Hub (or one before it) started, or None. A note that can't be read means that
+    VPN isn't picked up again, and the next Connect starts a second one: the log says why (2026-12-06)."""
+    path = _state_file(cluster)
     try:
-        state = json.loads(_state_file(cluster).read_text())
-        return state if isinstance(state.get("pid"), int) and isinstance(state.get("port"), int) else None
-    except (OSError, ValueError, AttributeError):
+        state = json.loads(path.read_text())
+    except FileNotFoundError:  # quiet: no note, no VPN of ours from before
         return None
+    except (OSError, ValueError) as e:
+        _note_once(f"vpn: {cluster}: the note of its VPN ({path.name}) couldn't be read, so that VPN isn't picked "
+                   f"up: {type(e).__name__}: {e}")
+        return None
+    if isinstance(state, dict) and isinstance(state.get("pid"), int) and isinstance(state.get("port"), int):
+        return state
+    _note_once(f"vpn: {cluster}: the note of its VPN ({path.name}) has no pid and port, so that VPN isn't picked up")
+    return None
+
+
+def _note_once(line: str) -> None:
+    with _lock:
+        if line in _said_note:
+            return
+        _said_note.add(line)
+    applog.note(line)
 
 
 def _is_openconnect(pid: int) -> bool:
     """pid is a running openconnect of ours (not a pid reused since, and not a zombie: its cmdline is empty)."""
     try:
         return OPENCONNECT.encode() in Path(f"/proc/{pid}/cmdline").read_bytes()
-    except OSError:
+    except OSError:  # quiet: no such process, which is the answer
         return False
 
 
@@ -76,7 +95,7 @@ def ssh_answers(port: int, timeout: float = 5) -> bool:
     try:
         with socket.create_connection(("127.0.0.1", port), timeout=timeout) as s:
             return s.recv(64).startswith(b"SSH-")
-    except OSError:
+    except OSError:  # quiet: not yet; up() waits and says when it never does
         return False
 
 
@@ -144,7 +163,7 @@ class AndroidVpn(Vpn):
         """End openconnect without logging out, so its sign-in still works for the next one (resume)."""
         try:
             os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))  # Windows: SIGTERM is TerminateProcess
-        except OSError:  # ended already
+        except OSError:  # quiet: ended already
             pass
         if proc:
             try:
@@ -211,8 +230,8 @@ class AndroidVpn(Vpn):
         try:
             proc.stdin.write((auth["COOKIE"] + "\n").encode())
             proc.stdin.close()
-        except OSError:
-            pass  # it stopped already; the wait below says why
+        except OSError:  # quiet: it stopped already; the wait below says why
+            pass
         with _lock:
             _started[self.cfg.id] = proc
             _stoppers[self.cfg.id] = self._stop
@@ -238,11 +257,14 @@ class AndroidVpn(Vpn):
 
     def _pump(self, proc: subprocess.Popen, last: list[str]) -> None:
         """openconnect's and ocproxy's messages go to the log (never the cookie: that only goes in on stdin)."""
-        for raw in proc.stderr:
-            line = raw.decode(errors="replace").strip()
-            if line:
-                last[:] = [line]
-                self.log(f"vpn: {line}")
+        try:
+            for raw in proc.stderr:
+                line = raw.decode(errors="replace").strip()
+                if line:
+                    last[:] = [line]
+                    self.log(f"vpn: {line}")
+        except (OSError, ValueError) as e:
+            self.log(f"vpn: openconnect's messages couldn't be read any more: {type(e).__name__}: {e}")
         self.log(f"vpn: openconnect ended (exit code {proc.wait()})")
 
     def resume(self) -> bool:
@@ -277,8 +299,10 @@ class AndroidVpn(Vpn):
             (self._stop if logout else self._drop)(pid, proc)
         try:
             _state_file(self.cfg.id).unlink()
-        except OSError:  # none: it was down already
+        except FileNotFoundError:  # quiet: none, it was down already
             pass
+        except OSError as e:  # the next HPC Hub finds it, and checks the pid it names before using it (_noted)
+            self.log(f"vpn: the note of the VPN couldn't be removed: {type(e).__name__}: {e}")
 
 
 def network_changed() -> int:
@@ -293,7 +317,7 @@ def network_changed() -> int:
         try:
             os.kill(proc.pid, signal.SIGUSR2)
             told += 1
-        except (OSError, AttributeError):  # gone meanwhile; Windows has no SIGUSR2
+        except (OSError, AttributeError):  # quiet: gone meanwhile; Windows has no SIGUSR2
             pass
     return told
 
@@ -308,7 +332,7 @@ def stop(pid: int, proc: subprocess.Popen | None = None, timeout: float = 5,
 
     try:
         os.kill(pid, signal.SIGTERM)
-    except OSError:
+    except OSError:  # quiet: ended meanwhile (the callers checked it ran just before)
         return
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -317,8 +341,10 @@ def stop(pid: int, proc: subprocess.Popen | None = None, timeout: float = 5,
         time.sleep(0.1)
     try:
         os.kill(pid, signal.SIGKILL)
-    except OSError:
+    except ProcessLookupError:  # quiet: it did end, just late
         pass
+    except OSError as e:  # still running: the VPN stays up
+        applog.note(f"vpn: openconnect (pid {pid}) didn't end within {timeout:g} s and couldn't be ended: {e}")
 
 
 @atexit.register
@@ -340,5 +366,5 @@ def _stop_all(everywhere: bool = False) -> None:
             (stopper or (lambda pid, p: stop(pid, p, timeout=2)))(proc.pid, proc)
         try:
             _state_file(cluster).unlink()
-        except OSError:
+        except OSError:  # quiet: the app is quitting; a note left names a pid that is checked before use
             pass

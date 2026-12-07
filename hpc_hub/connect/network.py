@@ -53,7 +53,7 @@ def route_device(host: str) -> str:
     try:
         ip = socket.gethostbyname(host)
         out = subprocess.run(["ip", "route", "get", ip], capture_output=True, text=True, timeout=5).stdout
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError):  # quiet: only the log's wording depends on it (see above)
         return ""
     words = out.split()
     return words[words.index("dev") + 1] if "dev" in words[:-1] else ""
@@ -64,7 +64,7 @@ def network_name(dev: str) -> str:
     try:
         out = subprocess.run(["nmcli", "-t", "-f", "NAME,DEVICE", "connection", "show", "--active"],
                              capture_output=True, text=True, timeout=5).stdout
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError):  # quiet: only the log's wording; no nmcli off Linux
         return ""
     for line in out.splitlines():
         name, _, device = line.rpartition(":")

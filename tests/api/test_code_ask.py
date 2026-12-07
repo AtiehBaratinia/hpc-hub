@@ -134,3 +134,22 @@ def test_cancel_stops_it_on_its_node(env):
                     ("asks", f"{json.dumps(meta)}\n{asks.LIST_SEP}cancelled\n\n{asks.LIST_SEP}\n")]
     assert code_ask.ask_cancel("wulver", meta["id"])["state"] == "cancelled"
     assert any("n0042" in c and "kill -TERM" in c for c in ssh.ran)
+
+
+def test_disconnected_while_it_starts_fails_with_why(env, monkeypatch):
+    """2026-12-06: the launch thread looked for the session before its try, so a cluster disconnected meanwhile
+    ended the thread, and the ask's card said Starting for good."""
+    _, s = env
+    calls = []
+
+    class Gone(FakeHub):
+        def connected(self, cluster):
+            calls.append(cluster)
+            if len(calls) > 1:  # ask_start found it; by the launch it had gone
+                raise RuntimeError(f"Connect to {cluster} first")
+            return s
+
+    monkeypatch.setattr(code_ask, "hub", lambda: Gone(s))
+    st = code_ask.ask_start("wulver", "~/a.py", "claude", "explain")
+    p = code_ask._pending[st["id"]]
+    assert p.state == "failed" and "Connect to wulver first" in str(p.why)

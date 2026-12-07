@@ -71,21 +71,24 @@ def known() -> scrub.Known:
     k = scrub.Known(homes={str(Path.home())})
     try:
         k.users.add(getpass.getuser())
-    except (OSError, KeyError):  # no user name for this uid
+    except (OSError, KeyError):  # quiet: no user name for this uid, so none to hide
         pass
     host = socket.gethostname().split(".")[0]
     if host.lower() not in ("", "localhost"):
         k.hosts.add(host)
     try:
         clusters = config.load()
-    except (OSError, ValueError):  # a broken clusters.toml: the default clusters say nothing personal
+    except (OSError, ValueError) as e:  # a broken clusters.toml: the default clusters say nothing personal
+        applog.note(f"report: clusters.toml couldn't be read, so its logins and groups aren't hidden: {e}")
         clusters = []
     texts = []
     for c in clusters:
         for kind in (credentials.SSH, credentials.VPN):
             try:
                 login = credentials.load(c.id, kind)
-            except Exception:  # noqa: BLE001 - a locked or missing keyring: that login stays unknown
+            except Exception as e:  # noqa: BLE001 - a locked or missing keyring: that login stays unknown
+                applog.note(f"report: the saved {kind} login of {c.id} couldn't be read, so it isn't hidden: "
+                            f"{type(e).__name__}: {e}")
                 login = None
             if login and login.username:
                 k.users |= {login.username, login.username.partition("@")[0]}  # jdoe@example.edu: jdoe too
@@ -96,12 +99,12 @@ def known() -> scrub.Known:
     try:
         from ..hub import hub
         k.secrets |= set(hub().__dict__.get("passwords", {}).values())  # typed for "don't remember" clusters
-    except RuntimeError:  # no hub (tests, a script)
+    except RuntimeError:  # quiet: no hub (tests, a script), so no typed passwords
         pass
     try:
         texts += [p.path for p in store.load()]
-    except (OSError, ValueError):
-        pass
+    except (OSError, ValueError) as e:
+        applog.note(f"report: the project list couldn't be read, so its folders' groups aren't hidden: {e}")
     k.groups = _groups(texts, k.users) - k.accounts
     _known = (time.monotonic(), k)
     return k
@@ -122,7 +125,7 @@ def _os() -> str:
     try:
         info = platform.freedesktop_os_release()
         name = info.get("PRETTY_NAME") or f"{info.get('NAME', 'Linux')} {info.get('VERSION_ID', '')}".strip()
-    except OSError:
+    except OSError:  # quiet: no os-release, so just "Linux"
         name = "Linux"
     return f"{name}, kernel {platform.release()}"
 
@@ -157,13 +160,13 @@ def _cluster_logs(cluster: str) -> list[str]:
     from . import clusters as cl
     try:
         chosen = [c for c in hub().clusters if not cluster or c.id == cluster]
-    except RuntimeError:
+    except RuntimeError:  # quiet: no hub, so no connection logs to add
         return []
     out = []
     for c in chosen:
         try:
             lines = cl.log(c.id, LOG_LINES if cluster else OTHER_LOG_LINES)
-        except (OSError, ValueError, RuntimeError):
+        except (OSError, ValueError, RuntimeError):  # quiet: that cluster's log is left out; the others still go
             continue
         if lines:
             out.append(f"{c.name} connection log\n" + "\n".join(lines))
@@ -177,7 +180,7 @@ def _install() -> str:
     out = [f"Window {quickfix.app_version()}, backend program {quickfix.built_as() or 'from source'}"]
     try:
         tail = (Path(tempfile.gettempdir()) / UPDATE_LOG).read_text(encoding="utf-8-sig").splitlines()
-    except (OSError, ValueError):
+    except (OSError, ValueError):  # quiet: no update has run (or its log went), so nothing to add
         tail = []
     out += tail[-UPDATE_LOG_LINES:]
     return "Install\n" + "\n".join(out)
@@ -245,7 +248,7 @@ def _refused(e: urllib.error.HTTPError) -> Text:
         return t("backend.report.tooMany")
     try:
         said = json.loads(e.read() or b"{}").get("error", "")
-    except (ValueError, AttributeError, OSError):
+    except (ValueError, AttributeError, OSError):  # quiet: the code alone says it, below
         said = ""
     if 400 <= e.code < 500:
         return t("backend.report.turnedDown", reason=str(said)) if said else \

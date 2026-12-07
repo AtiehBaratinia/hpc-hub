@@ -41,7 +41,7 @@ def look(ssh, data: dict, node: str = "") -> bool:
     for job in ws.classify(data, alive, listing.read, listing.nodes):
         try:
             info = ws.job_info(ssh, job)
-        except OSError:
+        except OSError:  # quiet: the job's facts are left out; asked again at the next look
             info = {}
         data["jobs"][job] = info or {"end": max((x["ended"] for x in data["tabs"] if x["job"] == job), default=0)}
     return not _same(before, data)
@@ -57,8 +57,8 @@ def read(cluster: str) -> dict:
         if data["tabs"] and look(s.ssh, data, s.allocation.node if s.allocation else ""):
             try:
                 ws.save(s.ssh, data)
-            except OSError:
-                pass  # shown as it is; the next look saves it
+            except OSError:  # quiet: shown as it is; the next look saves it
+                pass
     return ws.view(data)
 
 

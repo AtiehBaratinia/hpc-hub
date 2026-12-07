@@ -47,14 +47,14 @@ def _note(text: str) -> None:
     try:
         sys.stderr.write(f"phone: {text}\n")
         sys.stderr.flush()
-    except (OSError, ValueError):
+    except (OSError, ValueError):  # quiet: no stderr to say it on, so nowhere to say this either
         pass
 
 
 def _pace(away: bool) -> None:
     try:
         from ..core import ssh_async
-    except ImportError:  # no asyncssh here (OpenSSH computers): their keepalives are ssh's own
+    except ImportError:  # quiet: no asyncssh here (OpenSSH computers); their keepalives are ssh's own
         return
     ssh_async.set_pace(away)
 

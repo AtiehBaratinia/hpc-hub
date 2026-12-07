@@ -4,7 +4,8 @@ from dataclasses import asdict, fields
 from ...compute import job_size, job_text, jobs, sbatch, slurm
 from ...compute.jobs import JobInfo
 from ...compute.usage.accounts import account_usage
-from ...connect.session import ClusterSession
+from ...connect.session import ClusterSession, say
+from ...core import applog
 from ...core.text import message, t
 from ...terminals import tmux
 from ..hub import hub
@@ -14,6 +15,7 @@ ACTIVE = ("RUNNING", "PENDING", "SUSPENDED", "REQUEUED", "COMPLETING")
 CANCELLABLE = ("RUNNING", "PENDING", "SUSPENDED", "REQUEUED")
 USAGE_SECONDS = 300  # account totals change slowly
 _usage: dict[str, tuple[float, list[dict]]] = {}  # cluster -> (when, accounts)
+_usage_said: dict[str, str] = {}  # cluster -> why its totals couldn't be read, as the log said it last
 
 
 def su_text(j: JobInfo, spent: float | None = None, most: float | None = None) -> str:
@@ -51,8 +53,12 @@ def _accounts(s: ClusterSession) -> list[dict]:
     try:
         got = [asdict(a) for a in account_usage(s.ssh)]
         _usage[s.cfg.id] = (time.monotonic(), got)
-    except Exception:  # noqa: BLE001 - totals are a nice to have
-        pass
+        _usage_said.pop(s.cfg.id, None)
+    except Exception as e:  # noqa: BLE001 - totals are a nice to have; the log says why they're missing, once
+        why = f"{type(e).__name__}: {e}"
+        if _usage_said.get(s.cfg.id) != why:
+            _usage_said[s.cfg.id] = why
+            say(s, f"Your groups' SU totals couldn't be read: {why}")
     return got
 
 
@@ -68,7 +74,7 @@ def list_jobs(cluster: str, scope: str = jobs.MINE, account: str = "") -> dict:
     except Exception:
         try:
             lost = not s.healthy()  # the link died, not Slurm: let the cluster card say so
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001 # quiet: can't tell, so not marked lost; the first error goes to the UI
             lost = False
         if lost:
             s.mark_lost()
@@ -91,7 +97,8 @@ def details(cluster: str, job_id: str) -> dict:
     if fields.get("JobState", fields.get("State", "")).split(" ")[0] not in ACTIVE:
         try:
             used = job_size.usage_rows(ssh.read(job_size.usage_command(job_id), timeout=30).stdout)
-        except Exception:  # noqa: BLE001 - the rest of the details still help
+        except Exception as e:  # noqa: BLE001 - the rest of the details still help
+            applog.note(f"jobs: {cluster}: what job {job_id} used couldn't be read: {type(e).__name__}: {e}")
             used = []
         if used:
             at = next((i + 1 for i, g in enumerate(groups) if g["id"] == "resources"), len(groups))
@@ -113,7 +120,8 @@ def inside(cluster: str, job_id: str) -> dict:
     try:  # the app names them hpchub-<agent>-<job>-...
         also = s.allocation.node if s.allocation else ""
         titles = [t.title for t in tmux.list_sessions(s.ssh, also).sessions if f"-{job_id}-" in t.name]
-    except Exception:  # noqa: BLE001 - the dialog still works without them
+    except Exception as e:  # noqa: BLE001 - the dialog still works without them
+        say(s, f"The terminals in job {job_id} couldn't be listed: {type(e).__name__}: {e}")
         titles = []
     return {"sessions": titles, "app_node": s.allocation is not None and s.allocation.job_id == job_id}
 

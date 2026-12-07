@@ -7,7 +7,7 @@ import re
 import threading
 import time
 
-from ...core import config
+from ...core import applog, config
 from ...core.text import t
 from ...files import remote_fs
 from ...projects import papers, store, templates
@@ -80,7 +80,8 @@ def _read_shared(ssh, path: str) -> dict:
         raise RuntimeError(res.stderr.strip() or "could not read the shared list")
     try:
         data = json.loads(res.stdout) if res.stdout.strip() else {}
-    except ValueError:
+    except ValueError as e:  # taken as empty, and written again from this computer's list: say so
+        applog.note(f"projects: the shared list {path} couldn't be read, so it starts from this computer's: {e}")
         data = {}
     return data if isinstance(data, dict) else {}
 

@@ -58,7 +58,7 @@ def _answer(typed: str) -> tuple[str, bool]:
     if typed.startswith("{"):
         try:
             got = json.loads(typed)
-        except ValueError:
+        except ValueError:  # quiet: a password that starts with "{" (never logged: it is one)
             got = None
         if (isinstance(got, dict) and set(got) == {"password", "remember"} and isinstance(got["password"], str)
                 and isinstance(got["remember"], bool)):

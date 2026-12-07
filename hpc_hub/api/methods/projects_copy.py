@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from ...agents import chat_copy
 from ...agents import chats as chat_list
-from ...core import config, text
+from ...core import applog, config, text
 from ...files import remote_fs, transfer
 from ...files.status import size_text, task_line
 from ...globus import api as globus
@@ -124,7 +124,8 @@ def _start(title: str, work) -> str:
     def run():
         try:
             work(p, report)
-        except Exception as e:  # noqa: BLE001 - the UI shows it
+        except Exception as e:  # noqa: BLE001 - the UI shows it, and HPC Hub's log keeps it for a bug report
+            applog.note(f"projects: copy {tid} stopped: {type(e).__name__}: {e}")
             p.finished = True
             if p.cancelled.is_set():
                 msg = text.t("backend.files.cancelled")

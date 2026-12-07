@@ -1,7 +1,7 @@
 """Settings > Reset HPC Hub and Uninstall HPC Hub (core/reset.py). The window disconnects first, asks before either,
 and quits right after: the folders go once it has closed."""
 
-from ...core import config, reset
+from ...core import applog, config, reset
 from ...core.text import t
 from ..server import method
 
@@ -11,8 +11,8 @@ def _cluster_ids() -> list[str]:
     ids = [c.id for c in hub().clusters]
     try:
         ids += [c.id for c in config.load()]
-    except (OSError, ValueError):
-        pass
+    except (OSError, ValueError) as e:  # their saved logins may then stay in the keyring
+        applog.note(f"reset: clusters.toml couldn't be read, so only the clusters shown are reset: {e}")
     return list(dict.fromkeys(ids))
 
 

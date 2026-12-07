@@ -11,6 +11,7 @@ from ...backup import policy, scan
 from ...backup.model import Destination
 from ...compute import limits
 from ...compute.usage import storage as quotas
+from ...connect.session import say
 from ...core.text import t
 from ...files import remote_fs
 from ..hub import hub
@@ -41,7 +42,10 @@ def _fetch_json(cluster: str, scan_id: str, name: str) -> dict:
     text = _fetch(cluster, scan_id, name)
     try:
         data = json.loads(text) if text.strip() else {}
-    except ValueError:
+    except ValueError as e:  # shown as empty: the log says it wasn't
+        s = hub().sessions.get(cluster)
+        if s:
+            say(s, f"Backup: {name} of scan {scan_id} couldn't be read: {e}")
         data = {}
     return data if isinstance(data, dict) else {}
 

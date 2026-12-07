@@ -34,7 +34,7 @@ def page_reachable(cluster: str) -> dict:
         return {"reachable": False}
     try:
         port = parts.port or (80 if parts.scheme == "http" else 443)
-    except ValueError:
+    except ValueError:  # quiet: a port that isn't a number can't be reached, which is the answer
         return {"reachable": False}
     return {"reachable": network.reachable(parts.hostname, port, timeout=PAGE_WAIT)}
 

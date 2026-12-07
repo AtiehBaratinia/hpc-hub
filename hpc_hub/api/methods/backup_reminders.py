@@ -41,7 +41,7 @@ def set_reminders(cluster: str, enabled: bool, days: list[int] | None = None, ti
 def _name(cluster: str) -> str:
     try:
         return hub().session(cluster).cfg.name
-    except (KeyError, ValueError, RuntimeError):
+    except (KeyError, ValueError, RuntimeError):  # quiet: a cluster no longer shown goes by its id
         return cluster
 
 

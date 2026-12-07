@@ -13,6 +13,7 @@ import secrets
 import socket
 import struct
 import threading
+import traceback
 from collections.abc import Callable
 
 from ..core import applog
@@ -123,6 +124,13 @@ class AskpassServer:
             if not isinstance(req, dict):
                 return
             handler = self._find(str(req.get("token", "")))
-            answer = handler(str(req.get("prompt", ""))) if handler else None
+            try:
+                answer = handler(str(req.get("prompt", ""))) if handler else None
+            except Exception:  # noqa: BLE001 - no answer then, as if cancelled; the traceback says why
+                applog.note(f"askpass: answering a sign-in question failed:\n{traceback.format_exc().rstrip()}")
+                answer = None
             reply = {"ok": answer is not None, "answer": answer or ""}
-            conn.sendall(json.dumps(reply).encode() + b"\n")
+            try:
+                conn.sendall(json.dumps(reply).encode() + b"\n")
+            except OSError as e:  # the program that asked is gone; its own end says why
+                applog.note(f"askpass: the answer couldn't be sent back: {type(e).__name__}: {e}")

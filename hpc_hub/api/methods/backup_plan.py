@@ -7,6 +7,7 @@ import threading
 from ...backup import agent as backup_agent
 from ...backup import plan, scan
 from ...backup.model import Destination
+from ...connect.session import say
 from ...core.text import t
 from ..hub import hub
 from ..server import method
@@ -19,10 +20,12 @@ _lock = threading.Lock()
 
 
 def _choices(cluster: str) -> list:
-    text = hub().connected(cluster).ssh.run(f"cat {CHOICES} 2>/dev/null", timeout=60).stdout
+    s = hub().connected(cluster)
+    text = s.ssh.run(f"cat {CHOICES} 2>/dev/null", timeout=60).stdout
     try:
         data = json.loads(text) if text.strip() else []
-    except ValueError:
+    except ValueError as e:  # they start over, and the next save writes over them: say so
+        say(s, f"Backup: your saved choices couldn't be read, so they start over: {e}")
         data = []
     return data if isinstance(data, list) else []
 
