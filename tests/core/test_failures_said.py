@@ -142,7 +142,21 @@ def test_a_kept_shell_with_no_program_is_a_fastshellerror():
 
 @POSIX
 def test_a_kept_shell_that_doesnt_start_says_why():
+    # it reads our first line before it ends, so the end always comes after the write, however busy the machine
     with pytest.raises(FastShellError, match=r"did not start \(FastShellError: shell closed\)"):
+        FastShell([sys.executable, "-c", "import sys; sys.stdin.readline()"], timeout=5)
+
+
+def test_a_kept_shell_that_ends_before_we_write_says_why(monkeypatch):
+    """A busy machine can run the shell to its end before the first write: that says broken pipe, not a hang."""
+    send = FastShell._send
+
+    def late(self, text):
+        self.proc.wait(timeout=5)
+        send(self, text)
+
+    monkeypatch.setattr(FastShell, "_send", late)
+    with pytest.raises(FastShellError, match=r"did not start \(BrokenPipeError: "):
         FastShell([sys.executable, "-c", "pass"], timeout=5)
 
 
