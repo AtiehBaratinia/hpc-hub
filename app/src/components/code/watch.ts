@@ -53,7 +53,7 @@ async function checkNow(): Promise<void> {
       let states: FileState[]
       try {
         states = await call<FileState[]>('code.stat', { cluster, paths })
-      } catch {
+      } catch {  // quiet: rpc.ts keeps the failed call
         return  // not connected right now: try again next time
       }
       for (const s of states) await look(`${cluster}:${s.path}`, s)

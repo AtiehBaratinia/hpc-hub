@@ -81,7 +81,7 @@ export async function chatPages(tab: Tab, events: ChatEvent[]) {
       try {
         const found = await call<Link[]>('terminals.links', { text: e.text, node: tab.node })
         named.push(...found.filter((l) => l.kind === 'page').map((l) => l.url))
-      } catch { /* a reply we couldn't read for pages: the next one may say */ }
+      } catch { /* quiet: a reply we couldn't read for pages: the next one may say */ }
     }
   }
   named.forEach((p) => learnPage(tab, p))  // the bar opens the fullest path any of them gave
@@ -100,7 +100,7 @@ export async function scanLinks(tab: Tab, text: string) {
   let found: Link[]
   try {
     found = await call<Link[]>('terminals.links', { text, node: tab.node })
-  } catch {
+  } catch {  // quiet: rpc.ts keeps the failed call; the next output tries again
     return
   }
   const named = found.filter((l) => l.kind === 'page').map((l) => l.url)

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { call } from '../../../rpc'
 import type { Limits, Profile } from '../../../types/clusters'
+import { noted } from '../../report/recent'
 
 export function useLimits(cluster: string, p: Profile) {
   const [limits, setLimits] = useState<Limits | null>(null)
@@ -9,7 +10,8 @@ export function useLimits(cluster: string, p: Profile) {
     let live = true  // an answer for what you picked before this is dropped
     const t = setTimeout(() => {
       call<Limits>('clusters.partitions', { cluster, partition: p.partition, qos: p.qos ?? '', account: p.account ?? '' })
-        .then((l) => { if (live) setLimits({ ...l, asked: askedKey(p) }) }).catch(() => {})
+        .then((l) => { if (live) setLimits({ ...l, asked: askedKey(p) }) })
+          .catch(noted('Could not read the queue limits'))
     }, 250)
     return () => { live = false; clearTimeout(t) }
   }, [cluster, p.partition, p.qos, p.account])  // eslint-disable-line react-hooks/exhaustive-deps

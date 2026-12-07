@@ -4,6 +4,7 @@ import { t } from '../../i18n'
 import { call } from '../../rpc'
 import { copyText as appCopy, readClipboard, readImage } from '../app/clipboard'
 import { isDark } from '../../theme'
+import { noted } from '../report/recent'
 import { imageIn } from './imageData'
 import { pasteImage } from './pasteImage'
 import type { Tab } from './tabs'
@@ -19,7 +20,8 @@ export function theme(): ITheme {
 let selectToCopy = true
 let rightClickPaste = false
 call<{ select_to_copy: boolean; right_click_paste: boolean }>('preferences.get')
-  .then((p) => { selectToCopy = p.select_to_copy; rightClickPaste = !!p.right_click_paste }).catch(() => {})
+  .then((p) => { selectToCopy = p.select_to_copy; rightClickPaste = !!p.right_click_paste })
+    .catch(noted('Could not read the terminal settings'))
 export const setSelectToCopy = (on: boolean) => { selectToCopy = on }
 export const setRightClickPaste = (on: boolean) => { rightClickPaste = on }
 /** A right-click pastes rather than opening the menu: Right-click to paste is on and Ctrl isn't held. */
@@ -30,7 +32,7 @@ export async function copyText(text: string): Promise<boolean> {
     // WebKit drops a web copy that isn't right after a click (select to copy waits 300 ms), so try Tauri's first
     await appCopy(text).catch(() => navigator.clipboard.writeText(text))
     return true
-  } catch {
+  } catch {  // quiet: the old way below
     // Some webviews only allow the old way
     const area = Object.assign(document.createElement('textarea'), { value: text })
     document.body.append(area)
@@ -61,7 +63,7 @@ export async function paste(tab: Tab, notify: (text: string) => void) {
 function copyTmux(tab: Tab, notify: (text: string) => void) {
   call<string>('terminals.buffer', { cluster: tab.cluster, node: tab.node })
     .then(async (text) => { if (text && await copyText(text)) notify(t('common.copied')) })
-    .catch(() => {})
+    .catch(noted('Could not copy the tmux buffer'))
 }
 
 /** Ctrl+Shift+C and Ctrl+Shift+V; Ctrl+C copies when text is selected (else it interrupts). Selecting copies

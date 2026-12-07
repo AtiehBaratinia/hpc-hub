@@ -24,7 +24,7 @@ export function filePath(href: string, dir?: string): { path: string; line?: num
   const hash = href.indexOf('#')
   const frag = hash >= 0 ? href.slice(hash + 1) : ''
   let rest = (hash >= 0 ? href.slice(0, hash) : href).replace(/\?.*$/, '')
-  try { rest = decodeURIComponent(rest) } catch { /* a stray % stays as written */ }
+  try { rest = decodeURIComponent(rest) } catch { /* quiet: a stray % stays as written */ }
   if (!rest) return null
   const absolute = rest.startsWith('/') || rest === '~' || rest.startsWith('~/')
   if (!absolute && !dir) return null

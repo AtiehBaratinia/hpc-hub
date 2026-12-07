@@ -6,6 +6,7 @@ import { t } from '../../i18n'
 import { call } from '../../rpc'
 import { EButton } from '../e/EButton'
 import { Row } from '../e/Row'
+import { noted } from '../report/recent'
 import { checkUpdates, openUpdateDialog, useUpdateState } from './updates'
 import { updateLine } from './updateLine'
 
@@ -15,7 +16,7 @@ export function UpdateRow({ onOpen }: { onOpen: () => void }) {
   useEffect(() => {
     call<{ version: string; fix?: number | null }>('app.version')
       .then((v) => setVersion(v.fix ? t('app.about.versionFix', { version: v.version, fix: v.fix }) : v.version))
-      .catch(() => {})
+      .catch(noted('Could not read the app version'))
   }, [])
   const line = updateLine(s, version)
   return (

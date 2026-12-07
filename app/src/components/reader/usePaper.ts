@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { t } from '../../i18n'
 import { call } from '../../rpc'
 import { engine, open } from '../pdf/engine'
+import { noted } from '../report/recent'
 import { loadLatex } from './latex/load'
 import type { Doc } from './model'
 import { fromPdf, pageWords, place, readText } from './pdftext'
@@ -31,7 +32,8 @@ export function usePaper(data: Uint8Array | null, latex: { cluster: string; main
           doc = await loadLatex(read, latex.main)
           if (!doc.blocks.some((b) => b.t === 'p')) throw new Error('No text')
           if (text) place(doc.blocks, pageWords(text))
-        } catch {
+        } catch (e) {
+          noted('Could not read the paper from its LaTeX source, so from the PDF')(e)
           doc = null
           if (text) note = t('latex.reader.paper.sourceUnreadable')
         }

@@ -5,6 +5,7 @@ import { t } from '../../i18n'
 import { call } from '../../rpc'
 import { EButton } from '../e/EButton'
 import { openReport } from '../report/open'
+import { noted } from '../report/recent'
 import { Dialog } from '../ui/Dialog'
 import { openLink } from './openLink'
 import { checkUpdates, openUpdateDialog, useUpdateState } from './updates'
@@ -16,7 +17,8 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
   const [version, setVersion] = useState('')
   useEffect(() => {
     call<{ version: string; fix?: number | null }>('app.version')
-      .then((v) => setVersion(v.fix ? t('app.about.versionFix', { version: v.version, fix: v.fix }) : v.version)).catch(() => {})
+      .then((v) => setVersion(v.fix ? t('app.about.versionFix', { version: v.version, fix: v.fix }) : v.version))
+        .catch(noted('Could not read the app version'))
   }, [])
   const link = (label: string, icon: typeof BookOpen, run: () => void) => (
     <EButton kind="plain" small icon={icon} onClick={run}>{label}</EButton>

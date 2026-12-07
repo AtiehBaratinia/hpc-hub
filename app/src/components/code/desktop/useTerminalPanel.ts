@@ -9,7 +9,7 @@ let panelShown = false  // kept while you visit other pages
 export function useTerminalPanel(root: string) {
   const [panel, setPanelState] = useState(panelShown)
   const [height, setHeightState] = useState(() => {
-    try { return Number(localStorage.getItem(HEIGHT)) || 260 } catch { return 260 }
+    try { return Number(localStorage.getItem(HEIGHT)) || 260 } catch { return 260 }  // quiet: no storage
   })
   const setPanel = (on: boolean) => { panelShown = on; setPanelState(on) }
 
@@ -26,7 +26,7 @@ export function useTerminalPanel(root: string) {
 
   const setHeight = (h: number, done: boolean) => {
     setHeightState(h)
-    if (done) try { localStorage.setItem(HEIGHT, String(h)) } catch { /* private window */ }
+    if (done) try { localStorage.setItem(HEIGHT, String(h)) } catch { /* quiet: private window */ }
   }
   return { panel, setPanel, height, setHeight }
 }

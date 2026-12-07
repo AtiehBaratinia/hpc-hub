@@ -7,10 +7,12 @@ import { Confirm } from '../e/Confirm'
 import { EButton } from '../e/EButton'
 import { getCopies, setCopies, subscribe } from './copies'
 import { size } from '../files/format'
+import { useToast } from '../useToast'
 
 export function Transfers() {
   const list = useSyncExternalStore(subscribe, getCopies)
   const [stop, setStop] = useState<(typeof list)[number] | null>(null)
+  const toast = useToast()
   if (!list.length) return null
   return (
     <section className="mt-8">
@@ -43,7 +45,7 @@ export function Transfers() {
         act={tr('app.projects.copies.stopCopy')}
         onClose={() => setStop(null)} onAct={() => {
           setStop(null)
-          void call('projects.cancel_copy', { id: stop.id }).catch(() => {})
+          void call('projects.cancel_copy', { id: stop.id }).catch((e: Error) => toast(e.message))
         }}><p>{tr('app.projects.copies.stopText', { title: stop.title })}</p></Confirm>}
     </section>
   )

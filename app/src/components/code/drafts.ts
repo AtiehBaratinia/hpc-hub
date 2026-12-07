@@ -1,3 +1,4 @@
+import { noted } from '../report/recent'
 import { isDirty, openFiles, subscribe, type OpenFile } from './store'
 
 /** Unsaved edits kept in IndexedDB, with the sha they started from. Without storage there are simply none. */
@@ -20,7 +21,8 @@ function open(): Promise<IDBDatabase | null> {
         req.onsuccess = () => resolve(req.result)
         req.onerror = () => resolve(null)
         req.onblocked = () => resolve(null)
-      } catch {
+      } catch (e) {
+        noted('Drafts: could not open the browser storage, so no draft is kept')(e)
         resolve(null)
       }
     })
@@ -36,7 +38,8 @@ async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
       const req = fn(d.transaction(STORE, mode).objectStore(STORE))
       req.onsuccess = () => resolve(req.result)
       req.onerror = () => resolve(null)
-    } catch {
+    } catch (e) {
+      noted('Drafts: could not read or keep a draft')(e)
       resolve(null)
     }
   })

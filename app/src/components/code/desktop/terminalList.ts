@@ -2,8 +2,8 @@
 // part"); remembered on this computer only, shown when nothing is remembered
 const LIST_KEY = 'hpchub.code.terminalList'
 export function listShown(): boolean {
-  try { return localStorage.getItem(LIST_KEY) !== 'hidden' } catch { return true }
+  try { return localStorage.getItem(LIST_KEY) !== 'hidden' } catch { return true }  // quiet: no storage
 }
 export function rememberList(shown: boolean) {
-  try { localStorage.setItem(LIST_KEY, shown ? 'shown' : 'hidden') } catch { /* only for this visit */ }
+  try { localStorage.setItem(LIST_KEY, shown ? 'shown' : 'hidden') } catch { /* quiet: only for this visit */ }
 }

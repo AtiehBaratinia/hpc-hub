@@ -1,4 +1,5 @@
 import { call } from '../../rpc'
+import { noted } from '../report/recent'
 import { inTauri } from './platform'
 import type { Profiles } from './types'
 
@@ -40,7 +41,8 @@ export async function openSystem(url: string): Promise<void> {
   try {
     const { invoke } = await import('@tauri-apps/api/core')
     await invoke('open_url', { url })
-  } catch {
+  } catch (e) {
+    noted("Could not open the link the window's way, so with the opener")(e)
     const { openUrl } = await import('@tauri-apps/plugin-opener')
     await openUrl(url)
   }
@@ -48,7 +50,8 @@ export async function openSystem(url: string): Promise<void> {
 
 /** In that Chrome profile ("" is the system browser), or the system browser when Chrome can't. */
 export async function openIn(url: string, profile: string): Promise<void> {
-  if (profile && await call<boolean>('browser.open', { url, profile }).catch(() => false)) return
+  if (profile && await call<boolean>('browser.open', { url, profile })
+    .catch(() => false)) return  // quiet: rpc.ts keeps it; the system browser opens it
   await openSystem(url)
 }
 

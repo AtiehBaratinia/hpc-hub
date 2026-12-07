@@ -19,7 +19,8 @@ export function iterableStreams(proto: object | undefined = globalThis.ReadableS
       }
     } finally {
       // left early (break, return, an error): the stream is cancelled unless asked not to, as the standard says
-      if (!finished && !opts?.preventCancel) await reader.cancel().catch(() => {})
+      if (!finished && !opts?.preventCancel) await reader.cancel()
+        .catch(() => {})  // quiet: a stream left early, cancelled
       reader.releaseLock()
     }
   }

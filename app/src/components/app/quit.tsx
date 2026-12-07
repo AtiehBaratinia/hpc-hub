@@ -4,6 +4,7 @@ import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Cluster, Session } from '../../types'
 import type { State } from '../../types/clusters'
+import { noted } from '../report/recent'
 import { AlertDialog } from '../ui/AlertDialog'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -36,7 +37,7 @@ async function sessions(keep: (s: Session) => boolean): Promise<Named[]> {
   const late = new Promise<Named[]>((ok) => setTimeout(() => ok([]), ASK_MS))
   const list = Promise.all([call<Cluster[]>('clusters.list'), call<Session[]>('sessions.list')]).then(([cs, ss]) =>
     ss.filter(keep).map((s) => ({ id: s.id, name: cs.find((c) => c.id === s.id)?.name ?? s.id })))
-  return Promise.race([list.catch(() => []), late])
+  return Promise.race([list.catch(() => []), late])  // quiet: rpc.ts keeps the failed call
 }
 const busy = () => sessions((s) => BUSY.includes(s.state))
 const active = () => sessions((s) => !IDLE.includes(s.state))
@@ -59,7 +60,8 @@ export function useQuit() {
     <Dialog title={t('app.quit.stillConnecting')} onClose={close} width={420} actions={<>
       <Button onClick={close}>{t('app.quit.keepOpen')}</Button>
       <Button kind="primary" onClick={() => {
-        Promise.all(list.map((s) => call('clusters.cancel', { cluster: s.id }).catch(() => {}))).finally(end)
+        Promise.all(list.map((s) => call('clusters.cancel', { cluster: s.id })
+          .catch(() => {}))).finally(end)  // quiet: rpc.ts keeps it; quitting goes on
       }}>{t('app.quit.quit')}</Button>
     </>}>
       <p>{t(list.length > 1 ? 'app.quit.signingInMany' : 'app.quit.signingInOne', { names: names(list) })}</p>
@@ -79,7 +81,8 @@ export function useQuit() {
         actions={<Button onClick={end}>{t('app.quit.quitNow')}</Button>}>
         <div className="flex items-center gap-3"><Spinner size={20} /><p>{names(list)}</p></div>
       </Dialog>)
-      await Promise.all(list.map((s) => call('clusters.disconnect', { cluster: s.id }).catch(() => {})))
+      await Promise.all(list.map((s) => call('clusters.disconnect', { cluster: s.id })
+        .catch(() => {})))  // quiet: rpc.ts keeps it; quitting goes on
       const until = Date.now() + DISCONNECT_MS
       while (Date.now() < until && (await active()).length) await new Promise((ok) => setTimeout(ok, 500))
       await end()
@@ -106,7 +109,8 @@ export function useQuit() {
         <div className="flex items-center gap-3"><Spinner size={20} /><p>{t('app.quit.removing')}</p></div>
       </Dialog>)
       const list = await active()
-      await Promise.all(list.map((s) => call('clusters.disconnect', { cluster: s.id }).catch(() => {})))
+      await Promise.all(list.map((s) => call('clusters.disconnect', { cluster: s.id })
+        .catch(() => {})))  // quiet: rpc.ts keeps it; the reset goes on
       const until = Date.now() + DISCONNECT_MS
       while (list.length && Date.now() < until && (await active()).length) await new Promise((ok) => setTimeout(ok, 500))
       try {
@@ -151,7 +155,8 @@ export function useQuit() {
           </AlertDialog>)
     }
     ask(null)
-    const info = await within(call<ResetInfo>('app.reset_info'), INFO_MS, 'no answer').catch(() => null)
+    const info = await within(call<ResetInfo>('app.reset_info'), INFO_MS, 'no answer')
+      .catch(noted('Could not read what a reset removes', null))
     if (open && info) ask(info)
   }, [close, end])
 

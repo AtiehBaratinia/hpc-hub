@@ -16,7 +16,7 @@ export function shortDate(when: string, now = new Date()): string {
 export function pastedCode(text: string): string {
   const s = text.trim()
   if (s.startsWith(REDIRECT)) {
-    try { return new URL(s).searchParams.get('code') ?? '' } catch { return '' }
+    try { return new URL(s).searchParams.get('code') ?? '' } catch { return '' }  // quiet: not an address
   }
   return /^[A-Za-z0-9_-]{8,200}$/.test(s) ? s : ''
 }

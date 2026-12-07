@@ -13,6 +13,7 @@ import { t } from '../../../i18n'
 import type { Profile } from '../../../types/clusters'
 import { human, minutes } from '../../clusters/time'
 import { AGENT_NAMES } from '../../../types/terminals'
+import { noted } from '../../report/recent'
 import { SessionIcon } from '../SessionIcon'
 import { folderText } from '../sessionText'
 import { chatOf, chosen, endedSize, lastNode, sizeDiffers, updateDraft, type Draft } from './picks'
@@ -39,7 +40,8 @@ export function BringBackScope({ cluster, also = '', children }: { cluster: stri
   const latest = useRef({ draft, space })
   const onShown = useCallback(() => { shown.current = true }, [])
   useEffect(() => { latest.current = { draft, space } })
-  useEffect(() => { readSpace(cluster).catch(() => {}) }, [cluster])  // looked at again: what died just now too
+  // looked at again: what died just now too
+  useEffect(() => { readSpace(cluster).catch(noted('Could not read the workspace')) }, [cluster])
   useEffect(() => {
     alive.current = true
     return () => {

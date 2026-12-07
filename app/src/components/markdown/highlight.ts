@@ -7,6 +7,7 @@ import { highlightTree, tagHighlighter } from '@lezer/highlight'
 
 import { ensureVars, RULES } from '../code/colors'
 import { detect, loadLanguage, type LangId } from '../code/languages'
+import { noted } from '../report/recent'
 
 export type Token = { from: number; to: number; cls: string }
 
@@ -48,7 +49,7 @@ const languageOf = (ext: Extension): Language | null =>
 function language(id: LangId): Promise<Language | null> {
   let p = languages.get(id)
   if (!p) {
-    p = loadLanguage(id).then(languageOf).catch(() => null)
+    p = loadLanguage(id).then(languageOf).catch(noted(`Could not load the ${id} highlighting`, null))
     languages.set(id, p)
   }
   return p

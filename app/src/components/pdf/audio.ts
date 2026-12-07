@@ -30,7 +30,7 @@ export async function playOnce(base64: string, mime = 'audio/mpeg') {
 
 /** A line in ~/.cache/hpc-hub/readaloud.log, to see where Read aloud spends its time. */
 export function trace(text: string) {
-  call('readaloud.trace', { text }).catch(() => {})
+  call('readaloud.trace', { text }).catch(() => {})  // quiet: a timing line for that log only
 }
 
 /** Whether the player got the recording's length; a stream that says nothing for 4 s counts as failed. */

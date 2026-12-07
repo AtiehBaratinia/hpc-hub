@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
+import { noted } from '../../report/recent'
 import { findDraft, keepDrafts } from '../drafts'
 import { getFile, type OpenFile } from '../store'
 import { onWatch, startWatch } from '../watch'
@@ -36,7 +37,7 @@ export function useBanners(files: OpenFile[]) {
         const now = getFile(f.key)
         if (!d || !now || d.text === now.text) return
         setBanners((b) => ({ ...b, [f.key]: { kind: 'draft', draft: d, stale: d.base_sha !== now.sha } }))
-      }).catch(() => {})
+      }).catch(noted('Could not look for a saved draft'))
     }
   }, [loadedKeys])  // eslint-disable-line react-hooks/exhaustive-deps
 

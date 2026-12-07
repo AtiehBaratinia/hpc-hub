@@ -19,7 +19,8 @@ export function LockSetupDialog({ cluster, name, onClose, onDone }:
 
   useEffect(() => {
     let live = true
-    const drop = (sid: string) => call('permissions.lock_cancel', { id: sid }).catch(() => {})
+    const drop = (sid: string) => call('permissions.lock_cancel', { id: sid })
+      .catch(() => {})  // quiet: rpc.ts keeps it; only tidying up
     call<LockSetup>('permissions.lock_start', { cluster }).then((s) => {
       if (!live) { drop(s.id); return }
       id.current = s.id

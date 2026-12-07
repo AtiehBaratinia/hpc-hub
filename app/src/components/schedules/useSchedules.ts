@@ -4,6 +4,7 @@ import { useEvent } from '../../hooks'
 import { call } from '../../rpc'
 import type { Session } from '../../types'
 import type { ScheduleOptions, ScheduleStatus } from '../../types/schedules'
+import { noted } from '../report/recent'
 
 export function useSchedules(cluster: string, connected: boolean) {
   const [list, setList] = useState<ScheduleStatus[] | null>(null)
@@ -20,7 +21,8 @@ export function useSchedules(cluster: string, connected: boolean) {
       .then((l) => { setList(l); setError('') })
       .catch((e: Error) => { setList(null); setError(e.message) })
       .finally(() => setLoading(false))
-    call<ScheduleOptions>('schedules.options', { cluster }).then(setOptions).catch(() => {})
+    call<ScheduleOptions>('schedules.options', { cluster }).then(setOptions)
+      .catch(noted('Could not read the schedule options'))
   }, [cluster, connected])
   useEffect(load, [load])
   useEvent<Session>('session', (s) => { if (s.id === cluster && s.state === 'Connected' && !list) load() })

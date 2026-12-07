@@ -2,6 +2,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { useEffect, useRef, useState } from 'react'
 
 import { t } from '../../i18n'
+import { noted } from '../report/recent'
 import type { Box } from './model'
 import { cut } from './pdftext'
 
@@ -17,7 +18,8 @@ export function Cut({ pdf, page, box, tag, body }:
     const seen = new IntersectionObserver((es) => {
       if (!es.some((e) => e.isIntersecting)) return
       seen.disconnect()
-      cut(pdf, page, box, 4 * Math.max(1, devicePixelRatio)).then((u) => { if (!dead) setUrl(u) }).catch(() => {})
+      cut(pdf, page, box, 4 * Math.max(1, devicePixelRatio)).then((u) => { if (!dead) setUrl(u) })
+        .catch(noted('Could not cut a figure from the PDF'))
     }, { rootMargin: '600px 0px' })
     seen.observe(node)
     return () => { dead = true; seen.disconnect() }

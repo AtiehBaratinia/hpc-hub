@@ -10,6 +10,7 @@ import { useEffect, useRef } from 'react'
 
 import { t } from '../../i18n'
 import { isDark, onThemeChange } from '../../theme'
+import { noted } from '../report/recent'
 import { flash, flashLine, selectionOf } from './editorState'
 import { detect, detectIndent, indentExtension, type Lang, loadLanguage } from './languages'
 import { searchExtension } from './search'
@@ -121,7 +122,7 @@ export default function Editor({ docKey, path, text, editable: startEditable = f
       if (!alive) return
       const extra = lang.id === 'slurm' ? slurm({ partitions: () => latest.current.partitions?.() ?? [] }) : []
       v.dispatch({ effects: c.lang.reconfigure([ext, extra]) })
-    }).catch(() => { /* no highlighting is still a working editor */ })
+    }).catch(noted(`Could not load the ${lang.id} highlighting`))  // still a working editor
     const stopTheme = onThemeChange(() => v.dispatch({ effects: c.look.reconfigure(editorTheme(isDark(), fontSize)) }))
 
     const setEditable = (on: boolean) => {

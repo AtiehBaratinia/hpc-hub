@@ -599,6 +599,8 @@
       "shotAlt": "The screenshot that will be sent",
       "scrubbed": "Names, folders and addresses were replaced with placeholders such as {user} and {ip}. Passwords are never included. Nothing is sent until you press Send.",
       "pageStopped": "A page stopped working: {error}",
+      "partStopped": "A part of the window stopped working: {error}",
+      "thisPartStopped": "This part stopped working",
       "hubStopped": "HPC Hub stopped working",
       "thisPageStopped": "This page stopped working",
       "notAffected": "Your clusters, jobs and files are not affected. Reload to start it again.",

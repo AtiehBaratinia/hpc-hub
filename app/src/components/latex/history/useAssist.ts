@@ -5,6 +5,7 @@ import { t, type TextKey, tn } from '../../../i18n'
 import { call } from '../../../rpc'
 import type { About, AgentEvent, AgentKind, AgentLevel, AgentStarted, Answer, Checked, Note, NoteList, NotePlace,
   Written } from '../../../types/history'
+import { noted } from '../../report/recent'
 import { useToast } from '../../useToast'
 import { chooseAgent, useAgentChoice } from './agent/agentChoice'
 import { shortLabel } from './agent/labels'
@@ -59,7 +60,8 @@ export function useAssist(a: Args) {
   useEffect(() => { latest.current = a })
 
   const loadInstalled = useCallback(() => {
-    if (installed === null) call<string[]>('tools.installed', { cluster: where.cluster }).then(setInstalled).catch(() => {})
+    if (installed === null) call<string[]>('tools.installed', { cluster: where.cluster }).then(setInstalled)
+      .catch(noted('Could not list the tools installed'))
   }, [installed, where.cluster])
 
   /** The model, the effort or the split; the agent is picked in Settings. */
@@ -163,7 +165,7 @@ export function useAssist(a: Args) {
   const check = () => start('check', {})
   const cancel = (id: string) => {
     setJobs((js) => js.map((j) => j.id === id ? { ...j, stage: 'cancelled' } : j))
-    call('latex.agent_cancel', { id }).catch(() => {})
+    call('latex.agent_cancel', { id }).catch((e: Error) => toast(lastLine(e.message), { kind: 'error' }))
   }
   const forget = (id: string) => setJobs((js) => js.filter((j) => j.id !== id))
 

@@ -17,14 +17,15 @@ export function useStats(cluster: string, node: string, active: boolean): Monito
       else if (s.id === id) setStats(s)
     })
     call<number>('monitor.watch', { cluster, node }).then((w) => {
-      if (stopped) return void call('monitor.unwatch', { id: w }).catch(() => {})
+      if (stopped) return void call('monitor.unwatch', { id: w })
+        .catch(() => {})  // quiet: rpc.ts keeps it; only tidying up
       id = w
       if (early?.id === w) setStats(early)
-    }).catch(() => {})  // not connected: the bar waits with dots
+    }).catch(() => {})  // quiet: rpc.ts keeps it; not connected: the bar waits with dots
     return () => {
       stopped = true
       off()
-      if (id !== null) call('monitor.unwatch', { id }).catch(() => {})
+      if (id !== null) call('monitor.unwatch', { id }).catch(() => {})  // quiet: rpc.ts keeps it; only tidying up
     }
   }, [cluster, node, active])
   return stats

@@ -12,7 +12,7 @@ function copy(node: Node, skip: (el: Element) => boolean): Node | null {
   if (!(node instanceof Element) || skip(node) || ['SCRIPT', 'NOSCRIPT', 'TEMPLATE'].includes(node.tagName)) return null
   if (node instanceof HTMLCanvasElement) {
     const img = document.createElement('img')
-    try { img.src = node.toDataURL() } catch { /* a canvas we may not read: left blank */ }
+    try { img.src = node.toDataURL() } catch { /* quiet: a canvas we may not read: left blank */ }
     img.setAttribute('style', styleOf(node))
     return img
   }

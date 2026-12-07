@@ -2,6 +2,7 @@
 // off every computer). Only what this computer opened or had open is said: a tab another computer keeps is never
 // taken off from here. Nothing is said for a cluster before its kept tabs were read once.
 import { call } from '../../../rpc'
+import { noted } from '../../report/recent'
 import type { Tab } from '../tabs'
 import { getState, subscribe as watchTabs } from '../tabStore'
 import { computerId } from './computer'
@@ -72,8 +73,9 @@ async function flush() {
       for (const r of c.remove) kept.delete(r)
       said.set(cluster, kept)
       putSpace(cluster, w)
-    } catch {
+    } catch (e) {
       // the cluster is away: said again with the next change, or once it reads again
+      noted('Could not save the workspace change')(e)
     }
   }
 }
