@@ -407,3 +407,18 @@ def test_askpass_says_why_it_had_no_answer(monkeypatch, capsys):
     monkeypatch.setattr(askpass.sys, "argv", ["askpass", "Password: "])
     assert askpass.main() == 1
     assert "hpc-hub askpass: not started by HPC Hub" in capsys.readouterr().err
+
+
+def test_a_port_that_opens_with_no_ssh_server_says_so(monkeypatch):
+    """Off campus a firewall can take the connection on port 22 with nothing behind it: the VPN then connects, and
+    the log says why (the campus check, session.py _answers_directly)."""
+    from hpc_hub.connect import network
+
+    with socket.socket() as srv:
+        srv.bind(("127.0.0.1", 0))
+        srv.listen()
+        port = srv.getsockname()[1]
+        silent = threading.Thread(target=lambda: srv.accept()[0].sendall(b"HTTP/1.1 200 OK\r\n\r\n"), daemon=True)
+        silent.start()
+        assert not network.ssh_greets("127.0.0.1", port, timeout=2)
+        assert "isn't an SSH server" in network.last_failure()

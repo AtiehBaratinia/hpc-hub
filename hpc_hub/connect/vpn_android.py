@@ -156,11 +156,25 @@ class AndroidVpn(Vpn):
         """openconnect's last message, when the log may not have it (a VPN picked up from before): "" here."""
         return ""
 
+    def _since(self, pid: int) -> str:
+        """When pid started ("" unknown): with its program's name it tells this VPN's openconnect from another
+        one that got the same pid since (vpn_local)."""
+        return ""
+
     # --
+
+    def _noted(self, state: dict) -> bool:
+        """The openconnect the note names still runs: not one started since on its pid. On Windows the notes
+        outlive a restart, and pids come back soon, so an old note's pid could be another cluster's openconnect:
+        it was taken for this one's VPN, and ended with it (2026-12-06)."""
+        if not self._running(state["pid"]):
+            return False
+        since, now = state.get("since"), self._since(state["pid"])
+        return not (since and now) or since == now  # a note from before "since", or no way to tell: the name
 
     def is_active(self) -> bool:
         state = _read_state(self.cfg.id)
-        if state and self._running(state["pid"]):
+        if state and self._noted(state):
             tunnels.use(self.cfg.host, self.cfg.port, state["port"])
             return True
         tunnels.drop(self.cfg.host, self.cfg.port)
@@ -202,7 +216,10 @@ class AndroidVpn(Vpn):
         with _lock:
             _started[self.cfg.id] = proc
             _stoppers[self.cfg.id] = self._stop
-        _state_file(self.cfg.id).write_text(json.dumps({"pid": proc.pid, "port": port}))
+        note = {"pid": proc.pid, "port": port}
+        if since := self._since(proc.pid):
+            note["since"] = since
+        _state_file(self.cfg.id).write_text(json.dumps(note))
         deadline = time.monotonic() + (wait or UP_TIMEOUT)
         while time.monotonic() < deadline:
             if proc.poll() is not None:
@@ -235,9 +252,12 @@ class AndroidVpn(Vpn):
         server no longer takes it; the VPN is down then."""
         with _lock:
             auth = _signed.get(self.cfg.id)
-        self.down(logout=False)
-        if not auth:
+        if not auth:  # one from an earlier window (its note): its sign-in went with that window
+            # so it logs out, which frees that session on the gateway before the new sign-in; ended without, it
+            # was left signed in there until it timed out (2026-12-06)
+            self.down()
             return False
+        self.down(logout=False)
         try:
             self.up(auth, wait=RESUME_TIMEOUT)
         except VpnError as e:
@@ -253,7 +273,7 @@ class AndroidVpn(Vpn):
             _signed.pop(self.cfg.id, None)
         state = _read_state(self.cfg.id)
         pid = proc.pid if proc else state["pid"] if state else None
-        if pid and ((proc and proc.poll() is None) or self._running(pid)):
+        if pid and (proc.poll() is None if proc else self._noted(state)):  # never a pid that is another's now
             (self._stop if logout else self._drop)(pid, proc)
         try:
             _state_file(self.cfg.id).unlink()
@@ -278,11 +298,13 @@ def network_changed() -> int:
     return told
 
 
-def stop(pid: int, proc: subprocess.Popen | None = None, timeout: float = 5) -> None:
+def stop(pid: int, proc: subprocess.Popen | None = None, timeout: float = 5,
+         running: Callable[[int], bool] = lambda pid: _is_openconnect(pid)) -> None:
     """SIGTERM: openconnect logs out of the VPN; SIGKILL if it takes too long. ocproxy stops by itself a second
-    after openconnect is gone."""
+    after openconnect is gone. running: is pid still that openconnect (vpn_local's knows the computer's: the
+    phone's check took every one of them for gone at once, so a logout that hung was never ended, 2026-12-06)."""
     def gone() -> bool:
-        return proc.poll() is not None if proc else not _is_openconnect(pid)
+        return proc.poll() is not None if proc else not running(pid)
 
     try:
         os.kill(pid, signal.SIGTERM)

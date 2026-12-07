@@ -32,6 +32,21 @@ def reachable(host: str, port: int, timeout: float = 3.0) -> bool:
         return _failed(f"{host}:{port}: {e.strerror or e}")
 
 
+def ssh_greets(host: str, port: int, timeout: float = 5.0) -> bool:
+    """An SSH server at host:port says hello ("SSH-2.0-..."). An open port alone isn't one: off campus a firewall
+    or a Wi-Fi's sign-in page can take the connection with nothing behind it (2026-12-06)."""
+    _why.text = ""
+    try:
+        with socket.create_connection((host, port), timeout=timeout) as s:
+            s.settimeout(timeout)
+            hello = s.recv(64)
+    except OSError as e:
+        return _failed(f"{host}:{port} took the connection, but no SSH server said hello ({e.strerror or e})")
+    if not hello.startswith(b"SSH-"):
+        return _failed(f"{host}:{port} took the connection, but what answered isn't an SSH server")
+    return True
+
+
 def route_device(host: str) -> str:
     """Network interface the laptop uses to reach host (vpn0, wlp3s0…), or "". Only the log's words depend on it
     (which network you are on): "" just says less, so its failures stay quiet (no ip on Windows and macOS)."""

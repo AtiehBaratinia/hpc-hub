@@ -229,6 +229,35 @@ def image(pid: int) -> str:
         kernel.CloseHandle(handle)
 
 
+def started(pid: int) -> str:
+    """When pid started, as the system tells it ("" if it can't): the same program name on the same pid is the same
+    process only if this is the same too (vpn_android's _noted)."""
+    if MAC:
+        try:
+            return subprocess.run(["ps", "-p", str(pid), "-o", "lstart="], capture_output=True, text=True,
+                                  timeout=5).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return ""
+    if not WINDOWS:
+        try:  # field 22, clock ticks after boot; the program's name (field 2) may hold spaces and brackets
+            return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+        except (OSError, IndexError):
+            return ""
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.windll.kernel32
+    handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ""
+    try:
+        times = [wintypes.FILETIME() for _ in range(4)]  # creation, exit, kernel, user
+        if not kernel.GetProcessTimes(handle, *(ctypes.byref(x) for x in times)):
+            return ""
+        return str((times[0].dwHighDateTime << 32) | times[0].dwLowDateTime)
+    finally:
+        kernel.CloseHandle(handle)
+
+
 def end(pid: int) -> None:
     """Stop pid now (TerminateProcess on Windows)."""
     try:
@@ -333,11 +362,14 @@ class LocalVpn(vpn_android.AndroidVpn):
     def _running(self, pid: int) -> bool:
         return _ours(pid, Path(self.openconnect).name)
 
+    def _since(self, pid: int) -> str:
+        return started(pid)
+
     def _stop(self, pid: int, proc: subprocess.Popen | None) -> None:
         """Windows: end the forwarder, so openconnect logs out and exits by itself; end openconnect after 5 s if
         it hasn't. Elsewhere SIGTERM does the same (openconnect logs out, and hangs up on the forwarder)."""
         if not WINDOWS:
-            vpn_android.stop(pid, proc)
+            vpn_android.stop(pid, proc, running=self._running)
         else:
             self._end_tunnel()
             deadline = time.monotonic() + 5
