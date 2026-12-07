@@ -5,7 +5,10 @@ import { describe, expect, it, vi } from 'vitest'
 // a bug report, though the screen that called it handled the failure (2026-12-05, a Windows tester's report).
 const tauri = vi.hoisted(() => ({ deliver: (_line: string) => {} }))
 vi.mock('@tauri-apps/api/event', () => ({
-  listen: async (_name: string, fn: (e: { payload: string }) => void) => { tauri.deliver = (line) => fn({ payload: line }); return () => {} },
+  listen: async (name: string, fn: (e: { payload: string }) => void) => {
+    if (name === 'rpc') tauri.deliver = (line) => fn({ payload: line })
+    return () => {}
+  },
 }))
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: async (_name: string, { line }: { line: string }) => {

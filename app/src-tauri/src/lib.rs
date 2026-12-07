@@ -169,6 +169,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             backend::rpc_send,
+            backend::backend_stopped,
+            backend::backend_restart,
             pty::pty_open,
             pty::pty_write,
             pty::pty_resize,

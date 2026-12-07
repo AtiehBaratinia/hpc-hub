@@ -4,7 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 // that lets it go (.catch(() => {})) left no trace, and its waiting answer was kept forever (2026-12-06).
 const tauri = vi.hoisted(() => ({ broken: true, deliver: (_line: string) => {} }))
 vi.mock('@tauri-apps/api/event', () => ({
-  listen: async (_name: string, fn: (e: { payload: string }) => void) => { tauri.deliver = (line) => fn({ payload: line }); return () => {} },
+  listen: async (name: string, fn: (e: { payload: string }) => void) => {
+    if (name === 'rpc') tauri.deliver = (line) => fn({ payload: line })
+    return () => {}
+  },
 }))
 vi.mock('@tauri-apps/api/core', () => ({
   invoke: async (_name: string, { line }: { line: string }) => {

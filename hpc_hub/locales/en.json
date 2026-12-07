@@ -356,6 +356,15 @@
     },
     "name": "HPC Hub",
     "alreadyOpen": "HPC Hub is already open",
+    "backendStopped": {
+      "title": "HPC Hub stopped working in the background.",
+      "text": "Pages can't load or save until it runs again. Your jobs on the clusters keep running.",
+      "restart": "Restart",
+      "restarting": "Restarting…",
+      "log": "Its log is in {folder} (hpc-hub.log and window.log).",
+      "couldNot": "Could not restart it: {error}",
+      "call": "HPC Hub stopped working in the background. Press Restart at the top of the window."
+    },
     "experimentalPage": "{page} is experimental.",
     "header": {
       "sidebar": "Show or hide the sidebar",

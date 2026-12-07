@@ -1,7 +1,8 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 
-import { fromWire, isWire } from './i18n'
+import { fromWire, isWire, t } from './i18n'
+import { backendEnded } from './components/app/backendGone'
 import { inTauri } from './components/app/platform'
 import { missingMethod } from './components/app/unfinishedUpdate'
 import { noteFailure } from './components/report/recent'
@@ -25,7 +26,29 @@ const demo = inTauri ? null : Promise.all([import('./demo/index'), import('./dem
   return d
 })
 
-const ready = inTauri ? listen<string>('rpc', (e) => receive(e.payload)) : Promise.resolve()
+const ready = inTauri ? Promise.all([
+  listen<string>('rpc', (e) => receive(e.payload)),
+  listen<unknown>('rpc-closed', (e) => closed(e.payload)),
+]) : Promise.resolve()
+
+/** The backend's output ended (it stopped, or was stopped): no answer comes any more. */
+let gone = false
+
+/** A call that can't be answered: the backend has stopped. kind "backend-stopped" for screens that act on it. */
+const stoppedError = () => failure(t('app.backendStopped.call'), 'backend-stopped')
+
+/** "rpc-closed" (src-tauri/src/backend.rs): every call still waiting fails now instead of waiting forever, and so
+ * does each one after it. ended says whether it crashed: then the banner with Restart shows (backendGone.ts). */
+function closed(ended: unknown) {
+  gone = true
+  for (const [id, w] of [...waiting]) {
+    waiting.delete(id)
+    const e = stoppedError()
+    noteFailure(w.method, e.message, undefined, e)
+    w.reject(e)
+  }
+  backendEnded(ended)
+}
 
 /** One line from the backend: an event, an answer, or a part of a long one (put back together first). */
 function receive(line: string) {
@@ -63,6 +86,11 @@ export async function call<T>(method: string, params: Record<string, unknown> = 
       .catch((e: Error) => { noteFailure(method, e.message, undefined, e); throw e })
   }
   await ready
+  if (gone) {
+    const e = stoppedError()
+    noteFailure(method, e.message, undefined, e)
+    throw e
+  }
   const id = next++
   const answer = new Promise<T>((resolve, reject) =>
     waiting.set(id, { resolve: resolve as (v: unknown) => void, reject, method }))
@@ -90,6 +118,7 @@ export async function notify(method: string, params: Record<string, unknown> = {
     return
   }
   await ready
+  if (gone) throw stoppedError()
   await invoke('rpc_send', { line: JSON.stringify({ jsonrpc: '2.0', method, params }) })
 }
 

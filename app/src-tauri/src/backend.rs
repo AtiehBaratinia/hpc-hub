@@ -12,19 +12,64 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::applog;
 
+/// The backend now running. A Restart from the window (the banner after it stopped by itself) puts a new one here.
 pub struct Backend {
-    stdin: Arc<Mutex<Option<ChildStdin>>>,
-    child: Arc<Mutex<Child>>,
+    now: Mutex<Arc<Process>>,
+    /// one restart at a time: a second click waits for the first
+    restarting: Mutex<()>,
+}
+
+/// One backend process, and what its reading thread knows of it.
+struct Process {
+    stdin: Mutex<Option<ChildStdin>>,
+    child: Mutex<Child>,
     /// stop() was called: the backend's end is expected, not a crash
-    stopping: Arc<AtomicBool>,
+    stopping: AtomicBool,
+    /// it ended without being asked to: the page shows the banner with Restart (also after the page loads again)
+    crashed: AtomicBool,
+}
+
+impl Backend {
+    fn now(&self) -> Arc<Process> {
+        applog::lock(&self.now, "the backend now running").clone()
+    }
+}
+
+/// What the page hears when the backend's output ends ("rpc-closed"), and asks for when it starts (backend_stopped).
+/// crashed: nobody asked it to stop, so the page offers Restart; false when the window quits or updates. log: the
+/// folder with hpc-hub.log and window.log, to say where to look.
+#[derive(Clone, Debug, serde::Serialize, PartialEq, Eq)]
+pub struct Ended {
+    pub crashed: bool,
+    pub log: Option<String>,
+}
+
+fn ended(crashed: bool) -> Ended {
+    Ended { crashed, log: applog::dir().map(|d| d.display().to_string()) }
 }
 
 /// One JSON-RPC message from the UI to the backend.
 #[tauri::command]
 pub fn rpc_send(line: String, backend: State<Backend>) -> Result<(), String> {
-    let mut stdin = applog::lock(&backend.stdin, "the backend's input");
+    let process = backend.now();
+    let mut stdin = applog::lock(&process.stdin, "the backend's input");
     let stdin = stdin.as_mut().ok_or("The backend has stopped")?;
     writeln!(stdin, "{}", line.trim()).and_then(|_| stdin.flush()).map_err(|e| e.to_string())
+}
+
+/// Asked by the page when it starts: did the backend stop by itself? Then it shows the banner again (a page loaded
+/// again after the window's crash would otherwise wait for a backend that is gone).
+#[tauri::command]
+pub fn backend_stopped(backend: State<Backend>) -> Option<Ended> {
+    backend.now().crashed.load(Ordering::SeqCst).then(|| ended(true))
+}
+
+/// The banner's Restart: a new backend in place of the one that stopped. The page loads again after it, so all it
+/// shows comes from the new one. Off the main thread: stopping can take up to 2 s.
+#[tauri::command]
+pub async fn backend_restart(app: AppHandle) -> Result<(), String> {
+    let restart = tauri::async_runtime::spawn_blocking(move || restart(&app));
+    restart.await.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
 }
 
 #[cfg(debug_assertions)]
@@ -49,6 +94,23 @@ fn override_backend(exe: Option<std::ffi::OsString>) -> Option<std::ffi::OsStrin
 }
 
 pub fn start(app: &AppHandle) -> std::io::Result<Backend> {
+    Ok(Backend { now: Mutex::new(spawn(app)?), restarting: Mutex::new(()) })
+}
+
+/// Stops the backend now running, if it still is (as asked: no banner), and starts a new one.
+pub fn restart(app: &AppHandle) -> std::io::Result<()> {
+    let Some(backend) = app.try_state::<Backend>() else {
+        return Err(std::io::Error::other("the backend was never started"));
+    };
+    let _one = applog::lock(&backend.restarting, "the backend's restart");
+    applog::note("the backend restarts, asked from the window");
+    end(&backend.now());
+    let new = spawn(app)?;
+    *applog::lock(&backend.now, "the backend now running") = new;
+    Ok(())
+}
+
+fn spawn(app: &AppHandle) -> std::io::Result<Arc<Process>> {
     // HPC_HUB_BACKEND: run a frozen backend from a debug build too. Never in a release build: anything that can
     // set your environment could otherwise have HPC Hub start its program with your logins.
     let mut cmd = match override_backend(std::env::var_os("HPC_HUB_BACKEND")) {
@@ -82,16 +144,17 @@ pub fn start(app: &AppHandle) -> std::io::Result<Backend> {
         return Err(std::io::Error::other("the backend started without its pipes"));
     };
     applog::note(&format!("the backend ({program}) started, process {}", child.id()));
-    let backend = Backend {
-        stdin: Arc::new(Mutex::new(Some(stdin))),
-        child: Arc::new(Mutex::new(child)),
-        stopping: Arc::new(AtomicBool::new(false)),
-    };
-    let (child, stdin, stopping) = (backend.child.clone(), backend.stdin.clone(), backend.stopping.clone());
+    let process = Arc::new(Process {
+        stdin: Mutex::new(Some(stdin)),
+        child: Mutex::new(child),
+        stopping: AtomicBool::new(false),
+        crashed: AtomicBool::new(false),
+    });
+    let this = process.clone();
     let handle = app.clone();
     std::thread::spawn(move || {
         let mut told = false;
-        read_until_end(stdout, &child, &stdin, &stopping, |line| {
+        let crashed = read_until_end(stdout, &this.child, &this.stdin, &this.stopping, |line| {
             // an argv the backend made for a terminal: the window may start it (pty.rs); the page needn't see it
             if let Some(argv) = crate::pty::made_argv(&line) {
                 if let Some(ptys) = handle.try_state::<crate::pty::Ptys>() {
@@ -105,11 +168,14 @@ pub fn start(app: &AppHandle) -> std::io::Result<Backend> {
                 applog::note(&format!("a message from the backend couldn't reach the page: {e}"));
             }
         });
-        if let Err(e) = handle.emit("rpc-closed", ()) {
+        this.crashed.store(crashed, Ordering::SeqCst);
+        // one that was restarted already: the page now talks to the new one, and must not hear the old one's end
+        let current = handle.try_state::<Backend>().map(|b| Arc::ptr_eq(&b.now(), &this)).unwrap_or(true);
+        if current && let Err(e) = handle.emit("rpc-closed", ended(crashed)) {
             applog::note(&format!("the page couldn't be told the backend stopped: {e}"));
         }
     });
-    Ok(backend)
+    Ok(process)
 }
 
 /// Each line the backend prints, without its line end, until its output ends. A byte that isn't UTF-8 is replaced:
@@ -153,22 +219,25 @@ fn exit_status(child: &Mutex<Child>, most: Duration) -> String {
 
 /// Hands each line of the backend's output to line, then says in window.log how the backend ended, with its exit
 /// status: before 2026-12-06 a backend that died left no trace on the window's side. An end nobody asked for also
-/// closes its input, so the page's next call hears "The backend has stopped" rather than a pipe error.
+/// closes its input, so the page's next call hears "The backend has stopped" rather than a pipe error. True when it
+/// ended without being asked to (a crash: the page shows the banner).
 fn read_until_end(
     stdout: impl Read,
     child: &Mutex<Child>,
     stdin: &Mutex<Option<ChildStdin>>,
     stopping: &AtomicBool,
     line: impl FnMut(String),
-) {
+) -> bool {
     let read = pump(stdout, line);
     let status = exit_status(child, Duration::from_secs(3));
     let why = read.err().map(|e| format!("; reading its output failed: {e}")).unwrap_or_default();
     if stopping.load(Ordering::SeqCst) {
         applog::note(&format!("the backend stopped as asked: {status}{why}"));
+        false
     } else {
         applog::note(&format!("the backend stopped unexpectedly: {status}{why}"));
         applog::lock(stdin, "the backend's input").take();
+        true
     }
 }
 
@@ -179,6 +248,11 @@ pub const BYE: &str = "{\"jsonrpc\":\"2.0\",\"method\":\"app.bye\"}\n";
 /// and it is killed if it takes too long.
 pub fn stop(app: &AppHandle) {
     let Some(backend) = app.try_state::<Backend>() else { return };
+    end(&backend.now());
+}
+
+/// Stops one backend process as asked (its end is then no crash), killed after 2 s.
+fn end(backend: &Process) {
     backend.stopping.store(true, Ordering::SeqCst);
     {
         let mut stdin = applog::lock(&backend.stdin, "the backend's input");
@@ -230,7 +304,7 @@ mod tests {
         assert_eq!((msg["method"].as_str(), msg.get("id")), (Some("app.bye"), None));
         assert!(BYE.ends_with('\n') && BYE.matches('\n').count() == 1);
         let src = include_str!("backend.rs");
-        let stop = &src[src.find("pub fn stop(").unwrap()..];
+        let stop = &src[src.find("fn end(backend: &Process)").unwrap()..];
         assert!(stop.find("BYE.as_bytes()").unwrap() < stop.find("stdin.take()").unwrap());
     }
 
@@ -277,7 +351,7 @@ mod tests {
         let (out, input) = (child.stdout.take().unwrap(), child.stdin.take());
         let (child, stdin) = (Mutex::new(child), Mutex::new(input));
         let mut lines = vec![];
-        read_until_end(out, &child, &stdin, &AtomicBool::new(false), |l| lines.push(l));
+        assert!(read_until_end(out, &child, &stdin, &AtomicBool::new(false), |l| lines.push(l)), "a crash");
         assert_eq!(lines, vec!["hello".to_string()]);
         let log = applog::read();
         let said = log.lines().find(|l| l.contains("the backend stopped unexpectedly") && l.contains("43"));
@@ -290,17 +364,76 @@ mod tests {
         let mut child = exits(44);
         let (out, input) = (child.stdout.take().unwrap(), child.stdin.take());
         let (child, stdin) = (Mutex::new(child), Mutex::new(input));
-        read_until_end(out, &child, &stdin, &AtomicBool::new(true), |_| {});
+        assert!(!read_until_end(out, &child, &stdin, &AtomicBool::new(true), |_| {}), "no crash: no banner");
         let log = applog::read();
         assert!(log.lines().any(|l| l.contains("the backend stopped as asked") && l.contains("44")), "{log}");
         assert!(!log.lines().any(|l| l.contains("unexpectedly") && l.contains("44")));
+    }
+
+    /// A process that runs until its input closes, as the backend does.
+    fn waits_for_input() -> Process {
+        let mut cmd = if cfg!(windows) {
+            let mut c = Command::new("cmd");
+            c.args(["/C", "more"]);
+            c
+        } else {
+            Command::new("cat")
+        };
+        let mut child = cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+        let stdin = child.stdin.take();
+        Process {
+            stdin: Mutex::new(stdin),
+            child: Mutex::new(child),
+            stopping: AtomicBool::new(false),
+            crashed: AtomicBool::new(false),
+        }
+    }
+
+    /// Quit, an update and Restart all stop the backend through end(): never a crash, so never the banner.
+    #[test]
+    fn a_backend_ended_on_purpose_is_no_crash() {
+        let process = Arc::new(waits_for_input());
+        let out = applog::lock(&process.child, "test").stdout.take().unwrap();
+        let reading = process.clone();
+        let reader = std::thread::spawn(move || {
+            read_until_end(out, &reading.child, &reading.stdin, &reading.stopping, |_| {})
+        });
+        end(&process);
+        assert!(!reader.join().unwrap(), "a stop on purpose read as a crash");
+        assert!(process.stopping.load(Ordering::SeqCst));
+        assert!(applog::lock(&process.stdin, "test").is_none());
+        assert!(applog::lock(&process.child, "test").try_wait().unwrap().is_some(), "still running");
+    }
+
+    /// The page reads these two names (app/src/components/app/backendGone.ts).
+    #[test]
+    fn the_page_hears_whether_it_crashed_and_where_the_log_is() {
+        let said = serde_json::to_value(ended(true)).unwrap();
+        assert_eq!(said["crashed"], serde_json::Value::Bool(true));
+        assert!(said["log"].as_str().is_some_and(|l| l.contains("hpc-hub-window-log-test")), "{said}");
+        assert_eq!(serde_json::to_value(ended(false)).unwrap()["crashed"], serde_json::Value::Bool(false));
+    }
+
+    /// Restart ends the old backend as asked before it starts the new one, and the old one's end is not told to the
+    /// page once the new one is in its place (the page, loaded again, would think the new one stopped).
+    #[test]
+    fn a_restart_ends_the_old_one_quietly_first() {
+        let src = include_str!("backend.rs").replace("\r\n", "\n");
+        let restart = &src[src.find("pub fn restart(").unwrap()..];
+        let restart = &restart[..restart.find("\n}\n").unwrap()];
+        let (end_at, spawn_at) = (restart.find("end(&backend.now())").unwrap(), restart.find("spawn(app)?").unwrap());
+        assert!(end_at < spawn_at && spawn_at < restart.find("= new;").unwrap());
+        assert!(restart.contains("applog::lock(&backend.restarting"));
+        assert!(src.contains("if current && let Err(e) = handle.emit(\"rpc-closed\", ended(crashed))"));
+        let lib = include_str!("lib.rs");
+        assert!(lib.contains("backend::backend_stopped,") && lib.contains("backend::backend_restart,"));
     }
 
     #[test]
     fn a_poisoned_input_lock_doesnt_break_every_later_call() {
         let src = include_str!("backend.rs");
         let send = &src[src.find("pub fn rpc_send(").unwrap()..];
-        assert!(send[..send.find("\n}\n").unwrap_or(send.len())].contains("applog::lock(&backend.stdin"));
+        assert!(send[..send.find("\n}\n").unwrap_or(send.len())].contains("applog::lock(&process.stdin"));
         assert!(!src.contains(&[".lock()", ".map_err("].concat()));
     }
 
