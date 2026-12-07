@@ -448,6 +448,8 @@ def test_3_disconnect_after_openconnect_died_ends_nothing_else_and_leaves_no_not
 def test_4_up_but_silent_with_no_sign_in_in_memory_logs_out_before_signing_in_again(world):
     """The VPN came from an earlier window (its note), so this one has no sign-in to start it again with. It ends
     with a proper logout, so the gateway frees that session before the new sign-in (2026-12-06)."""
+    if sys.platform == "win32" and not world.windows:  # Linux's and macOS's logout is SIGTERM, which real Windows
+        pytest.skip("can't send: there it ends the program with no logout (the [windows] case runs)")
     s, rec = connected(world)
     old = tunnel(world)
     old["dead"] = True  # the network moved under it: openconnect runs on, nothing gets through
