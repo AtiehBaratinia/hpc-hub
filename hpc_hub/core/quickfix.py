@@ -28,6 +28,7 @@ from pathlib import Path
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
+from . import applog
 from .text import t
 
 FEED = "https://github.com/bavanDA/hpc-hub/releases/download/beta/quick-fix.json"
@@ -75,7 +76,10 @@ def built_as() -> str:
         return ""
     try:
         return (Path(base) / BUILT_AS).read_text(encoding="utf-8").strip()
-    except OSError:
+    except FileNotFoundError:  # quiet: a build from before 0.2.7-beta.62 has none
+        return ""
+    except OSError as e:
+        applog.note(f"quick fix: {BUILT_AS} can't be read: {type(e).__name__}: {e}")
         return ""
 
 
@@ -84,7 +88,10 @@ def current(root: Path) -> dict | None:
     try:
         cur = json.loads((root / CURRENT).read_text(encoding="utf-8"))
         number = int(cur["number"])
-    except (OSError, ValueError, KeyError, TypeError):
+    except FileNotFoundError:  # quiet: no quick fix in use
+        return None
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        applog.note(f"quick fix: {root / CURRENT} can't be read, so no fix counts as in use: {type(e).__name__}: {e}")
         return None
     if cur.get("base") != app_version() or not (root / str(number)).is_dir():
         return None
@@ -101,7 +108,10 @@ def failed(root: Path) -> set[int]:
     """Fixes the app dropped because a start with them never got going (quickfix.rs): never offered again."""
     try:
         return {int(n) for n in (root / "failed").read_text().split() if n.isdigit()}
-    except OSError:
+    except FileNotFoundError:  # quiet: no fix has failed
+        return set()
+    except OSError as e:
+        applog.note(f"quick fix: the list of failed fixes can't be read: {type(e).__name__}: {e}")
         return set()
 
 
@@ -169,7 +179,8 @@ def offered(feed: dict, root: Path) -> dict | None:
     """The fix the feed offers, when it's for this version and newer than the one in use."""
     try:
         number = int(feed["number"])
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError) as e:
+        applog.note(f"quick fix: the feed names no fix number ({type(e).__name__}: {e}): none offered")
         return None
     if feed.get("base") != app_version() or not from_releases(feed.get("url")) or not feed.get("signature"):
         return None
@@ -279,7 +290,8 @@ def stage(version: str, fetch=_get) -> dict | None:
         return None
     try:
         number = int(feed["number"])
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError) as e:
+        applog.note(f"quick fix: the feed names no fix number ({type(e).__name__}: {e}): none staged")
         return None
     if number in failed(root):
         return None

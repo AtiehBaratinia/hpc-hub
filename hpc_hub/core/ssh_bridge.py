@@ -35,11 +35,11 @@ def _pump_stdin(sock: socket.socket) -> None:
     try:
         while chunk := os.read(0, CHUNK):
             sock.sendall(frame(b"i", chunk))
-    except OSError:
+    except OSError:  # quiet: our input or the backend went away; the end below still goes if it can
         pass
     try:
         sock.sendall(frame(b"c"))
-    except OSError:
+    except OSError:  # quiet: the backend went away, and the main loop says so
         pass
 
 
@@ -51,8 +51,8 @@ def main(args: list[str]) -> int:
     port, op, rest = int(args[0]), args[1], args[2:]
     try:
         sock = socket.create_connection(("127.0.0.1", port), timeout=10)
-    except OSError:
-        err.write(b"Not connected to the cluster\n")
+    except OSError as e:  # said to the program that ran us (this file runs alone: no HPC Hub log here)
+        err.write(f"Not connected to the cluster ({type(e).__name__}: {e})\n".encode())
         return 255
     with sock:
         sock.settimeout(None)
@@ -73,7 +73,7 @@ def main(args: list[str]) -> int:
                     err.flush()
                 elif kind == b"x":
                     return int(data or b"255")
-        except OSError:  # our reader went away (a closed pipe) or the backend did
+        except OSError:  # quiet: our reader went away (a closed pipe) or the backend did; 255 says so
             return 255
     err.write(b"connection to the cluster broke\n")
     return 255

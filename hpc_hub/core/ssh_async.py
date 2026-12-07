@@ -15,6 +15,7 @@ import os
 import secrets
 import subprocess
 import threading
+import traceback
 import uuid
 import weakref
 from collections.abc import Awaitable, Callable
@@ -23,7 +24,7 @@ from pathlib import Path
 
 import asyncssh
 
-from . import ssh_bridge, tunnels
+from . import applog, ssh_bridge, tunnels
 from .config import ClusterConfig
 from .fastshell import SLOTS, START, FastShellError, stop_line, wrap
 from .ssh import CHANNEL, SshError, SshMaster
@@ -47,13 +48,50 @@ _loop: asyncio.AbstractEventLoop | None = None
 _loop_lock = threading.Lock()
 
 
+def _why(e: BaseException) -> str:
+    """An error in a few words: its kind, and its message when it has one (a timeout often has none)."""
+    return f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
+
+
+def _said(what: str, error: BaseException | None) -> str:
+    """what, with the error and where it came from: one entry in HPC Hub's log."""
+    if error is None:
+        return what
+    trace = "".join(traceback.format_exception(type(error), error, error.__traceback__)).rstrip()
+    return f"{what}: {_why(error)}\n{trace}"
+
+
+def _on_loop_error(_loop: asyncio.AbstractEventLoop, context: dict) -> None:
+    """What the loop couldn't hand to anyone (a task's error no one awaited, a callback that raised) goes to HPC
+    Hub's log. 2026-12-06: asyncio's own report went to a logger nothing set up, so it could be lost."""
+    applog.note(_said(f"ssh: on the SSH loop: {context.get('message') or 'an error'}", context.get("exception")))
+
+
+def _run_loop(lp: asyncio.AbstractEventLoop) -> None:
+    try:
+        lp.run_forever()
+    except BaseException as e:  # the loop itself stopped: every login on it is gone, and that must be said
+        applog.note(_said("ssh: the SSH loop stopped", e))
+        raise
+
+
 def loop() -> asyncio.AbstractEventLoop:
     global _loop
     with _loop_lock:
         if _loop is None:
             _loop = asyncio.new_event_loop()
-            threading.Thread(target=_loop.run_forever, daemon=True, name="asyncssh").start()
+            _loop.set_exception_handler(_on_loop_error)
+            threading.Thread(target=_run_loop, args=(_loop,), daemon=True, name="asyncssh").start()
     return _loop
+
+
+def _logged(task: asyncio.Task, what: str) -> asyncio.Task:
+    """task, whose failure (not a cancel) goes to HPC Hub's log as soon as it ends, not when it is garbage."""
+    def done(t: asyncio.Task) -> None:
+        if not t.cancelled() and t.exception() is not None:
+            applog.note(_said(f"ssh: {what} failed", t.exception()))
+    task.add_done_callback(done)
+    return task
 
 
 async def _wait(awaitable: Awaitable):
@@ -71,12 +109,14 @@ def call(awaitable: Awaitable, timeout: float | None = None):
 
 
 def soon(fn: Callable, *args) -> None:
-    """Call fn on the loop, ignoring errors (the channel may be gone already)."""
+    """Call fn on the loop. A channel that is gone already is no news; any other error goes to HPC Hub's log."""
     def run():
         try:
             fn(*args)
-        except Exception:  # noqa: BLE001
+        except (OSError, asyncssh.Error):  # quiet: the channel is gone already (keys typed into an ended terminal)
             pass
+        except Exception as e:  # noqa: BLE001 - last resort on the loop: say it, and keep the loop going
+            applog.note(_said(f"ssh: {getattr(fn, '__qualname__', fn)} on the SSH loop failed", e))
     loop().call_soon_threadsafe(run)
 
 
@@ -156,10 +196,10 @@ class _Shell:
         try:
             shell.proc.stdin.write(START.encode())
             await asyncio.wait_for(shell._line_with(ready.encode()), timeout)
-        except (FastShellError, OSError, asyncssh.Error, TimeoutError):
+        except (FastShellError, OSError, asyncssh.Error, TimeoutError) as e:
             shell.close()
-            raise FastShellError("fast shell did not start")
-        shell.reader = asyncio.create_task(shell._read_results())
+            raise FastShellError(f"fast shell did not start ({_why(e)})") from e
+        shell.reader = _logged(asyncio.create_task(shell._read_results()), "a kept shell's reader")
         return shell
 
     def close(self, error: str = "shell closed") -> None:
@@ -193,6 +233,9 @@ class _Shell:
                         "", rc, out.decode(errors="replace"), err.decode(errors="replace")))
         except (OSError, ValueError, IndexError, FastShellError, asyncio.IncompleteReadError, asyncssh.Error) as e:
             error = str(e) or error
+        except Exception as e:  # noqa: BLE001 - unforeseen: say it, and free the commands waiting (they would hang)
+            applog.note(_said("ssh: a kept shell's reader broke", e))
+            error = _why(e)
         self.close(error)
 
     async def run(self, command: str, timeout: float) -> subprocess.CompletedProcess:
@@ -221,7 +264,7 @@ class _Shell:
             self.waiting.pop(token.encode(), None)
             try:
                 self.proc.stdin.write(stop_line(token).encode())
-            except (OSError, asyncssh.Error):
+            except (OSError, asyncssh.Error):  # quiet: the shell is gone, and the command with it
                 pass
             raise
 
@@ -236,8 +279,10 @@ class _SyncShell:
             raise FastShellError("not connected")
         try:
             self.shell = call(_Shell.open(conn, timeout, launcher, slots), timeout + 10)
-        except (FastShellError, OSError, asyncssh.Error, TimeoutError):
-            raise FastShellError("fast shell did not start")
+        except FastShellError:
+            raise
+        except (OSError, asyncssh.Error, TimeoutError) as e:
+            raise FastShellError(f"fast shell did not start ({_why(e)})") from e
 
     @property
     def alive(self) -> bool:
@@ -438,7 +483,10 @@ class AsyncSshMaster(SshMaster):
         except TimeoutError:
             raise subprocess.TimeoutExpired(command, timeout)
         except (OSError, asyncssh.Error) as e:
-            return subprocess.CompletedProcess(command, 255, "", f"connection to the cluster broke: {e}")
+            broke = subprocess.CompletedProcess(command, 255, "", f"connection to the cluster broke: {_why(e)}")
+            self._said_plain(broke)
+            return broke
+        self._plain_said = ""
         return subprocess.CompletedProcess(command, rc, out.decode(errors="replace"), err.decode(errors="replace"))
 
     @staticmethod
@@ -481,18 +529,24 @@ class AsyncSshMaster(SshMaster):
                 while data := await proc.stdout.read(65536):
                     on_data(data)
                 await proc.wait_closed()
-            except (OSError, asyncssh.Error):  # the channel broke: on_exit's 255 tells the terminal
+            except (OSError, asyncssh.Error):  # quiet: the channel broke; on_exit's 255 tells the terminal
                 pass
+            except Exception as e:  # noqa: BLE001 - passing the output on failed: say it, and still end the terminal
+                applog.note(_said("ssh: a terminal's output couldn't be passed on", e))
+                proc.close()
             on_exit(255 if proc.exit_status is None else proc.exit_status)
 
         channel = Channel(proc)
-        channel.task = asyncio.get_running_loop().create_task(pump())
+        channel.task = _logged(asyncio.get_running_loop().create_task(pump()), "a terminal's output")
         return channel
 
     async def _serve_bridge(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
             header = json.loads(await asyncio.wait_for(reader.readline(), 10))
+            if not isinstance(header, dict):
+                raise ValueError("the request isn't a JSON object")
             if not hmac.compare_digest(str(header.get("token", "")), TOKEN):
+                self.log("ssh: a local program without HPC Hub's token asked to use the connection: refused")
                 return
             op, args, conn = header.get("op"), [str(a) for a in header.get("args") or []], self._conn
             if conn is None:
@@ -507,7 +561,7 @@ class AsyncSshMaster(SshMaster):
                 rc = 2
             writer.write(ssh_bridge.frame(b"x", str(rc).encode()))
             await writer.drain()
-        except (ConnectionError, asyncio.IncompleteReadError):  # the local program went away (it was stopped)
+        except (ConnectionError, asyncio.IncompleteReadError):  # quiet: the local program went away (it was stopped)
             pass
         except (OSError, ValueError, TimeoutError, asyncssh.Error) as e:
             self.log(f"ssh: a command through the connection broke: {type(e).__name__}: {e}")
@@ -533,9 +587,9 @@ class AsyncSshMaster(SshMaster):
                             await proc.stdin.drain()
                         elif kind == b"c":
                             proc.stdin.write_eof()
-                    except (OSError, asyncssh.Error):
-                        pass  # the command stopped reading
-            except (OSError, asyncio.IncompleteReadError):
+                    except (OSError, asyncssh.Error):  # quiet: the command stopped reading its input
+                        pass
+            except (OSError, asyncio.IncompleteReadError):  # quiet: the local program ended, so its command does
                 proc.close()
 
         async def pump(stream, kind: bytes):
@@ -543,11 +597,11 @@ class AsyncSshMaster(SshMaster):
                 writer.write(ssh_bridge.frame(kind, data))
                 await writer.drain()
 
-        feeder = asyncio.get_running_loop().create_task(feed())
+        feeder = _logged(asyncio.get_running_loop().create_task(feed()), "a bridged command's input")
         try:
             await asyncio.gather(pump(proc.stdout, b"o"), pump(proc.stderr, b"e"))
             await proc.wait_closed()
-        except (OSError, asyncssh.Error):
+        except (OSError, asyncssh.Error):  # quiet: the local program or the connection went; rc 255 says so
             proc.close()
         finally:
             feeder.cancel()

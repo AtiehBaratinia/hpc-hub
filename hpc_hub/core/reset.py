@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from . import credentials
+from . import applog, credentials
 from .config import CONFIG_DIR
 from .paths import WINDOW_ID as IDENTIFIER
 from .paths import WINDOWS, log_dir, resources_dir, web_dir
@@ -59,7 +59,7 @@ def _ours(path: Path) -> bool:
     home = Path.home().resolve()
     try:
         real = path.resolve()
-    except OSError:
+    except OSError:  # quiet: a path that can't be resolved is never removed, and the caller refuses it aloud
         return False
     return path.name in OURS and real != home and home in real.parents
 
@@ -72,8 +72,8 @@ def forget_logins(cluster_ids: list[str]) -> int:
         try:
             credentials.clear(*key)
             done += 1
-        except Exception:  # noqa: BLE001  one the keyring can't remove doesn't stop the rest
-            pass
+        except Exception as e:  # noqa: BLE001  one the keyring can't remove doesn't stop the rest, but is said
+            applog.note(f"reset: the keyring couldn't remove the login {'/'.join(key)}: {type(e).__name__}: {e}")
     return done
 
 
@@ -132,7 +132,8 @@ def remove_vpn_helper(log) -> None:
             line = shlex.join([str(program), "uninstall"])
             script = f'do shell script "{vpn_helper._applescript(line)}" with administrator privileges'
             code = subprocess.run(["osascript", "-e", script], capture_output=True, timeout=300).returncode
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError) as e:  # not a refusal: say what it was (2026-12-06)
+        log(f"Removing the VPN helper failed: {type(e).__name__}: {e}")
         code = 1
     log("VPN helper removed" if code == 0 else "The VPN helper was left in place (permission was not given)")
 
@@ -181,7 +182,7 @@ def parent_of(pid: int) -> int | None:
             return int(out.stdout.strip()) or None
         stat = Path(f"/proc/{pid}/stat").read_text()
         return int(stat[stat.rindex(")") + 2:].split()[1]) or None
-    except (OSError, ValueError, subprocess.SubprocessError, AttributeError):
+    except (OSError, ValueError, subprocess.SubprocessError, AttributeError):  # quiet: None is "can't tell", as asked
         return None
 
 

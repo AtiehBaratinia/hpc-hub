@@ -78,8 +78,9 @@ def private_window_data() -> None:
         try:
             folder.mkdir(mode=0o700, parents=True, exist_ok=True)
             os.chmod(folder, 0o700)
-        except OSError:
-            pass
+        except OSError as e:  # the window still opens, but its sign-in cookies may be readable by others: say so
+            from . import applog  # here: applog imports this module
+            applog.note(f"couldn't make {folder} private: {type(e).__name__}: {e}")
 
 
 def web_dir() -> Path:

@@ -48,7 +48,7 @@ class WebSocket:
             if frame is None:
                 try:
                     self._read()
-                except TimeoutError:
+                except TimeoutError:  # quiet: None is "nothing came in time", as recv promises
                     return None
                 continue
             fin, op, data = frame
@@ -65,7 +65,7 @@ class WebSocket:
     def close(self) -> None:
         try:
             self._frame(CLOSE, b"")
-        except OSError:
+        except OSError:  # quiet: the other end is gone already, and the socket is closed next
             pass
         self.sock.close()
 

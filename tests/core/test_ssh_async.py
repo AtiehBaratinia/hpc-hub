@@ -1,5 +1,6 @@
 """The asyncssh login (Windows' SSH) against an SSH server in this process (tests/fake_sshd.py)."""
 
+import asyncio
 import socket
 import subprocess
 import threading
@@ -326,3 +327,87 @@ def test_lost_connection(master, sshd):
         time.sleep(0.05)
     assert not master.alive()
     assert master.run("true").returncode == 255
+
+
+# -- nothing on the SSH loop fails unseen (2026-12-06, owner: "silent is bad") --------------------------------------
+
+def _noted(monkeypatch) -> list[str]:
+    from hpc_hub.core import applog
+    lines: list[str] = []
+    monkeypatch.setattr(applog, "note", lines.append)
+    return lines
+
+
+def _until(found, seconds: float = 10) -> None:
+    deadline = time.monotonic() + seconds
+    while not found() and time.monotonic() < deadline:
+        time.sleep(0.02)
+
+
+def test_a_terminal_whose_output_cant_be_passed_on_still_ends(master, monkeypatch):
+    """2026-12-06: on_data raising (the window's side gone) ended the output pump with the error lost, and the
+    terminal was never told it had ended. Now the error is logged and on_exit still comes."""
+    lines = _noted(monkeypatch)
+    ended, codes = threading.Event(), []
+
+    def broken(_data: bytes) -> None:
+        raise RuntimeError("the window went away")
+
+    master.open_channel("tmux attach -t x", 100, 30, broken, lambda code: (codes.append(code), ended.set()))
+    assert ended.wait(10), "the terminal was never told it ended"
+    assert codes and any("a terminal's output couldn't be passed on: RuntimeError: the window went away" in line
+                         for line in lines)
+
+
+def test_an_error_on_the_loop_is_logged(monkeypatch):
+    lines = _noted(monkeypatch)
+
+    def raises():
+        raise RuntimeError("a callback broke")
+
+    ssh_async.loop().call_soon_threadsafe(raises)
+    _until(lambda: any("a callback broke" in line for line in lines))
+    assert any(line.startswith("ssh: on the SSH loop") and "RuntimeError: a callback broke" in line for line in lines)
+
+
+def test_soon_says_what_failed_but_not_a_channel_already_gone(monkeypatch):
+    lines = _noted(monkeypatch)
+
+    def gone():
+        raise BrokenPipeError("channel closed")
+
+    def broken():
+        raise KeyError("size")
+
+    ssh_async.soon(gone)
+    ssh_async.soon(broken)
+    _until(lambda: lines)
+    time.sleep(0.1)
+    assert len(lines) == 1 and "KeyError: 'size'" in lines[0] and "broken" in lines[0]
+
+
+def test_a_kept_shells_reader_that_breaks_frees_the_commands_waiting(monkeypatch):
+    """An error the reader didn't foresee ended it with the commands still waiting: each hung to its timeout, and the
+    shell still looked open. Now it is logged, and they get FastShellError at once."""
+    lines = _noted(monkeypatch)
+
+    class Out:
+        async def readline(self):
+            raise RuntimeError("unforeseen")
+
+    class Proc:
+        stdout, exit_status = Out(), None
+
+        def close(self):
+            pass
+
+    async def go():
+        shell = ssh_async._Shell(Proc())
+        waiting = asyncio.get_running_loop().create_future()
+        shell.waiting[b"HPCHUB_x"] = waiting
+        await shell._read_results()
+        return shell, waiting
+
+    shell, waiting = ssh_async.call(go(), 10)
+    assert shell.closed and isinstance(waiting.exception(), ssh_async.FastShellError)
+    assert any("a kept shell's reader broke: RuntimeError: unforeseen" in line for line in lines)
