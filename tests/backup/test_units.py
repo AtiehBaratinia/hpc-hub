@@ -224,6 +224,21 @@ def test_progress_and_result():
     assert copy.parse_result("junk").copied_files == 0
 
 
+def test_a_result_that_isnt_an_object_is_logged_not_a_crash(monkeypatch):
+    """2026-12-06: result.json holding null or a list raised AttributeError, so the copy's page failed."""
+    from hpc_hub.core import applog
+    lines: list[str] = []
+    monkeypatch.setattr(applog, "note", lines.append)
+    assert copy.parse_result("null").copied_files == 0
+    assert copy.parse_result("[1, 2]").copied_files == 0
+    assert copy.parse_result("").copied_files == 0  # not written yet: no news
+    assert lines == ["backup: the copy's result.json isn't an object but NoneType",
+                     "backup: the copy's result.json isn't an object but list"]
+    lines.clear()
+    assert agent.validate("not json", ["a"])["folders"] == []
+    assert len(lines) == 1 and lines[0].startswith("backup: the agent's answer isn't JSON")
+
+
 def test_scan_ids_and_fetches_are_checked():
     with pytest.raises(ValueError):
         scan.check_id("../x")

@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .. import clusters
 from ..compute import limits, slurm_args
+from ..core import applog
 from ..core.config import ComputeProfile
 from ..core.text import t, tn
 from .model import Purge
@@ -159,11 +160,12 @@ def parse_list(text: str) -> list[dict]:
             continue
         try:
             meta = json.loads(parts[0])
-        except ValueError:
+        except ValueError as e:  # this scan is left out of the list: say so
+            applog.note(f"backup: a scan's details can't be read, so it isn't listed: {e}")
             continue
         try:
             progress = json.loads(parts[2]) if parts[2].strip() else {}
-        except ValueError:
+        except ValueError:  # quiet: caught mid-write; the next look reads it whole
             progress = {}
         state = parts[1].strip() or "starting"
         out.append({**meta, "state": state if state in STATES else "failed", "progress": progress,

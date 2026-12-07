@@ -7,6 +7,7 @@ import subprocess
 import weakref
 from dataclasses import dataclass
 
+from ..core import applog
 from ..core.ssh import SshMaster
 from ..core.text import t
 
@@ -52,7 +53,8 @@ def parse_listing(text: str) -> list[Entry]:
         kind, size, mtime, name = parts
         try:
             out.append(Entry(name, kind, int(size), float(mtime)))
-        except ValueError:
+        except ValueError as e:  # left out of the listing: say which, so a missing file can be explained
+            applog.note(f"files: a listing line can't be read, so {name!r} isn't shown: {e}")
             continue
     return sorted(out, key=lambda e: (not e.is_dir, e.name.lower()))
 
@@ -80,13 +82,13 @@ def home(ssh: SshMaster) -> str:
     first listing, an editor tab checked every 10 s) would otherwise cost a trip to the cluster every time."""
     try:
         return _homes[ssh]
-    except (KeyError, TypeError):  # TypeError: an object that can't be a weak key is asked each time
+    except (KeyError, TypeError):  # quiet: not asked yet (TypeError: a stand-in that can't be a weak key)
         pass
     found = _run(ssh, 'printf %s "$HOME"').strip()
     if found:  # nothing printed: asked again next time
         try:
             _homes[ssh] = found
-        except TypeError:
+        except TypeError:  # quiet: a stand-in that can't be a weak key; asked again next time
             pass
     return found or "/"
 

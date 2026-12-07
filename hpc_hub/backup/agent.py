@@ -5,6 +5,7 @@ import json
 import re
 
 from ..agents import ask_all, catalog
+from ..core import applog
 from ..core.config import AgentSettings
 from .model import CLASSES
 
@@ -61,9 +62,11 @@ def validate(raw: str, folders: list[str]) -> dict:
     """The agent's answer reduced to what's allowed: known folders, known classes, simple name patterns."""
     try:
         data = json.loads(raw)
-    except ValueError:
+    except ValueError as e:  # the plan then has no suggestions from the agent: say why
+        applog.note(f"backup: the agent's answer isn't JSON, so it is left out: {e}")
         return {"folders": [], "patterns": [], "summary": ""}
     if not isinstance(data, dict):
+        applog.note(f"backup: the agent's answer isn't a JSON object but {type(data).__name__}, so it is left out")
         return {"folders": [], "patterns": [], "summary": ""}
     known = set(folders)
     out_folders, out_patterns = [], []

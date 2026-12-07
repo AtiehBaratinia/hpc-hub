@@ -29,8 +29,8 @@ def when(atime, mtime, ctime, btime, basis):
 def number(text):
     try:
         return float(text)
-    except ValueError:
-        return 0.0  # find prints "-" or "?" for an unknown birth time
+    except ValueError:  # quiet: find prints "-" or "?" for an unknown birth time
+        return 0.0
 
 
 def records(stream):
@@ -155,7 +155,7 @@ def summarize(stream, args, out):
     try:
         with open(os.path.join(out, "find.rc")) as fh:
             rc = fh.read().strip()
-    except OSError:
+    except OSError:  # quiet: no find.rc, so how find ended is unknown: the scan is not called partial
         pass
     summary = dict(totals, id=args["id"], scratch=args["scratch"], started=int(now), horizon_days=horizon,
                    purge={"days": days, "basis": basis}, partial=rc == "124",
@@ -194,7 +194,7 @@ def parse_args(argv):
                 p = os.path.realpath(line.strip())
                 if line.strip() and (p == root or p.startswith(root + os.sep)):
                     args["busy"].append(os.path.relpath(p, root))
-    except OSError:
+    except OSError:  # quiet: no list of running jobs' folders: none counts as busy
         pass
     return args
 

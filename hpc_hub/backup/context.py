@@ -21,7 +21,7 @@ def head(path, limit):
     """The start of a file, read without touching its access time; None when that isn't allowed."""
     try:
         fd = os.open(path, os.O_RDONLY | NOATIME)
-    except OSError:
+    except OSError:  # quiet: a file we may not read is left out of the agent's view
         return None
     try:
         return os.read(fd, limit).decode("utf-8", "replace")
@@ -36,7 +36,7 @@ def tree(root, limit):
         rel = queue.pop(0)
         try:
             entries = sorted(os.scandir(os.path.join(root, rel)), key=lambda e: e.name)
-        except OSError:
+        except OSError:  # quiet: a folder we may not list is left out of the tree
             continue
         for e in entries:
             if len(out) >= limit:
@@ -56,7 +56,7 @@ def git_facts(repo):
         try:
             return subprocess.run(["git", "--no-optional-locks", "-C", repo, *args], stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, universal_newlines=True, timeout=30).stdout.strip()
-        except (OSError, subprocess.SubprocessError):
+        except (OSError, subprocess.SubprocessError):  # quiet: no git, or a slow one: its facts stay empty
             return ""
     status = run("status", "-b", "--porcelain")
     return {"remote": run("remote", "get-url", "origin"), "status": status[:2000],

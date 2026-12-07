@@ -350,6 +350,8 @@ class SshMaster:
                 except FastShellError as e:
                     if e.sent:
                         return subprocess.CompletedProcess(command, 255, "", f"connection to the node broke: {e}")
+                    self.log(f"ssh: the shell on job {job}'s node broke before the command was sent ({e}): "
+                             "using srun")
         return self.run(f"srun --jobid={job} --overlap bash -c {shlex.quote(command)}", timeout, fast=True)
 
     def run_on_host(self, node: str, command: str, timeout: float = 15) -> subprocess.CompletedProcess | None:

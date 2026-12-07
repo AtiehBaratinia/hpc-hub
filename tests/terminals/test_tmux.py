@@ -362,10 +362,11 @@ def test_once_on_host_never_runs_a_command_twice():
             raise ssh_mod.FastShellError("shell closed", sent=self.sent)
 
     m = ssh_mod.SshMaster.__new__(ssh_mod.SshMaster)
-    m.slurm_path = ""
+    m.slurm_path, m.log = "", (lines := []).append
     for sent, want in ((True, 255), (False, None)):
         m._shell_on = lambda node, s=sent: Broke(s)
         got = m.once_on_host("n0042", "tmux send-keys -t s: Enter")
         assert (got.returncode if got else None) == want
     m._shell_on = lambda node: None
     assert m.once_on_host("n0042", "x") is None
+    assert lines == ["ssh: the shell on n0042 broke before the command was sent (shell closed): running it another way"]
