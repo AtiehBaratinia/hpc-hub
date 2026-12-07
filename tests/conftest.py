@@ -18,6 +18,10 @@ from pathlib import Path
 _HOME = Path(tempfile.mkdtemp(prefix="hpchub-tests-"))
 for _name in ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "APPDATA", "LOCALAPPDATA"):
     os.environ[_name] = str(_HOME / _name.lower())
+# The runtime folder too (the VPN's note, SSH sockets, the app's lock): a test that ended the phone's tunnels
+# deleted the real vpn-wulver.json, so the running HPC Hub lost its VPN: it couldn't pick it up or stop it, and
+# signed in to a second one (2026-12-06). A short name: Unix sockets go in it.
+os.environ["XDG_RUNTIME_DIR"] = str(_HOME / "run")
 
 # Run from inside tmux (a terminal or an agent of HPC Hub's own), tmux follows $TMUX to that server and never looks
 # at TMUX_TMPDIR: the tmux tests' sessions, and their "tmux kill-server", went to the person's real one (2026-12-06:

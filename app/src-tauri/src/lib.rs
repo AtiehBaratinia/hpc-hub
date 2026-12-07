@@ -3,6 +3,7 @@
 
 mod links;
 mod app_menu;
+mod applog;
 mod hostenv;
 mod backend;
 pub mod fonts;
@@ -51,7 +52,12 @@ fn start_after_exit(image: &std::ffi::OsStr) -> std::io::Result<()> {
     use std::process::{Command, Stdio};
     let mut cmd = Command::new("/bin/sh");
     cmd.args(["-c", AFTER_EXIT, "sh"]).arg(std::process::id().to_string()).arg(image);
-    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0);
+    // its output to window.log, not nowhere: the copy started here had none, so when it closed by itself nothing
+    // said why (2026-12-06). exec keeps these, so the new window and its backend write there
+    let out = applog::open().map(Stdio::from).unwrap_or_else(Stdio::null);
+    let err = applog::open().map(Stdio::from).unwrap_or_else(Stdio::null);
+    applog::note("HPC Hub restarts for an update");
+    cmd.stdin(Stdio::null()).stdout(out).stderr(err).process_group(0);
     let vars: Vec<(String, String)> =
         std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
     for (key, value) in hostenv::changes(&vars).unwrap_or_default() {
@@ -147,6 +153,7 @@ pub fn run() {
         .manage(pty::Ptys::default())
         .manage(fix)
         .setup(|app| {
+            applog::catch_panics(); // a panic of the window's goes in window.log, as well as wherever it went
             if let Some(fix) = app.state::<Option<quickfix::QuickFix>>().inner() {
                 fix.begin(); // this copy runs: a second one has handed over and quit before setup
             }
@@ -212,5 +219,17 @@ mod tests {
         waiter.wait().unwrap();
         assert!(mark.exists() && begun.elapsed() >= Duration::from_millis(900));
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// 2026-12-06: the copy started after an update had its output thrown away, so when it closed by itself nothing
+    /// said why. It writes to window.log now, and a panic goes there too.
+    #[test]
+    fn after_an_update_the_new_copy_keeps_a_log() {
+        let src = include_str!("lib.rs");
+        let start = &src[src.find("fn start_after_exit").unwrap()..];
+        let start = &start[..start.find("cmd.spawn()").unwrap()];
+        assert!(start.contains(".stdout(out).stderr(err)") && start.contains("applog::open()"));
+        assert!(!start.contains(".stdout(Stdio::null()).stderr(Stdio::null())"));
+        assert!(src.contains("applog::catch_panics();"));
     }
 }

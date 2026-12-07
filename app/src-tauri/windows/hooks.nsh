@@ -9,8 +9,9 @@
 ; it can't change the command. Win32_Process gives every process's path to a 32-bit installer too.
 ; HPC Hub's own VPN (hpc-hub-vpn-tunnel.exe, beside its openconnect.exe) stays up when HPC Hub closes, so an update
 ; met it running: "Error opening file for writing: ...\vpn\hpc-hub-vpn-tunnel.exe", and the half-done update left
-; the old backend under the new window (2026-12-03: "No method workspace.read"). It ends without signing out, so the
-; next Connect takes up the same VPN sign-in.
+; the old backend under the new window (2026-12-03: "No method workspace.read"). Since 2026-12-06 the VPN runs from a
+; copy in %LOCALAPPDATA%\HPC Hub\vpn (hpc_hub/connect/vpn_local.py lasting), so an update leaves it up; an older
+; version's VPN still running from here is stopped as before.
 ; A list of names kept missing one (the same tester's next updates still left the old backend), so every program whose
 ; file is in $INSTDIR is stopped, whatever its name, and stopped again until none is left (up to 20 s: one that was
 ; just ending, or started again meanwhile). What ran there and what still runs goes to %TEMP%\hpc-hub-update.log,
