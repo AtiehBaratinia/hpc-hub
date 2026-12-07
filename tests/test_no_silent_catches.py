@@ -77,7 +77,6 @@ def offenders() -> list[str]:
     return out
 
 
-@pytest.mark.xfail(strict=False, reason="enabled once the hardening branches merge")
 def test_no_except_swallows_an_error_without_a_word():
     found = offenders()
     per_folder = Counter(f.split("/")[1] if f.count("/") > 1 else "hpc_hub" for f in found)

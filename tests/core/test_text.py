@@ -107,3 +107,21 @@ def test_every_key_the_backend_uses_is_in_the_words_file():
 def test_the_words_file_ships_with_the_backend():
     assert text.FILE == ROOT / "hpc_hub" / "locales" / "en.json"
     assert "locales" in (ROOT / "packaging" / "backend.spec").read_text()  # the built backend (PyInstaller)
+
+
+def test_an_answer_that_holds_itself_does_not_go_round_for_ever():
+    """2026-12-06: wire() looked for a Text in a structure that holds itself for ever, growing, on every answer;
+    now it comes back, and json says what is wrong with it."""
+    import threading
+
+    from hpc_hub.core import text
+
+    loop: list = [1]
+    loop.append(loop)
+    with_text: dict = {"a": text.Text("backend.connect.signInTooSlow", {})}
+    with_text["self"] = with_text
+    got: list = []
+    worker = threading.Thread(target=lambda: got.extend([text._has(loop), text._has(with_text)]), daemon=True)
+    worker.start()
+    worker.join(5)
+    assert got == [False, True]

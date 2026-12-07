@@ -92,10 +92,16 @@ def message(error: BaseException) -> str:
 
 
 def _has(o) -> bool:
-    todo = [o]
+    # seen: a structure that holds itself went round for ever, growing, on every answer sent (2026-12-06). json
+    # then refuses it with "Circular reference detected", which goes to the window as the error
+    todo, seen = [o], set()
     while todo:
         x = todo.pop()
         kind = type(x)
+        if kind in (dict, list, tuple):
+            if id(x) in seen:
+                continue
+            seen.add(id(x))
         if kind is dict:
             todo.extend(x.values())
         elif kind is list or kind is tuple:

@@ -5,6 +5,7 @@ import threading
 import time
 from dataclasses import asdict, dataclass, field
 
+from ....core import applog
 from ....core.config import LATEX_ENGINES
 from ....core.text import t
 from ....latex import build as latexmk
@@ -99,8 +100,8 @@ def _watch(b: Build) -> None:
     if ok:
         try:
             saved.auto(h.connected(b.cluster).ssh, b.main, "Compiled")
-        except Exception:  # noqa: BLE001 (not connected any more: no version, no error)
-            pass
+        except Exception as e:  # noqa: BLE001 - not connected any more: no version, no error on screen
+            applog.note(f"latex: the compiled version of {b.main} couldn't be saved: {e}")
     log = "".join(b.log)
     h.emit("latex-build", {"id": b.id, "cluster": b.cluster, "main": b.main, "ok": ok, "code": code,
                            "stopped": b.stopped, "seconds": round(time.monotonic() - b.started, 1),
