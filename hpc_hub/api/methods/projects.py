@@ -4,9 +4,11 @@
 import json
 import posixpath
 import re
+import subprocess
 import threading
 import time
 
+from ...connect.session import say
 from ...core import applog, config
 from ...core.text import t
 from ...files import remote_fs
@@ -74,15 +76,23 @@ def _sync_quietly(cluster: str) -> None:
             s._log(f"Projects not shared: {e}")
 
 
-def _read_shared(ssh, path: str) -> dict:
-    res = ssh.run(f"cat {remote_fs.q(path)} 2>/dev/null || test ! -e {remote_fs.q(path)}", timeout=30)
+def _read_shared(s, path: str) -> dict:
+    """The shared list's contents. One that can't be read is kept as a copy first, as sync writes over it: no copy,
+    no sync (RuntimeError). 2026-12-07: a half-written list was read as empty and the next sync lost it for good."""
+    res = s.ssh.run(f"cat {remote_fs.q(path)} 2>/dev/null || test ! -e {remote_fs.q(path)}", timeout=30)
     if res.returncode != 0:
         raise RuntimeError(res.stderr.strip() or "could not read the shared list")
     try:
         data = json.loads(res.stdout) if res.stdout.strip() else {}
-    except ValueError as e:  # taken as empty, and written again from this computer's list: say so
-        applog.note(f"projects: the shared list {path} couldn't be read, so it starts from this computer's: {e}")
-        data = {}
+    except ValueError as e:
+        applog.note(f"projects: the shared list {path} on {s.cfg.id} couldn't be read: {e}")
+        try:
+            kept = remote_fs.keep_bad_copy(s.ssh, path)
+        except (remote_fs.FsError, OSError, subprocess.SubprocessError) as why:
+            raise RuntimeError(t("backend.projects.sharedListNoCopy", cluster=s.cfg.name, path=path,
+                                 error=str(why))) from why
+        say(s, t("backend.projects.sharedListKept", cluster=s.cfg.name, path=kept))
+        data = {}  # starts again from this computer's list
     return data if isinstance(data, dict) else {}
 
 
@@ -93,7 +103,7 @@ def sync(cluster: str) -> bool:
         return False
     home = _home(cluster)
     path = f"{home}/{shared.FILE}"
-    theirs = _read_shared(s.ssh, path)
+    theirs = _read_shared(s, path)
     prefix = f"{cluster}:"
     with _lock:
         items = _load()

@@ -222,3 +222,34 @@ def test_zip_many_never_takes_a_name_as_an_option(tmp_path):
     subprocess.run([shutil.which("bash"), "-c", cmd], check=True, capture_output=True)
     assert not (tmp_path / "hacked").exists()
     assert (tmp_path / "both.zip").exists() or (tmp_path / "both.tar.gz").exists()
+
+
+# a list file that can't be read is kept next to itself before HPC Hub writes over it (2026-12-07: a half-written
+# list was read as empty and the next save lost it for good)
+
+def test_keep_bad_copy_never_writes_over_an_older_copy(tmp_path):
+    sh = LocalShell()
+    f = tmp_path / "my lists" / "projects.json"
+    f.parent.mkdir()
+    f.write_text('{"projects": [')
+    assert remote_fs.keep_bad_copy(sh, str(f)) == f"{f}.bad"
+    f.write_text('{"proj')
+    assert remote_fs.keep_bad_copy(sh, str(f)) == f"{f}.bad2"
+    assert (tmp_path / "my lists" / "projects.json.bad").read_text() == '{"projects": ['
+    assert (tmp_path / "my lists" / "projects.json.bad2").read_text() == '{"proj'
+    assert f.read_text() == '{"proj'  # the file itself is left as it is
+
+
+def test_keep_bad_copy_copies_a_file_that_stays_unreadable_once(tmp_path):
+    sh = LocalShell()
+    f = tmp_path / "choices.json"
+    f.write_text("[{")
+    for _ in range(3):
+        assert remote_fs.keep_bad_copy(sh, str(f)) == f"{f}.bad"
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["choices.json", "choices.json.bad"]
+
+
+def test_keep_bad_copy_says_when_it_cant(tmp_path):
+    with pytest.raises(remote_fs.FsError):
+        remote_fs.keep_bad_copy(LocalShell(), str(tmp_path / "gone.json"))
+    assert list(tmp_path.iterdir()) == []

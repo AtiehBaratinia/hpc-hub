@@ -226,6 +226,24 @@ def write_bytes(ssh: SshMaster, path: str, data: bytes) -> None:
     pipe(ssh, REPLACE_SH + 'replace_file "$1"', [path], data)
 
 
+# Shell: copy the file $1 to $1.bad (taken: $1.bad2, $1.bad3, ...) and print where it went. A copy that is the
+# same already is the one printed, so a file that stays unreadable isn't copied again each time it is read.
+KEEP_BAD_SH = r"""
+f=$1; b=$f.bad; n=1
+while [ -e "$b" ] || [ -L "$b" ]; do
+  if cmp -s -- "$f" "$b"; then printf %s "$b"; exit 0; fi
+  n=$((n + 1)); b=$f.bad$n
+done
+cp -p -- "$f" "$b" && printf %s "$b"
+"""
+
+
+def keep_bad_copy(ssh: SshMaster, path: str) -> str:
+    """A copy of a list file that can't be read, next to it, before HPC Hub writes over it; where it is. FsError when
+    it can't be made. 2026-12-07: a half-written list was read as empty and the next save lost it for good."""
+    return _run(ssh, f"bash -c {q(KEEP_BAD_SH)} keep {q(path)}", timeout=60).strip()
+
+
 def mkdir(ssh: SshMaster, path: str) -> None:
     _run(ssh, f"mkdir -p -- {q(path)}")
 

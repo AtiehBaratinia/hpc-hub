@@ -139,3 +139,53 @@ def test_a_scan_needs_a_node_with_time_for_all_of_it(left, node):
 def test_no_job_means_no_node():
     assert backup._node_with_time(SimpleNamespace(ssh=NodeSsh("1:00:00"), allocation=None)) == ""
 
+
+
+# your choices, when their file can't be read, are kept as a copy before the next save writes over them (2026-12-07:
+# a half-written file was read as empty and the next save wrote only the new choice: the rest was lost)
+
+def _said(env):
+    lines = []
+    hub_module._hub.s._log = lines.append
+    return lines
+
+
+def test_choices_that_cant_be_read_are_kept_before_a_save(env):
+    lines = _said(env)
+    sid = backup.start_scan("wulver")["id"]
+    choices = env.home / ".hpc-hub/backup/choices.json"
+    half = '[{"path": "runs/old", "class": "", "keep": true}, {"path": "runs/sw'
+    choices.write_text(half)
+    backup_plan.make_plan("wulver", sid, changes=[{"path": "runs/sweep", "class": "code", "keep": False}])
+    kept = env.home / ".hpc-hub/backup/choices.json.bad"
+    assert kept.read_text() == half
+    assert json.loads(choices.read_text()) == [{"path": "runs/sweep", "class": "code", "keep": False}]
+    assert f"Couldn't read your backup choices on Wulver (NJIT); kept a copy at {kept}." in lines
+
+
+def test_choices_that_stay_unreadable_are_copied_once(env):
+    lines = _said(env)
+    folder = env.home / ".hpc-hub/backup"
+    folder.mkdir(parents=True)
+    (folder / "choices.json").write_text("[{")
+    for _ in range(3):
+        assert backup_plan._choices("wulver") == []
+    assert sorted(p.name for p in folder.iterdir()) == ["choices.json", "choices.json.bad"]
+    assert all(x.endswith(f"kept a copy at {folder / 'choices.json.bad'}.") for x in lines if "kept" in x)
+    (folder / "choices.json").write_text("[{]")  # broken another way: a copy of its own
+    backup_plan._choices("wulver")
+    assert (folder / "choices.json.bad").read_text() == "[{"
+    assert (folder / "choices.json.bad2").read_text() == "[{]"
+
+
+def test_choices_that_cant_be_copied_stop_the_plan_and_stay(env, monkeypatch):
+    folder = env.home / ".hpc-hub/backup"
+    folder.mkdir(parents=True)
+    (folder / "choices.json").write_text("[{")
+
+    def full(ssh, path):
+        raise backup_plan.remote_fs.FsError("Disk quota exceeded")
+    monkeypatch.setattr(backup_plan.remote_fs, "keep_bad_copy", full)
+    with pytest.raises(RuntimeError, match="or keep a copy of them, so they are left as they are: Disk quota"):
+        backup_plan._choices("wulver")
+    assert (folder / "choices.json").read_text() == "[{"

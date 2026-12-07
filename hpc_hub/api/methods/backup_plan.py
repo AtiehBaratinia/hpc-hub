@@ -1,7 +1,9 @@
 """The backup plan: what to copy from a scan and why, with your choices kept on the cluster for later scans."""
 
 import json
+import posixpath
 import shlex
+import subprocess
 import threading
 
 from ...backup import agent as backup_agent
@@ -9,6 +11,7 @@ from ...backup import plan, scan
 from ...backup.model import Destination
 from ...connect.session import say
 from ...core.text import t
+from ...files import remote_fs
 from ..hub import hub
 from ..server import method
 from .backup import _fetch, _fetch_json, _run, _summary
@@ -20,13 +23,23 @@ _lock = threading.Lock()
 
 
 def _choices(cluster: str) -> list:
+    """Your saved choices. Ones that can't be read are kept as a copy first, as the next save writes over them: no
+    copy, no plan (RuntimeError). 2026-12-07: a half-written file was read as empty and the next save lost it."""
     s = hub().connected(cluster)
     text = s.ssh.run(f"cat {CHOICES} 2>/dev/null", timeout=60).stdout
     try:
         data = json.loads(text) if text.strip() else []
-    except ValueError as e:  # they start over, and the next save writes over them: say so
-        say(s, f"Backup: your saved choices couldn't be read, so they start over: {e}")
-        data = []
+    except ValueError as e:
+        say(s, f"Backup: your saved choices couldn't be read: {e}")
+        path = f"~/{scan.ROOT}/choices.json"
+        try:
+            path = posixpath.join(remote_fs.home(s.ssh), scan.ROOT, "choices.json")
+            kept = remote_fs.keep_bad_copy(s.ssh, path)
+        except (remote_fs.FsError, OSError, subprocess.SubprocessError) as why:
+            raise RuntimeError(t("backend.backup.choicesNoCopy", cluster=s.cfg.name, path=path,
+                                 error=str(why))) from why
+        say(s, t("backend.backup.choicesKept", cluster=s.cfg.name, path=kept))
+        data = []  # they start over
     return data if isinstance(data, list) else []
 
 

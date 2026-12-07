@@ -89,7 +89,8 @@ GNU_TOOLS = {
         "test_the_weekly_check_scans_like_a_scan_by_hand", "test_a_copy_out_of_time_goes_on_in_a_new_job")),
     *(f"api/test_backup.py::{t}" for t in (
         "test_scan_plan_try_and_copy", "test_your_choices_are_kept_for_later_scans",
-        "test_reminders_are_a_scheduled_job", "test_cancel_and_not_connected")),
+        "test_reminders_are_a_scheduled_job", "test_cancel_and_not_connected",
+        "test_choices_that_cant_be_read_are_kept_before_a_save")),
     "agents/test_chat_copy.py::test_copy_files_the_chat_under_the_real_folder",  # readlink -m
     "api/test_files.py::test_real_path_follows_links",
     # the paper search's stat -c (projects/papers.py PAPERS)
@@ -105,7 +106,9 @@ GNU_TOOLS = {
         "test_notes_and_check_my_list", "test_notes_write_only_over_what_was_read", "test_bad_places_and_text")),
     *(f"api/test_projects.py::{t}" for t in (
         "test_status_reads_git_of_every_project_at_once", "test_projects_are_shared_through_the_cluster",
-        "test_copy_into_another_group_on_the_same_cluster")),
+        "test_copy_into_another_group_on_the_same_cluster",
+        "test_a_shared_list_that_cant_be_read_is_kept_before_the_sync_writes_over_it",
+        "test_a_second_bad_list_never_writes_over_the_first_copy")),
     "api/test_terminals.py::test_a_pasted_image_lands_in_a_private_folder_and_gives_its_path",
     "api/test_terminals.py::test_old_pastes_are_cleaned_up",
     "backup/test_flow.py::test_a_scan_runs_on_the_node_without_a_new_job",  # setsid

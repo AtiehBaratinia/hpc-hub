@@ -6538,7 +6538,9 @@
       "notWholeHome": "Pick a project folder, not your whole home folder",
       "writingFailed": "Writing on the cluster failed",
       "doneInProjects": "Done · {size} · now in your projects",
-      "alreadyExistsOn": "{path} already exists on {cluster}. Pick another folder"
+      "alreadyExistsOn": "{path} already exists on {cluster}. Pick another folder",
+      "sharedListKept": "Couldn't read your shared project list on {cluster}; kept a copy at {path}.",
+      "sharedListNoCopy": "Couldn't read your shared project list on {cluster} ({path}) or keep a copy of it, so it is left as it is: {error}"
     },
     "globus": {
       "signInFirstOnPage": "Sign in to Globus first, on the Globus page",
@@ -6615,7 +6617,9 @@
       "gbDoneLeft": "{gb} GB done, about {left} left",
       "verifying": "Checking every file against the one in scratch",
       "resubmitted": "The copy needed more time, so it goes on in a new job",
-      "copyStopped": "Stopped. Files copied so far stay in project."
+      "copyStopped": "Stopped. Files copied so far stay in project.",
+      "choicesKept": "Couldn't read your backup choices on {cluster}; kept a copy at {path}.",
+      "choicesNoCopy": "Couldn't read your backup choices on {cluster} ({path}) or keep a copy of them, so they are left as they are: {error}"
     },
     "latex": {
       "badPath": "Bad path",

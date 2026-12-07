@@ -13,7 +13,7 @@ from hpc_hub.api.methods import projects_copy as copies
 from hpc_hub.api.methods import projects_git as git
 from hpc_hub.core import config
 from hpc_hub.core.config import ClusterConfig
-from hpc_hub.files import transfer
+from hpc_hub.files import remote_fs, transfer
 from hpc_hub.globus.api import TaskInfo
 from hpc_hub.projects import store
 from hpc_hub.projects.store import Project
@@ -284,3 +284,59 @@ def test_copy_into_another_group_on_the_same_cluster(hub, tmp_path, monkeypatch)
     assert not (tmp_path / "groupB" / "proj" / "data").exists()
     with pytest.raises(ValueError, match="outside the project"):
         copies.copy("proj", "wulver", str(tmp_path / "home" / "proj" / "code"))
+
+
+# a shared list that can't be read is kept as a copy before the sync writes over it (2026-12-07: a half-written list
+# was read as empty, and the next sync wrote it again with only this computer's projects: the rest was lost)
+
+def _said(hub):
+    lines = []
+    hub.sessions["wulver"]._log = lines.append
+    return lines
+
+
+def test_a_shared_list_that_cant_be_read_is_kept_before_the_sync_writes_over_it(hub, tmp_path):
+    lines = _said(hub)
+    (tmp_path / "home" / "thesis").mkdir()
+    api.add("thesis", "wulver", "~/thesis")
+    shared = tmp_path / "home" / ".hpc-hub" / "projects.json"
+    shared.parent.mkdir()
+    half = '{"projects": [{"name": "from the phone", "path": "/home/jdoe/ph'
+    shared.write_text(half)
+    api.sync("wulver")
+    kept = tmp_path / "home" / ".hpc-hub" / "projects.json.bad"
+    assert kept.read_text() == half
+    assert [r["name"] for r in json.loads(shared.read_text())["projects"]] == ["thesis"]
+    assert f"Couldn't read your shared project list on Wulver; kept a copy at {kept}." in lines
+    assert any(getattr(x, "key", "") == "backend.projects.sharedListKept" for x in lines)  # the app's language
+
+    api.sync("wulver")  # readable again: no new copy, no new word
+    assert sorted(p.name for p in shared.parent.iterdir()) == ["projects.json", "projects.json.bad"]
+    assert len([x for x in lines if "kept a copy" in x]) == 1
+
+
+def test_a_second_bad_list_never_writes_over_the_first_copy(hub, tmp_path):
+    lines = _said(hub)
+    shared = tmp_path / "home" / ".hpc-hub" / "projects.json"
+    shared.parent.mkdir()
+    for text in ("{oops", "[unfinished"):
+        shared.write_text(text)
+        api.sync("wulver")
+    assert (shared.parent / "projects.json.bad").read_text() == "{oops"
+    assert (shared.parent / "projects.json.bad2").read_text() == "[unfinished"
+    assert lines[-1].endswith(f"kept a copy at {shared.parent / 'projects.json.bad2'}.")
+
+
+def test_a_bad_list_that_cant_be_copied_is_left_as_it_is(hub, tmp_path, monkeypatch):
+    (tmp_path / "home" / "thesis").mkdir()
+    api.add("thesis", "wulver", "~/thesis")
+    shared = tmp_path / "home" / ".hpc-hub" / "projects.json"
+    shared.parent.mkdir()
+    shared.write_text("{oops")
+
+    def full(ssh, path):
+        raise remote_fs.FsError("No space left on device")
+    monkeypatch.setattr(remote_fs, "keep_bad_copy", full)
+    with pytest.raises(RuntimeError, match="or keep a copy of it, so it is left as it is: No space left"):
+        api.sync("wulver")
+    assert shared.read_text() == "{oops"
