@@ -228,6 +228,20 @@ def server(tmp_path, monkeypatch):
     s.close()
 
 
+
+def _greeting(port: int, tries: int = 3) -> bytes:
+    """The far side's first line through the tunnel. A connection that ends empty is tried again, as up() does
+    (ssh_answers): on a slow machine the first one right after a new tunnel can (the build's Linux runner, once in
+    many runs, 2026-12-06)."""
+    line = b""
+    for _ in range(tries):
+        with socket.create_connection(("127.0.0.1", port), timeout=10) as c:
+            line = c.makefile("rb").readline()
+        if line:
+            return line
+        time.sleep(1)
+    return line
+
 def cluster(gateway: str) -> ClusterConfig:
     cfg = ClusterConfig(id="wulver", name="Wulver", host="login.example.edu")
     cfg.vpn.enabled = True
@@ -480,8 +494,7 @@ def test_a_tunnel_started_again_keeps_its_sign_in(server):
     assert vpn.resume(), lines[-5:]
     assert server.seen == ["tunnel", "tunnel"], "the first one logged out"
     port = tunnels.local_port("login.example.edu", 22)
-    with socket.create_connection(("127.0.0.1", port), timeout=10) as c:
-        assert c.makefile("rb").readline() == b"SSH-2.0-far-side\r\n"
+    assert _greeting(port) == b"SSH-2.0-far-side\r\n"
     assert not any(COOKIE in line for line in lines)
     vpn.down()
 
