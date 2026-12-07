@@ -18,6 +18,7 @@ With remote-lock they need the 6-digit code from your phone too.
 """
 import base64
 import calendar
+import filecmp
 import hashlib
 import hmac
 import json
@@ -57,6 +58,24 @@ def bin_path():
     return SYSTEM_BIN if system() else os.path.expanduser("~/.local/bin/remote-lock")
 
 
+class Unreadable(Exception):
+    """A file that can't be read and couldn't be copied: it is left as it is, and nothing goes on."""
+
+
+def keep_bad_copy(path):
+    """A copy of a file that can't be read, next to it (<name>.bad, taken: .bad2, ...), before it is written over;
+    where it is. One the same already is reused, so a file that stays bad is copied once. OSError when it can't be
+    made. 2026-12-07: a broken config.json or state.json was read as the default and written over later."""
+    kept, n = path + ".bad", 1
+    while os.path.lexists(kept):
+        if os.path.isfile(kept) and filecmp.cmp(path, kept, shallow=False):
+            return kept
+        n += 1
+        kept = "%s.bad%d" % (path, n)
+    shutil.copy2(path, kept)
+    return kept
+
+
 class Store:
     """The secret, config, state and log, in a folder only its owner can read."""
 
@@ -64,10 +83,21 @@ class Store:
         self.dir = folder
 
     def read(self, name, default):
+        """The file's contents; the default when it isn't there yet. One that can't be read is kept as a copy first,
+        as it is written over later (said in the log): no copy, Unreadable. 2026-12-07: it was read as the default
+        and written over, so what was in it was lost."""
+        path = os.path.join(self.dir, name)
         try:
-            with open(os.path.join(self.dir, name)) as f:
+            with open(path) as f:
                 return json.load(f) if name.endswith(".json") else f.read().strip()
-        except (OSError, ValueError):  # quiet: not written yet: the default
+        except OSError:  # quiet: not written yet: the default
+            return default
+        except ValueError:
+            try:
+                kept = keep_bad_copy(path)
+            except OSError as e:
+                raise Unreadable("%s can't be read or copied, so it is left as it is: %s" % (path, e)) from e
+            self.log("unreadable %s kept at %s" % (name, kept))
             return default
 
     def write(self, name, data):
@@ -482,7 +512,10 @@ def main(argv):
     if not argv or argv[0] not in COMMANDS:
         print(__doc__.strip() + "\n\nversion " + VERSION)
         return 0 if argv[:1] in ([], ["-h"], ["--help"]) else 2
-    return COMMANDS[argv[0]](argv[1:]) or 0
+    try:
+        return COMMANDS[argv[0]](argv[1:]) or 0
+    except Unreadable as e:
+        sys.exit("remote-lock: %s" % e)
 
 
 if __name__ == "__main__":

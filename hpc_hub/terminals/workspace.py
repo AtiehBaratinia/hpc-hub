@@ -17,8 +17,6 @@ import re
 import shlex
 import time
 
-from ..core import applog
-
 FILE = "~/.hpc-hub/workspace.json"
 VERSION = 1
 MAX_TABS = 80  # more than anyone keeps open; the file stays small (it goes over ssh in one command)
@@ -87,20 +85,19 @@ def normal(data: object) -> dict:
 
 
 def parse(text: str) -> dict:
+    """The file's text as a workspace. ValueError when it can't be read: the caller keeps a copy before anything
+    writes over it (api/methods/workspace.py). 2026-12-07: a torn file became empty, and the next change saved only
+    the new tab."""
     if not text.strip():  # no workspace saved yet
         return empty()
-    try:
-        return normal(json.loads(text))
-    except ValueError as e:  # a torn or edited file: the terminals start over, and the log says why
-        applog.note(f"terminals: the saved workspace can't be read, so it starts empty: {e}")
-        return empty()
+    return normal(json.loads(text))
 
 
 READ_LINE = f"cat {FILE} 2>/dev/null || true"
 
 
 def load(ssh) -> dict:
-    """The workspace on the cluster; an empty one when there is none yet."""
+    """The workspace on the cluster; an empty one when there is none yet. ValueError when it can't be read."""
     res = ssh.read(READ_LINE, timeout=30)
     return parse(res.stdout or "")
 

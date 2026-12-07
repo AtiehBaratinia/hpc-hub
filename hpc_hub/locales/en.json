@@ -6553,7 +6553,9 @@
       "doneInProjects": "Done · {size} · now in your projects",
       "alreadyExistsOn": "{path} already exists on {cluster}. Pick another folder",
       "sharedListKept": "Couldn't read your shared project list on {cluster}; kept a copy at {path}.",
-      "sharedListNoCopy": "Couldn't read your shared project list on {cluster} ({path}) or keep a copy of it, so it is left as it is: {error}"
+      "sharedListNoCopy": "Couldn't read your shared project list on {cluster} ({path}) or keep a copy of it, so it is left as it is: {error}",
+      "removedListKept": "Couldn't read your list of removed projects; kept a copy at {path}.",
+      "removedListNoCopy": "Couldn't read your list of removed projects ({path}) or keep a copy of it, so it is left as it is: {error}"
     },
     "globus": {
       "signInFirstOnPage": "Sign in to Globus first, on the Globus page",
@@ -6661,7 +6663,9 @@
         "keptChanging": "The notes kept changing while saving. Try again.",
         "writeSomething": "Write something first",
         "tooMany": "This paper has too many notes. Remove some done ones first.",
-        "gone": "That note is gone"
+        "gone": "That note is gone",
+        "notesKept": "Couldn't read this paper's notes; kept a copy at {path}.",
+        "notesNoCopy": "Couldn't read this paper's notes ({path}) or keep a copy of them, so they are left as they are: {error}"
       },
       "versionPdf": {
         "noLatexdiff": "latexdiff is not on {cluster}. Add it to the build setup (for example module load texlive) or ask your cluster's admins for it.",
@@ -7024,7 +7028,8 @@
         "settingsChanged": "Lock settings changed",
         "unlocked": "Unlocked",
         "failed": "remote-lock failed",
-        "setupFailed": "remote-lock setup failed"
+        "setupFailed": "remote-lock setup failed",
+        "badFileKept": "Couldn't read {a}; kept a copy at {b}"
       },
       "noAgent": "No agent {agent}",
       "permissions": {
@@ -7227,7 +7232,9 @@
     "sessions": {
       "couldNotSave": "Could not keep your open tabs on the cluster: {error}",
       "notKept": "HPC Hub has no tab {title} kept on this cluster.",
-      "cannotBringBack": "HPC Hub can't bring {title} back. Open it again yourself."
+      "cannotBringBack": "HPC Hub can't bring {title} back. Open it again yourself.",
+      "tabsKept": "Couldn't read your saved tabs on {cluster}; kept a copy at {path}.",
+      "tabsNoCopy": "Couldn't read your saved tabs on {cluster} ({path}) or keep a copy of them, so they are left as they are: {error}"
     },
     "dates": {
       "month": {

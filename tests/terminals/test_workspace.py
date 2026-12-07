@@ -77,8 +77,9 @@ def test_no_file_yet_is_an_empty_workspace(tmp_path):
     assert ws.load(Home(tmp_path))["tabs"] == []
 
 
-def test_a_broken_or_foreign_file_is_an_empty_workspace():
-    assert ws.parse("not json")["tabs"] == []
+def test_a_foreign_file_is_an_empty_workspace_and_a_broken_one_is_said():
+    with pytest.raises(ValueError):  # the caller keeps a copy before anything writes over it (2026-12-07)
+        ws.parse('{"tabs": [{"session": "hpchub-term')
     assert ws.parse("[1, 2]")["tabs"] == []
     odd = ws.parse(json.dumps({"tabs": [{"session": ""}, {"session": "a\nb"}, "x", {"session": "ok", "state": "?"}]}))
     assert [(x["session"], x["state"]) for x in odd["tabs"]] == [("ok", "live")]

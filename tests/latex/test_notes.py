@@ -1,6 +1,7 @@
 import pytest
 
 from hpc_hub.latex import notes
+from tests.helpers import LocalShell
 
 
 def test_a_place_is_a_line_a_pdf_spot_or_a_commit():
@@ -15,3 +16,42 @@ def test_a_place_is_a_line_a_pdf_spot_or_a_commit():
 def test_a_bad_place_is_refused(place):
     with pytest.raises(ValueError):
         notes.clean_place(place)
+
+
+# a damaged notes file is kept as a copy before the next note writes over it (2026-12-07: it showed no notes, and the
+# next note replaced it: the hash check passed, as it was the damaged file's own hash)
+
+class Said(LocalShell):
+    def __init__(self):
+        self.lines = []
+
+    def log(self, line):
+        self.lines.append(line)
+
+
+HALF = '{"version": 1, "notes": [{"id": "a1b2c3d4", "text": "Say where Section 14 com'
+
+
+def test_damaged_notes_are_kept_before_the_next_note_writes_over_them(tmp_path):
+    sh, path = Said(), tmp_path / "hpc-hub" / "notes.json"
+    path.parent.mkdir()
+    path.write_text(HALF)
+    read, digest = notes._read(sh, str(path))
+    assert read == [] and digest
+    kept = path.with_name("notes.json.bad")
+    assert kept.read_text() == HALF
+    assert f"Couldn't read this paper's notes; kept a copy at {kept}." in sh.lines
+    assert notes._write(sh, str(path), [{"id": "e5f6a7b8", "text": "Send the reply to mygroup"}], digest)
+    assert kept.read_text() == HALF and notes._read(sh, str(path))[0][0]["id"] == "e5f6a7b8"
+
+
+def test_damaged_notes_that_cant_be_copied_are_left_as_they_are(tmp_path, monkeypatch):
+    path = tmp_path / "notes.json"
+    path.write_text(HALF)
+
+    def full(ssh, where):
+        raise notes.remote_fs.FsError("Disk quota exceeded")
+    monkeypatch.setattr(notes.remote_fs, "keep_bad_copy", full)
+    with pytest.raises(RuntimeError, match="or keep a copy of them, so they are left as they are: Disk quota"):
+        notes._read(Said(), str(path))
+    assert path.read_text() == HALF

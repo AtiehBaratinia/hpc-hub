@@ -189,3 +189,16 @@ def test_choices_that_cant_be_copied_stop_the_plan_and_stay(env, monkeypatch):
     with pytest.raises(RuntimeError, match="or keep a copy of them, so they are left as they are: Disk quota"):
         backup_plan._choices("wulver")
     assert (folder / "choices.json").read_text() == "[{"
+
+
+def test_choices_are_saved_to_a_new_file_that_takes_the_old_ones_place(env):
+    """2026-12-07: printf > file emptied the file first, so a save cut off left it half-written."""
+    folder = env.home / ".hpc-hub/backup"
+    folder.mkdir(parents=True)
+    choices = folder / "choices.json"
+    choices.write_text('[{"path": "runs/old", "class": "", "keep": true}]')
+    before = choices.stat().st_ino
+    backup_plan._save_choices("wulver", [{"path": "runs/sweep", "class": "code", "keep": False}])
+    assert choices.stat().st_ino != before  # written whole elsewhere, then moved in: never half
+    assert json.loads(choices.read_text()) == [{"path": "runs/sweep", "class": "code", "keep": False}]
+    assert sorted(p.name for p in folder.iterdir()) == ["choices.json"]  # no leftover

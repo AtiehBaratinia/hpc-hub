@@ -5,6 +5,7 @@ import json
 import posixpath
 import secrets
 import shlex
+import subprocess
 import time
 
 from ..core import applog
@@ -26,16 +27,23 @@ def _where(ssh: SshMaster, folder: str) -> tuple[str, str, str]:
 
 
 def _read(ssh: SshMaster, path: str) -> tuple[list[dict], str]:
-    """The notes and the hash of the file as read ("" when there is none)."""
+    """The notes and the hash of the file as read ("" when there is none). A damaged file is kept as a copy first, as
+    the next note written replaces it: no copy, RuntimeError (the file is left as it is). 2026-12-07: a damaged file
+    showed no notes and the next note wrote over it (the hash check passed: it was the damaged file's hash)."""
     res = ssh.run(f"cat {shlex.quote(path)} 2>/dev/null", timeout=30)
     raw = res.stdout if res.returncode == 0 else ""
     if not raw.strip():
         return [], ""
+    say = getattr(ssh, "log", applog.note)
     try:
         notes = json.loads(raw).get("notes", [])
-    except (ValueError, AttributeError) as e:  # a damaged file: the next note written replaces it
-        getattr(ssh, "log", applog.note)(f"Notes: {path} isn't HPC Hub's notes file ({type(e).__name__}: {e}): "
-                                         "it shows none")
+    except (ValueError, AttributeError) as e:
+        say(f"Notes: {path} isn't HPC Hub's notes file ({type(e).__name__}: {e}): it shows none")
+        try:
+            kept = remote_fs.keep_bad_copy(ssh, path)
+        except (remote_fs.FsError, OSError, subprocess.SubprocessError) as why:
+            raise RuntimeError(t("backend.latex.notes.notesNoCopy", path=path, error=str(why))) from why
+        say(t("backend.latex.notes.notesKept", path=kept))
         notes = []
     return [n for n in notes if isinstance(n, dict) and n.get("id")], hashlib.sha1(raw.encode()).hexdigest()
 

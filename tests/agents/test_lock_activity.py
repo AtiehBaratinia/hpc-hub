@@ -9,6 +9,8 @@ from hpc_hub.agents.lock.activity import activity, recent
     ("2026-10-23 18:40:00 wrong code 1 of 3 in main", "Oct 23, 18:40 · Wrong code, 1 of 3"),
     ("2026-10-22 11:05:09 set up", "Oct 22, 11:05 · Lock turned on"),
     ("2026-10-22 11:06:00 set minutes=5", "Oct 22, 11:06 · Lock settings changed"),
+    ("2026-12-07 09:12:03 unreadable state.json kept at /home/jdoe/.config/remote-lock/state.json.bad",
+     "Dec 7, 09:12 · Couldn't read state.json; kept a copy at /home/jdoe/.config/remote-lock/state.json.bad"),
     ("something else", "something else"),
 ])
 def test_activity_in_words(line, words):

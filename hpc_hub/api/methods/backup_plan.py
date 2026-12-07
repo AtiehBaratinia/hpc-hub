@@ -2,7 +2,6 @@
 
 import json
 import posixpath
-import shlex
 import subprocess
 import threading
 
@@ -14,7 +13,7 @@ from ...core.text import t
 from ...files import remote_fs
 from ..hub import hub
 from ..server import method
-from .backup import _fetch, _fetch_json, _run, _summary
+from .backup import _fetch, _fetch_json, _summary
 
 CHOICES = f'"$HOME"/{scan.ROOT}/choices.json'
 
@@ -44,8 +43,12 @@ def _choices(cluster: str) -> list:
 
 
 def _save_choices(cluster: str, choices: list) -> None:
-    body = shlex.quote(json.dumps(choices))
-    _run(hub().connected(cluster).ssh, f'mkdir -p "$HOME"/{scan.ROOT} && printf %s {body} > {CHOICES}')
+    """Written to a new file that then takes the old one's place, so a save cut off leaves the old one whole.
+    2026-12-07: printf > file emptied it first, and one cut off left it half-written."""
+    ssh = hub().connected(cluster).ssh
+    folder = posixpath.join(remote_fs.home(ssh), scan.ROOT)
+    remote_fs.mkdir(ssh, folder)
+    remote_fs.write_bytes(ssh, posixpath.join(folder, "choices.json"), json.dumps(choices).encode())
 
 
 def _merge_choices(saved: list, changes: list) -> list:

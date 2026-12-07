@@ -5,10 +5,14 @@ tools.agent_start resumes it in its folder, here with a first message ("continue
 folder (terminals.command)."""
 
 import json
+import posixpath
 import re
+import subprocess
 import threading
 
+from ...connect.session import say
 from ...core.text import t
+from ...files import remote_fs
 from ...terminals import tmux
 from ...terminals import workspace as ws
 from ..hub import hub
@@ -29,6 +33,25 @@ def _lock(cluster: str) -> threading.Lock:
 
 def _same(a: dict, b: dict) -> bool:
     return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
+
+def _load(s) -> dict:
+    """The tabs kept on the cluster. A file that can't be read is kept as a copy first, as the next change writes over
+    it: no copy, RuntimeError (the file is left as it is). 2026-12-07: a torn file became an empty workspace and the
+    next change saved only the new tab."""
+    try:
+        return ws.load(s.ssh)
+    except ValueError as e:
+        say(s, f"Terminals: your saved tabs couldn't be read: {e}")
+        path = ws.FILE
+        try:
+            path = posixpath.join(remote_fs.home(s.ssh), ws.FILE.removeprefix("~/"))
+            kept = remote_fs.keep_bad_copy(s.ssh, path)
+        except (remote_fs.FsError, OSError, subprocess.SubprocessError) as why:
+            raise RuntimeError(t("backend.sessions.tabsNoCopy", cluster=s.cfg.name, path=path,
+                                 error=str(why))) from why
+        say(s, t("backend.sessions.tabsKept", cluster=s.cfg.name, path=kept))
+        return ws.empty()  # they start over
 
 
 def look(ssh, data: dict, node: str = "") -> bool:
@@ -53,7 +76,7 @@ def read(cluster: str) -> dict:
     Bring back offers (the sessions that died with the last node) and the facts of the jobs that ended."""
     s = hub().connected(cluster)
     with _lock(cluster):
-        data = ws.load(s.ssh)
+        data = _load(s)
         if data["tabs"] and look(s.ssh, data, s.allocation.node if s.allocation else ""):
             try:
                 ws.save(s.ssh, data)
@@ -68,7 +91,7 @@ def change(cluster: str, add: list[dict] | None = None, remove: list[str] | None
     replaces?}], remove [session]. Closing a tab takes it off every computer. by: this computer's own made-up id."""
     s = hub().connected(cluster)
     with _lock(cluster):
-        data = ws.change(ws.load(s.ssh), add or [], remove or [], by)
+        data = ws.change(_load(s), add or [], remove or [], by)
         try:
             ws.save(s.ssh, data)
         except OSError as e:
@@ -87,7 +110,7 @@ def bring_back(cluster: str, session: str, message: str = "continue") -> dict:
     sent message (none when it is empty); a shell opened again in its folder, on a compute node if it had one.
     Answers the new session's command line, as terminals.command does. Waits for the node when there is none."""
     s = hub().connected(cluster)
-    tab = next((x for x in ws.load(s.ssh)["tabs"] if x["session"] == session), None)
+    tab = next((x for x in _load(s)["tabs"] if x["session"] == session), None)
     if tab is None:
         raise RuntimeError(t("backend.sessions.notKept", title=session))
     if not ws.can_bring_back(session):

@@ -90,7 +90,8 @@ GNU_TOOLS = {
     *(f"api/test_backup.py::{t}" for t in (
         "test_scan_plan_try_and_copy", "test_your_choices_are_kept_for_later_scans",
         "test_reminders_are_a_scheduled_job", "test_cancel_and_not_connected",
-        "test_choices_that_cant_be_read_are_kept_before_a_save")),
+        "test_choices_that_cant_be_read_are_kept_before_a_save",
+        "test_choices_are_saved_to_a_new_file_that_takes_the_old_ones_place")),
     "agents/test_chat_copy.py::test_copy_files_the_chat_under_the_real_folder",  # readlink -m
     "api/test_files.py::test_real_path_follows_links",
     # the paper search's stat -c (projects/papers.py PAPERS)
@@ -109,6 +110,7 @@ GNU_TOOLS = {
         "test_copy_into_another_group_on_the_same_cluster",
         "test_a_shared_list_that_cant_be_read_is_kept_before_the_sync_writes_over_it",
         "test_a_second_bad_list_never_writes_over_the_first_copy")),
+    "latex/test_notes.py::test_damaged_notes_are_kept_before_the_next_note_writes_over_them",  # sha1sum, stat -c
     "api/test_terminals.py::test_a_pasted_image_lands_in_a_private_folder_and_gives_its_path",
     "api/test_terminals.py::test_old_pastes_are_cleaned_up",
     "backup/test_flow.py::test_a_scan_runs_on_the_node_without_a_new_job",  # setsid

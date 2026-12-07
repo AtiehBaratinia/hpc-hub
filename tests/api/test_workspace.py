@@ -2,6 +2,9 @@
 and a session brought back the way Continue on an ended tab does it (chat.where, then tools.agent_start resuming the
 chat in its folder, here with "continue"), a shell opened again in its folder."""
 
+import json
+from types import SimpleNamespace
+
 import pytest
 
 from hpc_hub.agents import catalog, notes
@@ -12,6 +15,7 @@ from hpc_hub.terminals import tmux
 from hpc_hub.terminals import workspace as ws
 from tests.agents.test_hub_note import _args, _home, _sh
 from tests.helpers import on_linux_cluster
+from tests.terminals.test_workspace import Home
 
 CHAT = "3f2a9c1e-1111-4222-8333-444455556666"
 CLAUDE = "hpchub-claude-812345-3f2a9c1e"
@@ -156,3 +160,44 @@ def test_a_message_is_one_quoted_argument(tmp_path):
     _sh(notes.launch_command(), env)
     _sh(catalog.command(catalog.CLAUDE, AgentSettings(command="claude"), CHAT, "don't stop; rm -rf ~"), env)
     assert _args(home)[-1] == "don't stop; rm -rf ~"  # one argument, run by nothing
+
+
+# saved tabs that can't be read are kept as a copy before the next change writes over them (2026-12-07: a torn file
+# became an empty workspace, and the next tab opened was saved alone: every other tab was lost)
+
+def _torn(tmp_path, monkeypatch):
+    lines: list[str] = []
+    s = SimpleNamespace(ssh=Home(tmp_path), cfg=SimpleNamespace(id="wulver", name="Wulver (NJIT)"), allocation=None,
+                        _log=lines.append)
+    monkeypatch.setattr(methods, "hub", lambda: Hub(s))
+    f = tmp_path / ".hpc-hub" / "workspace.json"
+    f.parent.mkdir()
+    f.write_text('{"version": 1, "tabs": [{"session": "hpchub-term-1202-0930')
+    return f, lines
+
+
+@on_linux_cluster
+def test_saved_tabs_that_cant_be_read_are_kept_before_a_change(tmp_path, monkeypatch):
+    f, lines = _torn(tmp_path, monkeypatch)
+    torn = f.read_text()
+    got = methods.change("wulver", add=[{"session": SHELL, "title": "bootstrap", "folder": "/scratch/jdoe/proj"}])
+    assert [x["session"] for x in got["tabs"]] == [SHELL]
+    kept = f.with_name("workspace.json.bad")
+    assert kept.read_text() == torn
+    assert [x["session"] for x in json.loads(f.read_text())["tabs"]] == [SHELL]
+    assert f"Couldn't read your saved tabs on Wulver (NJIT); kept a copy at {kept}." in lines
+    methods.change("wulver", remove=[SHELL])  # readable again: no more copies
+    assert sorted(p.name for p in f.parent.iterdir()) == ["workspace.json", "workspace.json.bad"]
+
+
+@on_linux_cluster
+def test_saved_tabs_that_cant_be_copied_are_left_as_they_are(tmp_path, monkeypatch):
+    f, _ = _torn(tmp_path, monkeypatch)
+    torn = f.read_text()
+
+    def full(ssh, path):
+        raise methods.remote_fs.FsError("Disk quota exceeded")
+    monkeypatch.setattr(methods.remote_fs, "keep_bad_copy", full)
+    with pytest.raises(RuntimeError, match="or keep a copy of them, so they are left as they are: Disk quota"):
+        methods.change("wulver", add=[{"session": SHELL, "title": "bootstrap"}])
+    assert f.read_text() == torn

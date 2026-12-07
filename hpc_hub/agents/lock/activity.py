@@ -10,7 +10,7 @@ _EVENTS = ((r"ok \S+ \(open (\d+) min\)", "acceptedOpen"), (r"ok \S+", "accepted
            (r"wrong code (\d+) of (\d+) in \S+", "wrongCode"),
            (r"locked: stopping Claude", "lockedStopped"),
            (r"locked by hand", "locked"), (r"set up", "turnedOn"), (r"set .*", "settingsChanged"),
-           (r"reset", "unlocked"))
+           (r"reset", "unlocked"), (r"unreadable (\S+) kept at (.+)", "badFileKept"))
 
 
 def activity(line: str) -> str:

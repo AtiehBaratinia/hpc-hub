@@ -1,6 +1,8 @@
 """The project list in projects.toml: a named folder on a cluster each."""
 
+import filecmp
 import json
+import shutil
 import time
 import tomllib
 from dataclasses import asdict, dataclass, fields
@@ -8,6 +10,7 @@ from pathlib import Path
 
 from ..core import applog
 from ..core.config import CONFIG_DIR
+from ..core.text import t
 from ..core.toml_file import toml_value
 
 PROJECTS_FILE = CONFIG_DIR / "projects.toml"
@@ -98,14 +101,37 @@ def _stamp(projects: list[Project], path: Path) -> None:
         save_removed(removed, path.parent / REMOVED)
 
 
+def keep_bad_copy(path: Path) -> Path:
+    """A copy of a list file that can't be read, next to it (<name>.bad, taken: .bad2, ...), before HPC Hub writes
+    over it; where it is. One the same already is reused, so a file that stays bad is copied once. A copy, not a move:
+    on Windows an open file can't be moved. OSError when it can't be made. 2026-12-07: a damaged list was read as
+    empty and the next save lost it for good."""
+    kept, n = path.with_name(path.name + ".bad"), 1
+    while kept.exists() or kept.is_symlink():
+        if kept.is_file() and filecmp.cmp(path, kept, shallow=False):
+            return kept
+        n += 1
+        kept = path.with_name(f"{path.name}.bad{n}")
+    shutil.copy2(path, kept)
+    return kept
+
+
 def load_removed(path: Path | None = None) -> dict[str, int]:
+    """The projects removed on this computer. A file that can't be read is kept as a copy first, as the next save
+    writes over it: no copy, RuntimeError (the file is left as it is). 2026-12-07: it was read as empty, the next
+    save wrote over it, and the projects removed came back from another device."""
     path = path or PROJECTS_FILE.parent / REMOVED
     try:
         data = json.loads(path.read_text())
     except FileNotFoundError:  # quiet: none removed yet
         return {}
-    except (OSError, ValueError) as e:  # removed projects may come back from another computer's list
+    except (OSError, ValueError) as e:
         applog.note(f"Projects: the list of removed projects can't be read: {type(e).__name__}: {e}")
+        try:
+            kept = keep_bad_copy(path)
+        except OSError as why:
+            raise RuntimeError(t("backend.projects.removedListNoCopy", path=str(path), error=str(why))) from why
+        applog.note(t("backend.projects.removedListKept", path=str(kept)))
         return {}
     return {k: int(v) for k, v in data.items() if isinstance(v, (int, float))} if isinstance(data, dict) else {}
 

@@ -33,6 +33,50 @@ def test_a_broken_removed_file_reads_as_empty(tmp_path):
     assert store.load_removed(tmp_path / "r.json") == {"wulver:/a": 5}
 
 
+# the list of removed projects, when it can't be read, is kept as a copy before the next save writes over it
+# (2026-12-07: it was read as empty, the next save wrote over it, and removed projects came back from another device)
+
+def test_a_removed_list_that_cant_be_read_is_kept_before_a_save(tmp_path, capsys):
+    path = tmp_path / "p.toml"
+    a, b = Project("a", "wulver", "/a"), Project("b", "wulver", "/b")
+    store.save([a, b], path)
+    removed = tmp_path / store.REMOVED
+    half = '{"wulver:/old": 1764700000, "wulver:/ol'
+    removed.write_text(half)
+    store.save([a], path)  # b removed: the list is written again
+    kept = tmp_path / (store.REMOVED + ".bad")
+    assert kept.read_text() == half
+    assert store.load_removed(removed).keys() == {"wulver:/b"}
+    assert f"Couldn't read your list of removed projects; kept a copy at {kept}." in capsys.readouterr().err
+
+
+def test_a_removed_list_that_stays_unreadable_is_copied_once(tmp_path):
+    removed = tmp_path / store.REMOVED
+    removed.write_text("{")
+    for _ in range(3):
+        assert store.load_removed(removed) == {}
+    assert sorted(p.name for p in tmp_path.iterdir()) == [store.REMOVED, store.REMOVED + ".bad"]
+    removed.write_text("{]")  # broken another way: a copy of its own
+    store.load_removed(removed)
+    assert (tmp_path / (store.REMOVED + ".bad")).read_text() == "{"
+    assert (tmp_path / (store.REMOVED + ".bad2")).read_text() == "{]"
+
+
+def test_a_removed_list_that_cant_be_copied_stops_the_save_and_stays(tmp_path, monkeypatch):
+    path = tmp_path / "p.toml"
+    a, b = Project("a", "wulver", "/a"), Project("b", "wulver", "/b")
+    store.save([a, b], path)
+    removed = tmp_path / store.REMOVED
+    removed.write_text("{")
+
+    def full(path):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(store, "keep_bad_copy", full)
+    with pytest.raises(RuntimeError, match="or keep a copy of it, so it is left as it is: .*No space left"):
+        store.save([a], path)
+    assert removed.read_text() == "{"
+
+
 def test_is_latex():
     assert Project("p", "w", "/x", "main.tex").is_latex
     assert not Project("mc", "w", "/x", "papers/final/main.tex").is_latex  # a repo with a paper inside
