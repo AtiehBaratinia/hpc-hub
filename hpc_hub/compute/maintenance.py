@@ -17,7 +17,7 @@ class Maintenance:
 def _time(text: str) -> datetime | None:
     try:
         return datetime.fromisoformat(text)
-    except ValueError:
+    except ValueError:  # quiet: not a time: that reservation is left out
         return None
 
 

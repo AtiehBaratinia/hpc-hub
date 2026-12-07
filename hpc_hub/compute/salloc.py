@@ -28,6 +28,15 @@ def refusal(last: str, errors: list[str]) -> str:
     return " ".join(x if x.endswith((".", "!", "?")) else x + "." for x in (last, *reasons))
 
 
+def _cancel(ssh: SshMaster, job_id: str, log: Callable[[str], None]) -> None:
+    """scancel of the job salloc asked for (ours, never one you started). A failure is said in the log and the
+    reason salloc stopped stays the one you see: the connection may be what is gone."""
+    try:
+        cancel(ssh, job_id)
+    except Exception as e:  # noqa: BLE001 - ssh's errors, a timeout, a closed shell: each is said
+        log(f"slurm: couldn't cancel job {job_id}: {type(e).__name__}: {e}")
+
+
 def salloc_command(p: ComputeProfile, job_name: str = MAIN_JOB) -> str:
     args = ["salloc", "--no-shell", f"--job-name={job_name}", *resource_args(p)]
     return " ".join(shlex.quote(a) for a in args)
@@ -54,17 +63,22 @@ def allocate(
     def stop() -> None:
         """Cancel the job itself: stopping the local ssh isn't enough. Over a shared OpenSSH connection salloc
         keeps running on the login node, its job stays in the queue and its output never ends."""
-        if job_id and not stopped.is_set():
-            stopped.set()
-            cancel(ssh, job_id)
-        proc.terminate()
+        try:
+            if job_id and not stopped.is_set():
+                stopped.set()
+                _cancel(ssh, job_id, log)
+        finally:  # 2026-12-06: a scancel that raised left salloc running, and Connect waited on it for good
+            proc.terminate()
 
     def watch():
-        while proc.poll() is None:
-            if cancelled():
-                stop()
-                return
-            time.sleep(0.5)
+        try:
+            while proc.poll() is None:
+                if cancelled():
+                    stop()
+                    return
+                time.sleep(0.5)
+        except Exception as e:  # noqa: BLE001 - a thread's last net: its end is said, never lost
+            log(f"slurm: watching salloc for a stop failed: {type(e).__name__}: {e}")
 
     threading.Thread(target=watch, daemon=True).start()
     for line in proc.stdout:
@@ -92,7 +106,7 @@ def allocate(
         return allocate(ssh, profile, log, on_pending, cancelled, job_name, again=False)
     if cancelled() or code != 0 or not granted:
         if job_id and not stopped.is_set():
-            cancel(ssh, job_id)
+            _cancel(ssh, job_id, log)
         if cancelled():
             raise SlurmError(t("backend.compute.cancelled"))
         raise SlurmError(refusal(last, errors) or t("backend.compute.commandFailed", command="salloc"))

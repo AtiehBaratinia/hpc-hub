@@ -9,7 +9,7 @@ import os
 
 try:
     from . import size_measure as m
-except (ImportError, SystemError):  # on the cluster, next to hpchub-size
+except (ImportError, SystemError):  # quiet: on the cluster, next to hpchub-size
     import size_measure as m
 
 LOOK_BACK = 10  # the newest runs that count

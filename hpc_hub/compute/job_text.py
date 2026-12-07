@@ -137,7 +137,7 @@ def date_text(v: str) -> str:
     """"Oct 24, 09:31" for "2026-10-24T09:31:05"."""
     try:
         when = datetime.strptime(v[:16], "%Y-%m-%dT%H:%M")
-    except ValueError:
+    except ValueError:  # quiet: Unknown, None: shown as Slurm wrote it
         return v.replace("T", " ")[:16]
     return t("backend.dates.dayTime", month=month_text(when.month), day=when.day, clock=f"{when:%H:%M}")
 

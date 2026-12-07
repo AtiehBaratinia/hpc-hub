@@ -2,7 +2,7 @@ import re
 from dataclasses import dataclass
 
 from ...core.ssh import SshMaster
-from .sections import sections
+from .sections import answer, sections
 
 LOAD = r"""echo @PART; sinfo -h -o '%P|%a|%D|%C'
 echo @GPU; sinfo -h -N -O 'partition:|,gres:|,gresused:|'
@@ -54,4 +54,4 @@ def parse_load(text: str) -> list[Partition]:
 
 
 def load(ssh: SshMaster) -> list[Partition]:
-    return parse_load(ssh.read(LOAD, timeout=60).stdout)
+    return parse_load(answer(ssh, ssh.read(LOAD, timeout=60), "Cluster load"))
