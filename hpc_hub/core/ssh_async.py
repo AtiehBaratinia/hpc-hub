@@ -24,7 +24,7 @@ from pathlib import Path
 
 import asyncssh
 
-from . import applog, ssh_bridge, tunnels
+from . import applog, ssh_bridge, stall, tunnels
 from .config import ClusterConfig
 from .fastshell import SLOTS, START, FastShellError, stop_line, wrap
 from .ssh import CHANNEL, SshError, SshMaster
@@ -555,7 +555,7 @@ class AsyncSshMaster(SshMaster):
             elif op == "exec" and len(args) == 1:
                 rc = await self._bridge_exec(conn, args[0], reader, writer)
             elif op == "copy" and len(args) == 2:
-                rc = await self._bridge_copy(conn, args[0], args[1], writer)
+                rc = await self._bridge_copy(conn, args[0], args[1], reader, writer, self.log)
             else:
                 writer.write(ssh_bridge.frame(b"e", f"Unknown request {op}\n".encode()))
                 rc = 2
@@ -608,20 +608,54 @@ class AsyncSshMaster(SshMaster):
         return 255 if proc.exit_status is None else proc.exit_status
 
     @staticmethod
-    async def _bridge_copy(conn, src: str, dst: str, writer: asyncio.StreamWriter) -> int:
+    async def _bridge_copy(conn, src: str, dst: str, reader: asyncio.StreamReader, writer: asyncio.StreamWriter,
+                           log: Callable[[str], None] = applog.note) -> int:
+        """scp -r over SFTP. An upload where no data moved for stall.STALL_LIMIT seconds is stopped (on a dead
+        connection SFTP waits for ever), and so is a copy whose local program went away (it was stopped); either way
+        the SFTP channel is closed."""
         def remote(path: str) -> str:
             path = path[1:]
             return "." if path in ("", "~") else path[2:] if path.startswith("~/") else path
 
+        upload = dst.startswith(":") and not src.startswith(":")
+        name = os.path.basename(src.rstrip("/\\"))
+        watch, sent, opened = stall.Watch(), {}, []
+
+        def moved(srcpath, _dstpath, done: int, _total: int) -> None:
+            sent[srcpath] = done
+            watch.saw((len(sent), sum(sent.values())))
+
+        async def copy() -> None:
+            sftp = await conn.start_sftp_client()
+            opened.append(sftp)
+            if src.startswith(":") and not dst.startswith(":"):
+                await sftp.get(remote(src), dst, recurse=True, follow_symlinks=True, progress_handler=moved)
+            elif upload:
+                await sftp.put(src, remote(dst), recurse=True, follow_symlinks=True, progress_handler=moved)
+            else:
+                raise ValueError("copy one local and one remote path")
+
+        job = asyncio.ensure_future(copy())
         try:
-            async with conn.start_sftp_client() as sftp:
-                if src.startswith(":") and not dst.startswith(":"):
-                    await sftp.get(remote(src), dst, recurse=True, follow_symlinks=True)
-                elif dst.startswith(":") and not src.startswith(":"):
-                    await sftp.put(src, remote(dst), recurse=True, follow_symlinks=True)
-                else:
-                    raise ValueError("copy one local and one remote path")
+            while not job.done():
+                await asyncio.wait({job}, timeout=stall.POLL)
+                if job.done():
+                    break
+                if reader.at_eof():  # the local program was stopped (cancel, or its own stall guard)
+                    job.cancel()
+                    log(f"ssh: a copy of {name} stopped: its local program went away")
+                    return 255
+                if upload and watch.stalled():
+                    job.cancel()
+                    log(f"ssh: the upload of {name} stopped: no data moved for "
+                        f"{watch.limit:.0f} s; {sum(sent.values())} bytes sent so far")
+                    writer.write(ssh_bridge.frame(b"e", f"{stall.message(watch.limit)}\n".encode()))
+                    return 1
+            job.result()
         except (OSError, ValueError, asyncssh.Error) as e:
             writer.write(ssh_bridge.frame(b"e", f"{e}\n".encode()))
             return 1
+        finally:
+            for sftp in opened:  # closes the channel; no wait for the cluster's answer, which may never come
+                sftp.exit()
         return 0

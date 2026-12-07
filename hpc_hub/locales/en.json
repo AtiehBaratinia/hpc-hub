@@ -6492,6 +6492,14 @@
       "zipNameNoSlashes": "Name the zip without slashes",
       "notArchive": "Not a zip or tar archive",
       "uploadFailed": "Upload failed",
+      "uploadStalled": {
+        "one": "The upload stopped: no data moved for {n} minute. Check the connection and try again.",
+        "other": "The upload stopped: no data moved for {n} minutes. Check the connection and try again."
+      },
+      "copyStalled": {
+        "one": "The copy stopped: no data moved for {n} minute. Check the connections and try again.",
+        "other": "The copy stopped: no data moved for {n} minutes. Check the connections and try again."
+      },
       "installClipboardForFiles": "To paste files copied on this computer, install wl-clipboard (or xclip on X11)",
       "installClipboardForText": "No way to read the clipboard here: install wl-clipboard (or xclip)",
       "copyTitle": "{name}: {source} → {target}:{folder}"

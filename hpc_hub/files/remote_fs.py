@@ -1,18 +1,21 @@
 """Files on a cluster, through the SSH master: list, read, write, zip, copy."""
 
 import base64
+import os
 import posixpath
 import shlex
 import subprocess
 import weakref
 from dataclasses import dataclass
 
-from ..core import applog
+from ..core import applog, stall
 from ..core.ssh import SshMaster
 from ..core.text import t
+from . import transfer
 
 LIST_FORMAT = r"%Y\t%s\t%T@\t%f\n"
 MAX_READ = 64 * 1024 * 1024
+UPLOAD_CHECK = 2.0  # seconds between asks for an upload's size on the cluster
 
 
 class FsError(Exception):
@@ -310,6 +313,11 @@ def extract(ssh: SshMaster, path: str) -> None:
 
 
 def upload(ssh: SshMaster, local_path: str, remote_dir: str) -> None:
-    res = subprocess.run(ssh.copy_argv(local_path, ":" + remote_dir.rstrip("/") + "/"), capture_output=True, text=True)
-    if res.returncode != 0:
-        raise FsError(res.stderr.strip() or t("backend.files.uploadFailed"))
+    """Copy local_path into remote_dir; stopped with a message when no data moved for stall.STALL_LIMIT seconds."""
+    name = os.path.basename(local_path.rstrip("/\\"))
+    target = posixpath.join(remote_dir, name)
+    code, err = stall.run(ssh.copy_argv(local_path, ":" + remote_dir.rstrip("/") + "/"),
+                          lambda: transfer.arrived(ssh, target), f"the upload of {name}", every=UPLOAD_CHECK,
+                          log=getattr(ssh, "log", None))
+    if code != 0:
+        raise FsError(err.strip() or t("backend.files.uploadFailed"))

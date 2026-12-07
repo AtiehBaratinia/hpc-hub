@@ -5,18 +5,15 @@ import os
 import posixpath
 import re
 import shutil
-import subprocess
-import time
 from pathlib import Path
 
-from ...core import downloads, text
+from ...core import downloads, stall, text
 from ...files import local_clipboard, remote_fs, transfer
 from ...files.status import size_text
 from ..hub import hub
 from ..server import method
 from .files_copy import Transfer, emit, start
 
-POLL = 0.2
 LOCAL_EVERY = 0.5  # seconds between reads of a download's size on disk
 REMOTE_EVERY = 2.0  # seconds between asks for an upload's size on the cluster
 
@@ -67,31 +64,19 @@ def _remove(path: Path) -> None:
         path.unlink(missing_ok=True)
 
 
-def _scp(t: Transfer, argv: list[str], measure, every: float, base: int = 0) -> None:
-    """Run one scp; meanwhile done = base + measure(), every few seconds."""
+def _scp(t: Transfer, argv: list[str], measure, every: float, base: int = 0, upload: str = "", log=None) -> None:
+    """Run one scp; meanwhile done = base + measure(), every few seconds. upload: the name of what is uploaded,
+    whose scp is stopped when no data moved for stall.STALL_LIMIT seconds (a dead connection never ends it)."""
     p = t.progress
-    proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                            text=True)
-    last = time.monotonic()
-    while True:
-        try:
-            proc.wait(timeout=POLL)
-            break
-        except subprocess.TimeoutExpired:  # quiet: still copying, which is the usual case
-            pass
-        if p.cancelled.is_set():
-            proc.terminate()
-            proc.wait()
-            raise RuntimeError(text.t("backend.files.cancelled"))
-        if time.monotonic() - last >= every:
-            last = time.monotonic()
-            try:
-                p.done = base + measure()
-            except Exception:  # noqa: BLE001 # quiet: progress is a nicety; the copy goes on and says how it ended
-                pass
-            emit(t)
-    err = proc.stderr.read() if proc.stderr else ""
-    if proc.returncode:
+
+    def moved(n: int) -> None:
+        p.done = base + n
+        emit(t)
+    code, err = stall.run(argv, measure, f"the upload of {upload}", every=every, cancelled=p.cancelled,
+                          on_progress=moved, watch=bool(upload), log=log)
+    if code and p.cancelled.is_set():
+        raise RuntimeError(text.t("backend.files.cancelled"))
+    if code:
         raise remote_fs.FsError(err.strip() or text.t("backend.files.copyFailed"))
 
 
@@ -148,7 +133,8 @@ def upload(cluster: str, local_paths: list[str], remote_dir: str) -> dict:
                 raise RuntimeError(text.t("backend.files.cancelled"))
             target = posixpath.join(remote_dir, path.name)
             _scp(t, ssh.copy_argv(str(path), ":" + remote_dir.rstrip("/") + "/"),
-                 lambda target=target: transfer.total_size(ssh, target), REMOTE_EVERY, sum(sizes[:i]))
+                 lambda target=target: transfer.arrived(ssh, target), REMOTE_EVERY, sum(sizes[:i]), upload=path.name,
+                 log=getattr(ssh, "log", None))
             p.done = sum(sizes[:i + 1])
         t.status = text.t("backend.files.doneSize", size=size_text(p.total))
 

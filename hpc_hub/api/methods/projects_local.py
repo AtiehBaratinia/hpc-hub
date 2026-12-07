@@ -8,7 +8,7 @@ import shlex
 import subprocess
 
 from ...agents import chat_copy
-from ...core import text
+from ...core import stall, text
 from ...files import remote_fs, transfer
 from ...files.status import size_text
 from ...projects import from_laptop
@@ -48,22 +48,53 @@ def local_plan(folder: str) -> dict:
     return out
 
 
-def _stream(dst, command: str, write) -> None:
-    """Run command on the cluster with write(stdin) feeding it; a failure on either side raises."""
-    proc = subprocess.Popen(dst.ssh.argv(command), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
-                            stderr=subprocess.PIPE)
+class _Sent:
+    """A program's input, written in pieces that each count as data moving, for the stall watch: one write of a
+    big chat would otherwise look like nothing moved until all of it went."""
+
+    PIECE = 64 * 1024
+
+    def __init__(self, out, watch: stall.Watch):
+        self.out, self.watch, self.n = out, watch, 0
+
+    def write(self, b) -> int:
+        view = memoryview(b)
+        for i in range(0, len(view), self.PIECE):
+            piece = view[i:i + self.PIECE]
+            self.out.write(piece)
+            self.n += len(piece)
+            self.watch.saw(self.n)
+        return len(view)
+
+
+def _stream(dst, command: str, write, name: str) -> None:
+    """Run command on the cluster with write(stdin) feeding it; a failure on either side raises, and so does no data
+    moving for stall.STALL_LIMIT seconds (a dead connection would leave it waiting for ever)."""
+    proc = stall.popen(dst.ssh.argv(command), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.PIPE)
+    watch = stall.Watch()
+    out = _Sent(proc.stdin, watch)
+    guard = stall.Guard(watch, lambda: stall.kill(proc), f"the upload of {name}", lambda: out.n,
+                        getattr(dst.ssh, "log", None))
     try:
-        write(proc.stdin)
-        proc.stdin.close()
-    except (OSError, InterruptedError) as e:
-        proc.kill()
-        proc.wait()
-        if isinstance(e, InterruptedError):
-            raise transfer.TransferError(text.t("backend.files.cancelled")) from e
-        raise transfer.TransferError(proc.stderr.read().decode(errors="replace").strip() or str(e)) from e
-    if proc.wait() != 0:
-        err = proc.stderr.read().decode(errors="replace").strip()
-        raise transfer.TransferError(err or text.t("backend.projects.writingFailed"))
+        try:
+            write(out)
+            proc.stdin.close()
+        except (OSError, InterruptedError) as e:
+            stall.kill(proc)
+            proc.wait()
+            if guard.fired.is_set():
+                raise transfer.TransferError(stall.message(watch.limit)) from e
+            if isinstance(e, InterruptedError):
+                raise transfer.TransferError(text.t("backend.files.cancelled")) from e
+            raise transfer.TransferError(proc.stderr.read().decode(errors="replace").strip() or str(e)) from e
+        if proc.wait() != 0:
+            if guard.fired.is_set():
+                raise transfer.TransferError(stall.message(watch.limit))
+            err = proc.stderr.read().decode(errors="replace").strip()
+            raise transfer.TransferError(err or text.t("backend.projects.writingFailed"))
+    finally:
+        guard.end()
 
 
 def _files(path: str, dst, parent: str, dest: str, skip: list[str], size: int):
@@ -75,7 +106,7 @@ def _files(path: str, dst, parent: str, dest: str, skip: list[str], size: int):
             p.done += n
             update(p)
         _stream(dst, transfer.unpack_command(parent),
-                lambda out: from_laptop.pack(path, out, skip, counted, p.cancelled.is_set))
+                lambda out: from_laptop.pack(path, out, skip, counted, p.cancelled.is_set), os.path.basename(path))
         p.finished = True
         try:
             _add(Project(os.path.basename(path), dst.cfg.id, dest, kind="code"))
@@ -103,7 +134,7 @@ def _chats(path: str, picked: list[str], dst, dest: str):
             data = from_laptop.moved_from(local.read_bytes(), old, there)
             target = shlex.quote(f"{chat_dir}/{c.id}.jsonl")
             _stream(dst, f"mkdir -p {shlex.quote(chat_dir)} && cat > {target}.new && mv {target}.new {target}",
-                    lambda out, data=data: out.write(data))
+                    lambda out, data=data: out.write(data), f"chat {c.id}")
             p.done += len(data)
             report(text.t("backend.projects.copying"), now=False)
             # its subagents and saved tool output, and its edit history, as a copy between clusters takes them
@@ -115,7 +146,8 @@ def _chats(path: str, picked: list[str], dst, dest: str):
                     p.done += n
                     report(text.t("backend.projects.copying"), now=False)
                 _stream(dst, transfer.unpack_command(home),
-                        lambda out, extras=extras: from_laptop.pack_paths(extras, out, counted, p.cancelled.is_set))
+                        lambda out, extras=extras: from_laptop.pack_paths(extras, out, counted, p.cancelled.is_set),
+                        f"chat {c.id}'s files")
         p.finished = True
         report(text.tn("backend.projects.copiedChats", len(found), cluster=dst.cfg.name))
     return work

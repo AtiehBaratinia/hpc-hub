@@ -8,7 +8,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from ..core import applog
+from ..core import applog, stall
 from ..core.ssh import SshMaster
 from ..core.text import message, t
 
@@ -34,6 +34,20 @@ def total_size(ssh: SshMaster, path: str) -> int:
         return int(res.stdout.strip() or 0)
     except ValueError:  # quiet: the size is only for the progress bar, which then counts without a total
         return 0
+
+
+def arrived(ssh: SshMaster, path: str) -> tuple[int, str]:
+    """(bytes, newest change time) of path on the cluster: an upload's progress, and the mark its stall watch goes by
+    (the time moves even while an overwritten file keeps its size). (0, "") when it isn't there yet; raises when the
+    cluster can't be asked, which counts as nothing moved."""
+    p = shlex.quote(path)
+    res = ssh.run(f"{{ du -sb --time --time-style=+%s.%N -- {p} || du -sb -- {p}; }} 2>/dev/null; true", timeout=120)
+    if res.returncode != 0:
+        raise TransferError(res.stderr.strip() or f"exit code {res.returncode}")
+    parts = res.stdout.strip().split("\t")
+    if not parts[0].isdigit():
+        return 0, ""
+    return int(parts[0]), parts[1] if len(parts) == 3 else ""
 
 
 def subfolder_sizes(ssh: SshMaster, path: str) -> list[tuple[str, int]]:
@@ -133,18 +147,27 @@ def copy_here(ssh: SshMaster, src: str, dest_dir: str, progress: Progress,
 def copy(src_ssh: SshMaster, src: str, dst_ssh: SshMaster, dest_dir: str, progress: Progress,
          on_update: Callable[[Progress], None] = lambda p: None, skip: list[str] | None = None,
          total: int = 0) -> None:
-    """Blocking. Copies src (file or folder) into dest_dir on the other cluster, leaving out skip."""
+    """Blocking. Copies src (file or folder) into dest_dir on the other cluster, leaving out skip. Stopped when no
+    data moved for stall.STALL_LIMIT seconds: on a dead connection either side would wait for ever."""
     progress.total = total or total_size(src_ssh, src)
-    reader = subprocess.Popen(src_ssh.argv(pack_command(src, skip)), stdin=subprocess.DEVNULL,
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    writer = subprocess.Popen(dst_ssh.argv(unpack_command(dest_dir)), stdin=subprocess.PIPE,
-                              stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    reader = stall.popen(src_ssh.argv(pack_command(src, skip)), stdin=subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    writer = stall.popen(dst_ssh.argv(unpack_command(dest_dir)), stdin=subprocess.PIPE,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    watch = stall.Watch()
+
+    def stop() -> None:
+        for p in (reader, writer):
+            stall.kill(p)
+    guard = stall.Guard(watch, stop, f"the copy of {posixpath.basename(src.rstrip('/'))}", lambda: progress.done,
+                        getattr(dst_ssh, "log", None))
     try:
-        while chunk := reader.stdout.read(CHUNK):
+        while chunk := reader.stdout.read1(CHUNK):  # read1: a slow source still counts as moving
             if progress.cancelled.is_set():
                 raise TransferError(t("backend.files.cancelled"))
             writer.stdin.write(chunk)
             progress.done += len(chunk)
+            watch.saw(progress.done)
             on_update(progress)
         writer.stdin.close()
         if reader.wait() != 0:
@@ -157,8 +180,11 @@ def copy(src_ssh: SshMaster, src: str, dst_ssh: SshMaster, dest_dir: str, progre
         for p in (reader, writer):
             if p.poll() is None:
                 p.kill()
-        progress.error = message(e) if not isinstance(e, BrokenPipeError) else t("backend.files.destinationClosed")
+        progress.error = (stall.message(watch.limit, "copy") if guard.fired.is_set()
+                          else message(e) if not isinstance(e, BrokenPipeError)
+                          else t("backend.files.destinationClosed"))
         raise TransferError(progress.error) from e
     finally:
+        guard.end()
         progress.finished = True
         on_update(progress)
