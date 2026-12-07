@@ -385,7 +385,8 @@ def test_two_reads_at_the_same_moment_still_ask_apart(monkeypatch):
         def __exit__(self, *_):
             return False
 
-    monkeypatch.setattr(quickfix.urllib.request, "urlopen", lambda req, timeout: asked.append(req.full_url) or Answer(b"{}"))
+    monkeypatch.setattr(quickfix.urllib.request, "urlopen",
+                        lambda req, timeout: asked.append(req.full_url) or Answer(b"{}"))
     monkeypatch.setattr(time, "time_ns", lambda: 1_000)
     monkeypatch.setattr(time, "time", lambda: 1.0)
     for _ in range(5):
