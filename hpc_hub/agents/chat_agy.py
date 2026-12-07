@@ -48,7 +48,7 @@ SCRIPT = r'''
 import base64, glob, json, os, re, sqlite3, sys
 try:
     from urllib.parse import unquote
-except ImportError:
+except ImportError:  # quiet: Python 2's name for it (on the cluster)
     from urllib import unquote
 a = json.loads(base64.b64decode(sys.argv[1]).decode())
 FIRST, STEPS, READ_MAX, STRING_MAX = [int(x) for x in sys.argv[2:6]]
@@ -72,7 +72,7 @@ def shown_in_log():
         with open(path, "rb") as f:
             f.seek(max(0, size - 4000000))
             text = f.read().decode("utf-8", "replace")
-    except OSError:
+    except OSError:  # quiet: no agy log yet: no chat to name
         return ""
     found = re.findall(r"Streaming conversation (" + UUID + ")", text) or \
         re.findall(r"Created conversation (" + UUID + ")", text)
@@ -117,7 +117,7 @@ def pb(b):
             else:
                 break
             out.setdefault(f, []).append(v)
-    except IndexError:
+    except IndexError:  # quiet: a cut-off record: the fields read so far count
         pass
     return out
 def one(d, f, default=b""):
@@ -184,7 +184,7 @@ try:
     uris = pb(blob[0] if blob else b"").get(7, [])
     if uris and txt(uris[0]).startswith("file://"):
         cwd = unquote(txt(uris[0])[7:])
-except sqlite3.Error:
+except sqlite3.Error:  # quiet: no folder recorded: the chat shows without one
     pass
 shown = path.replace(home, "~", 1) if path.startswith(home + os.sep) else path
 print(json.dumps({"file": shown, "id": cid, "offset": nxt, "size": total, "trimmed": trimmed, "reset": reset,
@@ -226,7 +226,7 @@ FAILED = (6, 7, 12)  # canceled, error, interrupted
 def _args(raw: str) -> dict:
     try:
         v = json.loads(raw or "{}")
-    except ValueError:
+    except ValueError:  # quiet: arguments that aren't JSON: the card shows none
         return {}
     return v if isinstance(v, dict) else {}
 

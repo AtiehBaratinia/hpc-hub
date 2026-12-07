@@ -6,6 +6,7 @@ import json
 import os
 from dataclasses import asdict
 
+from ..core import applog
 from ..core.paths import log_dir
 from .chats import Chat
 
@@ -17,17 +18,21 @@ def _file(key: str):
 
 
 def remember(key: str, chats: list[Chat], extra: dict | None = None) -> None:
-    """Readable only by you: it holds titles and first lines of your chats."""
-    path = _file(key)
-    tmp = path.with_suffix(".tmp")
-    with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-        json.dump({"chats": [asdict(c) for c in chats], **(extra or {})}, f)
-    tmp.replace(path)
+    """Readable only by you: it holds titles and first lines of your chats. One that can't be kept (a full disk) is
+    said in the log: 2026-12-06, it failed the chat list itself, which had come."""
+    try:
+        path = _file(key)
+        tmp = path.with_suffix(".tmp")
+        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            json.dump({"chats": [asdict(c) for c in chats], **(extra or {})}, f)
+        tmp.replace(path)
+    except OSError as e:
+        applog.note(f"Chats: the chat list couldn't be kept for next time: {type(e).__name__}: {e}")
 
 
 def recall(key: str) -> tuple[list[Chat], dict] | None:
     try:
         data = json.loads(_file(key).read_text())
         return [Chat(**c) for c in data.pop("chats")], data
-    except (OSError, ValueError, TypeError, KeyError):
+    except (OSError, ValueError, TypeError, KeyError):  # quiet: none kept yet (or damaged): the fresh list comes
         return None

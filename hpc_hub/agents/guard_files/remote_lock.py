@@ -67,7 +67,7 @@ class Store:
         try:
             with open(os.path.join(self.dir, name)) as f:
                 return json.load(f) if name.endswith(".json") else f.read().strip()
-        except (OSError, ValueError):
+        except (OSError, ValueError):  # quiet: not written yet: the default
             return default
 
     def write(self, name, data):
@@ -163,7 +163,7 @@ def claude_process():
                 argv = [a.decode("utf-8", "replace") for a in f.read().split(b"\0") if a]
             with open("/proc/%d/stat" % pid) as f:
                 ppid = int(f.read().rsplit(")", 1)[1].split()[1])
-        except (OSError, ValueError, IndexError):
+        except (OSError, ValueError, IndexError):  # quiet: that process is gone or not ours: no Claude
             return 0, []
         if argv and (os.path.basename(argv[0]) == "claude" or any(a.endswith("claude-code/cli.js") for a in argv)):
             return pid, argv
@@ -181,7 +181,7 @@ TURN_ON = "<command-name>/remote-control</command-name>"  # you typed /remote-co
 def _stamp(ts):
     try:
         return calendar.timegm(time.strptime(ts[:19], "%Y-%m-%dT%H:%M:%S"))
-    except ValueError:
+    except ValueError:  # quiet: no time on it: counts as before this run
         return 0
 
 
@@ -190,7 +190,7 @@ def started_at(pid):
     try:
         with open(os.path.expanduser("~/.claude/sessions/%d.json" % pid)) as f:
             return json.load(f).get("startedAt", 0) / 1000.0
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError):  # quiet: no session file: start unknown
         return 0
 
 
@@ -205,7 +205,7 @@ def starts_remote(argv, cwd):
             with open(path) as f:
                 if json.load(f).get("remoteControlAtStartup"):
                     return True
-        except (OSError, ValueError, AttributeError):
+        except (OSError, ValueError, AttributeError):  # quiet: no such settings file, or not JSON
             pass
     return False
 
@@ -219,7 +219,7 @@ def remote_on(transcript, since=0, at_start=True):
         return True
     try:
         f = open(transcript, errors="replace")
-    except OSError:
+    except OSError:  # quiet: no transcript yet: at_start decides
         return at_start
     with f:
         for line in f:
@@ -227,7 +227,7 @@ def remote_on(transcript, since=0, at_start=True):
                 continue
             try:
                 d = json.loads(line)
-            except ValueError:
+            except ValueError:  # quiet: a line still being written
                 continue
             if d.get("type") != "system" or (since and _stamp(d.get("timestamp", "")) < int(since)):
                 continue
@@ -327,7 +327,7 @@ def edit_settings(change):
         with open(path) as f:
             settings = json.load(f)
         shutil.copy(path, path + ".bak")
-    except FileNotFoundError:
+    except FileNotFoundError:  # quiet: no settings yet: they start here
         settings = {}
     except ValueError:
         sys.exit("%s is not valid JSON; fix it first" % path)
@@ -360,7 +360,7 @@ def setup(args):
         secret = sys.stdin.readline().strip().upper()
         try:
             code_at(secret, 0)
-        except ValueError:
+        except ValueError:  # quiet: not a key: refused just below
             secret = ""
         if len(secret) < 16:
             sys.exit("No secret on stdin")

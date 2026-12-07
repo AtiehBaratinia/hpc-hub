@@ -76,7 +76,7 @@ lines = []
 for raw in body.decode("utf-8", "replace").splitlines():
     try:
         lines.append(shrink(json.loads(raw)))
-    except ValueError:
+    except ValueError:  # quiet: a line still being written: read next time
         pass
 home = os.path.expanduser("~")
 shown = path.replace(home, "~", 1) if path.startswith(home + os.sep) else path
@@ -250,7 +250,7 @@ with open(path, "rb") as f:
             break
         try:
             line = json.loads(raw.decode("utf-8", "replace"))
-        except ValueError:
+        except ValueError:  # quiet: a line still being written, or not JSON
             continue
         if isinstance(line, dict) and isinstance(line.get("cwd"), str) and line["cwd"]:
             cwd = line["cwd"]

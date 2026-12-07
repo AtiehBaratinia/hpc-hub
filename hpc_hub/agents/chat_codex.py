@@ -63,7 +63,7 @@ def cwd_of(p):
         with open(p, "rb") as f:
             d = json.loads(f.readline(8 << 20).decode("utf-8", "replace"))
         return d["payload"]["cwd"]
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError):  # quiet: not a Codex session file: it has no folder
         return ""
 EVENTS = ("item_completed", "user_message", "agent_message", "agent_reasoning", "turn_aborted", "error")
 ITEMS = ("function_call", "function_call_output", "custom_tool_call", "custom_tool_call_output", "local_shell_call",
@@ -110,7 +110,7 @@ if a.get("since"):  # after /new Codex writes a new file, in the same folder
         path, offset = newer[-1], 0
 try:
     size = os.path.getsize(path)
-except OSError:
+except OSError:  # quiet: not written yet: the app shows "waiting"
     print(json.dumps({"waiting": True}))
     sys.exit(0)
 start, trimmed, reset = offset, False, False
@@ -136,7 +136,7 @@ for raw in data[skip:done].split(b"\n"):
         continue
     try:
         d = kept(json.loads(raw.decode("utf-8", "replace")))
-    except ValueError:
+    except ValueError:  # quiet: a line Codex is still writing: read next time
         continue
     if d is not None:
         d = shrink(d)
@@ -150,14 +150,14 @@ def working():
         with open(path, "rb") as f:
             f.seek(max(0, size - TURN_TAIL))
             tail = f.read()
-    except OSError:
+    except OSError:  # quiet: None is "the file doesn't say"
         return None
     for raw in reversed(tail.split(b"\n")):
         if b"event_msg" not in raw or not any(t in raw for t in (b"task_started", b"task_complete", b"turn_aborted")):
             continue
         try:
             t = json.loads(raw.decode("utf-8", "replace")).get("payload", {}).get("type")
-        except (ValueError, AttributeError):
+        except (ValueError, AttributeError):  # quiet: a line cut off or not an event
             continue
         if t == "task_started":
             return True
@@ -189,7 +189,7 @@ def read(ssh: SshMaster, session: str, file: str = "", offset: int = -1, since: 
     if not file:
         try:
             codex_where.parse_tab(session)
-        except ValueError:
+        except ValueError:  # quiet: not a tab HPC Hub can follow: the app says so
             return {"waiting": True, "unknown": True}
         if time.monotonic() - _looked.get(session, -LOOK_EVERY) < LOOK_EVERY:
             return {"waiting": True}
@@ -236,7 +236,7 @@ def _args(v) -> dict:
         return v
     try:
         d = json.loads(v) if isinstance(v, str) else {}
-    except ValueError:
+    except ValueError:  # quiet: arguments that aren't JSON: the card shows none
         return {}
     return d if isinstance(d, dict) else {}
 
@@ -349,7 +349,7 @@ def _output(p: dict) -> tuple[str, bool]:
     error = False
     try:
         d = json.loads(text) if text.startswith("{") else None
-    except ValueError:
+    except ValueError:  # quiet: plain text output, shown as it is
         d = None
     if isinstance(d, dict) and "output" in d:  # shell: {"output": "...", "metadata": {"exit_code": 1}}
         meta = d.get("metadata") if isinstance(d.get("metadata"), dict) else {}
@@ -613,7 +613,7 @@ def models_from(text: str) -> list[dict]:
     [{value, note}]}. [] when the file is missing or not what Codex writes."""
     try:
         data = json.loads(text)
-    except ValueError:
+    except ValueError:  # quiet: no models file (Codex not run yet): the menu has its own list
         return []
     found = data.get("models") if isinstance(data, dict) else None
     out = []
