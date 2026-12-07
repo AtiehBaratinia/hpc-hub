@@ -680,63 +680,124 @@ def test_the_phone_keeps_its_pipe(tmp_path, monkeypatch):
     proc.communicate(timeout=30)
 
 
-# -- Linux AppImage: the forwarder outlives the window ---------------------------------------------------------
-# 2026-12-06: the forwarder ran from the AppImage's mount, which goes when the window closes: it died (SIGBUS), the
-# VPN left up for the next window carried nothing, and that window signed in again (Duo) beside it.
+# -- the VPN runs from a copy of its own, so it outlives the window and an update -----------------------------
+# 2026-12-06: on Linux the forwarder ran from the AppImage's mount, which goes when the window closes: it died
+# (SIGBUS), the VPN left up for the next window carried nothing, and that window signed in again (Duo) beside it.
+# Windows' installer had to stop the VPN on each update (a running program can't be replaced), and macOS replaces
+# the app under it. Owner: "on windows and mac os be same as linux".
 
-def _appimage(tmp_path, monkeypatch, body: bytes = b"tunnel v1"):
-    mount = tmp_path / ".mount_HPC-ab12"
-    tunnel = mount / "usr" / "lib" / "HPC Hub" / "vpn" / vpn_local.TUNNEL
-    tunnel.parent.mkdir(parents=True)
-    tunnel.write_bytes(body)
-    monkeypatch.setenv("APPDIR", str(mount))
+def _app(tmp_path, monkeypatch, version: bytes = b"v1"):
+    """An installed app's vpn folder, as each system ships it: openconnect in a folder of its own (its libraries and
+    certificates beside it), the forwarder next to that folder."""
+    res = tmp_path / "HPC Hub"
+    vpn = res / "vpn"
+    (vpn / "openconnect" / "lib").mkdir(parents=True, exist_ok=True)
+    oc = vpn / "openconnect" / vpn_local.OPENCONNECT
+    oc.write_bytes(b"openconnect " + version)
+    (vpn / "openconnect" / "lib" / "libgnutls.dylib").write_bytes(b"lib " + version)
+    (vpn / "openconnect" / "cert.pem").write_bytes(b"certs")
+    tunnel = vpn / vpn_local.TUNNEL
+    tunnel.write_bytes(b"tunnel " + version)
+    for f in (oc, tunnel):
+        f.chmod(0o755)
+    monkeypatch.setenv("HPC_HUB_RESOURCES", str(res))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-    monkeypatch.setattr(vpn_local, "LINUX", True)
-    return mount, tunnel
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "data"))
+    vpn_local._made.clear()
+    return res, oc, tunnel
 
 
-def test_in_an_appimage_the_forwarder_runs_from_a_copy_outside_it(tmp_path, monkeypatch):
-    mount, tunnel = _appimage(tmp_path, monkeypatch)
-    copy = vpn_local.lasting(tunnel)
-    assert mount not in copy.parents and (tmp_path / "data" / "hpc-hub" / "vpn") in copy.parents
-    assert copy.name == vpn_local.TUNNEL  # its name is how a stale one is found (_end_tunnel)
-    assert copy.read_bytes() == b"tunnel v1"
+def test_the_vpn_programs_run_from_a_copy_outside_the_app(tmp_path, monkeypatch):
+    res, oc, tunnel = _app(tmp_path, monkeypatch)
+    oc2, tunnel2 = vpn_local.lasting(oc, tunnel)
+    assert res not in oc2.parents and res not in tunnel2.parents
+    assert (oc2.read_bytes(), tunnel2.read_bytes()) == (b"openconnect v1", b"tunnel v1")
+    assert oc2.with_name("cert.pem").read_bytes() == b"certs"  # macOS: its certificate list
+    assert (oc2.parent / "lib" / "libgnutls.dylib").is_file()  # macOS: @executable_path/lib; Windows: its DLLs
+    assert (oc2.name, tunnel2.name) == (vpn_local.OPENCONNECT, vpn_local.TUNNEL)  # a stale one is found by name
     if os.name != "nt":
-        assert os.access(copy, os.X_OK)
-    assert vpn_local.lasting(tunnel) == copy  # the same copy next time
+        assert os.access(oc2, os.X_OK) and os.access(tunnel2, os.X_OK)
+    assert vpn_local.lasting(oc, tunnel) == (oc2, tunnel2)  # the same copy next time
 
 
-def test_a_new_version_gets_its_own_copy_and_the_old_one_goes(tmp_path, monkeypatch):
-    _, tunnel = _appimage(tmp_path, monkeypatch)
-    old = vpn_local.lasting(tunnel)
-    tunnel.write_bytes(b"tunnel v2")
-    new = vpn_local.lasting(tunnel)
-    assert new != old and new.read_bytes() == b"tunnel v2" and not old.exists()
+def test_linux_copies_only_the_forwarder_as_openconnect_is_the_computers(tmp_path, monkeypatch):
+    _, _, tunnel = _app(tmp_path, monkeypatch)
+    system = Path("/usr/bin/openconnect")
+    oc2, tunnel2 = vpn_local.lasting(system, tunnel)
+    assert oc2 == system and tunnel2.read_bytes() == b"tunnel v1"
+    assert not (tunnel2.parent / "openconnect").exists()
 
 
-def test_outside_an_appimage_or_off_linux_the_forwarder_stays_where_it_is(tmp_path, monkeypatch):
-    _, tunnel = _appimage(tmp_path, monkeypatch)
-    elsewhere = tmp_path / "usr-lib" / vpn_local.TUNNEL
-    elsewhere.parent.mkdir()
-    elsewhere.write_bytes(b"x")
-    assert vpn_local.lasting(elsewhere) == elsewhere  # a .deb or .rpm install stays put
-    monkeypatch.setattr(vpn_local, "LINUX", False)
-    assert vpn_local.lasting(tunnel) == tunnel
-    monkeypatch.setattr(vpn_local, "LINUX", True)
-    monkeypatch.delenv("APPDIR")
-    assert vpn_local.lasting(tunnel) == tunnel
+def test_an_update_gets_its_own_copy_and_leaves_the_running_one(tmp_path, monkeypatch):
+    res, oc, tunnel = _app(tmp_path, monkeypatch)
+    old = vpn_local.lasting(oc, tunnel)
+    _app(tmp_path, monkeypatch, b"v2")  # the installer put the new version in place
+    new = vpn_local.lasting(oc, tunnel)
+    assert new[1] != old[1] and new[1].read_bytes() == b"tunnel v2"
+    assert old[1].read_bytes() == b"tunnel v1"  # a VPN from before the update may still run from it
 
 
-def test_when_it_cant_be_copied_the_vpn_still_starts_from_the_appimage(tmp_path, monkeypatch):
-    _, tunnel = _appimage(tmp_path, monkeypatch)
+def test_a_copy_unused_for_a_week_goes(tmp_path, monkeypatch):
+    res, oc, tunnel = _app(tmp_path, monkeypatch)
+    old = vpn_local.lasting(oc, tunnel)[1].parent
+    week = time.time() - (vpn_local.KEEP_DAYS + 1) * 86400
+    os.utime(old / vpn_local.DONE, (week, week))
+    half = old.parent / ".abc.123"
+    half.mkdir()
+    os.utime(half, (time.time() - 2 * 86400,) * 2)
+    _app(tmp_path, monkeypatch, b"v2")
+    vpn_local.lasting(oc, tunnel)
+    assert not old.exists() and not half.exists()
+
+
+def test_when_it_cant_be_copied_the_vpn_starts_from_the_app(tmp_path, monkeypatch):
+    _, oc, tunnel = _app(tmp_path, monkeypatch)
     (tmp_path / "data").write_text("a file, not a folder")
-    assert vpn_local.lasting(tunnel) == tunnel
+    assert vpn_local.lasting(oc, tunnel) == (oc, tunnel)
 
 
-def test_the_vpn_starts_the_copy(tmp_path, monkeypatch):
-    mount, tunnel = _appimage(tmp_path, monkeypatch)
-    oc = tmp_path / "openconnect"
-    oc.write_bytes(b"")
+def test_the_installed_apps_vpn_starts_from_the_copy(tmp_path, monkeypatch):
+    res, oc, tunnel = _app(tmp_path, monkeypatch)
     monkeypatch.setattr(vpn_local, "programs", lambda: (oc, tunnel))
     vpn = vpn_local.LocalVpn(cluster("vpn.example.edu"), print)
-    assert vpn.ocproxy == str(vpn_local.lasting(tunnel)) and str(mount) not in vpn.script(4022)
+    assert (vpn.openconnect, vpn.ocproxy) == tuple(map(str, vpn_local.lasting(oc, tunnel)))
+    assert str(res) not in vpn.script(4022) and str(res) not in " ".join(vpn.extra_args)
+
+
+def test_a_developers_or_tests_programs_stay_where_they_are(tmp_path, monkeypatch):
+    _, oc, tunnel = _app(tmp_path, monkeypatch)
+    monkeypatch.delenv("HPC_HUB_RESOURCES")
+    monkeypatch.setattr(vpn_local, "programs", lambda: (oc, tunnel))
+    assert vpn_local.LocalVpn(cluster("vpn.example.edu"), print).ocproxy == str(tunnel)
+
+
+@real
+def test_the_vpn_outlives_the_apps_folder_and_the_next_window_takes_it_up(server, monkeypatch):
+    """End to end, as an update does it: the VPN starts from the installed app's programs, the app's folder is then
+    taken away (Windows can't, while a program runs from it), and the connection still carries; the next window
+    finds the VPN up and uses it, with no new sign-in."""
+    folder = Path(os.environ["HPC_HUB_VPN_DIR"])
+    monkeypatch.setenv("HPC_HUB_RESOURCES", str(folder.parent))  # its programs are the installed app's
+    gateway = f"vpn.example.edu:{server.port}"
+    vpn = vpn_local.LocalVpn(cluster(gateway), print)
+    assert folder not in Path(vpn.ocproxy).parents  # a copy of its own
+    vpn.up({"COOKIE": COOKIE, "HOST": gateway, "FINGERPRINT": server.pin, "RESOLVE": "vpn.example.edu:127.0.0.1"})
+    port = tunnels.local_port("login.example.edu", 22)
+
+    gone = folder.with_name("vpn-before-the-update")
+    folder.rename(gone)  # fails on Windows while openconnect or the forwarder runs from it
+    shutil.rmtree(gone)
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as c:
+        f = c.makefile("rwb")
+        assert f.readline() == b"SSH-2.0-far-side\r\n"
+        f.write(b"after the update\n")
+        f.flush()
+        assert f.readline() == b"after the update\n"
+
+    vpn_android._started.clear()  # the next window: a new backend, which started nothing itself
+    nxt = vpn_local.LocalVpn(cluster(gateway), print)
+    try:
+        assert nxt.is_active() and tunnels.local_port("login.example.edu", 22) == port
+        assert server.seen == ["tunnel"]  # one sign-in, no second
+    finally:
+        nxt.down()  # by its note, as Disconnect in the next window does
