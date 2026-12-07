@@ -198,7 +198,13 @@ class Vpn:
         self.password_refused = False  # the last sign-in was asked for the password a second time
 
     def _nmcli(self, *args: str, timeout: float = 60) -> subprocess.CompletedProcess:
-        return subprocess.run(["nmcli", *args], capture_output=True, text=True, timeout=timeout, env=NM_ENV)
+        """nmcli's answer. Not installed (no NetworkManager, or not Linux): an answer that says so, exit code 127, so
+        "is a VPN of NetworkManager's up?" is no instead of an error. Picking up the connection from before asked
+        it, and with no nmcli that stopped HPC Hub from picking up its own VPN (2026-12-06, CI)."""
+        try:
+            return subprocess.run(["nmcli", *args], capture_output=True, text=True, timeout=timeout, env=NM_ENV)
+        except FileNotFoundError:
+            return subprocess.CompletedProcess(["nmcli", *args], 127, "", "nmcli isn't installed (no NetworkManager)")
 
     def ensure_profile(self) -> None:
         if not self.cfg.vpn.gateway:

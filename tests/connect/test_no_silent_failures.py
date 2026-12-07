@@ -422,3 +422,19 @@ def test_a_port_that_opens_with_no_ssh_server_says_so(monkeypatch):
         silent.start()
         assert not network.ssh_greets("127.0.0.1", port, timeout=2)
         assert "isn't an SSH server" in network.last_failure()
+
+
+def test_without_nmcli_no_vpn_of_networkmanagers_is_up_and_the_log_says_why(monkeypatch):
+    """A computer with no NetworkManager (Windows, macOS, a Linux without it): picking up the connection from before
+    asked nmcli, which raised, so HPC Hub's own VPN from before wasn't picked up (CI, 2026-12-06)."""
+    from hpc_hub.connect import vpn as vpn_mod
+    from hpc_hub.core.config import ClusterConfig
+
+    def missing(*a, **k):
+        raise FileNotFoundError(2, "No such file or directory", "nmcli")
+
+    monkeypatch.setattr(vpn_mod.subprocess, "run", missing)
+    lines: list[str] = []
+    cfg = ClusterConfig(id="wulver", name="Wulver", host="login.example.edu")
+    assert vpn_mod.Vpn(cfg, lines.append).is_active() is False
+    assert any("nmcli" in line and "isn't installed" in line for line in lines), lines

@@ -111,7 +111,10 @@ class World:
             raise ProcessLookupError(pid)
         self.events.append(f"kill {self.procs[pid]} {'TERM' if sig == signal.SIGTERM else 'KILL'}")
         tunnel = self.tunnels.get(pid)
-        if tunnel and sig == signal.SIGTERM and not self.windows:  # openconnect logs out, then ends
+        # openconnect logs out, then ends. Not on Windows, and not when these tests run on a real Windows: there
+        # os.kill's SIGTERM is TerminateProcess (and SIGKILL doesn't exist, so _drop sends it), which ends it with
+        # no logout (CI, 2026-12-06: the fake logged out on Windows, so its resume was refused)
+        if tunnel and sig == signal.SIGTERM and not self.windows and sys.platform != "win32":
             self.logout(tunnel)
         for oc, tun in self.tunnels.items():
             if tun["fwd"] == pid and oc in self.procs:  # the forwarder hangs up: openconnect logs out and ends
