@@ -67,6 +67,23 @@ def cancel(cluster: str) -> None:
     h.drop_questions(cluster)
 
 
+@method("clusters.stop_waiting", slow=True)
+def stop_waiting(cluster: str, job: str = "") -> None:
+    """The card's Stop waiting: cancel, then answer once the node request has ended. StopFailed when its job
+    couldn't be cancelled (it may still wait, or run, on your SUs). job: Try again after that, which cancels that
+    job once more (only a request of the app's own whose stop failed)."""
+    h = hub()
+    s = h.session(cluster)
+    if job:
+        s.stop_again(job)
+        return
+    waiting = s.state == State.ALLOCATING
+    s.cancel()
+    h.drop_questions(cluster)
+    if waiting:
+        s.stopped_waiting()
+
+
 def _profile(base: ComputeProfile, changes: dict) -> ComputeProfile:
     unknown = set(changes) - PROFILE_KEYS
     if unknown:
@@ -133,9 +150,10 @@ def request_node(cluster: str, profile: dict | None = None, remember: bool = Fal
     s.request_node(picked)
 
 
-@method("clusters.release_node")
+@method("clusters.release_node", slow=True)
 def release_node(cluster: str) -> None:
-    """Cancel the node the app asked for, or just stop using your own job. You stay connected."""
+    """Cancel the node the app asked for, or just stop using your own job. You stay connected. StopFailed when the
+    cancel didn't go through: the node stays, its job may still run."""
     hub().connected(cluster).release_node()
 
 

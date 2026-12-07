@@ -6,6 +6,7 @@ import { ConfirmDialog } from '../e/ConfirmDialog'
 import { EDialog } from '../e/EDialog'
 import { MainButton } from '../e/MainButton'
 import { ToggleRow } from '../e/ToggleRow'
+import { sayStopFailed } from '../stopFailed'
 import { Spinner } from '../ui/Spinner'
 import { useToast } from '../useToast'
 import { shortName } from './loginCopy'
@@ -69,7 +70,7 @@ export function ComputeDialog({ cluster: c, onClose }: { cluster: Cluster; onClo
     try {
       await call('clusters.cancel_waiting', { cluster: c.id, job })
       toast(`Cancelled job ${job}. You can ask for a node again.`)
-    } catch (e) { toast((e as Error).message) }
+    } catch (e) { sayStopFailed(toast, e, () => cancelWaiting(job)) }  // a second request is refused while it waits
   }
 
   const question = waiting && <ConfirmDialog title={`You already asked for a node on ${shortName(c)}`}

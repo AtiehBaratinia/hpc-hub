@@ -19,6 +19,7 @@ import { ConfirmDialog } from './e/ConfirmDialog'
 import { EButton } from './e/EButton'
 import { StatusDot, type Tone } from './e/StatusDot'
 import { Menu, type MenuItem } from './projects/Menu'
+import { sayStopFailed } from './stopFailed'
 import { useTools } from './tools/useTools'
 import { ReportLink } from './report/ReportLink'
 import { ResearchSheet } from './research/ResearchSheet'
@@ -75,8 +76,13 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
     if (!s.pick_node && asked) setAsked(false)
   }, [s.pick_node, asked])
 
-  const run = (method: string, params: Record<string, unknown> = {}) =>
-    call(method, { cluster: c.id, ...params }).catch((e: Error) => toast(e.message))
+  // Release node whose cancel failed: said with Try again, and the node stays on the card
+  const run = (method: string, params: Record<string, unknown> = {}): Promise<unknown> =>
+    call(method, { cluster: c.id, ...params }).catch((e) => sayStopFailed(toast, e, () => run(method, params)))
+  // Stop waiting answers once the request has ended; its Try again cancels the job it couldn't
+  const stopWaiting = (params: Record<string, unknown> = {}): Promise<unknown> =>
+    call('clusters.stop_waiting', { cluster: c.id, ...params })
+      .catch((e) => sayStopFailed(toast, e, (job) => stopWaiting({ job })))
 
   async function connect(vpn = false, swap = false) {
     try {
@@ -159,7 +165,8 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
         {(idle || busy || vpnOnly) && (
           <div className="flex items-center justify-end">
             {busy
-              ? <EButton disabled={s.state === 'Disconnecting'} onClick={() => run('clusters.cancel')}>{stop}</EButton>
+              ? <EButton disabled={s.state === 'Disconnecting'}
+                  onClick={() => s.state === WAITING ? stopWaiting() : run('clusters.cancel')}>{stop}</EButton>
               : vpnOnly
                 ? <EButton onClick={() => run('clusters.disconnect')}>{t('clusters.card.disconnect')}</EButton>
                 : <EButton kind={primary ? 'primary' : 'plain'} className="min-w-[120px]" onClick={() => connect()}>

@@ -6939,7 +6939,8 @@
       "noNode": "Job {job} has no node",
       "openScript": "Open a job script first",
       "sizeFailed": "Could not check the job size",
-      "badIdWords": "That job id looks wrong"
+      "badIdWords": "That job id looks wrong",
+      "stopFailed": "Couldn't stop job {job}. It may still be running."
     },
     "desktop": {
       "stateUnread": "Could not read the desktop's state from the cluster. Trying again.",

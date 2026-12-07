@@ -20,6 +20,12 @@ def _fail():
     raise ValueError("nope")
 
 
+@method("test.stop_fails")
+def _stop_fails():
+    from hpc_hub.compute.slurm import StopFailed
+    raise StopFailed("12345")
+
+
 @method("test.missing")
 def _missing():
     from hpc_hub.agents.catalog import NotInstalled
@@ -49,6 +55,14 @@ def test_an_error_says_its_kind_so_the_app_can_act():
                 '{"jsonrpc":"2.0","id":2,"method":"test.fail"}\n'])
     assert got[0]["error"]["data"]["kind"] == "not-installed" and "ref" in got[0]["error"]["data"]
     assert "kind" not in got[1]["error"]["data"]  # an ordinary error has none
+
+
+def test_a_stop_that_failed_reaches_the_app_with_its_words_and_its_job():
+    """2026-12-07: a scancel that failed was only logged, and the screen said stopped while the job ran on."""
+    error = _run(['{"jsonrpc":"2.0","id":1,"method":"test.stop_fails"}\n'])[0]["error"]
+    assert error["message"] == {"$t": "backend.jobs.stopFailed", "v": {"job": "12345"},
+                                "en": "Couldn't stop job 12345. It may still be running."}
+    assert error["data"]["kind"] == "stop-failed" and error["data"]["details"] == {"job": "12345"}
 
 
 def test_events_and_lines_stay_whole():

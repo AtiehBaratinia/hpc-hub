@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass
 
 from ..core import applog
-from ..core.ssh import SshMaster
+from ..core.ssh import SshError, SshMaster
 from ..core.text import t
 
 MAIN_JOB = "hpc-hub"  # the node the app asks for on connect
@@ -57,12 +57,39 @@ def resources(ssh: SshMaster, job_id: str) -> str:
     return f"{cores} cores · {mem} · {used} of {limit}"
 
 
+# scancel's words for a job that has already left the queue, or is ending: stopped, nothing more to do
+GONE = ("invalid job id", "already completing or completed")
+
+
+class StopFailed(SlurmError):
+    """scancel of one of HPC Hub's own jobs didn't go through (the connection dropped, Slurm busy: "Socket timed
+    out"): the job may still run, on your SUs. kind: the app says so with Try again, which stops it once more."""
+
+    kind = "stop-failed"
+
+    def __init__(self, job_id: str):
+        super().__init__(t("backend.jobs.stopFailed", job=job_id))
+        self.job = str(job_id)
+        self.details = {"job": self.job}
+
+
 def cancel(ssh: SshMaster, job_id: str) -> None:
-    res = ssh.on_login(f"scancel {int(job_id)}")  # it may be the job this shell lives in
-    if res.returncode != 0:  # 2026-12-06: a job that went on running (and using SUs) left no word anywhere
-        said = (res.stderr or res.stdout or "").strip()
-        getattr(ssh, "log", applog.note)(f"slurm: scancel {int(job_id)} failed (exit code {res.returncode})"
-                                         + (f": {said.splitlines()[-1]}" if said else ""))
+    """scancel. StopFailed when it didn't go through: never a stop that only looks done (2026-12-07: the screen
+    said stopped while the job ran on, using SUs). A job already gone counts as stopped."""
+    job = int(job_id)
+    log = getattr(ssh, "log", applog.note)
+    try:
+        res = ssh.on_login(f"scancel {job}")  # it may be the job this shell lives in
+    except (OSError, subprocess.SubprocessError, SshError) as e:
+        log(f"slurm: scancel {job} failed: {type(e).__name__}: {e}")
+        raise StopFailed(str(job)) from e
+    said = (res.stderr or res.stdout or "").strip()
+    if res.returncode == 0 or any(g in said.lower() for g in GONE):
+        if said:
+            log(f"slurm: scancel {job}: {said.splitlines()[-1]}")
+        return
+    log(f"slurm: scancel {job} failed (exit code {res.returncode})" + (f": {said.splitlines()[-1]}" if said else ""))
+    raise StopFailed(str(job))
 
 
 def job_state(ssh: SshMaster, job_id: str) -> str:

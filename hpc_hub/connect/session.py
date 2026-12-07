@@ -9,7 +9,7 @@ from typing import Protocol
 from urllib.parse import urlsplit
 
 from ..compute import limits
-from ..compute.slurm import Allocation
+from ..compute.slurm import Allocation, StopFailed
 from ..core import applog, tunnels
 from ..core.config import ClusterConfig
 from ..core.credentials import Login
@@ -87,6 +87,8 @@ class ClusterSession(NodesMixin):
         self.held = False  # a quiet try needed a new sign-in: it goes on when you open the phone app again
         self.wrong_password = False  # the last sign-in failed because the password was refused
         self.needs_password = False  # the last sign-in (reconnecting by itself) had no password and asked nobody
+        self.unstopped: set[str] = set()  # the app's node requests whose Stop waiting scancel failed (nodes.py)
+        self.stop_failed: StopFailed | None = None  # the last Stop waiting's, when its scancel failed
 
     @property
     def allocation(self) -> Allocation | None:
@@ -205,6 +207,7 @@ class ClusterSession(NodesMixin):
             self._thread.start()
 
     def cancel(self) -> None:
+        self.stop_failed = None  # this stop's own answer (nodes.stopped_waiting)
         self._cancel.set()
 
     def disconnect(self, on_done=None) -> None:

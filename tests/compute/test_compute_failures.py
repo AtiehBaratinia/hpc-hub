@@ -32,11 +32,37 @@ class Said:
     on_login = read = run
 
 
-def test_a_scancel_that_fails_is_said():
+def test_a_scancel_that_fails_is_said_and_reaches_the_caller():
+    """2026-12-07: a scancel that failed was only logged, so the screen said stopped while the job ran on."""
     ssh = Said(subprocess.CompletedProcess("", 1, "", "scancel: error: Kill job error on job id 77: Access denied\n"))
-    slurm.cancel(ssh, "77")
+    with pytest.raises(slurm.StopFailed) as got:
+        slurm.cancel(ssh, "77")
+    assert str(got.value) == "Couldn't stop job 77. It may still be running."
+    assert got.value.kind == "stop-failed" and got.value.details == {"job": "77"}
     assert ssh.lines == ["slurm: scancel 77 failed (exit code 1): scancel: error: Kill job error on job id 77: "
                          "Access denied"]
+
+
+@pytest.mark.parametrize("fails", [subprocess.TimeoutExpired("scancel 12345", 60), OSError("connection reset")])
+def test_a_scancel_that_cant_reach_the_cluster_reaches_the_caller(fails):
+    ssh = Said(fails=fails)
+    with pytest.raises(slurm.StopFailed, match="^Couldn't stop job 12345. It may still be running.$"):
+        slurm.cancel(ssh, "12345")
+    assert ssh.lines and ssh.lines[0].startswith("slurm: scancel 12345 failed: ")
+
+
+def test_a_scancel_slurm_was_too_busy_for_reaches_the_caller():
+    ssh = Said(subprocess.CompletedProcess("", 1, "", "scancel: error: Kill job error on job id 12345: Socket timed "
+                                                       "out on send/recv operation\n"))
+    with pytest.raises(slurm.StopFailed, match="12345"):
+        slurm.cancel(ssh, "12345")
+
+
+def test_a_job_already_gone_counts_as_stopped():
+    ssh = Said(subprocess.CompletedProcess("", 1, "", "scancel: error: Kill job error on job id 12345: Invalid job "
+                                                       "id specified\n"))
+    slurm.cancel(ssh, "12345")  # nothing to stop: no error
+    assert ssh.ran == ["scancel 12345"]
 
 
 class Waiting:
@@ -85,7 +111,8 @@ def test_stopping_salloc_when_scancel_fails_still_ends_it():
     t.join(5)
     assert not t.is_alive(), "allocate still waits on salloc"
     assert proc.terminated
-    assert isinstance(got[0], slurm.SlurmError)
+    # Stop waiting whose scancel failed: said, never a quiet "Cancelled" (the job may still wait, or run)
+    assert isinstance(got[0], slurm.StopFailed) and str(got[0]) == "Couldn't stop job 79. It may still be running."
     assert any(line.startswith("slurm: couldn't cancel job 79: TimeoutExpired") for line in lines)
 
 

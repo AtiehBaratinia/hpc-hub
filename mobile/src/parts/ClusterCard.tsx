@@ -11,6 +11,7 @@ import { ClusterAction } from '@shared/components/ClusterAction'
 import { shortName } from '@shared/components/clusters/loginCopy'
 import { LogView } from '@shared/components/clusters/LogView'
 import { ReportLink } from '@shared/components/report/ReportLink'
+import { sayStopFailed } from '@shared/components/stopFailed'
 import { ClusterBringNote } from '@shared/components/terminals/workspace/Notes'
 import { IconTile } from '@shared/components/ui/IconTile'
 import { Spinner } from '@shared/components/ui/Spinner'
@@ -59,7 +60,13 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
     if (!s.pick_node && asked) setAsked(false)
   }, [s.pick_node, asked])
 
-  const run = (method: string) => call(method, { cluster: c.id }).catch((e: Error) => toast(e.message))
+  // Release node whose cancel failed: said with Try again, and the node stays on the card
+  const run = (method: string): Promise<unknown> =>
+    call(method, { cluster: c.id }).catch((e) => sayStopFailed(toast, e, () => run(method)))
+  // Stop waiting answers once the request has ended; its Try again cancels the job it couldn't
+  const stopWaiting = (params: Record<string, unknown> = {}): Promise<unknown> =>
+    call('clusters.stop_waiting', { cluster: c.id, ...params })
+      .catch((e) => sayStopFailed(toast, e, (job) => stopWaiting({ job })))
 
   async function connect(vpn = false) {
     try {
@@ -142,7 +149,7 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
         {(idle || busy || vpnOnly) && (
           <div className="flex items-center justify-end">
             {busy
-              ? <Button disabled={s.state === 'Disconnecting'} onClick={() => run('clusters.cancel')}>{stop}</Button>
+              ? <Button disabled={s.state === 'Disconnecting'} onClick={() => s.state === WAITING ? stopWaiting() : run('clusters.cancel')}>{stop}</Button>
               : vpnOnly
                 ? <Button onClick={() => run('clusters.disconnect')}>{t('phone.clusters.card.disconnect')}</Button>
                 : <Button kind={primary ? 'primary' : 'plain'} className="min-w-[120px]" onClick={() => connect()}>

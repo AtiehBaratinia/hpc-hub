@@ -2,16 +2,19 @@
 
 import subprocess
 import threading
+import time
 import traceback
 from dataclasses import replace
 
 from ..compute import groups, limits, salloc, slurm
-from ..compute.slurm import Allocation, SlurmError
+from ..compute.slurm import Allocation, SlurmError, StopFailed
 from ..core import config
 from ..core.config import ComputeProfile
 from ..core.ssh import SshError
 from ..core.text import message, t
 from .state import State
+
+STOP_WAIT = 90.0  # longest wait for Stop waiting's answer (stopped_waiting): scancel itself gives up after 60 s
 
 
 def asked(p: ComputeProfile) -> str:
@@ -108,20 +111,40 @@ class NodesMixin:
         self._thread.start()
 
     def release_node(self) -> None:
-        """Give the node back (scancel) but stay connected. Your own borrowed job keeps running."""
+        """Give the node back (scancel) but stay connected. Your own borrowed job keeps running. Blocking (the
+        call's worker thread): a scancel that didn't go through raises StopFailed and the node stays on the card,
+        its job may still run (2026-12-07: it looked released while it ran on, using SUs). Again is Try again."""
         a = self.allocation
         if not self.connected or not a:
             return
+        if a.owned:
+            self._release(a.job_id)
+        else:
+            self._log(f"Stopped using your job {a.job_id}, it keeps running")
+        self.allocation = None
+        self._set(State.CONNECTED)
 
-        def run():
-            if a.owned:
-                self._release(a.job_id)
-            else:
-                self._log(f"Stopped using your job {a.job_id}, it keeps running")
-            self.allocation = None
-            self._set(State.CONNECTED)
+    def stopped_waiting(self, seconds: float = STOP_WAIT) -> None:
+        """Blocking, after Stop waiting (cancel): waits for the node request to end. StopFailed when its job
+        couldn't be cancelled, so you hear it instead of a card that only looks stopped."""
+        end = time.monotonic() + seconds
+        while self.state == State.ALLOCATING and time.monotonic() < end:
+            time.sleep(0.1)
+        if self.stop_failed:
+            raise self.stop_failed
 
-        threading.Thread(target=run, daemon=True).start()
+    def stop_again(self, job: str) -> None:
+        """Try again after a Stop waiting whose scancel didn't go through: that job (the app's own request, never
+        one you started) is cancelled once more. StopFailed again when it still doesn't go through."""
+        if job not in self.unstopped:
+            return  # not a stop of the app's that failed (done by now): nothing to cancel
+        if not self.connected:
+            raise StopFailed(job)
+        slurm.cancel(self.ssh, job)
+        self.unstopped.discard(job)
+        self._log(f"Cancelled job {job}")
+        if self.state == State.CONNECTED and self.detail == t("backend.jobs.stopFailed", job=job):
+            self._set(State.CONNECTED)  # the card no longer says it may still run
 
     def ensure_node(self, on_done, profile: ComputeProfile | None = None) -> None:
         """Get a node if we have none (or ours ended); on_done(Allocation | None) runs on a worker thread."""
@@ -220,7 +243,8 @@ class NodesMixin:
         if waiting:  # asked for earlier (the connection may have dropped since): never a second one in the queue
             got = self._follow_waiting(waiting.job_id)
             if got != "gone":
-                self._set(State.CONNECTED)  # stopped: back to Get one, nothing more to say
+                if got != "unstopped":  # that one says why on the card
+                    self._set(State.CONNECTED)  # stopped: back to Get one, nothing more to say
                 return
         self._set(State.ALLOCATING, profile.summary())
         try:
@@ -230,6 +254,9 @@ class NodesMixin:
                 cancelled=self._cancel.is_set,
             )
         except (SlurmError, OSError, subprocess.SubprocessError) as e:
+            if isinstance(e, StopFailed) and self._cancel.is_set():  # the job may still wait, or run
+                self._unstopped(e)
+                return
             if self._cancel.is_set():  # you stopped waiting: the card is back to Get one
                 self._log("You stopped waiting for a node")
                 self._set(State.CONNECTED)
@@ -272,13 +299,18 @@ class NodesMixin:
 
     def _follow_waiting(self, job_id: str) -> str:
         """Wait for a node asked for earlier instead of asking again. "granted" (self.allocation is it), "stopped"
-        (you stopped waiting: the job is cancelled, like a request of this session), "lost" (the connection went)
-        or "gone" (the job ended without a node, so asking again is right)."""
+        (you stopped waiting: the job is cancelled, like a request of this session), "unstopped" (you stopped
+        waiting but its scancel didn't go through: the card says so), "lost" (the connection went) or "gone" (the
+        job ended without a node, so asking again is right)."""
         self._log(f"Job {job_id} asked for a node earlier and is still in the queue. Waiting for it")
         self._set(State.ALLOCATING, t("backend.node.waiting", job=job_id))
         while True:
             if self._cancel.is_set():
-                self._release(job_id)
+                try:
+                    self._release(job_id)
+                except StopFailed as e:
+                    self._unstopped(e)
+                    return "unstopped"
                 return "stopped"
             if self.ssh is None or self.state != State.ALLOCATING:  # disconnected, or the connection went
                 return "lost"
@@ -298,9 +330,19 @@ class NodesMixin:
             self._cancel.wait(5)
 
     def _release(self, job_id: str) -> None:
-        """scancel a node the app asked for. Blocking."""
+        """scancel a node the app asked for. Blocking. StopFailed when it didn't go through."""
         try:
             slurm.cancel(self.ssh, job_id)
-            self._log(f"Released job {job_id}")
-        except (OSError, ValueError, subprocess.SubprocessError) as e:
-            self._log(f"Could not cancel job: {e}")
+        except StopFailed:
+            self._log(f"Could not cancel job {job_id}: it may still be running")
+            raise
+        self._log(f"Released job {job_id}")
+
+    def _unstopped(self, e: StopFailed) -> None:
+        """Stop waiting whose scancel didn't go through: the card says so instead of going back to Get one (the job
+        may still wait, or run, on your SUs), Stop waiting's answer raises it (stopped_waiting), and Try again
+        cancels it once more (stop_again)."""
+        self.unstopped.add(e.job)
+        self.stop_failed = e
+        self._log(f"You stopped waiting for a node, but job {e.job} couldn't be cancelled: it may still be running")
+        self._set(State.CONNECTED, message(e))

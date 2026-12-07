@@ -203,6 +203,10 @@ export const answers: Record<string, unknown> = {
     }
     return null
   },
+  'clusters.stop_waiting': ({ cluster }: { cluster: string }) => {
+    steps(cluster, [[300, { state: 'Connected', connected: true, detail: '' }, 'You stopped waiting for a node']])
+    return null
+  },
   'clusters.request_node': ({ cluster, profile: p, remember }:
     { cluster: string; profile?: Profile; remember?: boolean }) => {
     const c = find(clusters, cluster)

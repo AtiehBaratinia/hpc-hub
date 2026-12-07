@@ -37,6 +37,12 @@ class FakeSession:
     def release_node(self):
         self.calls.append(("release_node",))
 
+    def stopped_waiting(self):
+        self.calls.append(("stopped_waiting",))
+
+    def stop_again(self, job):
+        self.calls.append(("stop_again", job))
+
 
 @pytest.fixture
 def hub(monkeypatch):
@@ -155,6 +161,32 @@ def test_a_second_node_request_while_one_waits_is_refused(hub, monkeypatch):
     waiting.clear()
     assert clusters.waiting_node("sdsc") is None
     clusters.request_node("sdsc")
+
+
+def test_stop_waiting_waits_for_the_answer_and_try_again_names_the_job(hub):
+    s = hub.sessions["sdsc"]
+    clusters.stop_waiting("sdsc")  # signing in, not waiting for a node: only stopped
+    assert s.calls == [("cancel",)]
+    s.state, s.calls = State.ALLOCATING, []
+    clusters.stop_waiting("sdsc")
+    assert s.calls == [("cancel",), ("stopped_waiting",)]
+    s.state, s.calls = State.CONNECTED, []
+    clusters.stop_waiting("sdsc", job="12345")  # Try again
+    assert s.calls == [("stop_again", "12345")]
+
+
+def test_cancel_waiting_whose_scancel_fails_says_so(hub, monkeypatch):
+    from hpc_hub.compute import slurm
+    s = hub.sessions["sdsc"]
+    s.state, s.ssh, s._log = State.CONNECTED, object(), lambda line: s.calls.append(("log", line))
+    monkeypatch.setattr(slurm, "waiting_job", lambda ssh: slurm.Waiting("12345", "Priority"))
+
+    def fails(ssh, job):
+        raise slurm.StopFailed(job)
+    monkeypatch.setattr(slurm, "cancel", fails)
+    with pytest.raises(slurm.StopFailed, match="^Couldn't stop job 12345. It may still be running.$"):
+        clusters.cancel_waiting("sdsc", "12345")
+    assert not any(c[0] == "log" and "Cancelled job" in c[1] for c in s.calls)
 
 
 def test_update_saves_only_safe_settings(hub):

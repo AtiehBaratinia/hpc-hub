@@ -1,9 +1,10 @@
 import pytest
 
 from hpc_hub.api.methods import desktop
-from hpc_hub.compute.slurm import Allocation
+from hpc_hub.compute.slurm import Allocation, StopFailed
 
 from .test_tools import FakeHub, FakeSession, FakeSsh
+from .test_vscode import BusySlurm
 
 READY = "@@state RUNNING|n0042|None\n@@done \n@@display 3\n@@error \n@@end\n"
 
@@ -55,6 +56,15 @@ def test_stop_ends_the_job_its_folder_and_the_bridge(env):
     desktop.stop("wulver", "777")
     assert "scancel 777" in env.s.ssh.ran and any("rm -rf" in r and "desktop/777" in r for r in env.s.ssh.ran)
     assert bridge.closed and "wulver/777" not in desktop._bridges
+
+
+def test_stop_that_fails_keeps_the_desktop_and_says_so(env):
+    """2026-12-07: Stop looked done while the job ran on: its folder and bridge stay, so it can be stopped again."""
+    env.s.ssh = BusySlurm({"@@display": READY, "/password": "Ab3dEf9h\n"})
+    desktop.open_("wulver", "12345")
+    with pytest.raises(StopFailed, match="^Couldn't stop job 12345. It may still be running.$"):
+        desktop.stop("wulver", "12345")
+    assert not any("rm -rf" in r for r in env.s.ssh.ran) and not desktop._bridges["wulver/12345"].closed
 
 
 def test_job_ids_are_checked(env):

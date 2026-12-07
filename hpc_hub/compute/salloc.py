@@ -10,7 +10,7 @@ from collections.abc import Callable
 from ..core.config import ComputeProfile
 from ..core.ssh import SshMaster
 from ..core.text import t
-from .slurm import MAIN_JOB, Allocation, SlurmError, cancel, node_of
+from .slurm import MAIN_JOB, Allocation, SlurmError, StopFailed, cancel, node_of
 from .slurm_args import checked, resource_args
 
 JOB_RE = re.compile(r"(Granted|Pending) job allocation (\d+)")
@@ -28,13 +28,17 @@ def refusal(last: str, errors: list[str]) -> str:
     return " ".join(x if x.endswith((".", "!", "?")) else x + "." for x in (last, *reasons))
 
 
-def _cancel(ssh: SshMaster, job_id: str, log: Callable[[str], None]) -> None:
-    """scancel of the job salloc asked for (ours, never one you started). A failure is said in the log and the
-    reason salloc stopped stays the one you see: the connection may be what is gone."""
+def _cancel(ssh: SshMaster, job_id: str, log: Callable[[str], None]) -> StopFailed | None:
+    """scancel of the job salloc asked for (ours, never one you started). A failure is said in the log and given
+    back: after Stop waiting it is what you see (the job may still wait, or run), else the reason salloc stopped
+    stays the one you see: the connection may be what is gone."""
     try:
         cancel(ssh, job_id)
     except Exception as e:  # noqa: BLE001 - ssh's errors, a timeout, a closed shell: each is said
-        log(f"slurm: couldn't cancel job {job_id}: {type(e).__name__}: {e}")
+        why = e.__cause__ or e  # the connection's own error, under StopFailed's words
+        log(f"slurm: couldn't cancel job {job_id}: {type(why).__name__}: {why}")
+        return e if isinstance(e, StopFailed) else StopFailed(job_id)
+    return None
 
 
 def salloc_command(p: ComputeProfile, job_name: str = MAIN_JOB) -> str:
@@ -59,6 +63,7 @@ def allocate(
     job_id, granted, last = "", False, ""
     errors: list[str] = []
     stopped = threading.Event()
+    unstopped: list[StopFailed] = []  # Stop waiting's scancel that didn't go through
 
     def stop() -> None:
         """Cancel the job itself: stopping the local ssh isn't enough. Over a shared OpenSSH connection salloc
@@ -66,7 +71,8 @@ def allocate(
         try:
             if job_id and not stopped.is_set():
                 stopped.set()
-                _cancel(ssh, job_id, log)
+                if failed := _cancel(ssh, job_id, log):
+                    unstopped.append(failed)
         finally:  # 2026-12-06: a scancel that raised left salloc running, and Connect waited on it for good
             proc.terminate()
 
@@ -105,9 +111,9 @@ def allocate(
             late(ran, subprocess.CompletedProcess(command, code, "", last)):
         return allocate(ssh, profile, log, on_pending, cancelled, job_name, again=False)
     if cancelled() or code != 0 or not granted:
-        if job_id and not stopped.is_set():
-            _cancel(ssh, job_id, log)
+        if job_id and not stopped.is_set() and (failed := _cancel(ssh, job_id, log)):
+            unstopped.append(failed)
         if cancelled():
-            raise SlurmError(t("backend.compute.cancelled"))
+            raise unstopped[0] if unstopped else SlurmError(t("backend.compute.cancelled"))
         raise SlurmError(refusal(last, errors) or t("backend.compute.commandFailed", command="salloc"))
     return Allocation(job_id, node_of(ssh, job_id))

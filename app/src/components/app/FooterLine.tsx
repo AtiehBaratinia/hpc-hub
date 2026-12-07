@@ -8,6 +8,7 @@ import { shortName } from '../clusters/loginCopy'
 import { SessionDot } from '../clusters/SessionDot'
 import { ConfirmDialog } from '../e/ConfirmDialog'
 import { ContextMenu, type MenuItem } from '../files/ContextMenu'
+import { sayStopFailed } from '../stopFailed'
 import { useToast } from '../useToast'
 import type { Page } from './pages'
 import { leftText, useTimeLeft } from './watch'
@@ -19,7 +20,10 @@ export function FooterLine({ c, s, onPick }: { c: Cluster; s: Session; onPick: (
   const [ask, setAsk] = useState<'' | 'release' | 'disconnect'>('')
   const what = !s.connected ? (s.state === 'Connected' ? t('app.footer.vpnOnly') : stateLabel(s.state))
     : s.node ? [s.node, left !== null && leftText(left)].filter(Boolean).join(' · ') : t('app.footer.noNode')
-  const run = (method: string) => { call(method, { cluster: c.id }).catch((e: Error) => toast(e.message)) }
+  // Release node whose cancel failed: said with Try again, and the node stays
+  const run = (method: string) => {
+    call(method, { cluster: c.id }).catch((e) => sayStopFailed(toast, e, () => run(method)))
+  }
   // right click: Release node and Disconnect, red, as in the card's ⋮ menu (2026-12-01, the owner)
   const items: MenuItem[] = [
     ...(s.connected && s.node ? [{ label: s.owned ? t('app.footer.release') : t('app.footer.stopUsing'), danger: true,

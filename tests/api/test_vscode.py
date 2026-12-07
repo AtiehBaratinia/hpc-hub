@@ -1,7 +1,9 @@
+import subprocess
+
 import pytest
 
 from hpc_hub.api.methods import tools, vscode
-from hpc_hub.compute.slurm import Allocation
+from hpc_hub.compute.slurm import Allocation, StopFailed
 
 from .test_tools import FakeHub, FakeSession, FakeSsh
 
@@ -111,3 +113,30 @@ def test_forward_a_node_web_server(env):
     # a page on the login node (a terminal there): its own localhost, through the connection
     assert vscode.forward("wulver", "http://127.0.0.1:8888/lab?token=abc") == "http://127.0.0.1:50123/lab?token=abc"
     assert env.s.ssh.forwarded == ("localhost", 8888)
+
+
+class BusySlurm(FakeSsh):
+    """Slurm too busy to answer scancel."""
+
+    def run(self, command, timeout=60, fast=None):
+        if command.startswith("scancel"):
+            self.ran.append(command)
+            return subprocess.CompletedProcess(command, 1, "", "scancel: error: Kill job error on job id 12345: "
+                                               "Socket timed out on send/recv operation\n")
+        return super().run(command, timeout, fast)
+    on_login = run
+
+
+def test_vscode_stop_that_fails_says_so(env):
+    """2026-12-07: Stop said the VS Code job had stopped while it ran on, using SUs."""
+    env.s.ssh = BusySlurm()
+    with pytest.raises(StopFailed, match="^Couldn't stop job 12345. It may still be running.$"):
+        vscode.vscode_stop("wulver", "12345")
+    assert not any("Stopped VS Code job" in line for line in env.s.logged)
+
+
+def test_vscode_wont_replace_a_job_it_couldnt_stop(env):
+    env.s.ssh = BusySlurm({"sbatch --parsable": "5000\n", 'printf %s "$HOME"': "/home/jdoe"})
+    with pytest.raises(StopFailed):
+        vscode.vscode_start("wulver", "", "desktop", job="12345", replace_job=True)
+    assert not any("sbatch" in r for r in env.s.ssh.ran), "a second job while the first may still run"

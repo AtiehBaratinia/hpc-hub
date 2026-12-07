@@ -12,6 +12,7 @@ import { List } from '../e/List'
 import { ReportLink } from '../report/ReportLink'
 import { copyText } from '../terminals/xterm'
 import { Spinner } from '../ui/Spinner'
+import { sayStopFailed } from '../stopFailed'
 import { useToast } from '../useToast'
 import { openTunnel, showLog, stopVscode, type VsWatch } from './run'
 
@@ -81,6 +82,13 @@ export function Progress({ w, onNew, onClose }: { w: VsWatch; onNew: () => void;
   const where = w.target === 'desktop' ? t('terminals.tools.vscode.theApp') : t('terminals.tools.vscode.theBrowser')
   const other: Target = w.target === 'desktop' ? 'browser' : 'desktop'
 
+  /** A stop that failed leaves the window as it is (the job may still run) and says so, with Try again. */
+  function stopFailed(e: unknown, again: () => unknown) {
+    sayStopFailed(toast, e, again, () =>
+      toast(t('terminals.tools.vscode.couldNotStop', { job: w.job, error: (e as Error).message }), { kind: 'error' }))
+    setStopping('')
+  }
+
   async function stop() {
     setStopping('busy')
     try {
@@ -88,8 +96,7 @@ export function Progress({ w, onNew, onClose }: { w: VsWatch; onNew: () => void;
       toast(t('terminals.tools.vscode.stopped', { job: w.job }))
       onClose()
     } catch (e) {
-      toast(t('terminals.tools.vscode.couldNotStop', { job: w.job, error: (e as Error).message }), { kind: 'error' })
-      setStopping('')
+      stopFailed(e, stop)
     }
   }
 
@@ -100,8 +107,7 @@ export function Progress({ w, onNew, onClose }: { w: VsWatch; onNew: () => void;
       await stopVscode(w.cluster, w.job)  // forgets the watch, so the window shows the form again
       onNew()
     } catch (e) {
-      toast(t('terminals.tools.vscode.couldNotStop', { job: w.job, error: (e as Error).message }), { kind: 'error' })
-      setStopping('')
+      stopFailed(e, stopAndChange)
     }
   }
 
