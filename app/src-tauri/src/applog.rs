@@ -52,10 +52,18 @@ fn now() -> String {
     format!("unix time {secs}")
 }
 
-/// One line in the log, with the time.
+/// One writer at a time, so the size check and the move to .1 in open() can't race either.
+static WRITING: Mutex<()> = Mutex::new(());
+
+/// One line in the log, with the time. The line goes out in one write: writeln! wrote the time, the space and the
+/// text as separate writes, so two threads noting at once mixed their lines into one ("unix time 1unix time 1 the
+/// backend stopped ...: 43the backend stopped ...: 44", CI 2026-12-07).
 pub fn note(line: &str) {
+    let text = format!("{} {line}\n", now());
+    // not lock(): it notes a poisoned lock, which would come back here
+    let _one = WRITING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some(mut f) = open() {
-        let _ = writeln!(f, "{} {line}", now()); // quiet: nowhere left to say the log can't be written
+        let _ = f.write_all(text.as_bytes()); // quiet: nowhere left to say the log can't be written
     }
 }
 
@@ -101,6 +109,21 @@ mod tests {
         assert_eq!(dir_from(env, true), Some(PathBuf::from("C:\\Users\\jdoe\\AppData\\Roaming").join("HPC Hub").join("logs")));
         let xdg = |k: &str| (k == "XDG_CACHE_HOME").then(|| OsString::from("/tmp/c"));
         assert_eq!(dir_from(xdg, false), Some(PathBuf::from("/tmp/c/hpc-hub")));
+    }
+
+    #[test]
+    fn lines_noted_at_once_from_many_threads_stay_whole() {
+        let threads: Vec<_> = (0..8)
+            .map(|t| std::thread::spawn(move || (0..50).for_each(|i| note(&format!("whole-line-check t{t} i{i} end")))))
+            .collect();
+        threads.into_iter().for_each(|h| h.join().unwrap());
+        let log = read();
+        let ours: Vec<&str> = log.lines().filter(|l| l.contains("whole-line-check")).collect();
+        assert_eq!(ours.len(), 400, "lines were mixed together");
+        for l in ours {
+            assert!(l.starts_with("unix time ") && l.ends_with(" end"), "{l}");
+            assert_eq!(l.matches("whole-line-check").count(), 1, "{l}");
+        }
     }
 
     #[test]
