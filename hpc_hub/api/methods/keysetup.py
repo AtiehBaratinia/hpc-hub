@@ -2,11 +2,12 @@
 key there and save the username. No password is stored. The UI polls keysetup.status."""
 
 import threading
+import traceback
 from dataclasses import dataclass, field
 
 from ...connect import chrome_window
 from ...connect.ood import PortalError, add_key_signed_in
-from ...core import credentials, my_key
+from ...core import applog, credentials, my_key
 from ...core.text import message, t
 from ..hub import hub
 from ..server import method
@@ -65,7 +66,7 @@ def _work(job: Job, cluster: str, url: str) -> None:
 
     try:
         user, added = add_key_signed_in(url, sign_in, key, signed_in)
-    except (PortalError, OSError, ValueError) as e:
+    except (PortalError, OSError, ValueError) as e:  # quiet: shown in the dialog, with what to do
         job.say("failed", t("backend.keys.couldNotFinish"), message(e))
         return
     if job.stop.is_set():
@@ -77,6 +78,16 @@ def _work(job: Job, cluster: str, url: str) -> None:
             t("backend.keys.added") if added else t("backend.keys.wasThere"), user)
 
 
+def _work_safely(job: Job, cluster: str, url: str) -> None:
+    """_work on its own thread. An error nobody expected (a keyring that won't save, say) ends the job as failed,
+    with why, instead of ending the thread and leaving the dialog working for good (2026-12-06)."""
+    try:
+        _work(job, cluster, url)
+    except Exception as e:  # noqa: BLE001 - last resort: the traceback goes to HPC Hub's log
+        applog.note(f"keysetup: {cluster}: adding the key broke:\n{traceback.format_exc().rstrip()}")
+        job.say("failed", t("backend.keys.couldNotFinish"), message(e))
+
+
 @method("keysetup.start")
 def start(cluster: str) -> dict:
     """Start (or keep) the portal sign-in; answers the status."""
@@ -86,7 +97,7 @@ def start(cluster: str) -> dict:
         if job and job.state in ("waiting", "working"):
             return job.json()
         job = _jobs[cluster] = Job()
-    threading.Thread(target=_work, args=(job, cluster, url), daemon=True).start()
+    threading.Thread(target=_work_safely, args=(job, cluster, url), daemon=True).start()
     return job.json()
 
 

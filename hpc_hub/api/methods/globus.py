@@ -68,7 +68,7 @@ def _kind(collection_id: str) -> str:
     if collection_id and collection_id not in _kinds:
         try:
             _kinds[collection_id] = client().collection(collection_id).kind
-        except globus.GlobusError:
+        except globus.GlobusError:  # quiet: only a label; asked again next time
             return ""
     return _kinds.get(collection_id, "")
 
@@ -229,7 +229,7 @@ def ls(cluster: str, path: str = "") -> dict:
         return {**base, "state": "none"}
     try:
         target, items = client().ls(c.globus.collection_id, path)
-    except globus.NeedsSignIn as e:
+    except globus.NeedsSignIn as e:  # quiet: the page asks you to sign in
         _wants[cluster] = e
         return {**base, "state": "domain" if isinstance(e, globus.SessionRequired) else "consent",
                 "want": _want_json(cluster, e)}

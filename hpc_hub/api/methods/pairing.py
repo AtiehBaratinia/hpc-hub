@@ -56,7 +56,7 @@ def make(code: str = "", clusters: list[str] | None = None, passwords: bool = Tr
             try:
                 res = s.ssh.run(line, timeout=30)
                 why = (res.stderr.strip() or t("backend.pairing.couldNotAddKey")) if res.returncode else ""
-            except Exception as err:  # noqa: BLE001 - said next to the code
+            except Exception as err:  # noqa: BLE001 # quiet: said next to the code, as the reason it was skipped
                 why = message(err)
         if why:
             entries.remove(e)

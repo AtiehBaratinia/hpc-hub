@@ -53,7 +53,7 @@ def online(host: tuple[str, int]) -> bool:
     try:
         with socket.create_connection(host, timeout=4):
             return True
-    except OSError:
+    except OSError:  # quiet: False is the answer
         return False
 
 
@@ -77,8 +77,8 @@ def _token(path: Path) -> str:
 def _url(token: str) -> str:
     try:
         return _stream.url(token)
-    except OSError:
-        return ""  # no loopback port: the UI reads the pieces instead
+    except OSError:  # quiet: no loopback port; the UI reads the pieces instead
+        return ""
 
 
 def _pack(n: narration.Narration) -> dict:
@@ -114,7 +114,7 @@ def log(text: str) -> None:
         path = narration.cache_dir().parent / "readaloud.log"
         with path.open("a") as f:
             f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {text}\n")
-    except OSError:
+    except OSError:  # quiet: this is the log; a timing line lost tells nothing wrong
         pass
 
 
@@ -152,7 +152,7 @@ def _work(job: Job, page: int) -> None:
         _send(job, state="full", text="", narration=_pack(whole), offset=narration.start_time(plan, start))
         step("sent the whole recording")
     except Exception as e:  # noqa: BLE001 - every failure goes to the UI as plain words
-        step(f"stopped: {e}")
+        step(f"stopped: {type(e).__name__}: {e}")
         error, offline = _trouble(e)
         _send(job, state="error" if job.narration is None else job.state, text="", error=error, offline=offline)
 
@@ -220,7 +220,7 @@ def lookup(word: str) -> dict:
     """How to say a word and what it means. A word that can't be found comes back with error set."""
     try:
         e = dictionary.lookup(word)
-    except dictionary.NotFound as x:
+    except dictionary.NotFound as x:  # quiet: returned as the error the page shows
         if not online(DICTIONARY_HOST):
             return {"word": word.strip(), "error": t("backend.readAloud.dictionaryOffline"), "offline": True}
         return {"word": word.strip(), "error": message(x), "offline": False}
@@ -240,8 +240,8 @@ def say(word: str, voice: str = "", recording_only: bool = False) -> dict:
     if url:
         try:
             return {"data": base64.b64encode(_fetch(url)).decode()}
-        except OSError:
-            pass  # the reader voice says it instead
+        except OSError:  # quiet: the reader voice says it instead
+            pass
     if recording_only:
         return {"data": ""}
     if voice not in dict(narration.VOICES):

@@ -6,7 +6,7 @@ from ...compute import gpus as gpu_list
 from ...compute import slurm, slurm_args
 from ...connect import vpn_helper
 from ...connect.state import State
-from ...core import credentials
+from ...core import applog, credentials
 from ...core.config import ComputeProfile
 from ...core.paths import log_dir
 from ..hub import hub
@@ -168,7 +168,10 @@ def log(cluster: str, lines: int = 200) -> list[str]:
         with open(path, "rb") as fh:
             fh.seek(max(0, path.stat().st_size - LOG_TAIL))
             text = fh.read().decode("utf-8", "replace")
-    except OSError:
+    except FileNotFoundError:  # quiet: none yet, a cluster never connected
+        return []
+    except OSError as e:
+        applog.note(f"{cluster}: its log couldn't be read: {type(e).__name__}: {e}")
         return []
     out = []
     for line in text.splitlines()[-lines:]:

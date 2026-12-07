@@ -36,7 +36,7 @@ def _release(fd: int | None) -> None:
     if fd is not None:
         try:
             os.close(fd)
-        except OSError:  # closed already: logind lets the sleep go on either way
+        except OSError:  # quiet: closed already; logind lets the sleep go on either way
             pass
 
 
@@ -53,12 +53,21 @@ def start(before: Callable[[], None], after: Callable[[], None], lost: Callable[
         rule = MatchRule(type="signal", interface="org.freedesktop.login1.Manager", member="PrepareForSleep",
                          path="/org/freedesktop/login1")
         Proxy(message_bus, conn).AddMatch(rule)
-    except Exception:  # noqa: BLE001 - no jeepney, no system bus
+    except Exception as e:  # noqa: BLE001 - no jeepney, no system bus
+        applog.note(f"Sleep watch: logind can't be heard ({type(e).__name__}: {e}); waking up is noticed another way")
         return False
     login1 = DBusAddress("/org/freedesktop/login1", bus_name="org.freedesktop.login1",
                          interface="org.freedesktop.login1.Manager")
 
     def run() -> None:
+        try:
+            watch()
+        except Exception:  # noqa: BLE001 - 2026-12-06: it ended without a word, and nothing noticed waking up any more
+            applog.note(f"Sleep watch stopped; waking up is noticed by the clocks from now on:\n"
+                        f"{traceback.format_exc().rstrip()}")
+            lost()
+
+    def watch() -> None:
         fd = _inhibit(conn, new_method_call, login1)
         with conn.filter(rule) as queue:
             while True:

@@ -214,7 +214,7 @@ class ClusterSession(NodesMixin):
         def run():
             if self._thread and self._thread is not threading.current_thread():
                 self._thread.join(timeout=30)
-            self._disconnect()
+            self._guarded(self._disconnect)  # an error nobody expected: logged, and the card leaves Disconnecting
             if on_done:
                 on_done()
 
@@ -343,9 +343,7 @@ class ClusterSession(NodesMixin):
         if self.quiet:  # nothing that could ask for Duo while you aren't looking at HPC Hub
             self._hold()
             return
-        if self.ssh:
-            self.ssh.stop()
-            self.ssh = None
+        self._stop_ssh()
         token = self.askpass.register(on_prompt)
         try:
             self.vpn_used = False
@@ -433,9 +431,7 @@ class ClusterSession(NodesMixin):
         """A quiet try (the phone app out of sight) found the login gone: signing in again is left for when you open
         HPC Hub, so a Duo push never comes while the phone is in your pocket. The card says dropped meanwhile."""
         self._log("Signing in again needs you, so it waits until you open HPC Hub")
-        if self.ssh:
-            self.ssh.stop()
-            self.ssh = None
+        self._stop_ssh()
         self.held = True
         self._set(State.ERROR, LOST)
         held = getattr(self.listener, "held", None)  # you may have come back meanwhile (api/hub.py)
@@ -624,11 +620,19 @@ class ClusterSession(NodesMixin):
             raise VpnError(message(e)) from e
         return {"COOKIE": cookie, "HOST": host, "FINGERPRINT": pin}
 
+    def _stop_ssh(self) -> None:
+        """End the SSH login, if there is one. A failure to end it is logged, not raised: Disconnect, or a connect that
+        failed, must still reach its end, or the card stayed at Disconnecting (or busy) for good (2026-12-06)."""
+        ssh, self.ssh = self.ssh, None
+        if ssh:
+            try:
+                ssh.stop()
+            except Exception as e:  # noqa: BLE001 - it is going away either way; the log says what went wrong
+                self._log(f"Ending the SSH login failed: {type(e).__name__}: {e}")
+
     def _fail(self, message: str) -> None:
         self._log(message)
-        if self.ssh:
-            self.ssh.stop()
-            self.ssh = None
+        self._stop_ssh()
         if self._cancel.is_set():
             self._log(CANCELLED)
             self._set(State.DISCONNECTED, CANCELLED)
@@ -644,8 +648,7 @@ class ClusterSession(NodesMixin):
             if self.allocation:
                 self._log(f"Leaving your job {self.allocation.job_id} running on {self.allocation.node}; "
                           "Release node ends it")
-            self.ssh.stop()
-            self.ssh = None
+            self._stop_ssh()
         self.allocation = None
         if self.vpn_used:
             self.vpn_used = False

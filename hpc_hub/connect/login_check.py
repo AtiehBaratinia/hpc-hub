@@ -40,7 +40,7 @@ def check(cfg: ClusterConfig, askpass, username: str, password: str) -> dict:
     try:
         master.start(timeout=TIMEOUT)
         return {"ok": True, "text": ""}  # no second step: logged in
-    except (SshError, OSError) as e:
+    except (SshError, OSError) as e:  # quiet: the check's answer below says it
         failed = message(e)
     finally:
         askpass.unregister(token)

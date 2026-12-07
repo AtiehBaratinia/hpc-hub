@@ -67,7 +67,7 @@ def system_roots() -> list:
         for der in ssl.create_default_context().get_ca_certs(binary_form=True):
             try:
                 roots.append(x509.load_der_x509_certificate(der))
-            except ValueError:
+            except ValueError:  # quiet: one the store has that cryptography can't read; the others still count
                 continue
     if roots:
         return roots
@@ -94,8 +94,8 @@ def tls_context(host: str) -> ssl.SSLContext:
     try:
         with urllib.request.urlopen(f"https://{host}/", timeout=15, context=ctx):
             return ctx
-    except urllib.error.HTTPError:
-        return ctx  # TLS was fine
+    except urllib.error.HTTPError:  # quiet: an HTTP answer at all means TLS was fine
+        return ctx
     except urllib.error.URLError as e:
         if not isinstance(e.reason, ssl.SSLCertVerificationError):
             raise PortalError(t("backend.keys.cantReach", host=host, error=str(e.reason))) from e
@@ -135,7 +135,7 @@ class Portal:
             with opener.open(req, timeout=30) as r:
                 self._keep(r.headers)
                 return r.status, r.read().decode(errors="replace")
-        except urllib.error.HTTPError as e:
+        except urllib.error.HTTPError as e:  # quiet: its status goes back to the caller, which says what it means
             self._keep(e.headers)
             return e.code, e.read().decode(errors="replace")
 

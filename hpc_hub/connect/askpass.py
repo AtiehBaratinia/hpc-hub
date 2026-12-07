@@ -22,7 +22,7 @@ def main() -> int:
     except (OSError, ValueError) as e:  # ssh shows this, and HPC Hub logs ssh's messages
         sys.stderr.write(f"hpc-hub askpass: HPC Hub didn't answer ({type(e).__name__}: {e})\n")
         return 1
-    if not reply.get("ok"):
+    if not isinstance(reply, dict) or not reply.get("ok"):
         return 1
     sys.stdout.write(reply.get("answer", "") + "\n")
     return 0

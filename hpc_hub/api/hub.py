@@ -15,6 +15,7 @@ from ..connect.askpass_server import AskpassServer
 from ..connect.session import LOST, SSO_PASS, SSO_USER, ClusterSession, say
 from ..connect.state import State
 from ..core import applog, config, credentials, paths, single, ssh
+from ..core.text import message, t
 
 QUESTION_SECONDS = 600
 LOCK_WAIT = 15.0  # seconds to wait for the HPC Hub you just closed to let go (it gets 2 s, see backend.rs)
@@ -59,7 +60,15 @@ class Hub:
         self._begin()
 
     def _wait_for_lock(self, poll: float = 1.0) -> None:
-        while not single.take():
+        said = ""
+        while True:
+            try:
+                if single.take():
+                    break
+            except OSError as e:  # 2026-12-06: this ended the thread, and the window stayed blocked for good
+                if str(e) != said:  # once per kind of failure, not every second
+                    said = str(e)
+                    applog.note(f"The lock that makes this the only HPC Hub couldn't be taken: {type(e).__name__}: {e}")
             time.sleep(poll)
         self._begin()
         self.blocked = False
@@ -72,7 +81,7 @@ class Hub:
 
     def _adopt_all(self) -> None:
         """Connections still up from before a restart are used as they are."""
-        for s in self.sessions.values():
+        for s in list(self.sessions.values()):  # Settings may change the clusters meanwhile
             try:  # a keyring hiccup on one cluster must not stop the others
                 login = credentials.load(s.cfg.id, credentials.SSH)
                 s.adopt(credentials.cluster_username(s.cfg.host, login.username) if login else "")
@@ -259,10 +268,14 @@ class Hub:
         stop, future, got = threading.Event(), Future(), {}
 
         def work() -> None:
-            got["result"] = chrome_window.sign_in(start, stop.is_set, QUESTION_SECONDS)
+            try:
+                got["result"] = chrome_window.sign_in(start, stop.is_set, QUESTION_SECONDS)
+            except Exception as e:  # noqa: BLE001 - 2026-12-06: the sign-in then waited QUESTION_SECONDS for nothing
+                applog.note(f"The Chrome window's sign-in failed:\n{traceback.format_exc().rstrip()}")
+                got["result"] = ("", t("backend.browser.chromeSaid", error=message(e)))
             try:
                 future.set_result("done")
-            except InvalidStateError:  # answered from the UI meanwhile
+            except InvalidStateError:  # quiet: answered from the UI meanwhile
                 pass
 
         threading.Thread(target=work, daemon=True).start()

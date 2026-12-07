@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass
 
 from ...agents import ask_all, catalog
 from ...code import asks
-from ...core import remote
+from ...core import applog, remote
 from ...core.text import message, t
 from ...terminals import tmux
 from ..hub import hub
@@ -58,10 +58,11 @@ def _status(p: _Pending) -> dict:
 
 
 def _launch(p: _Pending, node: str) -> None:
-    s = hub().connected(p.cluster)
     a, agent = p.ask, catalog.BY_ID[p.ask.agent]
-    settings = getattr(s.cfg, agent.id)
     try:
+        # inside the try: disconnected meanwhile ended the thread, and the ask's card said Starting for good
+        s = hub().connected(p.cluster)
+        settings = getattr(s.cfg, agent.id)
         if not remote.command_type(s.ssh, settings.command or agent.id):
             raise RuntimeError(t("backend.code.notInstalled", agent=agent.name, cluster=s.cfg.name))
         if not node:
@@ -77,7 +78,8 @@ def _launch(p: _Pending, node: str) -> None:
                         timeout=60)
         if res.returncode != 0:
             raise RuntimeError(res.stderr.strip() or t("backend.code.agentNotStarted"))
-    except Exception as e:  # noqa: BLE001 - shown on the ask's card
+    except Exception as e:  # noqa: BLE001 - shown on the ask's card, and in HPC Hub's log for a bug report
+        applog.note(f"code: {p.cluster}: ask {a.id} didn't start: {type(e).__name__}: {e}")
         p.state, p.why = "failed", t("backend.code.didntStart", error=message(e))
         return
     with _lock:
@@ -180,5 +182,5 @@ def _node_of(s, ask_id: str) -> str:
     res = s.ssh.run(f'cat "$HOME"/{asks.ROOT}/{asks.check_id(ask_id)}/meta.json 2>/dev/null', timeout=20)
     try:
         return str(json.loads(res.stdout).get("node", ""))
-    except ValueError:
+    except (ValueError, AttributeError):  # quiet: none yet (or not a dict): unknown, which "" says
         return ""

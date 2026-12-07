@@ -73,7 +73,8 @@ class Server:
     def handle(self, line: str) -> None:
         try:
             msg = json.loads(line)
-        except ValueError:
+        except ValueError as e:  # never the line itself in the log: it may hold a password
+            sys.stderr.write(f"rpc: a line from the window ({len(line)} characters) isn't JSON: {e}\n")
             self.send({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}})
             return
         if not isinstance(msg, dict) or "method" not in msg:
@@ -103,7 +104,15 @@ class Server:
                     data["details"] = e.details
                 reply = {"error": {"code": -32000, "message": message, "data": data}}
         if rid is not None:  # no id: a notification, no answer wanted
-            self.send({"jsonrpc": "2.0", "id": rid, **reply})
+            try:
+                self.send({"jsonrpc": "2.0", "id": rid, **reply})
+            except Exception as e:  # noqa: BLE001 - 2026-12-06: on a pool's thread this went nowhere, the UI waited
+                sys.stderr.write(f"rpc: the answer to {name} couldn't be sent:\n{traceback.format_exc()}")
+                try:  # an answer that can't be put in JSON: the UI gets an error instead of waiting for good
+                    self.send({"jsonrpc": "2.0", "id": rid,
+                               "error": {"code": -32603, "message": text.t("backend.app.answerNotSent", error=str(e))}})
+                except Exception:  # noqa: BLE001 # quiet: the window is gone (its pipe closed); said just above
+                    pass
 
     def serve(self, stream=None) -> None:
         for line in stream or sys.stdin:

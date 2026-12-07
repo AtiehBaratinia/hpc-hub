@@ -14,6 +14,7 @@ import time
 from collections.abc import Callable
 from urllib.parse import urlsplit
 
+from ..core import applog
 from ..core.config import ClusterConfig
 from ..core.paths import SSO_BIN, WINDOWS, runtime_dir
 from ..core.text import t
@@ -34,8 +35,15 @@ class NeedsWebLogin(VpnError):
 def end_stale_sign_ins() -> None:
     """A sign-in left waiting by an app that quit keeps openconnect's browser port, so the next one fails with
     "Address already in use": end ours (the ones whose browser is hpc-hub-sso) before starting."""
-    subprocess.run(["pkill", "-u", str(os.getuid()), "-f", "openconnect --authenticate .*hpc-hub-sso"],
-                   capture_output=True)
+    try:  # exit code 1: none found, which is the usual case
+        res = subprocess.run(["pkill", "-u", str(os.getuid()), "-f", "openconnect --authenticate .*hpc-hub-sso"],
+                             capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError) as e:  # a sign-in left waiting may then hold the port
+        applog.note(f"vpn: sign-ins left waiting couldn't be ended (pkill: {type(e).__name__}: {e})")
+        return
+    if res.returncode > 1:
+        applog.note(f"vpn: sign-ins left waiting couldn't be ended (pkill exit code {res.returncode}): "
+                    f"{res.stderr.strip()[:200]}")
 
 
 def run_interactive(
@@ -57,9 +65,13 @@ def run_interactive(
     chunks: queue.Queue = queue.Queue()
 
     def pump(stream, name):
-        while data := os.read(stream.fileno(), 4096):
-            chunks.put((name, data.decode(errors="replace")))
-        chunks.put((name, None))
+        try:
+            while data := os.read(stream.fileno(), 4096):
+                chunks.put((name, data.decode(errors="replace")))
+        except (OSError, ValueError) as e:  # the stream counts as ended, so the wait below doesn't run to its timeout
+            log(f"vpn: reading the sign-in's output failed: {type(e).__name__}: {e}")
+        finally:
+            chunks.put((name, None))
 
     for stream, name in ((proc.stdout, "out"), (proc.stderr, "err")):
         threading.Thread(target=pump, args=(stream, name), daemon=True).start()
@@ -81,7 +93,7 @@ def run_interactive(
             stop(t("backend.vpn.loginTimedOut"))
         try:
             name, data = chunks.get(timeout=0.3)
-        except queue.Empty:
+        except queue.Empty:  # quiet: nothing new, so look for a question waiting for its answer
             for name in ("err", "out"):
                 text = partial[name]
                 if text.strip() and PROMPT_END.search(text) and "=" not in text.split(":")[0]:
@@ -92,7 +104,8 @@ def run_interactive(
                     try:
                         proc.stdin.write((reply + "\n").encode())
                         proc.stdin.flush()
-                    except BrokenPipeError:  # it ended already: its exit code and messages, read below, say why
+                    # OSError, not just BrokenPipeError: Windows says EINVAL for that pipe (2026-12-06)
+                    except OSError:  # quiet: it ended already; its exit code and messages, read below, say why
                         pass
                     break
             continue
@@ -144,7 +157,7 @@ def nm_secrets(auth: dict[str, str], gateway: str, lookup=socket.gethostbyname) 
     if not resolve and host:
         try:
             resolve = f"{host}:{lookup(host)}"
-        except OSError:  # no pinned address then: the VPN program looks the name up itself
+        except OSError:  # quiet: no pinned address then; the VPN program looks the name up itself
             resolve = ""
     return {"cookie": auth["COOKIE"], "gateway": gw, "gwcert": auth.get("FINGERPRINT", ""), "resolve": resolve}
 
@@ -154,7 +167,7 @@ def split_errors(cfg: ClusterConfig) -> list[str]:
     for net in cfg.vpn.routes.split():
         try:
             ipaddress.ip_network(net, strict=False)
-        except ValueError:
+        except ValueError:  # quiet: returned, and shown as the reason
             errors.append(t("backend.vpn.notNetwork", net=net))
     for dom in cfg.vpn.domains.split():
         if not re.fullmatch(r"~?[A-Za-z0-9.-]+", dom):
@@ -203,7 +216,7 @@ class Vpn:
         it, and with no nmcli that stopped HPC Hub from picking up its own VPN (2026-12-06, CI)."""
         try:
             return subprocess.run(["nmcli", *args], capture_output=True, text=True, timeout=timeout, env=NM_ENV)
-        except FileNotFoundError:
+        except FileNotFoundError:  # quiet: the answer says so (exit code 127), and its callers log that
             return subprocess.CompletedProcess(["nmcli", *args], 127, "", "nmcli isn't installed (no NetworkManager)")
 
     def ensure_profile(self) -> None:

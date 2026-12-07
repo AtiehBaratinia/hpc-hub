@@ -26,14 +26,14 @@ def local_size(path: Path) -> int:
     if not path.is_dir() or path.is_symlink():
         try:
             return path.lstat().st_size
-        except OSError:
+        except OSError:  # quiet: not there yet, which 0 says
             return 0
     total = 0
     for root, _dirs, names in os.walk(path):
         for n in names:
             try:
                 total += os.lstat(os.path.join(root, n)).st_size
-            except OSError:
+            except OSError:  # quiet: gone meanwhile (a temp file); a progress count only
                 pass
     return total
 
@@ -77,7 +77,7 @@ def _scp(t: Transfer, argv: list[str], measure, every: float, base: int = 0) -> 
         try:
             proc.wait(timeout=POLL)
             break
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired:  # quiet: still copying, which is the usual case
             pass
         if p.cancelled.is_set():
             proc.terminate()
@@ -87,7 +87,7 @@ def _scp(t: Transfer, argv: list[str], measure, every: float, base: int = 0) -> 
             last = time.monotonic()
             try:
                 p.done = base + measure()
-            except Exception:  # noqa: BLE001 - progress is a nicety; the copy goes on
+            except Exception:  # noqa: BLE001 # quiet: progress is a nicety; the copy goes on and says how it ended
                 pass
             emit(t)
     err = proc.stderr.read() if proc.stderr else ""
