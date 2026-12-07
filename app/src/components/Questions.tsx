@@ -15,6 +15,7 @@ import { QuestionDialog } from './clusters/QuestionDialog'
 import { SettingsDialog } from './clusters/SettingsDialog'
 import { load, useClusters } from './clusters/store'
 import { WrongPasswordDialog } from './clusters/WrongPasswordDialog'
+import { noted } from './report/recent'
 import { useToast } from './useToast'
 
 // a plain browser (design work): ?question=chrome-window|web-login or ?show=settings|keysetup,
@@ -43,7 +44,7 @@ export function Questions() {
   useEvent<{ id: string }>('question-done', ({ id }) => {
     // a sign-in the backend stopped waiting for (cancelled, timed out): its window goes too
     if (inTauri && asked.current.some((x) => x.id === id && x.kind === 'web-login')) {
-      invoke('sso_close', { id }).catch(() => {})
+      invoke('sso_close', { id }).catch(noted('Could not close the sign-in window'))
     }
     setQuestions((all) => all.filter((x) => x.id !== id))
   })

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { call } from '../../../rpc'
 import type { TmuxSession } from '../../../types/terminals'
+import { noted } from '../../report/recent'
 import { useListings, type Listed, type Live } from '../../terminals/data'
 import { inside } from './paths'
 
@@ -13,7 +14,8 @@ function useRealPath(cluster: string, folder: string) {
   const key = `${cluster}:${folder}`
   useEffect(() => {
     if (!cluster || !folder) return
-    call<string>('files.real_path', { cluster, path: folder }).then((path) => setReal({ key, path })).catch(() => {})
+    call<string>('files.real_path', { cluster, path: folder }).then((path) => setReal({ key, path }))
+      .catch(noted("Could not read a folder's real path"))
   }, [cluster, folder, key])
   return real.key === key ? real.path : ''
 }

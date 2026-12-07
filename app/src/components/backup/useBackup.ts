@@ -5,6 +5,7 @@ import type {
   BackupPolicy, Choice, CopyResult, Plan, PlanItem, Progress, Reminders, Scan, Summary,
 } from '../../types/backup'
 import { notify } from '../app/notify'
+import { noted } from '../report/recent'
 import { notices } from './copy'
 import { leaveOutBiggest, planParams, scanRunning, watchedId, type Options } from './flow'
 import { keptFor, useKept } from './useKept'
@@ -33,7 +34,8 @@ export function useBackup(cluster: string, at = '') {
     let live = true
     setError('')
     call<BackupPolicy>('backup.policy', { cluster }).then((p) => live && setPolicy(p)).catch((e) => live && fail(e))
-    call<Reminders>('backup.reminders', { cluster }).then((r) => live && setRemindersState(r)).catch(() => {})
+    call<Reminders>('backup.reminders', { cluster }).then((r) => live && setRemindersState(r))
+      .catch(noted('Backup: could not read the reminders'))
     call<Scan[]>('backup.scans', { cluster, limit: 10 }).then((list) => {
       if (!live) return
       const last = list.find((s) => s.id === ref.current.scan) ?? list[0]
@@ -45,7 +47,7 @@ export function useBackup(cluster: string, at = '') {
         save({ step: 'plan', scan: last.id })  // a notice or banner about this scratch: straight to its plan
       }
       else if (!ref.current.scan) save({ scan: last.id })
-    }).catch(() => {})
+    }).catch(noted('Backup: could not read the scans'))
     return () => { live = false }
   }, [cluster, save, at])
 
@@ -59,7 +61,7 @@ export function useBackup(cluster: string, at = '') {
       if (!s) return
       setScan(s)
       if (s.state === 'done') save({ step: 'risk' })
-    }).catch(() => {})
+    }).catch(noted('Backup: could not read the scan'))
     look()
     const t = setInterval(look, POLL_MS)
     return () => { live = false; clearInterval(t) }
@@ -110,14 +112,16 @@ export function useBackup(cluster: string, at = '') {
         await loadPlan()
       } else if (step === 'copy' && ['done', 'failed', 'cancelled'].includes(p.state)) {
         if (p.state === 'cancelled') { save({ step: 'space', copy: '' }); return }
-        const r = await call<CopyResult>('backup.result', { cluster, copy_id: id }).catch(() => null)
+        const r = await call<CopyResult>('backup.result', { cluster, copy_id: id })
+          .catch(() => null)  // quiet: rpc.ts keeps the failed call
         if (!live) return
         setResult(r)
         save({ step: 'done' })
         if (p.state === 'done' && r) notify(notices.done, notices.doneText(r.copied_files),
-          { kind: 'backup_done', page: 'backup', params: { cluster } }).catch(() => {})
+          { kind: 'backup_done', page: 'backup', params: { cluster } })
+            .catch(() => {})  // quiet: notify() keeps its own failure
       }
-    }).catch(() => {})
+    }).catch(noted('Backup: could not follow the copy'))
     look()
     const t = setInterval(look, POLL_MS)
     return () => { live = false; clearInterval(t) }

@@ -10,6 +10,7 @@ import { EDialog } from '../e/EDialog'
 import { IconBtn } from '../e/IconBtn'
 import { SearchField } from '../e/SearchField'
 import { placeKind, placeLabel } from '../files/placeWords'
+import { noted } from '../report/recent'
 import { Spinner } from '../ui/Spinner'
 import { Crumbs } from './Crumbs'
 
@@ -51,14 +52,15 @@ export function FolderPicker({ cluster, start, onPick, onClose, projects: given 
 
   useEffect(() => {
     load(start || '~')
-    call<Places>('projects.places', { cluster: cluster.id }).then((p) => setPlaces(p.places)).catch(() => {})
+    call<Places>('projects.places', { cluster: cluster.id }).then((p) => setPlaces(p.places))
+      .catch(noted('Could not list the project places'))
   }, [cluster.id, start, load])
   useEffect(() => {  // one click to a project's folder (VS Code, agents...): the list is optional, so no error shown
     if (given) return
     call<{ projects: Project[] }>('projects.list')
       .then((r) => setSaved(r.projects.filter((x) => x.cluster === cluster.id)
         .map((x) => ({ label: x.name, path: x.path }))))
-      .catch(() => {})
+      .catch(noted('Could not list the projects'))
   }, [cluster.id, given])
 
   const newFolder = () => {

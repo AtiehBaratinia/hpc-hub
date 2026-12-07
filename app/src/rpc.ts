@@ -41,9 +41,10 @@ function receive(line: string) {
     const w = waiting.get(m.id)!
     waiting.delete(m.id)
     if (m.error) {
-      noteFailure(w.method, m.error.message, m.error.data?.ref)  // a bug report about it sends its traceback
+      const e = failure(m.error.message, m.error.data?.kind, m.error.data?.details)
+      noteFailure(w.method, m.error.message, m.error.data?.ref, e)  // a bug report about it sends its traceback
       if (m.error.code === -32601) missingMethod(w.method)  // an older backend than this window: unfinishedUpdate.ts
-      w.reject(failure(m.error.message, m.error.data?.kind, m.error.data?.details))
+      w.reject(e)
     } else w.resolve(m.result)
   }
 }
@@ -58,7 +59,8 @@ export function failure(message: string, kind?: string, details?: Record<string,
 
 export async function call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
   if (demo) {
-    return demo.then((d) => d.demoCall<T>(method, params)).catch((e: Error) => { noteFailure(method, e.message); throw e })
+    return demo.then((d) => d.demoCall<T>(method, params))
+      .catch((e: Error) => { noteFailure(method, e.message, undefined, e); throw e })
   }
   await ready
   const id = next++
@@ -66,15 +68,27 @@ export async function call<T>(method: string, params: Record<string, unknown> = 
     waiting.set(id, { resolve: resolve as (v: unknown) => void, reject, method }))
   // the answer can come before the send is done ("Connect to Wulver first" at once): a failure then had no one
   // waiting on it yet, and the page offered a bug report for an error its caller handles. The caller still gets it
-  answer.catch(() => {})
-  await invoke('rpc_send', { line: JSON.stringify({ jsonrpc: '2.0', id, method, params }) })
+  answer.catch(() => {})  // quiet: the caller still gets it, from the return below
+  try {
+    await invoke('rpc_send', { line: JSON.stringify({ jsonrpc: '2.0', id, method, params }) })
+  } catch (e) {
+    // the backend could not be reached at all (it stopped, or its pipe broke): kept like a failed call, so a report
+    // shows it even when the caller lets it go (2026-12-06), and no answer is waited for any more
+    waiting.delete(id)
+    const error = e instanceof Error ? e : new Error(String(e))
+    noteFailure(method, `Could not send it to the backend: ${error.message}`, undefined, error)
+    throw error
+  }
   return answer
 }
 
 /** A call that wants no answer (a JSON-RPC notification): nothing waits for the backend, it just goes. For what
  * comes often and must be quick, like keys typed into a terminal. Failures show only in the backend's log. */
 export async function notify(method: string, params: Record<string, unknown> = {}): Promise<void> {
-  if (demo) { await demo.then((d) => d.demoCall(method, params)).catch(() => {}); return }
+  if (demo) {
+    await demo.then((d) => d.demoCall(method, params)).catch(() => {})  // quiet: a demo answer, nothing was sent
+    return
+  }
   await ready
   await invoke('rpc_send', { line: JSON.stringify({ jsonrpc: '2.0', method, params }) })
 }

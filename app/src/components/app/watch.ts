@@ -6,6 +6,7 @@ import { call } from '../../rpc'
 import type { Transfer } from '../../types/files'
 import type { JobList } from '../../types/jobs'
 import { useClusters } from '../clusters/store'
+import { noted } from '../report/recent'
 import { notify } from './notify'
 
 const EVERY_MS = 60_000
@@ -61,7 +62,7 @@ export function useWatch() {
             for (const [jid, jname] of before) {
               if (!now.has(jid)) {
                 notify(tr('app.watch.jobEnded', { name, job: jid }), jname, { kind: 'job', page: 'jobs', params: { cluster: id } })
-                  .catch(() => {})
+                  .catch(() => {})  // quiet: notify() keeps its own failure
               }
             }
           }
@@ -75,13 +76,14 @@ export function useWatch() {
               warned.current.add(`${id}:${job}`)
               notify(tr('app.watch.nodeEnding', { name, left: leftText(seconds), where: mine.where || tr('app.watch.yourNode') }),
                 tr('app.watch.saveWork'),
-                { kind: 'node', page: 'clusters', params: { cluster: id } }).catch(() => {})
+                { kind: 'node', page: 'clusters', params: { cluster: id } })
+                  .catch(() => {})  // quiet: notify() keeps its own failure
             }
           } else {
             delete next[id]
           }
           publish(next)
-        }).catch(() => {})
+        }).catch(noted('Job watch: could not list the jobs'))
       }
     }
     let last = 0
@@ -100,7 +102,8 @@ export function useWatch() {
     copies.current.set(t.id, t.finished)
     if (t.finished && was === false) {
       notify(t.error ? tr('app.watch.copyFailed') : tr('app.watch.copyDone'), t.error || t.title,
-        { kind: 'copy', page: 'files', params: { tab: 'transfers' } }).catch(() => {})
+        { kind: 'copy', page: 'files', params: { tab: 'transfers' } })
+          .catch(() => {})  // quiet: notify() keeps its own failure
     }
   })
 }

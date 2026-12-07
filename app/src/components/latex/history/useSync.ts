@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { t } from '../../../i18n'
 import type { CallError } from '../../../rpc'
 import type { GitJob, GitState, HCommit, Pick, SyncDone, SyncState } from '../../../types/history'
+import { noted } from '../../report/recent'
 import { useToast } from '../../useToast'
 import { type GhDetails, ghDetails } from '../git/github'
 import { lastLine } from './format'
@@ -90,7 +91,7 @@ export function useSync({ where, commits, onSave, onPause, onFiles, refresh, set
       void refresh().then(() => setSel({ kind: 'now' }))
       if (r.pulled) {
         git<HCommit[]>('log', where, { limit: r.pulled + r.pushed + 5 })
-          .then((l) => setPulled(newCommits(before.current, l))).catch(() => {})
+          .then((l) => setPulled(newCommits(before.current, l))).catch(noted('Could not read the commits just pulled'))
       }
     } else if (r) {
       setPaused(r as SyncState)

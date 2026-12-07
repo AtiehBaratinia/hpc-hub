@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 
 import { call } from '../../rpc'
 import type { Opened } from '../../types/latex'
+import { noted } from '../report/recent'
 import { inFolder } from './bits'
 import { bibKeys } from './issues'
 
@@ -11,7 +12,7 @@ export function useCites(cluster: string, folder: string, tree: Opened['tree']):
   useEffect(() => {
     const bibs = tree.filter((e) => e.kind === 'f' && e.path.endsWith('.bib'))
     Promise.all(bibs.map((b) => call<{ text: string }>('latex.read', { cluster, path: inFolder(folder, b.path) })
-      .then((r) => bibKeys(r.text)).catch(() => [])))
+      .then((r) => bibKeys(r.text)).catch(noted('Could not read a .bib file', [] as string[]))))
       .then((keys) => setCites(keys.flat()))
   }, [cluster, folder, tree])
   return cites

@@ -23,7 +23,7 @@ function describe(reason: unknown): Caught {
   if (reason instanceof Error) return { message: reason.message || reason.name, stack: reason.stack ?? '' }
   if (typeof reason === 'string') return { message: reason, stack: '' }
   let message = String(reason)
-  try { message = JSON.stringify(reason) ?? message } catch { /* a cycle: String() it is */ }
+  try { message = JSON.stringify(reason) ?? message } catch { /* quiet: a cycle: String() it is */ }
   return { message, stack: '' }
 }
 

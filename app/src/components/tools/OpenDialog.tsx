@@ -8,6 +8,7 @@ import { EDialog } from '../e/EDialog'
 import { List } from '../e/List'
 import { Row } from '../e/Row'
 import { Section } from '../e/Section'
+import { noted } from '../report/recent'
 import { Spinner } from '../ui/Spinner'
 import { useToast } from '../useToast'
 import { whenConnected } from './run'
@@ -40,7 +41,7 @@ export function OpenDialog({ name, cluster, clusterName, folder, prepare, extra 
     if (busy) return
     setBusy(key)
     if (key === 'code') {
-      prepare?.().catch(() => {})
+      prepare?.().catch(noted('Could not get the folder ready for VS Code'))
       go('code', { cluster, folder })
       onClose()
       return

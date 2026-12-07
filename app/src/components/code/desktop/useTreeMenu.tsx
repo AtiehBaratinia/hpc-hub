@@ -13,6 +13,7 @@ import { pickFiles, useLocalFiles } from '../../files/local'
 import { NameDialog } from '../../files/NameDialog'
 import type { How } from '../../files/PasteDialog'
 import { usePaste } from '../../files/usePaste'
+import { noted } from '../../report/recent'
 import { copyText } from '../../terminals/xterm'
 import { useToast } from '../../useToast'
 import { manyMenu, treeMenu } from './treeNav'
@@ -170,7 +171,7 @@ export function useTreeMenu({ cluster, root, load, expand, forget, upload, lande
   /** Copy or Move: put it aside, as on the Files page, and its path on this computer's clipboard too. */
   const put = (entry: Entry, path: string, move: boolean) => {
     hold([entry], move, parent(path))
-    navigator.clipboard?.writeText(path).catch(() => {})
+    navigator.clipboard?.writeText(path).catch(noted('Could not put the path on the clipboard'))
     toast(t(move ? 'code.treeMenu.movingHint' : 'code.treeMenu.copiedHint', { name: entry.name }))
   }
 

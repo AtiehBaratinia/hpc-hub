@@ -25,6 +25,7 @@ import { usePaste } from '../components/files/usePaste'
 import { PdfDialog } from '../components/pdf/PdfDialog'
 import { MdDialog } from '../components/files/MdDialog'
 import { isMarkdown } from '../components/markdown/viewMode'
+import { noted } from '../components/report/recent'
 import { useTools } from '../components/tools/useTools'
 import { Spinner } from '../components/ui/Spinner'
 import { useToast } from '../components/useToast'
@@ -124,7 +125,7 @@ export function Files() {
         setDropping(false)
         if (dropTo.current.ok && p.paths.length) dropTo.current.upload(p.paths)
       }
-    })).then((f) => { if (gone) f(); else off = f }).catch(() => {})
+    })).then((f) => { if (gone) f(); else off = f }).catch(noted('Could not listen for files dropped on the page'))
     return () => { gone = true; off?.() }
   }, [])
 
@@ -181,7 +182,8 @@ export function Files() {
   const holdPicked = (es: Entry[], move: boolean) => {
     if (!es.length) return
     hold(es, move)
-    navigator.clipboard?.writeText(es.map((e) => join(path, e.name)).join('\n')).catch(() => {})
+    navigator.clipboard?.writeText(es.map((e) => join(path, e.name)).join('\n'))
+      .catch(noted('Could not put the paths on the clipboard'))
     toast(t(move ? 'code.files.page.moving' : 'code.files.page.copied',
       { what: es.length === 1 ? es[0].name : tn('code.files.items', es.length) }))
   }

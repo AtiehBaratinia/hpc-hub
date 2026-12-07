@@ -9,6 +9,7 @@ import { useSyncExternalStore } from 'react'
 
 import { t } from '../../i18n'
 import { call } from '../../rpc'
+import { noted } from '../report/recent'
 import { inTauri } from './platform'
 import { quietChecks, SHOWN_EVERY_MS } from './quietChecks'
 import { unfinished } from './unfinishedUpdate'
@@ -90,11 +91,15 @@ async function newest(): Promise<Found | null> {
   const [normal, ahead, fix] = await Promise.all([
     check(),
     beta ? invoke<ConstructorParameters<typeof Update>[0] | null>('check_beta_update')
-      .then((m) => (m ? new Update(m) : null)).catch(() => null) : Promise.resolve(null),
-    quickFix().catch(() => null),  // a beta's or a release's, Beta updates on or not
+      .then((m) => (m ? new Update(m) : null))
+        .catch(noted('Could not check for a beta update', null)) : Promise.resolve(null),
+    // a beta's or a release's, Beta updates on or not
+    quickFix().catch(noted('Could not check for a quick fix', null)),
   ])
   const pick = !ahead ? normal : !normal ? ahead : newer(ahead.version, normal.version) ? ahead : normal
-  for (const other of [normal, ahead]) if (other && other !== pick) void other.close().catch(() => {})
+  for (const other of [normal, ahead]) {
+    if (other && other !== pick) void other.close().catch(() => {})  // quiet: lets go of an offer not taken
+  }
   return (pick as unknown as Found | null) ?? fix
 }
 
@@ -166,14 +171,15 @@ export async function installUpdate(): Promise<void> {
       if (!gone(e) || !inTauri) throw e
       const fresh = await newest()
       if (!fresh || fresh.version === version) throw e
-      void found.close?.().catch(() => {})
+      void found.close?.().catch(() => {})  // quiet: lets go of an offer not taken
       found = fresh
       ;({ version, body = '' } = fresh)
       await get(fresh)
     }
     // an update's own quick fix comes with it, ready for its first start: one restart, not two (quickfix.stage)
     if (inTauri && !/ fix \d+$/.test(version)) {
-      await Promise.race([call('updates.quick_fix_stage', { version }).catch(() => null),
+      await Promise.race([call('updates.quick_fix_stage', { version })
+        .catch(() => null),  // quiet: rpc.ts keeps it; the update installs without its fix
         new Promise((ok) => setTimeout(ok, STAGE_MS))])
     }
     set({ kind: 'installing', version, notes: body })
@@ -192,7 +198,8 @@ export async function installUpdate(): Promise<void> {
 export async function restartApp(): Promise<void> {
   try {
     await invoke('restart_app')
-  } catch {
+  } catch (e) {
+    noted("Could not restart the app its own way, so Tauri's relaunch")(e)
     const { relaunch } = await import('@tauri-apps/plugin-process')
     await relaunch()
   }
@@ -216,7 +223,8 @@ export function startUpdateChecks(found: (version: string) => void) {
   setInterval(look, EVERY_MS)
   if (!inTauri) return
   // the window is up: a quick fix in use is good enough to keep (quickfix.rs drops one whose start never got here)
-  void call('app.version').then(() => invoke('quick_fix_started')).catch(() => {})
+  void call('app.version').then(() => invoke('quick_fix_started'))
+    .catch(noted('Could not tell the window the quick fix started'))
   // every minute, quietly: a quick fix for this version; with Beta updates on also a new beta and a release (three
   // small files) (no "Checking…"); an update already offered or installing is left alone
   // An offer is looked at again too: a newer beta replaces the files of the one offered, so that one can't install.
@@ -229,21 +237,22 @@ export function startUpdateChecks(found: (version: string) => void) {
     void betaOn().then(async (on) => {
       const f = on ? await newest() : await quickFix()  // Beta updates off: only a quick fix, one small file
       if (!f || !takesOver(f.version, state)) {
-        void f?.close?.().catch(() => {})
+        void f?.close?.().catch(() => {})  // quiet: lets go of an offer not taken
         return
       }
       setFound(f)
       if (f.version !== told) { told = f.version; found(f.version) }
-    }).catch(() => {})
+    }).catch(noted('A quiet update check failed'))
   }, () => Date.now(), () => document.hidden)
   setInterval(checks.tick, SHOWN_EVERY_MS)
   document.addEventListener('visibilitychange', checks.shown)
 }
 
-const betaOn = () => call<{ beta_updates: boolean }>('preferences.get').then((p) => p.beta_updates).catch(() => false)
+const betaOn = () => call<{ beta_updates: boolean }>('preferences.get').then((p) => p.beta_updates)
+  .catch(() => false)  // quiet: rpc.ts keeps the failed call
 
 function setFound(f: Found) {
-  if (found && found !== f) void found.close?.().catch(() => {})  // the offer it replaces
+  if (found && found !== f) void found.close?.().catch(() => {})  // quiet: lets go of the offer it replaces
   found = f
   set({ kind: 'available', version: f.version, notes: f.body ?? '' })
 }

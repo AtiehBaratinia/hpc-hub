@@ -4,18 +4,18 @@ const RECENT = 'code.recent.'
 const KEEP = 8
 
 function read(key: string): string | null {
-  try { return localStorage.getItem(key) } catch { return null }
+  try { return localStorage.getItem(key) } catch { return null }  // quiet: no storage
 }
 
 function write(key: string, value: string) {
-  try { localStorage.setItem(key, value) } catch { /* private window */ }
+  try { localStorage.setItem(key, value) } catch { /* quiet: private window */ }
 }
 
 /** The folder open last time on this cluster, '' for none. */
 export const openFolder = (cluster: string) => read(OPEN + cluster) ?? ''
 
 export function recentFolders(cluster: string): string[] {
-  try { return JSON.parse(read(RECENT + cluster) ?? '[]') as string[] } catch { return [] }
+  try { return JSON.parse(read(RECENT + cluster) ?? '[]') as string[] } catch { return [] }  // quiet: none kept
 }
 
 /** Remember path as open on cluster ('' closes it); an opened folder goes to the top of the recent ones, but not a

@@ -8,6 +8,7 @@ import { inTauri } from '../app/platform'
 import { EButton } from '../e/EButton'
 import { EDialog } from '../e/EDialog'
 import { MainButton } from '../e/MainButton'
+import { noted } from '../report/recent'
 import { ReportLink } from '../report/ReportLink'
 import { SignInWaiting } from './SignInWaiting'
 
@@ -34,7 +35,7 @@ export function WebLogin({ q, onAnswer }: { q: Question; onAnswer: (a: string | 
   }, [q.id])
 
   const cancel = () => {
-    if (inTauri) invoke('sso_close', { id: q.id }).catch(() => {})
+    if (inTauri) invoke('sso_close', { id: q.id }).catch(noted('Could not close the sign-in window'))
     onAnswer(null)
   }
   return (

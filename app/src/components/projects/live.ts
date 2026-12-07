@@ -5,6 +5,7 @@ import { call } from '../../rpc'
 import type { GitStatus, Project, ProjectCluster } from '../../types/projects'
 import type { Listing } from '../../types/terminals'
 import { inside } from '../code/desktop/paths'
+import { noted } from '../report/recent'
 
 const TERMINALS_MS = 15_000
 const GIT_MS = 60_000
@@ -33,15 +34,16 @@ export function useLive(clusters: ProjectCluster[], projects: Project[]): Live {
 
   const terminals = () => ids.forEach((id) => call<Listing>('terminals.list', { cluster: id })
     .then((l) => setPaths((all) => ({ ...all, [id]: l.sessions.map((s) => s.path).filter(Boolean) })))
-    .catch(() => {}))
+    .catch(noted('Could not list the terminals')))
   const status = () => ids.forEach((id) => call<GitStatus>('projects.status', { cluster: id })
     .then((g) => setGit((all) => ({ ...all, [id]: g })))
-    .catch(() => {}))
+    .catch(noted("Could not read the projects' git status")))
 
   const links = `${ids.join(' ')}|${projects.map(realKey).join(' ')}`
   useEffect(() => {
     projects.filter((p) => ids.includes(p.cluster)).forEach((p) => call<string>('files.real_path', { cluster: p.cluster, path: p.path })
-      .then((path) => setReal((all) => ({ ...all, [realKey(p)]: path }))).catch(() => {}))
+      .then((path) => setReal((all) => ({ ...all, [realKey(p)]: path })))
+        .catch(noted("Could not read a project's real path")))
   }, [links])  // eslint-disable-line react-hooks/exhaustive-deps
 
   useEvery(TERMINALS_MS, ids.join(' '), terminals)

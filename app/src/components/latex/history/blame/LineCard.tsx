@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 
 import { t, tn, tx } from '../../../../i18n'
 import type { LineStory } from '../../../../types/history'
+import { noted } from '../../../report/recent'
 import { Spinner } from '../../../ui/Spinner'
 import { useToast } from '../../../useToast'
 import { Tex } from '../diff/Tex'
@@ -58,7 +59,8 @@ export function LineCard({ where, start, x, y, onClose, onPdf, onHistory }:
             <div className="text-xs text-dim">{fullDate(s.commit.time)}</div>
           </div>
           <button onClick={() => navigator.clipboard.writeText(s.commit.hash).then(() => toast(t('latex.history.lineCard.idCopied')))
-            .catch(() => {})} className="flex items-center gap-1 rounded bg-pill px-1.5 font-mono text-xs hover:bg-pressed">
+            .catch(noted('Could not copy the commit id'))}
+            className="flex items-center gap-1 rounded bg-pill px-1.5 font-mono text-xs hover:bg-pressed">
             {s.commit.short} <Copy size={11} /></button>
           <CardClose onClose={onClose} />
         </div>

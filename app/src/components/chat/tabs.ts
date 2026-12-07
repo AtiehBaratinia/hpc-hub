@@ -8,8 +8,8 @@ export const isClaudeTab = (t: { session: string }) => t.session.startsWith('hpc
 const KEY = 'hpchub-chat-view'
 /** Chat or Terminal, as you last chose (Chat at first). */
 export function lastView(): 'chat' | 'terminal' {
-  try { return localStorage.getItem(KEY) === 'terminal' ? 'terminal' : 'chat' } catch { return 'chat' }
+  try { return localStorage.getItem(KEY) === 'terminal' ? 'terminal' : 'chat' } catch { return 'chat' }  // quiet: no storage
 }
 export function rememberView(v: 'chat' | 'terminal') {
-  try { localStorage.setItem(KEY, v) } catch { /* only for this visit */ }
+  try { localStorage.setItem(KEY, v) } catch { /* quiet: only for this visit */ }
 }

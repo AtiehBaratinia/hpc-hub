@@ -1,5 +1,5 @@
 import { call } from '../../rpc'
-import { noteCaught } from '../report/recent'
+import { noteCaught, noted } from '../report/recent'
 import { inTauri } from './platform'
 
 export async function copyText(text: string): Promise<void> {
@@ -14,8 +14,8 @@ export async function readText(): Promise<string> {
     if (!inTauri) return await navigator.clipboard.readText()
     const { readText: read } = await import('@tauri-apps/plugin-clipboard-manager')
     return await read()
-  } catch {
-    return ''
+  } catch (e) {
+    return noted('Could not read the clipboard', '')(e)
   }
 }
 
@@ -60,7 +60,7 @@ export async function readImage(): Promise<Blob | null> {
     const image = await read()
     const [{ width, height }, rgba] = await Promise.all([image.size(), image.rgba()])
     return await png(rgba, width, height)
-  } catch {
+  } catch {  // quiet: no image on it is the usual reason, and a paste of text goes on
     return null
   }
 }

@@ -4,6 +4,7 @@ import { call } from '../../rpc'
 import type { BackupAlert } from '../../types/backup'
 import { useClusters } from '../clusters/store'
 import { notify } from '../app/notify'
+import { noted } from '../report/recent'
 
 const EVERY_MS = 30 * 60_000
 const FRESH_MS = 5 * 60_000
@@ -19,7 +20,7 @@ function load(): Promise<void> {
     alerts = a
     at = Date.now()
     subs.forEach((f) => f())
-  }).catch(() => {}).finally(() => { loading = null })
+  }).catch(noted('Could not read the backup alerts')).finally(() => { loading = null })
   return loading
 }
 
@@ -48,7 +49,8 @@ export function useBackupAlertWatch() {
         const key = `${a.cluster}:${a.files}:${a.soonest_days}`
         if (!a.files || told.has(key)) continue
         told.add(key)
-        notify(a.title, a.text, { kind: 'backup', page: 'backup', params: { cluster: a.cluster, step: 'plan' } }).catch(() => {})
+        notify(a.title, a.text, { kind: 'backup', page: 'backup', params: { cluster: a.cluster, step: 'plan' } })
+          .catch(() => {})  // quiet: notify() keeps its own failure
       }
     })
     look()

@@ -4,6 +4,7 @@ import { useEvent } from '../../hooks'
 import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Transfer } from '../../types/files'
+import { noted } from '../report/recent'
 import { useToast } from '../useToast'
 
 export function useTransfers(onFinished: (t: Transfer) => void) {
@@ -15,7 +16,7 @@ export function useTransfers(onFinished: (t: Transfer) => void) {
     call<Transfer[]>('files.transfers').then((all) => {
       all.forEach((x) => known.current.set(x.id, x.finished))
       setItems((now) => [...now, ...all.filter((a) => !now.some((x) => x.id === a.id))])
-    }).catch(() => {})
+    }).catch(noted('Could not list the transfers'))
   }, [])
 
   useEvent<Transfer>('transfer', (got) => {

@@ -7,6 +7,7 @@ import type { Started } from '../../types/tools'
 import type { Command, Link, Listing, NewTerminal, TmuxSession } from '../../types/terminals'
 import { inTauri } from '../app/platform'
 import { clusterLabel, isConnected } from '../clusters/store'
+import { noted } from '../report/recent'
 import { banner, dismiss } from './banners'
 import { chatAgent, continueLabel, endedNote } from './continueChat'
 import { demoShell } from './demoShell'
@@ -124,7 +125,8 @@ const stillOpen = (tab: Tab) => getState().tabs.includes(tab) && tab.pty === nul
 /** Its connection ended: the cluster gone (wait for it), or only this tab (attach), or the session is over. */
 async function afterExit(tab: Tab, code: number, ranFor: number, tries = 6) {
   // its node is asked too: it may not be among your jobs' nodes when squeue doesn't answer
-  const listing = await call<Listing>('terminals.list', { cluster: tab.cluster, node: tab.node }).catch(() => null)
+  const listing = await call<Listing>('terminals.list', { cluster: tab.cluster, node: tab.node })
+    .catch(() => null)  // quiet: rpc.ts keeps the failed call
   if (!stillOpen(tab)) return
   const found = listing?.sessions.find((s) => s.name === tab.session)
   const looked = !!listing && (!!found || lookedAt(listing, tab.node))
@@ -195,7 +197,7 @@ function sendSize(tab: Tab, cols: number, rows: number) {
     const size = `${cols}x${rows}`
     if (tab.pty === null || size === s.sent) return
     s.sent = size
-    ptyResize(tab.pty, cols, rows).catch(() => {})
+    ptyResize(tab.pty, cols, rows).catch(noted('Could not resize a terminal'))
   }, SETTLE_MS)
 }
 
@@ -232,7 +234,9 @@ export function start(tab: Tab) {
     if (tab.ended) return  // it ended before ptyOpen answered
     tab.pty = id
     tab.input = [
-      term.onData((d) => { if (tab.pty !== null) ptyWrite(tab.pty, d).catch(() => {}) }),
+      term.onData((d) => {
+        if (tab.pty !== null) ptyWrite(tab.pty, d).catch(noted('Could not send what was typed to a terminal'))
+      }),
       term.onResize(({ cols, rows }) => sendSize(tab, cols, rows)),
     ]
     changed()
@@ -243,7 +247,7 @@ export function start(tab: Tab) {
 export function close(key: string) {
   const tab = getTab(key)
   if (!tab) return
-  if (tab.pty) ptyClose(tab.pty).catch(() => {})
+  if (tab.pty) ptyClose(tab.pty).catch(noted('Could not close a terminal'))
   tab.pty = null
   tab.term.dispose()
   dropHistory(key)
@@ -273,7 +277,7 @@ export function sleepNow(tabs: Tab[] = getState().tabs, note: string = SLEEP_NOT
     tab.pty = null  // closing takes its exit handler away, so the tab is set as ended here
     tab.ended = true
     tab.input.splice(0).forEach((h) => h.dispose())
-    ptyClose(id).catch(() => {})
+    ptyClose(id).catch(noted('Could not close a terminal'))
     lostNote(tab, note)
   }
 }
@@ -289,6 +293,6 @@ export function wake(cluster: string, tabs: Tab[] = getState().tabs) {
 
 on('sleeping', () => {
   sleepNow()
-  call('app.ready_to_sleep').catch(() => {})
+  call('app.ready_to_sleep').catch(() => {})  // quiet: rpc.ts keeps the failed call
 })
 on('awake', (d) => wake((d as { cluster: string }).cluster))

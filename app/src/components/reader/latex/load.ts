@@ -21,7 +21,7 @@ async function gather(read: Read, main: string): Promise<string> {
       const name = m[2].trim()
       const path = (name.startsWith('/') ? name : root + name).replace(/(^|\/)\.\//g, '$1')
       const file = /\.\w+$/.test(name) ? path : `${path}.tex`
-      try { parts.push(await expand(await read(file), depth + 1)) } catch { /* a missing file reads as nothing */ }
+      try { parts.push(await expand(await read(file), depth + 1)) } catch { /* quiet: missing reads as nothing */ }
     }
     parts.push(clean.slice(last))
     return parts.join('')
@@ -42,12 +42,13 @@ export async function loadLatex(read: Read, main: string): Promise<Doc> {
     const bbl = await read(main.replace(/\.tex$/, '') + '.bbl')
     const env = bbl.match(/\\begin\{thebibliography\}\s*\{[^}]*\}([\s\S]*?)\\end\{thebibliography\}/)
     if (env) p.bib = bibitems(env[1])
-  } catch { /* not built yet, or no bibliography */ }
+  } catch { /* quiet: not built yet, or no bibliography */ }
   const names = [...body.matchAll(/\\(?:bibliography|addbibresource)\s*\{([^}]+)\}/g), ...pre.matchAll(/\\addbibresource\s*\{([^}]+)\}/g)]
     .flatMap((m) => m[1].split(',')).map((n) => n.trim()).filter(Boolean)
   let bibs: string[] = []
   if (!p.bib.length && names.length) {
-    bibs = await Promise.all(names.map((n) => read(dir(main) + (n.endsWith('.bib') ? n : `${n}.bib`)).catch(() => '')))
+    bibs = await Promise.all(names.map((n) => read(dir(main) + (n.endsWith('.bib') ? n : `${n}.bib`))
+      .catch(() => '')))  // quiet: a missing file reads as nothing
     // the keys cited come from a first look at the text, so the list is in citing order
     for (const m of body.matchAll(/\\(?:cite[a-z]*|parencite|textcite|autocite)\*?\s*(?:\[[^\]]*\]\s*){0,2}\{([^}]+)\}/g)) {
       for (const k of m[1].split(',').map((x) => x.trim())) if (k && !p.cited.includes(k)) p.cited.push(k)

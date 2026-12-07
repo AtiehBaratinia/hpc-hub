@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { call, on } from '../../rpc'
 import type { Cluster, Session } from '../../types/clusters'
 import { inTauri } from '../app/platform'
+import { noted } from '../report/recent'
 import { rememberShort, shortName } from './loginCopy'
 
 const MAX_LOG = 1000
@@ -56,7 +57,8 @@ export function load() {
       rememberShort(clusters)
       set({ clusters, error: '' })
       for (const c of clusters) {
-        call<string[]>('clusters.log', { cluster: c.id }).then((lines) => addLog(c.id, lines, true)).catch(() => {})
+        call<string[]>('clusters.log', { cluster: c.id }).then((lines) => addLog(c.id, lines, true))
+          .catch(noted(`Could not read ${c.id}'s log`))
       }
     })
     .catch((e: Error) => { loaded = false; set({ error: e.message }) })
@@ -67,7 +69,7 @@ export function load() {
       refreshSessions()
       for (const c of snap.clusters ?? []) {
         call<string[]>('clusters.log', { cluster: c.id })
-          .then((lines) => set({ logs: { ...snap.logs, [c.id]: lines } })).catch(() => {})
+          .then((lines) => set({ logs: { ...snap.logs, [c.id]: lines } })).catch(noted(`Could not read ${c.id}'s log`))
       }
     }, 700)
   }

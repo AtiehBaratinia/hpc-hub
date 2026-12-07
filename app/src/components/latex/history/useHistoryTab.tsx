@@ -45,7 +45,7 @@ type Args = {
 const PAUSED: Extension[] = [EditorState.readOnly.of(true), EditorView.editable.of(false)]
 
 function remembered(key: string): boolean {
-  try { return localStorage.getItem(key) === '1' } catch { return false }
+  try { return localStorage.getItem(key) === '1' } catch { return false }  // quiet: no storage
 }
 
 export function useHistoryTab(a: Args) {
@@ -98,7 +98,7 @@ export function useHistoryTab(a: Args) {
     const on = !blameOn
     setBlameOn(on)
     if (!on) setCard(null)
-    try { localStorage.setItem('latex.blame', on ? '1' : '0') } catch { /* private window */ }
+    try { localStorage.setItem('latex.blame', on ? '1' : '0') } catch { /* quiet: private window */ }
   }
 
   // Ask about a passage in the editor, or note it: the selection, or the line the cursor is on

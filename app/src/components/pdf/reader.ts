@@ -1,5 +1,6 @@
 import { t } from '../../i18n'
 import { call, on } from '../../rpc'
+import { noted } from '../report/recent'
 import { audioUrl, metadata, release, trace, type Narration } from './audio'
 import { SPEEDS, type Box, type Narrator, type Snapshot, type Source, type Spot } from './narrator'
 import { store, stored } from './storage'
@@ -64,7 +65,7 @@ export class Reader implements Narrator {
   /** The PDF changed (a new build) or the voice did: the narration no longer fits. */
   reset() {
     this.round++
-    if (this.job) call('readaloud.stop', { id: this.job }).catch(() => {})
+    if (this.job) call('readaloud.stop', { id: this.job }).catch(() => {})  // quiet: rpc.ts keeps the failed call
     this.job = ''
     this.n = -1
     this.pending = null
@@ -143,7 +144,10 @@ export class Reader implements Narrator {
       if (!this.snap.voice) this.set({ voice: (await voices()).default })
       trace(`start page ${page}`)
       const job = await call<Job>('readaloud.start', { ...source, voice: this.snap.voice, page })
-      if (round !== this.round) { call('readaloud.stop', { id: job.id }).catch(() => {}); return }
+      if (round !== this.round) {
+        call('readaloud.stop', { id: job.id }).catch(() => {})  // quiet: rpc.ts keeps the failed call
+        return
+      }
       this.job = job.id
       const now = await call<Job | null>('readaloud.follow', { id: job.id })
       if (now) this.event(now, round)
@@ -260,7 +264,7 @@ export class Reader implements Narrator {
     clearInterval(this.timer)
     this.timer = window.setInterval(() => { if (!a.paused) this.tick() }, 100)
     this.set({ total: n.duration })
-    if (playing) await a.play().catch(() => {})
+    if (playing) await a.play().catch(noted('Read aloud: could not play'))
     release(old)
     this.tick(true)
   }

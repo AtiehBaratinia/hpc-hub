@@ -12,7 +12,7 @@ import { useToast } from '../useToast'
 import { shortName } from './loginCopy'
 
 function host(url: string) {
-  try { return new URL(url).hostname } catch { return url }
+  try { return new URL(url).hostname } catch { return url }  // quiet: not an address: shown as it is
 }
 
 export function AuthenticatorHelp({ cluster: c, onClose }: { cluster: Cluster; onClose: () => void }) {
@@ -35,7 +35,7 @@ export function AuthenticatorHelp({ cluster: c, onClose }: { cluster: Cluster; o
     [t('clusters.authenticator.never'), t('clusters.authenticator.neverSub')],
   ]
   async function copy() {
-    try { await navigator.clipboard.writeText(url); toast(t('clusters.authenticator.linkCopied')) } catch { toast(url) }
+    try { await navigator.clipboard.writeText(url); toast(t('clusters.authenticator.linkCopied')) } catch { toast(url) }  // quiet: the link shown to copy by hand
   }
   return (
     <EDialog title={t('clusters.authenticator.title', { name: c.name })} width={560} onClose={onClose} actions={url && <>

@@ -35,8 +35,8 @@ function saved(): Appearance {
   try {
     const a = localStorage.getItem(KEY)
     return a && CHOSEN.includes(a) ? (a as Appearance) : 'system'
-  } catch {
-    return 'system'  // storage blocked: follow the computer
+  } catch {  // quiet: storage blocked: follow the computer
+    return 'system'
   }
 }
 
@@ -65,8 +65,7 @@ async function windowTheme(a: Appearance) {
   try {
     const { getCurrentWindow } = await import('@tauri-apps/api/window')
     await getCurrentWindow().setTheme(baseOf(a) || null)
-  } catch {
-    // the phone has no window theme; the page colors are what matter
+  } catch {  // quiet: the phone has no window theme; the page colors are what matter
   }
 }
 
@@ -83,8 +82,7 @@ export function setAppearance(a: Appearance) {
   picked.forEach((fn) => fn())
   try {
     localStorage.setItem(KEY, current)
-  } catch {
-    // remembered by the backend anyway (app.toml), only the first paint of the next start may differ
+  } catch {  // quiet: remembered by the backend anyway (app.toml), only the first paint of the next start may differ
   }
   paint()
   void windowTheme(current)

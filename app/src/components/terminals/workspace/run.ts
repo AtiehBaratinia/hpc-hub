@@ -7,6 +7,7 @@ import { call } from '../../../rpc'
 import type { Session } from '../../../types/clusters'
 import type { Command } from '../../../types/terminals'
 import { clusterSnapshot, watchClusters } from '../../clusters/store'
+import { noted } from '../../report/recent'
 import { banner } from '../banners'
 import { tabKey } from '../tabKey'
 import { openTmux } from '../tabs'
@@ -46,7 +47,7 @@ export function check(sessions: Record<string, Session>) {
       call<{ job: string } | null>('clusters.waiting_node', { cluster }).then((w) => {
         const r = getStore().runs[cluster]
         if (w && r?.phase === 'wait') putRun(cluster, { ...r, job: w.job })
-      }).catch(() => {})
+      }).catch(noted('Could not read the node being waited for'))
     }
   }
   for (const run of Object.values(getStore().runs)) {
@@ -99,7 +100,7 @@ async function bringAll(cluster: string, node: string) {
   const run = getStore().runs[cluster]
   if (run) putRun(cluster, quiet.has(cluster) ? null : { ...run, phase: 'done' })
   quiet.delete(cluster)
-  readSpace(cluster).catch(() => {})
+  readSpace(cluster).catch(noted('Could not read the workspace'))
 }
 
 /** Continue on a dead tab while the cluster has a node: that session comes back on it now, no window. */

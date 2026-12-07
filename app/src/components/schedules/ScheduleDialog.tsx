@@ -17,6 +17,7 @@ import { MainButton } from '../e/MainButton'
 import { inRange } from '../e/range'
 import { Segments } from '../e/Segments'
 import { TextArea } from '../e/TextArea'
+import { noted } from '../report/recent'
 import { FolderField } from '../tools/fields'
 import { Spinner } from '../ui/Spinner'
 import { ownFrom, type OwnCompute } from './compute'
@@ -53,7 +54,8 @@ export function ScheduleDialog({ cluster, clusterName, options: o, editing, onCl
 
   useEffect(() => {
     call<ProjectList>('projects.list').then((l) => setProjects(l.projects.filter((p) => p.cluster === cluster)
-      .sort((a, b) => b.opened - a.opened).map((p) => ({ label: p.name, path: p.path })))).catch(() => {})
+      .sort((a, b) => b.opened - a.opened).map((p) => ({ label: p.name, path: p.path }))))
+        .catch(noted('Could not list the projects'))
   }, [cluster])
   // the longest a run may take, for the node settings' queue (NodeFields reads its own when it has one)
   const partition = o.profile.partition
@@ -61,7 +63,7 @@ export function ScheduleDialog({ cluster, clusterName, options: o, editing, onCl
   useEffect(() => {
     if (own) return
     const timer = setTimeout(() => call<Limits>('clusters.partitions', { cluster, partition, qos }).then(setLimits)
-      .catch(() => {}), 250)
+      .catch(noted('Could not read the queue limits')), 250)
     return () => clearTimeout(timer)
   }, [cluster, partition, qos, own])
 

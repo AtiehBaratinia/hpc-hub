@@ -42,5 +42,5 @@ export function parseLook(json: string): Look {
       bg: ok('bg', (v) => v === '' || BACKGROUNDS.some((b) => b.id === v)),
       math: ok('math', (v) => v === 'source' || v === 'pdf'),
     }
-  } catch { return START }
+  } catch { return START }  // quiet: none kept, or not readable: the default
 }

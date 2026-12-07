@@ -16,6 +16,7 @@ import { Section } from '../e/Section'
 import { ToggleRow } from '../e/ToggleRow'
 import { Select } from '../jobs/Select'
 import { setDictionary } from '../chat/dictionarySetting'
+import { noted } from '../report/recent'
 import { setMonitorBar } from '../terminals/monitorBarSetting'
 import { setRightClickPaste, setSelectToCopy } from '../terminals/xterm'
 import { setSelectEverywhere } from './selectCopy'
@@ -56,7 +57,7 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
   const [query, setQuery] = useState('')
   const grid = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    call<SetupStatus>('setup.status').then(setSetup).catch(() => {})
+    call<SetupStatus>('setup.status').then(setSetup).catch(noted('Could not read the setup status'))
     call<Preferences>('preferences.get').then(setPrefs).catch((e: Error) => toast(t('app.settings.couldNotLoad', { error: e.message })))
     getProfiles().then(setFound)
   }, [toast])
@@ -107,7 +108,7 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
                 setSetup(s)
                 // just turned on and never signed in: its sign-in step, as in first-time setup
                 const login = on ? await call<{ ssh?: { username?: string } }>('clusters.login', { cluster: c.id })
-                  .catch(() => null) : null
+                  .catch(() => null) : null  // quiet: rpc.ts keeps the failed call
                 if (on && needsSignIn(login)) location.replace(setupUrl(location.href, c.id))
                 else location.reload()
               }).catch((e: Error) => toast(e.message))

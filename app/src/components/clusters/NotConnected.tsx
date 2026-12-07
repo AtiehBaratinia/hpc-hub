@@ -50,7 +50,8 @@ export function NotConnected({ cluster, session, what, compact }:
     )
   } else if (busy) {
     body = <EmptyState icon={Unplug} title={t('clusters.notConnected.connectingTitle', { name: shortName(cluster) })} text={session?.detail || (session && stateLabel(session.state))}
-      action={<Button onClick={() => call('clusters.cancel', { cluster: cluster.id }).catch(() => {})}>
+      action={<Button onClick={() => call('clusters.cancel', { cluster: cluster.id })
+        .catch((e: Error) => toast(e.message))}>
         <Spinner size={14} />{t('clusters.signIn.stop')}</Button>} />
   } else if (dropped) {
     body = <EmptyState icon={Unplug} title={t('clusters.notConnected.droppedTitle', { name: cluster.name })}

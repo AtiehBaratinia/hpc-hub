@@ -6,6 +6,7 @@ import { useGo } from '../../../nav'
 import { call } from '../../../rpc'
 import type { AskContext, AskKind } from '../../../types/code'
 import type { Listing, TmuxSession } from '../../../types/terminals'
+import { noted } from '../../report/recent'
 import { openSession } from '../../terminals/tabs'
 import { startAgent } from '../../tools/run'
 import { IconButton } from '../../ui/IconButton'
@@ -42,7 +43,7 @@ export function AskPanel({ context, kind, logText, askId, onAsk, onOpenFile, onC
 
   useEffect(() => {
     if (!cluster) return
-    loadAsks(cluster).catch(() => {})
+    loadAsks(cluster).catch(noted('Could not read the asks'))
     call<Listing>('terminals.list', { cluster })
       .then((l) => {
         setSessions(l.sessions)

@@ -31,7 +31,7 @@ export function ComputeDialog({ cluster: c, onClose }: { cluster: Cluster; onClo
     let live = true
     call<Waiting | null>('clusters.waiting_node', { cluster: c.id })
       .then((w) => { if (live && w) setWaiting(w) })
-      .catch(() => {})  // can't tell: the form, and Get node checks again
+      .catch(() => {})  // quiet: rpc.ts keeps it; can't tell: the form, and Get node checks again
       .finally(() => live && setChecking(false))
     return () => { live = false }
   }, [c.id])
@@ -49,7 +49,8 @@ export function ComputeDialog({ cluster: c, onClose }: { cluster: Cluster; onClo
       onClose()
     } catch (e) {
       if ((e as CallError).kind === 'already-waiting') {
-        const w = await call<Waiting | null>('clusters.waiting_node', { cluster: c.id }).catch(() => null)
+        const w = await call<Waiting | null>('clusters.waiting_node', { cluster: c.id })
+          .catch(() => null)  // quiet: rpc.ts keeps the failed call
         if (w) { setWaiting(w); setSending(false); return }
       }
       toast((e as Error).message)

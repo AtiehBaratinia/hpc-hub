@@ -10,6 +10,7 @@ import { Field } from '../e/Field'
 import { List } from '../e/List'
 import { PickDialog } from '../e/PickDialog'
 import { Row } from '../e/Row'
+import { useToast } from '../useToast'
 import { LimitsTab } from '../usage/LimitsTab'
 import { queueHint } from './node/queueLine'
 import { groupName, priorityName } from './priority'
@@ -28,6 +29,7 @@ export function QueuePickers({ cluster, limits, queue, qos, onQueue, onQos, auto
   only?: string[]  // just these queues (a GPU size: the GPU queues)
   hide?: string[]  // never these (a CPU size: the GPU-only queues)
 }) {
+  const toast = useToast()
   const [pick, setPick] = useState<'' | 'queue' | 'priority' | 'group'>('')
   const [hidNow, setHidNow] = useState<string[] | null>(null)  // after Hide or Show here, before limits reload
   const [showHidden, setShowHidden] = useState(false)
@@ -51,7 +53,8 @@ export function QueuePickers({ cluster, limits, queue, qos, onQueue, onQos, auto
   const ended = account ? note(account) : undefined
   const setHidden = (a: string, hide: boolean) => {
     if (!cluster) return
-    call<string[]>('clusters.hide_group', { cluster, account: a, hide }).then(setHidNow).catch(() => {})
+    call<string[]>('clusters.hide_group', { cluster, account: a, hide }).then(setHidNow)
+      .catch((e: Error) => toast(e.message))
     if (hide && a === account) onAccount?.('')  // back to your default group
   }
   const listed = (only?.length ? limits?.partitions?.filter((q) => only.includes(q)) : limits?.partitions)

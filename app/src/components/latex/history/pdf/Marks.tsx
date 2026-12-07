@@ -28,7 +28,7 @@ export function Marks({ where, main, root, current, changes, zoom, onSource, not
     setMenu(null)
     const place = { page: c.page, x: Math.round(c.x * 10) / 10, y: Math.round(c.y * 10) / 10 }
     const src = mode === 'ask' ? await call<{ path: string; line: number } | null>('latex.sync_edit', { cluster: where.cluster,
-      main, page: c.page, x: c.x, y: c.y }).catch(() => null) : null
+      main, page: c.page, x: c.x, y: c.y }).catch(() => null) : null  // quiet: rpc.ts keeps the failed call
     const rel = src && src.path.startsWith(root + '/') ? src.path.slice(root.length + 1) : ''
     onSpot({ id: `pdf-${Date.now()}`, mode, title: t('latex.history.marks.page', { page: c.page }), place, here: rel || undefined,
       about: rel ? { kind: 'pdf', page: c.page, path: rel, line: src!.line, end: src!.line + 2, text: c.text }
@@ -48,7 +48,7 @@ export function Marks({ where, main, root, current, changes, zoom, onSource, not
       for (const f of changes.files.filter((x) => /\.tex$/.test(x.path) && x.status !== 'D')) {
         const abs = `${root}/${f.path}`
         const text = await call<{ text: string }>('latex.read', { cluster: where.cluster, path: abs })
-          .then((r) => r.text.split('\n')).catch(() => null)
+          .then((r) => r.text.split('\n')).catch(() => null)  // quiet: rpc.ts keeps the failed call
         if (!text) continue
         const rows: { row: Row; before: Row | null; line: number }[] = []
         for (const h of f.hunks) {
@@ -72,7 +72,7 @@ export function Marks({ where, main, root, current, changes, zoom, onSource, not
         }
         if (!rows.length) continue
         const spots = await call<SyncSpot[]>('latex.git_sync_lines', { cluster: where.cluster, main, path: abs,
-          lines: rows.map((x) => x.line) }).catch(() => [])
+          lines: rows.map((x) => x.line) }).catch(() => [])  // quiet: rpc.ts keeps the failed call
         rows.forEach((x, k) => {
           const s = spots[k]
           if (!s) return
