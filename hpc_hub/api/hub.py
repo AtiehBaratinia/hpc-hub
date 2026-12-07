@@ -5,15 +5,16 @@ import json
 import secrets
 import threading
 import time
+import traceback
 from collections.abc import Callable
 from concurrent.futures import Future, InvalidStateError
 from concurrent.futures import TimeoutError as Timeout
 
 from ..connect import chrome_window
 from ..connect.askpass_server import AskpassServer
-from ..connect.session import LOST, SSO_PASS, SSO_USER, ClusterSession
+from ..connect.session import LOST, SSO_PASS, SSO_USER, ClusterSession, say
 from ..connect.state import State
-from ..core import config, credentials, paths, single, ssh
+from ..core import applog, config, credentials, paths, single, ssh
 
 QUESTION_SECONDS = 600
 LOCK_WAIT = 15.0  # seconds to wait for the HPC Hub you just closed to let go (it gets 2 s, see backend.rs)
@@ -75,8 +76,9 @@ class Hub:
             try:  # a keyring hiccup on one cluster must not stop the others
                 login = credentials.load(s.cfg.id, credentials.SSH)
                 s.adopt(credentials.cluster_username(s.cfg.host, login.username) if login else "")
-            except Exception:  # noqa: BLE001 - a cluster we can't pick up stays disconnected
-                pass
+            except Exception as e:  # noqa: BLE001 - a cluster we can't pick up stays disconnected
+                say(s, f"Couldn't pick up the connection from before: {type(e).__name__}: {e}")
+                applog.note(traceback.format_exc().rstrip())
 
     def use_clusters(self, ids: list[str]) -> None:
         """Change which clusters the app shows (first run, or Settings). A connected one can't be dropped."""
@@ -121,6 +123,12 @@ class Hub:
         try:
             return future.result(QUESTION_SECONDS)
         except Timeout:
+            s = self.sessions.get(data.get("cluster", ""))
+            line = f"Nobody answered the {kind} question in {QUESTION_SECONDS:g} s, so it was given up"
+            if s:
+                say(s, line)
+            else:
+                applog.note(line)
             return None
         finally:
             self._questions.pop(qid, None)
@@ -236,7 +244,8 @@ class Hub:
             self.askpass.unregister(key)
         try:
             got = json.loads(answer) if answer else {}
-        except ValueError:
+        except ValueError as e:
+            say(s, f"The sign-in window's answer couldn't be read ({e}); taken as cancelled")
             got = {}
         token = got.get("token") if isinstance(got, dict) else ""
         if isinstance(token, str) and token:

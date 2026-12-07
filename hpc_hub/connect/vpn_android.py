@@ -34,6 +34,7 @@ NO_VPN = t("backend.vpn.noVpnHere")
 _started: dict[str, subprocess.Popen] = {}  # cluster id -> openconnect, started by this backend
 _stoppers: dict[str, Callable[[int, subprocess.Popen | None], None]] = {}  # cluster id -> how it stops
 _signed: dict[str, dict[str, str]] = {}  # cluster id -> the sign-in its openconnect runs on (memory only)
+_said_gone: set[tuple[str, int]] = set()  # (cluster id, pid) of an openconnect whose end the log already told
 _lock = threading.Lock()
 
 
@@ -143,13 +144,17 @@ class AndroidVpn(Vpn):
         """End openconnect without logging out, so its sign-in still works for the next one (resume)."""
         try:
             os.kill(pid, getattr(signal, "SIGKILL", signal.SIGTERM))  # Windows: SIGTERM is TerminateProcess
-        except OSError:
+        except OSError:  # ended already
             pass
         if proc:
             try:
                 proc.wait(5)
             except subprocess.TimeoutExpired:
-                pass
+                self.log(f"vpn: openconnect (pid {pid}) didn't end within 5 s of being stopped")
+
+    def last_words(self) -> str:
+        """openconnect's last message, when the log may not have it (a VPN picked up from before): "" here."""
+        return ""
 
     # --
 
@@ -159,7 +164,25 @@ class AndroidVpn(Vpn):
             tunnels.use(self.cfg.host, self.cfg.port, state["port"])
             return True
         tunnels.drop(self.cfg.host, self.cfg.port)
+        if state:
+            self._say_gone(state["pid"])
         return False
+
+    def _say_gone(self, pid: int) -> None:
+        """The VPN was up and its openconnect isn't running any more: once per openconnect, the log says so, with
+        its exit code when this HPC Hub started it, and its last words (2026-12-06: a VPN that dropped said
+        nothing)."""
+        key = (self.cfg.id, pid)
+        with _lock:
+            if key in _said_gone:
+                return
+            _said_gone.add(key)
+            proc = _started.get(self.cfg.id)
+        code = proc.poll() if proc and proc.pid == pid else None
+        words = self.last_words()
+        self.log(f"vpn: openconnect (pid {pid}) is no longer running"
+                 + (f" (exit code {code})" if code is not None else "")
+                 + (f"; its last words: {words}" if words else ""))
 
     def up(self, auth: dict[str, str], wait: float = 0) -> None:
         self.down()  # one left from before (a stale note, or a tunnel that lost its sign-in)
@@ -203,7 +226,7 @@ class AndroidVpn(Vpn):
             if line:
                 last[:] = [line]
                 self.log(f"vpn: {line}")
-        proc.wait()
+        self.log(f"vpn: openconnect ended (exit code {proc.wait()})")
 
     def resume(self) -> bool:
         """Start the tunnel again with the sign-in it had, asking nothing: after the network dropped, openconnect
@@ -234,7 +257,7 @@ class AndroidVpn(Vpn):
             (self._stop if logout else self._drop)(pid, proc)
         try:
             _state_file(self.cfg.id).unlink()
-        except OSError:
+        except OSError:  # none: it was down already
             pass
 
 

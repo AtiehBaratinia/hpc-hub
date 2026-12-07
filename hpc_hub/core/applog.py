@@ -89,6 +89,16 @@ def start(version: str = "") -> Path | None:
     return p
 
 
+def note(line: str) -> None:
+    """A line for HPC Hub's own log, when no cluster's log is at hand: stderr, which start() also sends to
+    hpc-hub.log. 2026-12-06: a connection that failed without a word anywhere couldn't be looked into."""
+    try:
+        sys.stderr.write(f"{_stamp()} {line}\n")
+        sys.stderr.flush()
+    except (AttributeError, OSError, ValueError):  # no stderr at all (a windowed program): nowhere to say it
+        pass
+
+
 def bye() -> None:
     """The window said it is closing (app.bye): its end is a close, not a crash."""
     global _bye

@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from ..clusters import vpn_gateways
+from ..core import applog
 from ..core.config import ClusterConfig
 from ..core.paths import WINDOWS, resources_dir
 from ..core.text import message, t
@@ -27,6 +28,7 @@ UP_TIMEOUT = 90  # seconds from "up" to the tunnel being there
 # the built-in clusters' gateways (never ones from your settings) are always allowed, so adding one later needs no
 # new prompt
 KNOWN_GATEWAYS = vpn_gateways()
+_said: dict[str, str] = {}  # cluster id -> the helper's tunnel error the log last told (each said once)
 
 
 class HelperMissing(VpnError):
@@ -135,13 +137,16 @@ def install(gateways: list[str]) -> None:
     if not program.exists():
         raise VpnError(t("backend.vpn.helperNotShipped", program=str(program)))
     args = install_args(gateways, _user_id(), bundle())
+    said = ""
     if WINDOWS:
         code = _run_as_admin_windows(program, args)
     else:
         line = " ".join(shlex.quote(a) for a in [str(program), *args])
         script = f'do shell script "{_applescript(line)}" with administrator privileges'
-        code = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=300).returncode
+        res = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=300)
+        code, said = res.returncode, res.stderr.strip()[:300]
     if code != 0:
+        applog.note(f"vpn: installing the VPN helper failed (exit code {code})" + (f": {said}" if said else ""))
         raise VpnError(t("backend.vpn.helperNotInstalled"))
     for _ in range(20):  # the service needs a moment to start
         if installed_version() == VERSION:
@@ -300,9 +305,15 @@ class HelperVpn(Vpn):
 
     def is_active(self) -> bool:
         try:
-            return self._status().get("state") == "up"
-        except VpnError:
+            status = self._status()
+        except VpnError as e:  # taken as down: the log says it was the helper that didn't answer
+            self.log(f"vpn: couldn't ask the VPN helper whether the tunnel is up: {e}")
             return False
+        error = str(status.get("error") or "")
+        if status.get("state") != "up" and error and _said.get(self.cfg.id) != error:
+            _said[self.cfg.id] = error
+            self.log(f"vpn: the VPN helper says the tunnel is {status.get('state') or 'not up'}: {error}")
+        return status.get("state") == "up"
 
     def up(self, auth: dict[str, str]) -> None:
         req = up_request(self.cfg, auth)
@@ -331,7 +342,7 @@ class HelperVpn(Vpn):
     def down(self) -> None:
         try:
             _checked(request({"op": "down", "name": tunnel_name(self.cfg.id)}, timeout=30, address=self.address))
-        except HelperMissing:
+        except HelperMissing:  # no helper: no tunnel of its own to stop
             pass
 
 

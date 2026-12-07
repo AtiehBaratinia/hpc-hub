@@ -80,11 +80,12 @@ class SshMaster:
         Asked again after waits when the cluster gives no answer; False when it never did (a check that failed
         then had every Slurm command fail with 127 until you signed in again: 2026-11-23 report from Windows)."""
         self.slurm_path = ""
+        why = ""
         for wait in (*waits, None):
             try:
                 res = self._run_plain(FIND_SLURM, 30)
-            except (subprocess.SubprocessError, OSError):
-                res = None
+            except (subprocess.SubprocessError, OSError) as e:
+                res, why = None, f"{type(e).__name__}: {e}"
             if res is not None and res.returncode in (0, 1):  # 1: no Slurm on either PATH, an answer too
                 for line in res.stdout.splitlines():
                     if line.startswith("@path=") and line[len("@path="):].strip():
@@ -92,9 +93,11 @@ class SshMaster:
                 if self.slurm_path:
                     self.log("Slurm is on a login shell's PATH only (not your ~/.bashrc's): HPC Hub uses that PATH")
                 return True
+            if res is not None:
+                why = f"exit code {res.returncode}: {res.stderr.strip()[:200]}"
             if wait is not None:
                 time.sleep(wait)
-        self.log("Couldn't check where Slurm is: HPC Hub looks again when a Slurm command isn't found")
+        self.log(f"Couldn't check where Slurm is ({why}): HPC Hub looks again when a Slurm command isn't found")
         return False
 
     def slurm_found_late(self, ran: str, res: subprocess.CompletedProcess) -> bool:
@@ -169,6 +172,11 @@ class SshMaster:
             if line:
                 self._errors.append(line)
                 self.log(f"ssh: {line}")
+        # the login's end, which its last message alone didn't always say (2026-12-06): 255 is ssh's own error
+        try:
+            self.log(f"ssh: the SSH login ended (exit code {proc.wait(timeout=30)})")
+        except subprocess.TimeoutExpired:
+            self.log("ssh: the SSH login closed its messages but is still running")
 
     def _last_error(self) -> str:
         time.sleep(0.2)
@@ -260,10 +268,11 @@ class SshMaster:
             self._shells += 1
         try:
             shell = self._new_shell()
-        except FastShellError:
+        except FastShellError as e:
             with self._shell_lock:
                 self._shells -= 1
                 self._fast_off_until = time.monotonic() + 120
+            self.log(f"ssh: a quick shell on the login node didn't start ({e}); plain ssh for 2 minutes")
             return None
         with self._shell_lock:
             self._open.add(shell)
@@ -382,7 +391,7 @@ class SshMaster:
 
     def stop(self) -> None:
         self.close_shells()
-        if self.control_path.exists():
+        if self.control_path.exists():  # fails only when the login has ended already, which is the aim
             subprocess.run(["ssh", "-O", "exit", *self._target()], capture_output=True)
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
