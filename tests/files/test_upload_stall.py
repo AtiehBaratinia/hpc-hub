@@ -3,6 +3,7 @@ that reaches the caller, and leaves no program or channel behind; a slow upload 
 only: the local bash stands in for scp and ssh, a fake SFTP for asyncssh's."""
 
 import asyncio
+import subprocess
 import sys
 import time
 from types import SimpleNamespace
@@ -17,6 +18,18 @@ from tests.helpers import LocalShell
 
 MESSAGE = "The upload stopped: no data moved for 1 minute. Check the connection and try again."
 bash_only = pytest.mark.skipif(sys.platform == "win32", reason="the local bash stands in for scp and ssh")
+
+
+def _gnu_du() -> bool:
+    try:
+        return subprocess.run(["du", "-sb", "--time", "."], capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):  # quiet: no du here at all, so not GNU's
+        return False
+
+
+# What has arrived is read on the cluster with GNU du (-b, --time: transfer.arrived). The local shell stands in for
+# the cluster here, and macOS's du is BSD's: every look failed, so a moving upload read as stalled (CI, 2026-12-07)
+gnu_du = pytest.mark.skipif(not _gnu_du(), reason="needs GNU du, as on the cluster (macOS's is BSD's)")
 
 
 @pytest.fixture(autouse=True)
@@ -84,6 +97,7 @@ def test_a_stalled_upload_fails_with_the_message_on_its_row(h, tmp_path, monkeyp
 
 
 @bash_only
+@gnu_du
 def test_a_slow_upload_that_moves_finishes(h, tmp_path, monkeypatch):
     (tmp_path / "slow.bin").write_bytes(b"x" * 8)
     remote = tmp_path / "remote"
