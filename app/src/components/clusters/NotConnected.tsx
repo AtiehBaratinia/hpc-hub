@@ -10,7 +10,7 @@ import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
 import { Spinner } from '../ui/Spinner'
 import { useToast } from '../useToast'
-import { dropped as isDropped } from './dropped'
+import { dropped as isDropped, reconnectStep } from './dropped'
 import { shortName } from './loginCopy'
 
 type Switch = { id: string; name: string }
@@ -41,7 +41,7 @@ export function NotConnected({ cluster, session, what, compact }:
       <div className="flex min-h-[52px] flex-wrap items-center gap-3 rounded-xl border border-line px-[18px] py-2.5">
         <span className="min-w-0 flex-1 text-dim">
           {busy ? t('clusters.notConnected.connectingTo', { name }) : dropped ? (session?.reconnecting
-            ? t('clusters.notConnected.droppedReconnecting', { name }) : t('clusters.notConnected.droppedReconnect', { name }))
+            ? t('clusters.notConnected.droppedReconnecting', { name }) : t('clusters.notConnected.droppedReconnect', { name, step: reconnectStep(cluster) }))
             : t('clusters.notConnected.connectToSee', { name })}
         </span>
         {busy ? <Spinner size={14} /> : <Button size="sm" onClick={() => connect()}>
@@ -57,7 +57,7 @@ export function NotConnected({ cluster, session, what, compact }:
     body = <EmptyState icon={Unplug} title={t('clusters.notConnected.droppedTitle', { name: cluster.name })}
       text={session?.reconnecting
         ? t('clusters.notConnected.lostReconnecting')
-        : t('clusters.notConnected.lost')}
+        : t('clusters.notConnected.lost', { step: reconnectStep(cluster) })}
       action={<Button kind="primary" onClick={() => connect()}>{t('clusters.notConnected.reconnect')}</Button>} />
   } else {
     body = <EmptyState icon={Unplug} title={t('clusters.notConnected.notConnectedTitle', { name: cluster.name })}

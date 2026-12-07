@@ -190,9 +190,11 @@ class Hub:
                 self.lost(s)
 
     def held(self, s: ClusterSession) -> None:
-        """A quiet try ended waiting for you, but you came back while it waited for the old login: sign in now."""
+        """A quiet try ended waiting for you, but you came back while it waited for the old login: sign in now. On
+        the phone only: on the computer a quiet try waits for Reconnect (reconnect.py), and signing in here would
+        send the Duo push nobody asked for, and hold again, for ever."""
         from . import away
-        if not away.is_away():
+        if away.on_phone() and not away.is_away():
             self.come_back()
 
     def log(self, s: ClusterSession, line: str) -> None:

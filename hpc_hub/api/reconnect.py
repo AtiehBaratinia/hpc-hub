@@ -1,14 +1,16 @@
-"""A cluster whose connection dropped (the laptop slept, the Wi-Fi changed) connects again by itself once the
-network is back, as if you pressed Reconnect: the job you had is used again, and terminals and chats attach to their
-tmux sessions, which ran on while you were away. It tries once per drop, so Duo asks at most once; when that try
-fails the card says why and Reconnect is yours. A VPN that signs in on a web page is left for you (no window opens
-by itself). Always on (2026-12-02, owner: "it can be enabled always"; Disconnect still stops it): the old switch's
-auto_reconnect in app.toml is read no more.
+"""A cluster whose connection dropped (the laptop slept, the Wi-Fi changed) is picked up again by itself once the
+network is back, but only when that needs no Duo: the login from before the drop still answers (the cluster kept it
+through a short sleep), so the job you had is used again, and terminals and chats attach to their tmux sessions,
+which ran on while you were away. A new sign-in would send a Duo push (or ask for a code), so it never starts by
+itself: the card says the connection dropped and Reconnect is yours (session._hold). A Windows tester, 2026-12-07,
+after hibernating: "Out of the blue, it asked for Duo push. It shouldn't ask for Duo push unless I ask for it!"; the
+owner chose this then. Before, the computer signed in again once per drop. Always on (2026-12-02, owner: "it can be
+enabled always"; Disconnect still stops it): the old switch's auto_reconnect in app.toml is read no more.
 
-On the phone, while HPC Hub is out of sight (api/away.py), the try is a quiet one: it only waits for the login from
-before the drop to answer again (session._login_still_open). A sign-in that would ask for Duo waits until you open
-HPC Hub (again), rather than sending a push you didn't ask for to the phone in your pocket. Android's network
-callback wakes the wait (kick) instead of it looking every 10 s, and out of sight it looks only every 5 minutes."""
+On the phone the same holds while HPC Hub is out of sight (api/away.py). Opening the app again signs a held cluster
+in once, while you are there to approve Duo (hub.come_back); in sight, a drop signs in again at once. Android's
+network callback wakes the wait (kick) instead of it looking every 10 s, and out of sight it looks only every 5
+minutes."""
 
 import threading
 import time
@@ -41,6 +43,13 @@ def _away() -> bool:
     return away.is_away()
 
 
+def _quiet() -> bool:
+    """The try asks nothing (no Duo push, no code, no VPN page): on the computer always, on the phone while it is out
+    of sight."""
+    from . import away
+    return not away.on_phone() or away.is_away()
+
+
 def enabled() -> bool:
     return True
 
@@ -62,7 +71,7 @@ def _still_lost(s) -> bool:
 
 def start(s, logins: Callable, blocker: Callable, on: Callable[[], bool] = enabled,
           back: Callable = network_back, wait: float = WAIT, poll: float = POLL,
-          quiet: Callable[[], bool] = _away) -> bool:
+          quiet: Callable[[], bool] = _quiet) -> bool:
     """s was just marked lost: wait for the network on a thread, then connect once. False: not started (turned
     off, or already waiting)."""
     if not on():
@@ -90,7 +99,7 @@ def _run(s, logins, blocker, back, wait, poll, quiet=lambda: False) -> None:
                        "connect again; press Reconnect")
                 return
             with _kicked:
-                _kicked.wait(max(poll, AWAY_POLL) if quiet() else poll)
+                _kicked.wait(max(poll, AWAY_POLL) if _away() else poll)
         if not _still_lost(s):
             return
         try:

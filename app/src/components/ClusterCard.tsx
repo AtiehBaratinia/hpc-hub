@@ -9,7 +9,7 @@ import { agentIcon } from './agents/AgentIcon'
 import { PairPhoneDialog } from './app/PairPhoneDialog'
 import { leftText, useTimeLeft } from './app/watch'
 import { ClusterAction } from './ClusterAction'
-import { dropped } from './clusters/dropped'
+import { dropped, reconnectStep } from './clusters/dropped'
 import { NodeWindow } from './terminals/workspace/NodeWindow'
 import { ClusterBringNote } from './terminals/workspace/Notes'
 import { shortName } from './clusters/loginCopy'
@@ -123,7 +123,7 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
             {busy && <Spinner />}
             <span className={`min-w-0 break-words ${s.state === DUO ? 'font-semibold' : ''}`}>{dropped(s)
               ? t(s.reconnecting ? 'clusters.card.droppedReconnecting' : 'clusters.card.droppedDetail',
-                { detail: s.detail ?? '' })
+                { detail: s.detail ?? '', step: reconnectStep(c) })
               : s.detail}</span>
             {s.state === 'Error' && s.detail && !s.needs_password && !dropped(s) && <ReportLink className="ml-auto" error={`${c.name}: ${s.detail}`}
               cluster={c.id} />}

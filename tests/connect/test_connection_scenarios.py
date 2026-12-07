@@ -539,7 +539,7 @@ def test_5_wake_with_the_login_alive_but_slow_to_answer_waits_for_it(world):
 
 
 def test_5_wake_with_the_vpn_session_expired_signs_in_once_and_says_why(world):
-    """Desktop: one try per drop, which may ask Duo once (api/reconnect.py). Nothing more."""
+    """A sign-in that may ask (Reconnect pressed, or the phone app in sight): Duo once. Nothing more."""
     s, rec = connected(world, job="4242")
     world.valid.clear()  # the gateway ended the session while the laptop slept
     world.exit(world.openconnects()[0])  # openconnect gave up getting back in
@@ -814,6 +814,57 @@ def test_12_reconnect_by_itself_and_reconnect_pressed_at_once_start_one_sign_in(
     assert until(lambda: not s.state.busy)
     time.sleep(0.2)
     assert world.events.count("vpn sign-in") == 1 and len(world.openconnects()) == 1, world.events
+    disconnect(s, rec)
+
+
+def _dropped_by_itself(world, s, rec):
+    """The health check notices the drop and reconnect.py waits for the network, as on the computer (no quiet= given:
+    the default, not a test's choice)."""
+    from hpc_hub.api import away
+
+    def lost(sess):
+        reconnect.start(sess, lambda cfg: (Login("jdoe", "pw"), Login("jdoe", "pw")), lambda sess: None,
+                        back=lambda cfg: True, poll=0.01)
+
+    rec._lost = lost
+    assert not away.on_phone()
+    s.mark_lost()
+    assert until(lambda: "wulver" not in reconnect._waiting and not s.state.busy), rec.lines
+
+
+def test_13_after_hibernating_a_gone_login_sends_no_duo_by_itself(world):
+    """A Windows tester, 2026-12-07: "I hibernated my laptop... Out of the blue, it asked for Duo push. It shouldn't
+    ask for Duo push unless I ask for it!" The login from before is gone: the card says dropped, nothing is pushed."""
+    s, rec = connected(world, job="4242")
+    world.ssh = None  # the cluster (or Windows on wake) ended the login
+    _dropped_by_itself(world, s, rec)
+    assert (s.state, s.detail, s.held) == (State.ERROR, LOST, True), rec.lines
+    assert world.events == [], world.events  # no Duo push, no VPN sign-in
+    assert rec.said("doesn't do it by itself") and rec.said("press Reconnect")
+    rec.done.clear()
+    s.connect(Login("jdoe", "pw"), Login("jdoe", "pw"))  # she presses Reconnect: now Duo asks, once
+    wait(s, rec)
+    assert s.state == State.CONNECTED and world.events == ["ssh duo"], world.events
+    assert s.allocation.job_id == "4242" and not s.held
+    disconnect(s, rec)
+
+
+def test_13_after_hibernating_with_the_vpn_expired_signs_in_to_nothing_by_itself(world):
+    s, rec = connected(world)
+    world.ssh = None
+    world.valid.clear()  # the gateway ended the VPN session while the laptop slept
+    world.exit(world.openconnects()[0])
+    _dropped_by_itself(world, s, rec)
+    assert (s.state, s.detail, s.held) == (State.ERROR, LOST, True), rec.lines
+    assert world.events == [] and not world.openconnects(), world.events
+
+
+def test_13_a_login_the_cluster_kept_is_picked_up_by_itself_without_duo(world):
+    """A short sleep the cluster rode out: no Reconnect needed and no Duo."""
+    s, rec = connected(world, job="4242")
+    _dropped_by_itself(world, s, rec)
+    assert s.state == State.CONNECTED and world.events == [], (world.events, rec.lines)
+    assert s.allocation.job_id == "4242"
     disconnect(s, rec)
 
 

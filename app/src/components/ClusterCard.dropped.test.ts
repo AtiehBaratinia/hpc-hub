@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { en, fromWire, setLanguage, t } from '../i18n'
 import card from './ClusterCard.tsx?raw'
-import { dropped } from './clusters/dropped'
+import { dropped, reconnectStep } from './clusters/dropped'
 import panel from './clusters/NotConnected.tsx?raw'
 
 // A connection lost after the laptop slept is not a failed sign-in: the card says Dropped (or that it is waiting
@@ -30,10 +30,37 @@ describe('a dropped connection', () => {
     expect(t('clusters.card.status.waitingNetwork')).toBe('Waiting for the network')
     expect(card).toContain("s.reconnecting ? 'clusters.card.droppedReconnecting'")
     expect(t('clusters.card.droppedReconnecting', { detail: 'Connection lost' }))
-      .toContain('connects again by itself once the network is back')
+      .toContain('picks it up again if your sign-in is still open, with no Duo')
     expect(card).toContain("dropped(s) ? t('clusters.card.reconnect')")
     expect(card).toContain('!dropped(s) && <ReportLink')
     expect(panel).toContain('session?.reconnecting')
     expect(panel).toContain('isDropped(session)')
+  })
+
+  // A Windows tester, 2026-12-07, after hibernating: "Out of the blue, it asked for Duo push. It shouldn't ask for
+  // Duo push unless I ask for it!" HPC Hub no longer signs in again by itself; the card says what Reconnect asks.
+  it('says Reconnect sends the Duo push, so it comes only when you ask', () => {
+    expect(reconnectStep({ second_factor: 'duo' })).toBe('sends a Duo push to your phone')
+    expect(reconnectStep({})).toBe('sends a Duo push to your phone')  // Duo is the default
+    expect(t('clusters.card.droppedDetail', { detail: 'Connection lost', step: reconnectStep({}) }))
+      .toBe('Connection lost. Reconnect sends a Duo push to your phone.')
+    expect(card).toContain("{ detail: s.detail ?? '', step: reconnectStep(c) }")
+    expect(t('clusters.notConnected.droppedReconnect', { name: 'Wulver', step: reconnectStep({}) }))
+      .toBe('Lost connection to Wulver. Reconnect sends a Duo push to your phone.')
+    expect(panel).toContain("t('clusters.notConnected.lost', { step: reconnectStep(cluster) })")
+    expect(t('clusters.notConnected.lost', { step: reconnectStep({}) })).toContain("doesn't sign in again by itself")
+  })
+
+  it('a code cluster says Reconnect asks for the code', () => {
+    expect(reconnectStep({ second_factor: 'code' })).toBe('asks for your authenticator code')
+    expect(t('clusters.card.droppedDetail', { detail: 'Connection lost', step: reconnectStep({ second_factor: 'code' }) }))
+      .toBe('Connection lost. Reconnect asks for your authenticator code.')
+  })
+
+  it('never promises to sign in again by itself while it waits', () => {
+    for (const key of ['clusters.card.droppedReconnecting', 'clusters.notConnected.droppedReconnecting',
+      'clusters.notConnected.lostReconnecting'] as const) {
+      expect(t(key, { detail: 'Connection lost', name: 'Wulver' })).toMatch(/if your sign-in is still open/)
+    }
   })
 })

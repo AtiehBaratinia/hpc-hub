@@ -340,7 +340,7 @@ class ClusterSession(NodesMixin):
                 self._log("Still signed in to the cluster, so no Duo this time")
                 self._after_login()
                 return
-        if self.quiet:  # nothing that could ask for Duo while you aren't looking at HPC Hub
+        if self.quiet:  # nothing that could ask for Duo by itself (api/reconnect.py)
             self._hold()
             return
         self._stop_ssh()
@@ -428,9 +428,12 @@ class ClusterSession(NodesMixin):
         return False
 
     def _hold(self) -> None:
-        """A quiet try (the phone app out of sight) found the login gone: signing in again is left for when you open
-        HPC Hub, so a Duo push never comes while the phone is in your pocket. The card says dropped meanwhile."""
-        self._log("Signing in again needs you, so it waits until you open HPC Hub")
+        """A quiet try (by itself after a drop: always on the computer, out of sight on the phone) found the login
+        gone: signing in again is left for you (Reconnect, or opening the phone app), so a Duo push never comes that
+        you didn't ask for. The card says dropped meanwhile."""
+        step = "asks for your code" if self.cfg.second_factor == "code" else "sends a Duo push"
+        self._log(f"The login from before is gone and signing in again {step}, so HPC Hub doesn't do it by itself: "
+                  "press Reconnect (on the phone: it waits until you open HPC Hub)")
         self._stop_ssh()
         self.held = True
         self._set(State.ERROR, LOST)

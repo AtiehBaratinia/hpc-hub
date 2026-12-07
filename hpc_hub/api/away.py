@@ -24,6 +24,12 @@ def is_away() -> bool:
     return _away
 
 
+def on_phone() -> bool:
+    """The Android app: coming back into sight signs a held cluster in (hub.come_back). The desktop never does; a
+    held cluster there waits for Reconnect."""
+    return sys.platform == "android"
+
+
 def set_away(away: bool) -> bool:
     """The phone app went out of sight (True) or came back. False: nothing changed."""
     global _away

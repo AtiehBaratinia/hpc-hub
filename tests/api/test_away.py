@@ -172,6 +172,7 @@ class Dropped:
 
 def test_out_of_sight_the_wait_looks_rarely_but_a_network_change_wakes_it(monkeypatch):
     monkeypatch.setattr(reconnect, "AWAY_POLL", 60.0)
+    monkeypatch.setattr(away, "_away", True)
     s, looks = Dropped(), []
 
     def back(cfg):
@@ -301,6 +302,7 @@ def test_out_of_sight_the_logins_keepalives_slow_down():
 
 def test_coming_back_while_the_quiet_try_still_waited_signs_in_then(monkeypatch):
     from hpc_hub.api.hub import Hub
+    monkeypatch.setattr(away, "on_phone", lambda: True)
     s = SimpleNamespace(held=True, state=State.ERROR, detail=LOST)
     hub = SimpleNamespace(sessions={"a": s}, started=[])
     hub.lost = hub.started.append
@@ -311,3 +313,62 @@ def test_coming_back_while_the_quiet_try_still_waited_signs_in_then(monkeypatch)
     monkeypatch.setattr(away, "_away", False)
     Hub.held(hub, s)
     assert hub.started == [s] and not s.held
+
+
+# -- the computer: a try by itself never asks (2026-12-07, a Windows tester after hibernating) -------------------
+
+def test_on_the_computer_a_try_by_itself_is_always_quiet(monkeypatch):
+    monkeypatch.setattr(away, "on_phone", lambda: False)
+    monkeypatch.setattr(away, "_away", False)  # the window in front of you: still no Duo by itself
+    assert reconnect._quiet()
+    s = Dropped()
+    reconnect.start(s, lambda cfg: (Login("jdoe", "pw"), None), lambda s: None, on=lambda: True,
+                    back=lambda cfg: True, poll=0.01)
+    assert s.done.wait(3)
+    assert s.connects == [(True, True)]
+
+
+def test_on_the_phone_only_out_of_sight_is_quiet(monkeypatch):
+    monkeypatch.setattr(away, "on_phone", lambda: True)
+    monkeypatch.setattr(away, "_away", False)
+    assert not reconnect._quiet()  # in sight: you are there to approve Duo
+    monkeypatch.setattr(away, "_away", True)
+    assert reconnect._quiet()
+
+
+def test_on_the_computer_a_wait_still_looks_at_the_network_often(monkeypatch):
+    """Quiet is not away: the computer notices the network is back within seconds, not 5 minutes."""
+    monkeypatch.setattr(away, "on_phone", lambda: False)
+    monkeypatch.setattr(away, "_away", False)
+    monkeypatch.setattr(reconnect, "AWAY_POLL", 60.0)
+    s, looks = Dropped(), []
+
+    def back(cfg):
+        looks.append(1)
+        return len(looks) >= 3
+
+    reconnect.start(s, lambda cfg: (Login("jdoe", "pw"), None), lambda s: None, on=lambda: True, back=back,
+                    poll=0.01)
+    assert s.done.wait(3) and len(looks) == 3
+
+
+def test_on_the_computer_a_held_cluster_waits_for_reconnect_not_a_loop(monkeypatch):
+    """hub.held signing in again on the computer would send the push nobody asked for, then hold, for ever."""
+    from hpc_hub.api.hub import Hub
+    monkeypatch.setattr(away, "on_phone", lambda: False)
+    monkeypatch.setattr(away, "_away", False)
+    s = SimpleNamespace(held=True, state=State.ERROR, detail=LOST)
+    hub = SimpleNamespace(sessions={"a": s}, started=[])
+    hub.lost = hub.started.append
+    hub.come_back = lambda: Hub.come_back(hub)
+    Hub.held(hub, s)
+    assert hub.started == [] and s.held
+
+
+def test_the_held_log_line_says_what_reconnect_will_ask(monkeypatch):
+    s, rec, _, _ = quiet_try(monkeypatch, answers=False)
+    assert any("sends a Duo push" in line and "press Reconnect" in line for line in rec.lines)
+    rec2 = Listener()
+    code = ClusterSession(ClusterConfig(id="c", name="C", host="login.example.edu", second_factor="code"), None, rec2)
+    code._hold()
+    assert any("asks for your code" in line for line in rec2.lines)
