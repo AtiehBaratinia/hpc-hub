@@ -179,6 +179,7 @@ function connect({ cluster, vpn_only }: { cluster: string; vpn_only?: boolean })
 
 export const answers: Record<string, unknown> = {
   'app.version': { version: 'demo' },
+  'app.log': null,  // the window's error lines for the backend's log: nowhere to write them in the demo
   'backup_file.export': () => ({ path: '/home/jdoe/Documents/hpc-hub-backup-2026-11-18.hpchub', ...BACKUP }),
   'backup_file.inspect': () => BACKUP,
   'backup_file.restore': () => ({ files: 3, logins: 3, aside: '' }),

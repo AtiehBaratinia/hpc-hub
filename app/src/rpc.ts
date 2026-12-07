@@ -6,6 +6,7 @@ import { backendEnded } from './components/app/backendGone'
 import { inTauri } from './components/app/platform'
 import { missingMethod } from './components/app/unfinishedUpdate'
 import { noteFailure } from './components/report/recent'
+import { setDiskSink } from './components/report/diskLog'
 import { Parts, type Part } from './rpcParts'
 
 
@@ -121,6 +122,9 @@ export async function notify(method: string, params: Record<string, unknown> = {
   if (gone) throw stoppedError()
   await invoke('rpc_send', { line: JSON.stringify({ jsonrpc: '2.0', method, params }) })
 }
+
+// the app's error lines go to the backend's log as well (report/diskLog.ts): a notification, so no failed call is kept
+setDiskSink((line) => notify('app.log', { line }))
 
 export function on(name: string, fn: (data: unknown) => void): () => void {
   if (!listeners.has(name)) listeners.set(name, new Set())

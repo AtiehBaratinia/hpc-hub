@@ -30,6 +30,26 @@ def bye() -> None:
     applog.bye()
 
 
+WINDOW = "window: "  # how the window's lines start in the log
+WINDOW_LINE_MAX = 1000  # characters of one window line the log keeps
+
+
+@method("app.log")
+def log(line: str) -> None:
+    """One of the window's error lines (app/src/components/report/diskLog.ts) for HPC Hub's own log, so a tester's
+    problems outlive a crash or a restart (2026-12-07). Scrubbed here as well as in the window (core/scrub.py): the
+    log never holds a password, a token or a cookie. One line in the log, however many it came as."""
+    from ...core import applog, scrub
+    from ...core.text import t
+    if not isinstance(line, str):
+        raise TypeError(t("backend.app.logNotText"))
+    clean = scrub.scrub(line[:WINDOW_LINE_MAX * 4])  # cut first: a huge line must not keep the regexes busy
+    flat = " | ".join(part.strip() for part in clean.splitlines() if part.strip())
+    if len(flat) > WINDOW_LINE_MAX:
+        flat = flat[:WINDOW_LINE_MAX] + " (cut)"
+    applog.note(WINDOW + flat)
+
+
 @method("clusters.list")
 def clusters() -> list[dict]:
     """The clusters you use (setup.choose) and their settings (no secrets live there)."""

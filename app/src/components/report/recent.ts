@@ -1,5 +1,7 @@
 // What went wrong lately, for a bug report: each failed backend call with the ref of its traceback in the backend
-// (hpc_hub/api/recent.py), and each error the page didn't catch. In memory only; nothing leaves before Send.
+// (hpc_hub/api/recent.py), and each error the page didn't catch. Nothing leaves this computer before Send; the
+// caught lines are also written to HPC Hub's own log on disk (diskLog.ts), so they outlive a crash or a restart.
+import { toDisk } from './diskLog'
 
 export type Failure = { at: number; method: string; message: string; ref?: number }
 
@@ -26,6 +28,7 @@ export function noteCaught(text: string) {
   const n = i < 0 ? 1 : caught.splice(i, 1)[0].n + 1
   caught.push({ at: Date.now(), text, n })
   if (caught.length > KEPT) caught.shift()
+  toDisk(text, n)
 }
 
 const why = (e: unknown) => (e instanceof Error ? e.message || e.name : String(e)) || 'no reason given'
