@@ -2,6 +2,7 @@ import base64
 import hashlib
 import io
 import json
+import time
 import zipfile
 from pathlib import Path
 
@@ -370,3 +371,23 @@ def test_the_list_of_fixes_is_read_fresh_each_time(monkeypatch):
     assert asked[0] != asked[1]  # each read its own
     assert asked[2].startswith(quickfix.RELEASE_FEED + "?fresh=")
     assert asked[3] == zip_url
+
+
+def test_two_reads_at_the_same_moment_still_ask_apart(monkeypatch):
+    """Windows' clock is coarse: two reads in a row had the same time, so the same query, and the second could get
+    the copy the first got (CI on Windows, 2026-12-06). The query doesn't come from the clock."""
+    asked = []
+
+    class Answer(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+    monkeypatch.setattr(quickfix.urllib.request, "urlopen", lambda req, timeout: asked.append(req.full_url) or Answer(b"{}"))
+    monkeypatch.setattr(time, "time_ns", lambda: 1_000)
+    monkeypatch.setattr(time, "time", lambda: 1.0)
+    for _ in range(5):
+        quickfix._get(quickfix.FEED, 1024)
+    assert len(set(asked)) == 5
