@@ -1,8 +1,10 @@
 """The report inbox's bug board (server/report/inbox.py): labels group reports into bugs, counted by people,
-systems and versions; only the owner's key reads or changes them. Made-up reports only."""
+systems and versions; only the owner's key reads or changes them, and two wrong keys lock an address out for good.
+Made-up reports, keys and addresses (192.0.2.x, 198.51.100.x: documentation ranges) only."""
 
 import importlib.util
 import json
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -32,7 +34,7 @@ def inbox(tmp_path, monkeypatch):
 
 def call(base, path, body=None, key=KEY, ip="192.0.2.1"):
     req = urllib.request.Request(base + path, data=json.dumps(body).encode() if body is not None else None,
-                                 headers={"Content-Type": "application/json", "X-Real-IP": ip,
+                                 headers={"Content-Type": "application/json", **({"X-Real-IP": ip} if ip else {}),
                                           **({"Authorization": f"Bearer {key}"} if key else {})})
     try:
         with urllib.request.urlopen(req, timeout=10) as res:
@@ -109,6 +111,102 @@ def test_the_page_has_no_data_and_a_strict_policy(inbox):
     assert "HPC Hub bugs" in page and "script-src 'self'" in policy and "frame-ancestors 'none'" in policy
     js = (INBOX.parent / "board.js").read_text()
     assert "innerHTML" not in js and "insertAdjacentHTML" not in js  # what people sent is only ever text
+
+
+def test_the_public_page_is_the_leaderboard_with_no_way_in_shown(inbox):
+    base, _ = inbox
+    with urllib.request.urlopen(base + "/v1/bugs", timeout=10) as res:
+        page = res.read().decode()
+        policy = res.headers["Content-Security-Policy"]
+    # the community leaderboard's own files, by the site's paths (not copies), so the two stay in step
+    for asset in ("/community/static/app.css", "/community/static/common.js", "/community/static/leaderboard.js"):
+        assert f'"{asset}"' in page
+    assert ">Leaderboard</h1>" in page and "Found a bug?" in page
+    assert 'href="/community/send">Report it<' in page and 'href="/community/join">Join the waitlist<' in page
+    # nothing shows there is anything more: no key box, no owner words, no hint
+    assert "<input" not in page and "password" not in page.lower()
+    assert "owner" not in page.lower() and "key" not in page.lower()
+    assert "\u2014" not in page and "\u2013" not in page  # no dashes in the page's words
+    assert "script-src 'self'" in policy and "style-src 'self'" in policy and "connect-src 'self'" in policy
+
+
+def test_a_wrong_key_gets_401_and_nothing_is_logged(inbox, capfd, caplog):
+    base, _ = inbox
+    for n, wrong in enumerate(("", "wrong", "test-owner-ke", "test-owner-key-and-more", "clé fausse")):
+        assert call(base, "/v1/board", key=wrong, ip=f"198.51.100.{n + 1}") == (401, {"error": "Not here"})
+    assert call(base, "/v1/board", ip="198.51.100.50")[0] == 200  # the right key still opens it
+    out, err = capfd.readouterr()
+    assert out == "" and err == "" and caplog.records == []
+
+
+def test_two_wrong_keys_lock_an_address_out_even_for_the_right_key(inbox, capfd, caplog):
+    base, mod = inbox
+    assert call(base, "/v1/board", ip="198.51.100.7")[0] == 200  # it could get in before
+    for wrong in ("made-up-wrong-1", "made-up-wrong-2"):
+        assert call(base, "/v1/board", key=wrong, ip="198.51.100.7") == (401, {"error": "Not here"})
+    # from now on the right key gets exactly what a wrong key gets, on reads and on changes
+    assert call(base, "/v1/board", ip="198.51.100.7") == (401, {"error": "Not here"})
+    assert call(base, "/v1/bugs", {"id": "x-bug", "title": "y"}, ip="198.51.100.7") == (401, {"error": "Not here"})
+    assert call(base, "/v1/board", ip="198.51.100.8")[0] == 200  # another address is not touched
+    # one wrong key, then the right one: still in (the right key clears the wrong one)
+    assert call(base, "/v1/board", key="made-up-typo", ip="198.51.100.9")[0] == 401
+    assert call(base, "/v1/board", ip="198.51.100.9")[0] == 200
+    assert call(base, "/v1/board", key="made-up-typo", ip="198.51.100.9")[0] == 401
+    assert call(base, "/v1/board", ip="198.51.100.9")[0] == 200
+    # no key at all is not a try
+    for _ in range(3):
+        assert call(base, "/v1/board", key="", ip="198.51.100.10")[0] == 401
+    assert call(base, "/v1/board", ip="198.51.100.10")[0] == 200
+    # kept as keyed hashes, never the addresses themselves
+    stored = (mod.STATE / mod.LOCKOUT).read_bytes()
+    assert b"198.51.100" not in stored and b"192.0.2" not in stored
+    out, err = capfd.readouterr()
+    assert out == "" and err == "" and caplog.records == []
+
+
+def test_a_lockout_survives_a_restart_and_the_owner_can_clear_it(inbox, monkeypatch):
+    base, _ = inbox
+    for wrong in ("made-up-wrong-1", "made-up-wrong-2"):
+        call(base, "/v1/board", key=wrong, ip="198.51.100.20")
+    spec = importlib.util.spec_from_file_location("inbox_restarted", INBOX)  # a new process: the store, not memory
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.Inbox.con = mod.db()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), mod.Inbox)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    again = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        assert call(again, "/v1/board", ip="198.51.100.20")[0] == 401
+        assert call(again, "/v1/board", ip="198.51.100.21")[0] == 200
+        monkeypatch.setattr(sys, "argv", ["inbox.py", "--unblock-all"])  # sudo python3 -I inbox.py --unblock-all
+        mod.main()
+        assert call(again, "/v1/board", ip="198.51.100.20")[0] == 200
+    finally:
+        server.shutdown()
+
+
+def test_tools_on_the_server_itself_are_never_locked_out(inbox):
+    base, _ = inbox  # the reports bot reads the board from 127.0.0.1, with no X-Real-IP from nginx
+    for _ in range(5):
+        assert call(base, "/v1/board", key="made-up-wrong", ip=None)[0] == 401
+    assert call(base, "/v1/board", ip=None)[0] == 200
+
+
+def test_a_key_with_a_space_works(inbox):
+    base, mod = inbox
+    mod.KEY_FILE.write_text("made up words as key\n")
+    assert call(base, "/v1/board", key="made up words as key")[0] == 200
+    assert call(base, "/v1/board", key="made up words")[0] == 401
+    assert call(base, "/v1/board", key=KEY)[0] == 401
+
+
+def test_the_board_data_still_takes_the_key(inbox):
+    base, _ = inbox
+    rid = report(base, "a made-up report", "Windows 11", "0.2.7", "192.0.2.5")
+    for n, path in enumerate(("/v1/board", "/v1/reports", f"/v1/reports/{rid}/screenshot")):
+        assert call(base, path, key="")[0] == 401
+        assert call(base, path, key="wrong", ip=f"198.51.100.{30 + n}")[0] == 401
+    assert call(base, "/v1/reports")[0] == 200
 
 
 def test_an_older_inbox_gets_the_label_column(tmp_path, monkeypatch):

@@ -2,41 +2,127 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex, nofollow">
 <title>HPC Hub bugs</title>
+<!-- the community leaderboard's own files (/community on this site), so this page stays in step with it -->
+<link rel="icon" type="image/png" href="/community/static/favicon.png">
+<link rel="stylesheet" href="/community/static/app.css">
 <link rel="stylesheet" href="board.css">
+<script src="/community/static/common.js" defer></script>
+<script src="/community/static/leaderboard.js" defer></script>
 <script src="board.js" defer></script>
 </head>
 <body>
-<header>
-  <h1>HPC Hub bugs</h1>
-  <p id="summary" class="dim">Reports from the app, grouped into bugs.</p>
+<a class="skip" href="#main">Skip to the leaderboard</a>
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="/community"><img src="/community/static/favicon.png" alt="" width="30" height="30">HPC Hub <span>community</span></a>
+    <nav aria-label="Community">
+      <a href="/community" aria-current="page">Leaderboard</a>
+      <a href="/community/chat">Chat</a>
+      <a href="/community/send">Send a report</a>
+      <a href="/community/mine">Your page</a>
+    </nav>
+    <a class="bar-cta" href="/community/join" data-join>Join the waitlist</a>
+  </div>
 </header>
-<main>
-  <form id="unlock" hidden>
-    <label for="key">Owner key</label>
-    <input id="key" type="password" autocomplete="current-password" spellcheck="false">
-    <button type="submit">Open</button>
-    <p class="dim">Kept in this browser only.</p>
-  </form>
-  <p id="error" class="error" hidden></p>
-  <section id="overview" hidden>
-    <div class="stats" id="stats"></div>
-    <div class="filters">
-      <button data-show="open" class="on">Open</button>
-      <button data-show="fixed">Fixed</button>
-      <button data-show="all">All</button>
-      <button id="lock" class="quiet">Forget key</button>
+
+<main id="main" tabindex="-1">
+  <section class="stage" aria-labelledby="title">
+    <div class="stage-in">
+      <h1 id="title">Leaderboard</h1>
+
+      <dl class="totals" id="totals">
+        <div class="t-people"><dt><span data-icon="people"></span>People helping</dt><dd data-total="people">0</dd></div>
+        <div class="t-bugs"><dt><span data-icon="bug"></span>Bugs found</dt><dd data-total="bugs">0</dd></div>
+        <div class="t-ideas"><dt><span data-icon="idea"></span>Ideas shared</dt><dd data-total="ideas">0</dd></div>
+        <div class="t-fixed"><dt><span data-icon="check"></span>Bugs fixed</dt><dd data-total="fixed">0</dd></div>
+      </dl>
+
+      <div class="podium-head">
+        <div class="tabs" role="tablist" aria-label="Time range">
+          <button type="button" role="tab" id="tab-all" aria-selected="true" aria-controls="podium ranks-section">All time</button>
+          <button type="button" role="tab" id="tab-month" aria-selected="false" aria-controls="podium ranks-section" tabindex="-1">This month</button>
+        </div>
+      </div>
+      <ol id="podium" class="podium" aria-label="Top three"></ol>
     </div>
   </section>
-  <section id="bugs"></section>
-  <section id="loose" hidden>
-    <h2>Not labeled yet</h2>
-    <p class="dim">Put each under the bug it is, or start a new one.</p>
-    <div id="loose-list"></div>
-  </section>
+
+  <div class="wrap board-grid">
+    <section id="ranks-section" aria-labelledby="ranks-title">
+      <div class="section-head">
+        <h2 id="ranks-title">Everyone who helped</h2>
+        <span id="updated" class="updated"></span>
+      </div>
+      <p id="status" class="dim" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span>Loading the leaderboard...</p>
+      <ol id="ranks" class="ranks-list" hidden></ol>
+      <p id="month-note" class="month-note" hidden></p>
+      <div id="empty" class="card empty-board" hidden>
+        <h2 id="empty-title">Nobody is here yet</h2>
+        <p class="dim" id="empty-text"></p>
+        <div class="actions"><a class="button primary" href="/community/join">Join the waitlist</a><a class="button" href="/community/send">Report a bug</a></div>
+      </div>
+      <div id="failed" class="card empty-board" hidden>
+        <h2>We couldn't load the leaderboard</h2>
+        <p class="dim" id="failed-why"></p>
+        <div class="actions"><button type="button" id="retry">Try again</button></div>
+      </div>
+    </section>
+
+    <aside class="side" aria-label="More about the leaderboard">
+      <section class="card cta-card" aria-labelledby="found-title">
+        <h2 id="found-title">Found a bug?</h2>
+        <div class="actions">
+          <a class="button primary" href="/community/send">Report it</a>
+          <a class="button ghost" href="/community/join">Join the waitlist</a>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="feed-title">
+        <h2 id="feed-title" class="feed-head"><span class="live-dot" aria-hidden="true"></span>Recent activity</h2>
+        <ol id="feed" class="feed"></ol>
+        <p id="feed-empty" class="feed-empty" hidden>Nothing yet.</p>
+      </section>
+
+      <section class="card" aria-labelledby="points-title">
+        <h2 id="points-title">How points work</h2>
+        <ul class="rules">
+          <li><span>A real bug</span><b>3 points</b></li>
+          <li><span>An idea</span><b>2 points</b></li>
+          <li><span>Your bug gets fixed</span><b>+5 points</b></li>
+        </ul>
+        <h3>Badges</h3>
+        <ul class="badge-list" id="badge-list"></ul>
+      </section>
+    </aside>
+  </div>
 </main>
+
+<template id="panel-page">
+  <section id="panel" class="wrap" aria-labelledby="panel-title">
+    <div class="section-head">
+      <h1 id="panel-title">Bug board</h1>
+      <button type="button" id="close">Close</button>
+    </div>
+    <p id="summary" class="dim"></p>
+    <p id="error" class="error" hidden></p>
+    <div class="stats" id="stats"></div>
+    <div class="filters">
+      <button type="button" data-show="open" class="on">Open</button>
+      <button type="button" data-show="fixed">Fixed</button>
+      <button type="button" data-show="all">All</button>
+    </div>
+    <section id="bugs"></section>
+    <section id="loose" hidden>
+      <h2>Not labeled yet</h2>
+      <p class="dim">Put each under the bug it is, or start a new one.</p>
+      <div id="loose-list"></div>
+    </section>
+  </section>
+</template>
 <template id="bug">
   <article class="bug">
     <div class="top">

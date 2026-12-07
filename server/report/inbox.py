@@ -6,17 +6,25 @@ The bug board (/report/bugs, board.html and board.js beside this file) groups re
 label, so two people describing the same bug differently count as one bug (one report telling of several bugs is
 under each). For each it shows how many reports
 and people, on which systems and HPC Hub versions, and whether it is fixed (in which version, by which test). The
-page itself holds nothing: its data comes from /report/board with the owner's key."""
+page itself holds nothing: it shows the community leaderboard (/community's own files and data), and the board's data
+comes from /report/board only with the owner's key, typed on the page. A failed key check is never logged here.
+
+Two wrong keys from one address and that address is never let in again, not even with the right key, and it is not
+told: it gets the same 401 as any wrong key (see lockout below). Tools on this machine calling 127.0.0.1 directly
+(no X-Real-IP from nginx), such as the reports bot, are never locked out. To let every address try again, on the
+server: sudo python3 -I /opt/hpchub-report/inbox.py --unblock-all (or delete lockout.db in the state folder)."""
 
 import base64
 import binascii
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import re
 import secrets
 import sqlite3
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -35,6 +43,9 @@ PNG = "data:image/png;base64,"
 HERE = Path(__file__).resolve().parent
 
 _db_lock = threading.Lock()
+_lockout_lock = threading.Lock()
+LOCK_AFTER = 2  # wrong keys from one address before it is never let in again
+LOCKOUT = "lockout.db"  # in STATE: the addresses' wrong tries, kept as keyed hashes only, and the hash's secret
 
 
 def db() -> sqlite3.Connection:
@@ -172,6 +183,53 @@ def board(con: sqlite3.Connection) -> dict:
             "versions": _counts(r["app"] for r in rows)}
 
 
+def _tag(con: sqlite3.Connection, address: str) -> str:
+    """An address as kept in the lockout: HMAC with a secret of this server's own, never the address itself."""
+    row = con.execute("SELECT v FROM secret").fetchone()
+    if row:
+        secret = row[0]
+    else:
+        secret = secrets.token_bytes(32)
+        con.execute("INSERT INTO secret (v) VALUES (?)", (secret,))
+    return hmac.new(secret, address.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def key_try(address: str, right: bool) -> bool:
+    """Whether this address may come in: a right key, and fewer than LOCK_AFTER wrong ones from it so far (a right one
+    clears them). A refused try from an address is counted whichever key it was, so a locked out address takes the
+    same path as a wrong key. The store is opened each time, so deleting it lets everyone in at once."""
+    with _lockout_lock:
+        try:
+            STATE.mkdir(parents=True, exist_ok=True)
+            path = STATE / LOCKOUT
+            con = sqlite3.connect(path)
+            try:
+                path.chmod(0o600)
+                con.execute("CREATE TABLE IF NOT EXISTS secret (v BLOB)")
+                con.execute("CREATE TABLE IF NOT EXISTS wrong (who TEXT PRIMARY KEY, n INTEGER)")
+                tag = _tag(con, address)
+                row = con.execute("SELECT n FROM wrong WHERE who=?", (tag,)).fetchone()
+                tries = row[0] if row else 0
+                if right and tries < LOCK_AFTER:
+                    con.execute("DELETE FROM wrong WHERE who=?", (tag,))
+                    con.commit()
+                    return True
+                con.execute("INSERT INTO wrong (who, n) VALUES (?, 1) ON CONFLICT(who) DO UPDATE SET n=min(n+1, 1000)",
+                            (tag,))
+                con.commit()
+                return False
+            finally:
+                con.close()
+        except (sqlite3.Error, OSError):
+            return False  # no store, no way in (and nothing in the journal)
+
+
+def unblock_all() -> None:
+    """Every address may try the key again (the owner, from the server's shell)."""
+    with _lockout_lock:
+        (STATE / LOCKOUT).unlink(missing_ok=True)
+
+
 def used() -> int:
     return sum(f.stat().st_size for f in STATE.rglob("*") if f.is_file())
 
@@ -228,13 +286,33 @@ class Inbox(BaseHTTPRequestHandler):
         ip = self.headers.get("X-Real-IP") or self.client_address[0]
         return hashlib.sha256(f"{time.strftime('%Y-%m-%d')}|{ip}".encode()).hexdigest()[:16]
 
+    def address(self) -> str | None:
+        """Whose key try this is: the address nginx saw (X-Real-IP). None for a tool on this machine or its private
+        network calling directly, without nginx (the reports bot): those are never locked out."""
+        real = (self.headers.get("X-Real-IP") or "").strip()
+        if real:
+            return real
+        ip = self.client_address[0]
+        try:
+            direct = ipaddress.ip_address(ip)
+        except ValueError:
+            return ip
+        return None if direct.is_loopback or direct.is_private else ip
+
     def owner(self) -> bool:
+        """The owner's key, from an address not locked out. Every refusal looks the same and none is logged."""
         key = KEY_FILE.read_text().strip() if KEY_FILE.exists() else ""
         given = self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
-        return bool(key) and hmac.compare_digest(given, key)
+        # as bytes: a header with letters beyond ASCII is a wrong key, not an error in the journal
+        right = bool(key) and hmac.compare_digest(given.encode("latin-1", "replace"), key.encode())
+        address = self.address()
+        if address is None or not given:  # no key given is not a try
+            return right
+        return key_try(address, right)
 
     def file(self, name: str, kind: str) -> None:
-        """The board's page or script (no data in them)."""
+        """The board's page, script or style (no data in them). The page also loads /community/static/*, the same
+        site: 'self' covers it."""
         data = (HERE / name).read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", kind)
@@ -331,6 +409,9 @@ class Inbox(BaseHTTPRequestHandler):
 
 
 def main() -> None:
+    if "--unblock-all" in sys.argv[1:]:
+        unblock_all()
+        return print("Every address may try the key again.")
     Inbox.con = db()
     ThreadingHTTPServer(("127.0.0.1", PORT), Inbox).serve_forever()
 
