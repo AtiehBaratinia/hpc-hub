@@ -333,12 +333,15 @@ class AsyncSshMaster(SshMaster):
         via = {"tunnel": _LocalPort(local)} if local else {}
         options = {**keys, **via, **OPTIONS}
 
+        # connect_timeout is asyncssh's limit for the whole login, Duo included, not only for reaching the cluster:
+        # at 30 s the push had to be approved within 30 s of connecting, or the card said "Duo wasn't approved in
+        # time" (2026-12-06, Windows). The whole login gets timeout now, as OpenSSH's does (SshMaster.start).
         async def connect(**more):
             return await asyncssh.create_connection(
                 lambda: _Client(self), self.cfg.host, self.cfg.port, username=self.username,
                 known_hosts=str(KNOWN_HOSTS), preferred_auth=AUTH,
                 keepalive_interval=_pace[0], keepalive_count_max=_pace[1],
-                connect_timeout=30, login_timeout=timeout, **{**options, **more})
+                connect_timeout=timeout, login_timeout=timeout, **{**options, **more})
         try:
             conn, _ = await connect()
         except OSError as e:

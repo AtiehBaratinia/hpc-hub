@@ -19,7 +19,7 @@ from ..core.text import message, t
 from . import chrome_window, prompts, vpn_helper, vpn_local, vpn_sso
 from .askpass_server import AskpassServer
 from .messages import CANCELLED, plain, wrong_password
-from .network import link_works, network_name, reachable, route_device
+from .network import link_works, network_name, reachable, route_device, ssh_greets
 from .nodes import NodesMixin
 from .state import State
 from .vpn import NeedsWebLogin, Vpn, VpnError
@@ -67,6 +67,7 @@ class ClusterSession(NodesMixin):
         self.vpn_only = False
         self._cancel = threading.Event()
         self._thread: threading.Thread | None = None
+        self._starting = threading.Lock()  # connect: the busy check and turning busy are one step
         self.limits = limits.cached(cfg.id)  # longest time per partition and QoS
         self.default_account: str | None = None  # looked up once per login
         self.pick_node = False  # connected and waiting for you to pick a node (cfg.ask_node)
@@ -140,16 +141,19 @@ class ClusterSession(NodesMixin):
 
     def connect(self, ssh_login: Login, vpn_login: Login | None, vpn_only: bool = False, auto: bool = False,
                 quiet: bool = False) -> None:
-        if self.state.busy:
-            return
-        self.auto = auto
-        self.quiet = auto and quiet
-        self.held = False
-        if auto:
-            self._log("Connecting again by itself after the connection dropped")
-        self._cancel.clear()
-        self.vpn_only = vpn_only
-        self._set(State.VPN if self.cfg.vpn.enabled else State.SIGNING_IN)  # busy now, so a double-click is ignored
+        # one step under a lock: the reconnect wait (api/reconnect.py) connecting just as you pressed Reconnect
+        # both found the card not busy, and two sign-ins started, each with a VPN of its own (2026-12-06)
+        with self._starting:
+            if self.state.busy:
+                return
+            self.auto = auto
+            self.quiet = auto and quiet
+            self.held = False
+            if auto:
+                self._log("Connecting again by itself after the connection dropped")
+            self._cancel.clear()
+            self.vpn_only = vpn_only
+            self._set(State.VPN if self.cfg.vpn.enabled else State.SIGNING_IN)  # busy now: a double-click is ignored
         self._thread = threading.Thread(
             target=self._guarded, args=(self._connect, ssh_login, vpn_login), daemon=True)
         self._thread.start()
@@ -333,10 +337,13 @@ class ClusterSession(NodesMixin):
                 if up:
                     self._log("VPN already up")
                     self.vpn_used = True
-                elif not self.vpn_only and self.cfg.host and reachable(self.cfg.host, self.cfg.port):
+                elif not self.vpn_only and self.cfg.host and self._answers_directly():
                     dev = route_device(self.cfg.host)
                     if dev.startswith(("vpn", "tun", "cscotun", "wg", "ppp")):
                         self._log(f"Already on a VPN that reaches {self.cfg.host} ({dev}), skipping VPN")
+                    elif not dev:  # Windows and macOS: no `ip route`, so which network it is can't be told
+                        self._log(f"{self.cfg.host} is reachable directly (the campus network, or a VPN of the "
+                                  "computer's own), skipping VPN")
                     else:
                         net = network_name(dev)
                         self._log(f"On {net or 'the campus network'}, {self.cfg.host} is reachable directly, "
@@ -362,12 +369,20 @@ class ClusterSession(NodesMixin):
             elif self.wrong_password and not self._cancel.is_set():
                 self._fail(wrong_password(self.cfg, ssh_login.username))
             else:
-                self._fail(plain(self._no_code_hint(message(e), asked), self.cfg))
+                duo = any(prompts.classify(p) == prompts.DUO for p in asked)
+                self._fail(plain(self._no_code_hint(message(e), asked), self.cfg, duo_asked=duo))
             return
         finally:
             self.askpass.unregister(token)
 
         self._after_login()
+
+    def _answers_directly(self) -> bool:
+        """The login node's SSH server answers without the VPN (on campus). An open port isn't one: off campus,
+        right after the VPN failed to start again, a firewall can take the connection on port 22 with no SSH server
+        behind it, and the VPN was skipped for a login that could only time out (2026-12-06, from a Windows
+        tester's log of 2026-12-05)."""
+        return reachable(self.cfg.host, self.cfg.port) and ssh_greets(self.cfg.host, self.cfg.port or 22)
 
     def _login_still_open(self, live) -> bool:
         """The login answers. After a drop (auto) it is given time: through a short sleep the cluster keeps it open,

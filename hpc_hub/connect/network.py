@@ -14,6 +14,17 @@ def reachable(host: str, port: int, timeout: float = 3.0) -> bool:
         return False
 
 
+def ssh_greets(host: str, port: int, timeout: float = 5.0) -> bool:
+    """An SSH server at host:port says hello ("SSH-2.0-..."). An open port alone isn't one: off campus a firewall
+    or a Wi-Fi's sign-in page can take the connection with nothing behind it (2026-12-06)."""
+    try:
+        with socket.create_connection((host, port), timeout=timeout) as s:
+            s.settimeout(timeout)
+            return s.recv(64).startswith(b"SSH-")
+    except OSError:
+        return False
+
+
 def route_device(host: str) -> str:
     """Network interface the laptop uses to reach host (vpn0, wlp3s0…), or ""."""
     try:

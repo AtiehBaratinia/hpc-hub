@@ -13,11 +13,13 @@ def wrong_password(cfg: ClusterConfig, username: str) -> str:
     return t("backend.connect.wrongPassword", name=cfg.name, username=username, label=label)
 
 
-def plain(err: str, cfg: ClusterConfig) -> str:
-    """A sentence for the card. Unknown errors pass through as they are (a Text keeps its key)."""
+def plain(err: str, cfg: ClusterConfig, duo_asked: bool = True) -> str:
+    """A sentence for the card. Unknown errors pass through as they are (a Text keeps its key). duo_asked: Duo
+    asked during this sign-in. A login that timed out before it did is not Duo's: "Duo wasn't approved in time" sent
+    you to your phone for a push that never came (2026-12-06)."""
     low = err.lower()
     if "ssh login timed out" in low:
-        if cfg.second_factor == "duo":
+        if cfg.second_factor == "duo" and duo_asked:
             return t("backend.connect.duoTooSlow")
         return t("backend.connect.signInTooSlow")
     if "vpn login timed out" in low:

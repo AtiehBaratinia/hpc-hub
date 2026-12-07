@@ -486,6 +486,27 @@ def test_a_tunnel_started_again_keeps_its_sign_in(server):
     vpn.down()
 
 
+@real
+def test_a_tunnel_from_an_earlier_window_that_cant_be_resumed_logs_out(server):
+    """The next window has no sign-in of its own to start the VPN again with (it lived in the old one's memory):
+    resume ends it with a logout, so the gateway frees that session before the new sign-in (2026-12-06)."""
+    lines: list[str] = []
+    gateway = f"vpn.example.edu:{server.port}"
+    vpn = vpn_local.LocalVpn(cluster(gateway), lines.append)
+    vpn.up({"COOKIE": COOKIE, "HOST": gateway, "FINGERPRINT": server.pin, "RESOLVE": "vpn.example.edu:127.0.0.1"})
+    assert vpn_android._read_state("wulver").get("since"), "the note says when its openconnect started"
+    vpn_android._started.clear()
+    vpn_android._signed.clear()  # the next window
+    nxt = vpn_local.LocalVpn(cluster(gateway), lines.append)
+    assert nxt.is_active()
+    assert not nxt.resume()
+    deadline = time.monotonic() + 10
+    while "bye" not in server.seen and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert server.seen == ["tunnel", "bye"], server.seen
+    assert not nxt.is_active() and vpn_android._read_state("wulver") is None
+
+
 # -- Linux (2026-12-01): NetworkManager's VPN signs out whenever the laptop sleeps, so Duo every morning --------
 
 @pytest.fixture

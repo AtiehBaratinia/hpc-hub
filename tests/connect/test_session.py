@@ -87,6 +87,16 @@ def test_skips_vpn_when_reachable(env, monkeypatch):
     monkeypatch.setattr(session_mod.Vpn, "ensure_profile", no_vpn)
     server, _ = env
     with socket.create_server(("127.0.0.1", 0)) as listener:
+        def greet():  # an SSH server says hello first (network.ssh_greets); an open port alone isn't one
+            while True:
+                try:
+                    conn, _ = listener.accept()
+                except OSError:
+                    return
+                with conn:
+                    conn.sendall(b"SSH-2.0-made-up\r\n")
+
+        threading.Thread(target=greet, daemon=True).start()
         cfg = ClusterConfig(id="t", name="Test", host="127.0.0.1", port=listener.getsockname()[1])
         cfg.vpn.enabled = True
         rec = Recorder()
