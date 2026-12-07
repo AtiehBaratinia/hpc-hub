@@ -77,6 +77,11 @@ STEP_JS = """
     };
     addEventListener('pointerdown', yours, true);
     addEventListener('keydown', yours, true);
+    // emptied the moment the box stops being a password box, before the page draws it again (2026-12-07: a check
+    // every 100 ms left it readable for a moment, longer on a slow or throttled page); the check stays as a backup
+    new MutationObserver(changes => changes.forEach(c => {
+      if (ours(c.target) && c.target.type !== 'password') clear(c.target);
+    })).observe(document, {subtree: true, attributes: true, attributeFilter: ['type']});
     setInterval(() => document.querySelectorAll('input').forEach(el => {
       if (ours(el) && el.type !== 'password') clear(el);
     }), 100);

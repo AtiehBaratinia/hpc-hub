@@ -160,5 +160,14 @@ def test_the_saved_password_still_never_shows(page):
     assert page.fill() == "pass"
     settle()
     page.js("document.getElementById('pw').type = 'text'")
-    time.sleep(0.4)
-    assert page.box() == ""
+    assert page.box() == ""  # at once: not even for a moment (2026-12-07: a 100 ms check, flaky on Windows CI)
+
+
+def test_a_page_script_showing_the_password_finds_it_empty_at_once(page):
+    """A page's own eye button: its script switches the box and reads it in the same go."""
+    assert page.fill() == "pass"
+    settle()
+    seen = page.call("Runtime.evaluate", awaitPromise=True, returnByValue=True, expression=(
+        "(async () => { const b = document.getElementById('pw'); b.setAttribute('type', 'text');"
+        " await Promise.resolve(); return b.value })()"))["result"].get("value")
+    assert seen == ""
