@@ -37,10 +37,29 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setenv("PATH", f"{FAKE_BIN}:" + __import__("os").environ["PATH"])
     monkeypatch.setenv("FAKE_SSH_LOG", str(tmp_path / "cmds.log"))
+    made = []
+    real_connect = ClusterSession.connect
+
+    def connect_and_keep(self, *a, **kw):
+        made.append(self)
+        return real_connect(self, *a, **kw)
+
+    monkeypatch.setattr(ClusterSession, "connect", connect_and_keep)
     server = AskpassServer()
     server.start()
     yield server, tmp_path
+    end_left_open(made)
     server.stop()
+
+
+def end_left_open(made):
+    """Ends the ssh a test left connected. 2026-12-07: the Duo tests never disconnected, and each run left three fake
+    ssh masters running for good (362 of them had piled up)."""
+    for s in made:
+        if s._thread:
+            s._thread.join(timeout=20)
+        if s.ssh:
+            s.ssh.stop()
 
 
 def connect(server, password):
@@ -780,6 +799,16 @@ def test_duo_text_message_asks_for_the_texted_code(env, monkeypatch):
     assert s.state == State.CONNECTED, "\n".join(rec.lines)
     assert duo_answers(tmp) == ["3", "1234567"]
     assert rec.asked == [(prompts.ASK_SMS, False)]  # no sending on 6 digits: the 7th would be lost
+
+
+def test_a_session_a_test_leaves_connected_is_ended_afterwards(env, monkeypatch):
+    server, _ = env
+    monkeypatch.setenv("FAKE_DUO_MENU", "1")
+    s, _ = duo_connect(server, "push")
+    proc = s.ssh.proc
+    assert proc.poll() is None  # the master runs while connected
+    end_left_open([s])
+    assert proc.poll() is not None
 
 
 def test_duo_passcode_is_typed_once(env, monkeypatch):
