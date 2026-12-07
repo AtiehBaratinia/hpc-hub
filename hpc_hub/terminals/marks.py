@@ -10,6 +10,7 @@ import shlex
 import threading
 import time
 
+from ..core import applog
 from ..core.ssh import SshMaster
 from ..core.text import t
 from . import history
@@ -38,10 +39,14 @@ def load(ssh: SshMaster, session: str) -> list[dict]:
     res = ssh.on_login(f"f={_file(session)}; if [ -f \"$f\" ]; then cat \"$f\"; fi; true", timeout=15)
     if res.returncode != 0:
         raise RuntimeError(res.stderr.strip() or t("backend.terminals.marksUnread"))
+    if not res.stdout.strip():  # no file yet
+        return []
     try:
         data = json.loads(res.stdout)
-    except ValueError:
-        return []  # no file yet (or a torn one): start over rather than break the terminal
+    except ValueError as e:  # a torn one: start over rather than break the terminal, and say so
+        (getattr(ssh, "log", None) or applog.note)(f"terminals: the marks of {session} can't be read, so they start "
+                                                   f"over: {e}")
+        return []
     found = (data.get("marks") if isinstance(data, dict) else []) or []
     return [m for m in found if isinstance(m, dict) and m.get("id")]
 

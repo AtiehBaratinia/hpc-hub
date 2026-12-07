@@ -111,3 +111,27 @@ def test_http_errors_say_what_globus_wants(monkeypatch):
     monkeypatch.setattr(globus.urllib.request, "urlopen", offline)
     with pytest.raises(globus.GlobusError, match="Cannot reach Globus"):
         globus._http("POST", "https://x", token="t", form={"a": "b"})
+
+
+@pytest.mark.parametrize("error", [TimeoutError("The read operation timed out"),
+                                   ConnectionResetError(104, "Connection reset by peer")])
+def test_a_read_that_breaks_is_a_globus_error(monkeypatch, error):
+    """2026-12-06: these went past every "except GlobusError" as themselves, so a pane or a transfer that only
+    meant to say "can't reach Globus" failed with a bare TimeoutError."""
+    def broken(req, timeout):
+        raise error
+    monkeypatch.setattr(globus.urllib.request, "urlopen", broken)
+    with pytest.raises(globus.GlobusError, match="Cannot reach Globus: " + type(error).__name__):
+        globus._http("GET", "https://x")
+
+
+def test_an_answer_that_isnt_json_is_a_globus_error(monkeypatch):
+    class Page(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+    monkeypatch.setattr(globus.urllib.request, "urlopen", lambda req, timeout: Page(b"<html>proxy login</html>"))
+    with pytest.raises(globus.GlobusError, match="Cannot reach Globus: JSONDecodeError"):
+        globus._http("GET", "https://x")

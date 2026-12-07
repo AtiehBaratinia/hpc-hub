@@ -9,6 +9,7 @@ from pathlib import Path
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from . import applog
 from .text import t
 
 KEY_ENV = "HPC_HUB_VAULT_KEY"
@@ -35,12 +36,13 @@ class FileVault:
     def _read(self) -> dict[str, str]:
         try:
             blob = self.path.read_bytes()
-        except FileNotFoundError:
+        except FileNotFoundError:  # quiet: nothing saved yet
             return {}
         try:
             return json.loads(self._aes.decrypt(blob[:NONCE], blob[NONCE:], None))
-        except (InvalidTag, ValueError):
-            return {}  # made with another key (the phone's key store lost it): start empty
+        except (InvalidTag, ValueError) as e:  # made with another key (the phone's key store lost it): start empty
+            applog.note(f"vault: the saved logins can't be opened ({type(e).__name__}), so none are saved now")
+            return {}
 
     def _write(self, data: dict[str, str]) -> None:
         nonce = os.urandom(NONCE)

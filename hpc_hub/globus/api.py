@@ -1,5 +1,6 @@
 """Globus over its REST API (no SDK): collections, folders and transfers. Tokens live in the keyring."""
 
+import http.client
 import json
 import re
 import time
@@ -8,7 +9,7 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 
-from ..core import credentials, text
+from ..core import applog, credentials, text
 from .signin import AUTH, REDIRECT
 
 TRANSFER = "https://transfer.api.globus.org/v0.10"
@@ -168,7 +169,7 @@ def _http(method: str, url: str, token: str = "", body: dict | None = None, form
     except urllib.error.HTTPError as e:
         try:
             err = json.loads(e.read() or b"{}")
-        except ValueError:
+        except ValueError:  # quiet: a body that isn't Globus's JSON; the HTTP code below says what happened
             err = {}
         if err.get("code") == "ConsentRequired":
             raise ConsentRequired(err.get("required_scopes") or []) from e
@@ -178,6 +179,10 @@ def _http(method: str, url: str, token: str = "", body: dict | None = None, form
         raise GlobusError(message) from e
     except urllib.error.URLError as e:
         raise GlobusError(text.t("backend.globus.cannotReach", reason=str(e.reason))) from e
+    # 2026-12-06: a read that timed out, a dropped connection or an answer that isn't JSON (a proxy's page) went
+    # past every "except GlobusError" as itself: Globus panes and transfers failed with a bare TimeoutError
+    except (OSError, http.client.HTTPException, ValueError) as e:
+        raise GlobusError(text.t("backend.globus.cannotReach", reason=f"{type(e).__name__}: {e}")) from e
 
 
 def transfer_tokens(resp: dict) -> dict:
@@ -199,8 +204,9 @@ def check_collections(client: "Globus", clusters) -> dict[str, Collection | None
                 saved = client.collection(c.globus.collection_id)
                 if saved.working and saved.kind in PICKABLE_KINDS:
                     continue
-            except GlobusError:
-                continue  # can't tell (offline, no permission yet): keep it
+            except GlobusError as e:  # can't tell (offline, no permission yet): keep it
+                applog.note(f"globus: couldn't check {c.name}'s collection, so it is kept: {e}")
+                continue
         found = client.find_for(c.name, c.host)
         if found or c.globus.collection_id:
             out[c.id] = found
@@ -296,8 +302,8 @@ class Globus:
             self.ls(collection, "")
         except NeedsSignIn as e:
             return e
-        except GlobusError:
-            pass  # other trouble (offline Globus Connect) shows in its pane
+        except GlobusError:  # quiet: other trouble (offline Globus Connect) shows in its pane
+            pass
         return None
 
     def mkdir(self, collection: str, path: str) -> None:

@@ -8,6 +8,7 @@ import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from ..core import applog
 from ..core.ssh import SshMaster
 from ..core.text import message, t
 
@@ -31,7 +32,7 @@ def total_size(ssh: SshMaster, path: str) -> int:
     res = ssh.run(f"du -sb -- {shlex.quote(path)} 2>/dev/null | cut -f1", timeout=300)
     try:
         return int(res.stdout.strip() or 0)
-    except ValueError:
+    except ValueError:  # quiet: the size is only for the progress bar, which then counts without a total
         return 0
 
 
@@ -94,7 +95,13 @@ def copy_here(ssh: SshMaster, src: str, dest_dir: str, progress: Progress,
         while not ended.is_set():
             if progress.cancelled.wait(0.5):
                 if pid[0]:
-                    ssh.on_login(cancel_command(pid[0]), timeout=30)
+                    # 2026-12-06: when this failed (the connection broke) the thread ended before the kill below,
+                    # so Stop did nothing at all
+                    try:
+                        ssh.on_login(cancel_command(pid[0]), timeout=30)
+                    except (OSError, subprocess.SubprocessError) as e:
+                        (getattr(ssh, "log", None) or applog.note)(
+                            f"files: stopping the copy on the cluster failed: {type(e).__name__}: {e}")
                 proc.kill()
                 return
     threading.Thread(target=stop_when_asked, daemon=True).start()

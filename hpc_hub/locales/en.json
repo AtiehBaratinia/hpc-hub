@@ -6319,7 +6319,8 @@
       "hostKeyChanged": "Host key verification failed: {host} is not the server it was before (its key differs from the one in {file})",
       "fileMissing": "Can't open {file}: the file isn't there",
       "connectFailed": "connect to host {host} port {port}: {error}",
-      "notConnected": "Not connected to the cluster"
+      "notConnected": "Not connected to the cluster",
+      "noSsh": "SSH could not be started on this computer: {error}. Install OpenSSH and try again."
     },
     "pairing": {
       "wrongCode": "This code was made for another phone code. Type the code shown on this phone on the desktop again.",
@@ -6350,6 +6351,7 @@
       "fixNotOurs": "The quick fix isn't from HPC Hub's releases",
       "fixOtherVersion": "The quick fix is for {version} fix {number}, not this version",
       "notSaved": "Not a file HPC Hub saved: {path}",
+      "noOpener": "Nothing on this computer could open it: {program} isn't installed",
       "notAppImage": "This HPC Hub wasn't installed as an AppImage, so remove it the way you installed it (for example with your package manager).",
       "noUninstaller": "The Windows uninstaller wasn't found. Remove HPC Hub in Settings > Apps.",
       "notFromApp": "HPC Hub isn't running from its app, so there's nothing to move to the Trash.",

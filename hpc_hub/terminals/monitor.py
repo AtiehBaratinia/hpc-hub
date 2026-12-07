@@ -6,9 +6,11 @@ with builtins every INTERVAL seconds, runs who and df once a minute, and ends af
 import subprocess
 import threading
 import time
+import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+from ..core import applog
 from ..core.text import t
 from . import tmux
 
@@ -51,7 +53,7 @@ def parse(lines: list[str], nics: set[str] | None = None) -> Sample:
     for line in lines:
         try:
             _line(s, line, nics)
-        except (ValueError, IndexError):  # a line we don't understand must not end the bar
+        except (ValueError, IndexError):  # quiet: a line we don't understand must not end the bar
             continue
     return s
 
@@ -112,6 +114,7 @@ class Sampler:
         self._proc: subprocess.Popen | None = None
         self._lock = threading.Lock()
         self._running = False
+        self._said: set[str] = set()  # _log: what is in the log already
 
     def add(self, key: int, fn: Callable[[dict], None]) -> dict | None:
         """Starts the loop unless it runs. Gives the last stats, for fn to show right away."""
@@ -140,10 +143,22 @@ class Sampler:
                 self._running = False
             return bool(self.watchers)
 
+    def _log(self, line: str) -> None:
+        """Into the cluster's log (HPC Hub's own when the login has none), each different line once."""
+        if line not in self._said:
+            self._said.add(line)
+            (getattr(self.ssh, "log", None) or applog.note)(line)
+
     def _loop(self) -> None:
         wait = RETRY
         while self._watched():
-            if self._once():
+            try:
+                got = self._once()
+            except Exception as e:  # noqa: BLE001 - last resort: a loop that died left the bar frozen for good
+                self._log(f"monitor: sampling {self.node or 'the login node'} broke: {type(e).__name__}: {e}\n"
+                          f"{traceback.format_exc()}")
+                got = 0
+            if got:
                 wait = RETRY
                 continue
             time.sleep(wait)  # it failed (connection gone, job ended?): no new login every few seconds
@@ -154,13 +169,25 @@ class Sampler:
         try:
             proc = subprocess.Popen(self.ssh.argv(tmux.on(self.node, SCRIPT)), stdin=subprocess.DEVNULL,
                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace")
-        except Exception:  # noqa: BLE001 - no ssh, or the connection is gone: the loop tries again later
+        except Exception as e:  # noqa: BLE001 - no ssh, or the connection is gone: the loop tries again later
+            self._log(f"monitor: couldn't start sampling {self.node or 'the login node'}: {type(e).__name__}: {e}")
             return 0
         with self._lock:
             self._proc = proc
             watched = bool(self.watchers)
         if not watched:
             proc.terminate()
+        try:
+            return self._read(proc)
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+            proc.wait()
+            with self._lock:
+                self._proc = None
+
+    def _read(self, proc: subprocess.Popen) -> int:
+        """The script's output, block by block, to the watchers. How many samples came."""
         host = self.node or t("backend.terminals.loginNode")
         nics, prev, users, disks, lines, count = None, None, 0, [], [], 0
         for line in proc.stdout:
@@ -181,14 +208,12 @@ class Sampler:
                 with self._lock:
                     watchers = list(self.watchers.values())
                 for fn in watchers:
-                    fn(self.last)
+                    try:
+                        fn(self.last)
+                    except Exception as e:  # noqa: BLE001 - one watcher failing must not end the others' bar
+                        self._log(f"monitor: showing the stats failed: {type(e).__name__}: {e}")
                 if not watchers:
                     break
-        if proc.poll() is None:
-            proc.terminate()
-        proc.wait()
-        with self._lock:
-            self._proc = None
         return count
 
 

@@ -5,7 +5,10 @@ import selectors
 import subprocess
 import threading
 import time
+import traceback
 import uuid
+
+from . import applog
 
 SLOTS = 4  # commands one shell runs at once on the login node, which allows little CPU; more wait their turn
 NODE_SLOTS = 16  # the same on a compute node: most of these wait on the disk or Slurm, not the CPU
@@ -48,8 +51,11 @@ class FastShell:
         """launcher starts the shell; e.g. "exec srun --jobid=1 --overlap bash --norc --noprofile" for a node."""
         ready = f"HPCHUB_READY_{uuid.uuid4().hex}"
         script = f"{launcher} -s {ready}"  # stdin is the script; $1 is the ready word
-        self.proc = subprocess.Popen([*argv, script], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                     stderr=subprocess.DEVNULL)
+        try:
+            self.proc = subprocess.Popen([*argv, script], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                         stderr=subprocess.DEVNULL)
+        except OSError as e:  # no ssh to start: callers expect FastShellError, and fall back to another way
+            raise FastShellError(f"fast shell did not start ({type(e).__name__}: {e})") from e
         self.sel = selectors.DefaultSelector()
         self.sel.register(self.proc.stdout, selectors.EVENT_READ)
         self.buf = b""
@@ -62,9 +68,11 @@ class FastShell:
         try:
             self._send(START)
             self._line_with(ready.encode(), time.monotonic() + timeout)
-        except (FastShellError, OSError):
+        except (FastShellError, OSError) as e:
             self.close()
-            raise FastShellError("fast shell did not start")
+            # why it didn't, for the log: no answer in time, or the shell ended (ssh or srun refused it)
+            why = f"no answer in {timeout:g} s" if isinstance(e, TimeoutError) else f"{type(e).__name__}: {e}"
+            raise FastShellError(f"fast shell did not start ({why})") from e
         self._reading = True
         threading.Thread(target=self._read_results, daemon=True).start()
 
@@ -78,7 +86,7 @@ class FastShell:
         try:
             self.proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            pass
+            applog.note(f"ssh: a kept shell (pid {self.proc.pid}) didn't end 5 s after it was killed")
         self._give_up("shell closed")
         if not self._reading:  # otherwise the reader sees the end and closes it
             self.sel.close()
@@ -134,6 +142,9 @@ class FastShell:
                     waiter.done.set()
         except (OSError, ValueError, IndexError, FastShellError) as e:
             error = str(e) or error
+        except Exception as e:  # noqa: BLE001 - unforeseen: say it, and free the commands waiting (they would hang)
+            applog.note(f"ssh: a kept shell's reader broke: {type(e).__name__}: {e}\n{traceback.format_exc()}")
+            error = f"{type(e).__name__}: {e}"
         self._give_up(error)
         self.close()
         self.sel.close()
@@ -164,7 +175,7 @@ class FastShell:
                 self._waiting.pop(token.encode(), None)
                 try:
                     self._send(stop_line(token))
-                except OSError:
+                except OSError:  # quiet: the shell is gone, and the command with it
                     pass
             raise subprocess.TimeoutExpired(command, timeout)
         if waiter.result is None:

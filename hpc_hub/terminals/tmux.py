@@ -123,7 +123,7 @@ def parse(text: str) -> Listing:
 def _int(v: str) -> int:
     try:
         return int(v)
-    except ValueError:
+    except ValueError:  # quiet: no number in that field (tmux left it empty): counted as 0
         return 0
 
 
@@ -269,7 +269,7 @@ def _on_which(line: str) -> tuple[str, str]:
         return "", line
     try:
         words = shlex.split(line[len(NODE_SSH) + 1:])
-    except ValueError:
+    except ValueError:  # quiet: not a line HPC Hub wrote (unbalanced quotes): the line as it is
         return "", line
     return (words[0], words[1]) if len(words) == 2 and not words[0].startswith("-") else ("", line)
 

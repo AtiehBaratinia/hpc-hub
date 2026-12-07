@@ -43,6 +43,7 @@ BASH = "exec bash --norc --noprofile"  # a kept shell's launcher
 # PATH, which has it, is used for HPC Hub's commands. Its output is marked: a login shell may print a banner first.
 FIND_WAITS = (1.0, 3.0)  # asked again after these when the check gets no answer
 SLURM_RECHECK = 60.0
+CONTROL_WAIT = 15  # seconds for ssh -O (check, forward, exit) to answer: a stuck master must not hold anything up
 SLURM_TOOLS = "squeue|salloc|sbatch|srun|scontrol|sinfo|sacct|scancel|sacctmgr|sshare|sprio|seff"
 SLURM_MISSING = re.compile(rf"\b(?:{SLURM_TOOLS}): (?:command )?not found")
 FIND_SLURM = ("command -v sinfo >/dev/null 2>&1 && echo @ok || "
@@ -74,6 +75,7 @@ class SshMaster:
         self.slurm_path = ""  # find_slurm: a login shell's PATH, when the plain one has no Slurm
         self._slurm_lock = threading.Lock()
         self._slurm_next = 0.0  # a Slurm command not found looks for Slurm again from then on
+        self._plain_said = ""  # _said_plain: the last failure logged
 
     def find_slurm(self, waits: tuple[float, ...] = FIND_WAITS) -> bool:
         """After signing in: is Slurm on the PATH commands get? If only a login shell has it, use that PATH.
@@ -147,10 +149,16 @@ class SshMaster:
         key = ["-i", self.cfg.ssh_key] if self.cfg.ssh_key else []  # the key you picked, besides ssh's own
         argv = ["ssh", "-M", "-N", "-o", "ControlMaster=yes", "-o", "ControlPersist=no", *COMMON, *key,
                 *self._target()]
-        self.proc = subprocess.Popen(
-            argv, env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE, text=True, start_new_session=True,
-        )
+        # errors="replace": a banner byte that isn't UTF-8 ended the thread reading ssh's messages (2026-12-06),
+        # and then nothing more the login said was ever logged
+        try:
+            self.proc = subprocess.Popen(
+                argv, env=self.env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE, text=True, errors="replace", start_new_session=True,
+            )
+        except OSError as e:  # no ssh program on this computer (or it can't be run)
+            self.log(f"ssh: couldn't start ssh: {type(e).__name__}: {e}")
+            raise SshError(t("backend.ssh.noSsh", error=str(e.strerror or e))) from e
         threading.Thread(target=self._read_errors, args=(self.proc,), daemon=True).start()
 
         deadline = time.monotonic() + timeout
@@ -167,11 +175,14 @@ class SshMaster:
         raise SshError(t("backend.ssh.loginTimedOut"))
 
     def _read_errors(self, proc: subprocess.Popen) -> None:
-        for line in proc.stderr:
-            line = line.rstrip()
-            if line:
-                self._errors.append(line)
-                self.log(f"ssh: {line}")
+        try:
+            for line in proc.stderr:
+                line = line.rstrip()
+                if line:
+                    self._errors.append(line)
+                    self.log(f"ssh: {line}")
+        except (OSError, ValueError) as e:  # the pipe broke: say so, as the login's end below still is
+            self.log(f"ssh: reading the SSH login's messages failed: {type(e).__name__}: {e}")
         # the login's end, which its last message alone didn't always say (2026-12-06): 255 is ssh's own error
         try:
             self.log(f"ssh: the SSH login ended (exit code {proc.wait(timeout=30)})")
@@ -186,7 +197,14 @@ class SshMaster:
         if not self.control_path.exists():
             return False
         check = ["ssh", "-O", "check", *self._target()]
-        return subprocess.run(check, capture_output=True).returncode == 0
+        try:
+            return subprocess.run(check, capture_output=True, timeout=CONTROL_WAIT).returncode == 0
+        except subprocess.TimeoutExpired:  # 2026-12-06: had no limit, so a stuck master held up every caller
+            self.log(f"ssh: the SSH login didn't answer a check in {CONTROL_WAIT} s: counted as gone")
+            return False
+        except OSError as e:
+            self.log(f"ssh: couldn't check the SSH login: {type(e).__name__}: {e}")
+            return False
 
     def run(self, command: str, timeout: float = 60, fast: bool | None = None) -> subprocess.CompletedProcess:
         """On the running job's node, with no job on the login node. A command that may have run isn't run twice."""
@@ -200,6 +218,8 @@ class SshMaster:
             except FastShellError as e:
                 if e.sent:
                     return subprocess.CompletedProcess(ran, 255, "", f"connection to the node broke: {e}")
+                self.log(f"ssh: the shell on {self.work_node} broke before the command was sent ({e}): "
+                         "running it on the login node")
                 break
             if not (again and self.slurm_found_late(ran, res)):
                 return res
@@ -221,6 +241,7 @@ class SshMaster:
             except FastShellError as e:
                 if e.sent:  # it may have run: don't run it twice (think sbatch)
                     return subprocess.CompletedProcess(command, 255, "", f"connection to the cluster broke: {e}")
+                self.log(f"ssh: a quick shell broke before the command was sent ({e}): running it with plain ssh")
             finally:
                 self._return_shell(shell)
         return self._run_plain(command, timeout)
@@ -243,14 +264,24 @@ class SshMaster:
         for wait in (*REFUSED_WAITS, None):
             with self._plain:  # a burst (History opening) waits here instead of being refused by the server
                 res = subprocess.run(
-                    self.argv(command), capture_output=True, text=True, timeout=timeout,
+                    self.argv(command), capture_output=True, text=True, errors="replace", timeout=timeout,
                     stdin=subprocess.DEVNULL,
                 )
             # the server's limit of sessions on one connection (MaxSessions): nothing ran, so wait for a free one
             if wait is None or REFUSED not in res.stderr:
+                self._said_plain(res)
                 return res
             time.sleep(wait)
         return res
+
+    def _said_plain(self, res: subprocess.CompletedProcess) -> None:
+        """255 is ssh's own failure (the connection, not the command): logged, once until what it says changes, so
+        a poll every few seconds while the cluster is away doesn't fill the log. 2026-12-06: it said nothing."""
+        why = (res.stderr or "").strip().splitlines()[-1:] if res.returncode == 255 else []
+        said = why[0][:300] if why else ("(no message)" if res.returncode == 255 else "")
+        if said and said != self._plain_said:
+            self.log(f"ssh: a command couldn't reach the cluster (exit code 255): {said}")
+        self._plain_said = said
 
     def _new_shell(self, **kwargs) -> FastShell:
         return FastShell(self.argv(), **self._launch(kwargs))
@@ -308,7 +339,8 @@ class SshMaster:
                 try:
                     shell = self._new_shell(timeout=60,
                                             launcher=f"exec srun --jobid={job} --overlap bash --norc --noprofile")
-                except FastShellError:
+                except FastShellError as e:
+                    self.log(f"ssh: a shell on job {job}'s node didn't start ({e}): using srun for each command")
                     shell = None
                 with self._shell_lock:
                     self._node_shells[job] = (shell, lock)
@@ -318,6 +350,8 @@ class SshMaster:
                 except FastShellError as e:
                     if e.sent:
                         return subprocess.CompletedProcess(command, 255, "", f"connection to the node broke: {e}")
+                    self.log(f"ssh: the shell on job {job}'s node broke before the command was sent ({e}): "
+                             "using srun")
         return self.run(f"srun --jobid={job} --overlap bash -c {shlex.quote(command)}", timeout, fast=True)
 
     def run_on_host(self, node: str, command: str, timeout: float = 15) -> subprocess.CompletedProcess | None:
@@ -328,7 +362,8 @@ class SshMaster:
             return None
         try:
             return shell.run(self.wrap(command), timeout)
-        except (FastShellError, subprocess.TimeoutExpired):
+        except (FastShellError, subprocess.TimeoutExpired) as e:
+            self.log(f"ssh: a command on {node} failed ({type(e).__name__}: {e}): running it another way")
             return None
 
     def once_on_host(self, node: str, command: str, timeout: float = 30) -> subprocess.CompletedProcess | None:
@@ -342,6 +377,7 @@ class SshMaster:
         except FastShellError as e:
             if e.sent:
                 return subprocess.CompletedProcess(command, 255, "", f"connection to the node broke: {e}")
+            self.log(f"ssh: the shell on {node} broke before the command was sent ({e}): running it another way")
             return None
 
     def _shell_on(self, node: str) -> FastShell | None:
@@ -361,9 +397,10 @@ class SshMaster:
                 try:
                     shell = self._new_shell(timeout=20, slots=NODE_SLOTS,
                                             launcher=f"exec {NODE_SSH} {shlex.quote(node)} bash --norc --noprofile")
-                except FastShellError:
+                except FastShellError as e:
                     shell = None
                     self._node_off[node] = time.monotonic() + 60  # the job may be over: don't try on every command
+                    self.log(f"ssh: a shell on {node} didn't start ({e}): not tried there for a minute")
                 with self._shell_lock:
                     self._node_shells[node] = (shell, lock)
         return shell
@@ -377,8 +414,15 @@ class SshMaster:
             probe.bind(("127.0.0.1", 0))
             local = probe.getsockname()[1]
         spec = f"127.0.0.1:{local}:{remote_host}:{int(remote_port)}"
-        res = subprocess.run(["ssh", "-O", "forward", "-L", spec, *self._target()], capture_output=True, text=True)
+        try:
+            res = subprocess.run(["ssh", "-O", "forward", "-L", spec, *self._target()], capture_output=True,
+                                 text=True, errors="replace", timeout=CONTROL_WAIT)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            self.log(f"ssh: forwarding a port to {remote_host}:{remote_port} failed: {type(e).__name__}: {e}")
+            raise SshError(t("backend.ssh.forwardFailedWhy", error=str(e))) from e
         if res.returncode != 0:
+            self.log(f"ssh: forwarding a port to {remote_host}:{remote_port} failed (exit code {res.returncode}): "
+                     f"{res.stderr.strip()[:300]}")
             raise SshError(res.stderr.strip() or t("backend.ssh.forwardFailed"))
         return local
 
@@ -392,12 +436,16 @@ class SshMaster:
     def stop(self) -> None:
         self.close_shells()
         if self.control_path.exists():  # fails only when the login has ended already, which is the aim
-            subprocess.run(["ssh", "-O", "exit", *self._target()], capture_output=True)
+            try:
+                subprocess.run(["ssh", "-O", "exit", *self._target()], capture_output=True, timeout=CONTROL_WAIT)
+            except (OSError, subprocess.TimeoutExpired) as e:  # the process is ended below either way
+                self.log(f"ssh: asking the SSH login to end failed: {type(e).__name__}: {e}")
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
             try:
                 self.proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
+                self.log("ssh: the SSH login didn't end within 5 s of being asked: killed")
                 self.proc.kill()
         self.proc = None
         self.control_path.unlink(missing_ok=True)

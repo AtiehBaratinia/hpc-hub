@@ -11,13 +11,15 @@ import threading
 from contextlib import closing
 from dataclasses import dataclass
 
+from . import applog
+
 try:
     import gi
 
     gi.require_version("Secret", "1")
     from gi.repository import Secret
-except (ImportError, ValueError, AttributeError):  # AttributeError: a stray gi folder without PyGObject
-    Secret = None
+except (ImportError, ValueError, AttributeError):  # quiet: no libsecret here, secretstorage or keyring is used instead
+    Secret = None  # (AttributeError: a stray gi folder without PyGObject)
 
 SCHEMA_NAME = "local.hpchub.Login"
 SERVICE = "HPC Hub"  # keyring's service on macOS and Windows
@@ -106,7 +108,10 @@ def load(cluster_id: str, kind: str) -> Login | None:
     try:
         data = json.loads(secret)
         return Login(data.get("username", ""), data.get("password", ""))
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError) as e:
+        # what is saved isn't a login HPC Hub wrote: say so (the error's kind only, never what the keyring gave)
+        applog.note(f"keyring: the saved {kind} login for {cluster_id} can't be read ({type(e).__name__}): "
+                    "it counts as none")
         return None
 
 
@@ -187,5 +192,5 @@ def _clear(attrs: dict) -> None:
 
         try:
             _vault().delete_password(SERVICE, _account(attrs))
-        except PasswordDeleteError:
-            pass  # nothing saved
+        except PasswordDeleteError:  # quiet: nothing was saved, which is what clearing wants
+            pass

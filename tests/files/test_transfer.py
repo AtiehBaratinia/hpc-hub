@@ -81,3 +81,34 @@ def test_copy_here_stops_while_rsync_is_silent(tmp_path, monkeypatch):
     progress.cancelled.set()
     t.join(10)
     assert not t.is_alive() and time.monotonic() - started < 5 and out["error"] == "Cancelled"
+
+
+def test_stop_still_stops_when_the_cluster_cant_be_asked(tmp_path, monkeypatch):
+    """2026-12-06: when asking the cluster to stop rsync failed (the connection broke), the thread watching for Stop
+    died before it killed the local ssh: Stop did nothing, and the copy ran on. Now it kills it, and logs why."""
+    import subprocess
+    import threading
+    import time
+    monkeypatch.setattr(transfer, "rsync_command", lambda *a, **k: "echo PID:$$ && exec sleep 30")
+    lines: list[str] = []
+
+    class Broken(LocalShell):
+        log = staticmethod(lines.append)
+
+        def on_login(self, command, timeout=60, fast=None):
+            raise subprocess.TimeoutExpired(command, timeout)
+
+    progress, out = transfer.Progress(), {}
+
+    def run():
+        try:
+            transfer.copy_here(Broken(), str(tmp_path), str(tmp_path / "d"), progress, total=1)
+        except transfer.TransferError as e:
+            out["error"] = str(e)
+    t = threading.Thread(target=run)
+    t.start()
+    time.sleep(0.5)
+    progress.cancelled.set()
+    t.join(10)
+    assert not t.is_alive() and out["error"] == "Cancelled"
+    assert len(lines) == 1 and lines[0].startswith("files: stopping the copy on the cluster failed: TimeoutExpired")

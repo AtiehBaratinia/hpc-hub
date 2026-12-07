@@ -8,6 +8,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import applog
+
 CHROME_BINS = ["google-chrome", "google-chrome-stable", "chromium-browser", "chromium"]  # Linux, on PATH
 MAC_APPS = ["Google Chrome.app/Contents/MacOS/Google Chrome", "Chromium.app/Contents/MacOS/Chromium"]
 WINDOWS_EXE = r"Google\Chrome\Application\chrome.exe"
@@ -57,7 +59,10 @@ def profiles(config_dir: Path | None = None) -> list[Profile]:
     for d in [config_dir] if config_dir else CHROME_DIRS:
         try:
             data = json.loads((d / "Local State").read_text())
-        except (OSError, ValueError):
+        except FileNotFoundError:  # quiet: no Chrome settings there
+            continue
+        except (OSError, ValueError) as e:  # there, but unreadable: its profiles can't be offered, so say why
+            applog.note(f"browser: Chrome's profile list in {d} can't be read: {type(e).__name__}: {e}")
             continue
         cache = data.get("profile", {}).get("info_cache", {})
         # only each profile's folder and name: never the account signed in to it (its email), nor anything else
@@ -79,6 +84,10 @@ def open_url(url: str, profile_name: str) -> bool:
     binary, p = chrome(), find(profile_name)
     if not (binary and p and url.lower().startswith(("https://", "http://"))):
         return False
-    subprocess.Popen([binary, f"--profile-directory={p.folder}", "--", url], stdin=subprocess.DEVNULL,
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    try:
+        subprocess.Popen([binary, f"--profile-directory={p.folder}", "--", url], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError as e:  # Chrome went away since it was found, or can't be run: the system browser opens it
+        applog.note(f"browser: couldn't start Chrome ({binary}): {type(e).__name__}: {e}; using the system browser")
+        return False
     return True

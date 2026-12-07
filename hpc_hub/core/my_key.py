@@ -11,6 +11,7 @@ import time
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
+from . import applog
 from .text import t
 
 NAMES = ("id_ed25519", "id_ecdsa", "id_rsa")  # the ones ssh tries by itself, best first
@@ -74,8 +75,9 @@ def find(chosen: str = "") -> MyKey | None:
     if chosen:
         try:
             return load(chosen)
-        except (ValueError, OSError):
-            pass
+        except (ValueError, OSError) as e:  # moved, deleted, or locked with a passphrase since it was picked
+            applog.note(f"keys: the key you picked, {chosen}, can't be used ({type(e).__name__}: {e}): "
+                        "looking for another")
     for name in NAMES:
         key, pub = ssh_dir() / name, ssh_dir() / f"{name}.pub"
         if key.exists() and pub.exists():
@@ -85,7 +87,8 @@ def find(chosen: str = "") -> MyKey | None:
     others = []
     try:
         pubs = sorted(ssh_dir().glob("*.pub"))
-    except OSError:
+    except OSError as e:
+        applog.note(f"keys: {ssh_dir()} can't be listed: {type(e).__name__}: {e}")
         pubs = []
     for pub in pubs:
         key = pub.with_suffix("")
@@ -101,7 +104,7 @@ def find(chosen: str = "") -> MyKey | None:
 def comment() -> str:
     try:
         user = getpass.getuser()
-    except (KeyError, OSError):
+    except (KeyError, OSError):  # quiet: only the key's comment, where a stand-in name does as well
         user = "me"
     return f"{user}@{socket.gethostname().split('.')[0]} (HPC Hub)"
 

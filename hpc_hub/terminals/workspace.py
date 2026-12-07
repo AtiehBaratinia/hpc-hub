@@ -17,6 +17,8 @@ import re
 import shlex
 import time
 
+from ..core import applog
+
 FILE = "~/.hpc-hub/workspace.json"
 VERSION = 1
 MAX_TABS = 80  # more than anyone keeps open; the file stays small (it goes over ssh in one command)
@@ -59,7 +61,7 @@ def _clean_tab(raw: dict) -> dict | None:
     tab["state"] = state if state in (LIVE, ENDED, GONE) else LIVE
     try:
         tab["ended"] = int(raw.get("ended") or 0)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # quiet: only when it ended, shown as unknown
         tab["ended"] = 0
     return tab
 
@@ -85,9 +87,12 @@ def normal(data: object) -> dict:
 
 
 def parse(text: str) -> dict:
+    if not text.strip():  # no workspace saved yet
+        return empty()
     try:
         return normal(json.loads(text))
-    except ValueError:
+    except ValueError as e:  # a torn or edited file: the terminals start over, and the log says why
+        applog.note(f"terminals: the saved workspace can't be read, so it starts empty: {e}")
         return empty()
 
 

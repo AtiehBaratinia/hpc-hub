@@ -6,6 +6,8 @@ picture until you log out, so a menu entry install.sh made with the old path (be
 import os
 from pathlib import Path
 
+from . import applog
+
 INSIDE = "usr/share/icons/hicolor/128x128/apps/hpc-hub.png"  # where the AppImage has it (as install.sh reads it)
 THEMED = Path(".local/share/icons/hicolor/128x128/apps/hpc-hub.png")  # under home: the icon theme's copy
 OLD = Path(".local/share/icons/hpc-hub.png")  # under home: where install.sh put it before 0.2.5
@@ -35,8 +37,9 @@ def refresh(appdir: str | None = None, home: Path | None = None) -> bool:
             _write(entry, ("\n".join(lines) + "\n").encode())
             changed = True
         return changed
-    except OSError:
-        return False  # an icon is never worth failing the start for
+    except OSError as e:  # an icon is never worth failing the start for, but it is worth a line
+        applog.note(f"desktop icon: couldn't update it: {type(e).__name__}: {e}")
+        return False
 
 
 def _put(path: Path, data: bytes) -> bool:
