@@ -345,6 +345,20 @@ mod tests {
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap()
     }
 
+    /// The line says this exit code after what: the log is shared by every test and each line starts with the time,
+    /// so "44" alone also matched a line logged at 17:27:44 by another test (CI, 2026-12-07).
+    fn says_code(line: &str, what: &str, code: &str) -> bool {
+        line.split_once(what).is_some_and(|(_, rest)| rest.split(|c: char| !c.is_ascii_digit()).any(|n| n == code))
+    }
+
+    #[test]
+    fn the_exit_code_is_read_after_the_words_not_from_the_time() {
+        let at = "2026-12-07T17:27:44 the backend stopped unexpectedly: exit status: 43";
+        assert!(says_code(at, "the backend stopped unexpectedly: ", "43"));
+        assert!(!says_code(at, "the backend stopped unexpectedly: ", "44"));
+        assert!(says_code("t the backend stopped as asked: exit code: 44", "the backend stopped as asked: ", "44"));
+    }
+
     #[test]
     fn a_backend_that_dies_leaves_its_exit_status_in_the_log() {
         let mut child = exits(43);
@@ -354,7 +368,7 @@ mod tests {
         assert!(read_until_end(out, &child, &stdin, &AtomicBool::new(false), |l| lines.push(l)), "a crash");
         assert_eq!(lines, vec!["hello".to_string()]);
         let log = applog::read();
-        let said = log.lines().find(|l| l.contains("the backend stopped unexpectedly") && l.contains("43"));
+        let said = log.lines().find(|l| says_code(l, "the backend stopped unexpectedly: ", "43"));
         assert!(said.is_some(), "{log}");
         assert!(stdin.lock().unwrap().is_none(), "the page's next call hears the backend has stopped");
     }
@@ -366,8 +380,8 @@ mod tests {
         let (child, stdin) = (Mutex::new(child), Mutex::new(input));
         assert!(!read_until_end(out, &child, &stdin, &AtomicBool::new(true), |_| {}), "no crash: no banner");
         let log = applog::read();
-        assert!(log.lines().any(|l| l.contains("the backend stopped as asked") && l.contains("44")), "{log}");
-        assert!(!log.lines().any(|l| l.contains("unexpectedly") && l.contains("44")));
+        assert!(log.lines().any(|l| says_code(l, "the backend stopped as asked: ", "44")), "{log}");
+        assert!(!log.lines().any(|l| says_code(l, "the backend stopped unexpectedly: ", "44")), "{log}");
     }
 
     /// A process that runs until its input closes, as the backend does.
