@@ -243,7 +243,7 @@ class LocalVpn(vpn_android.AndroidVpn):
         found = programs()
         if found and _installed(found[1]):  # run from a copy of their own, so the VPN outlives the app (lasting)
             found = lasting(*found)
-        self.openconnect, self.ocproxy = (str(found[0]), str(found[1])) if found else ("openconnect", TUNNEL)
+        self.openconnect, self.ocproxy = (str(found[0]), str(found[1])) if found else (OPENCONNECT, TUNNEL)
         self.external_browser = ""
         cafile = Path(self.openconnect).with_name("cert.pem")
         # macOS: the shipped openconnect knows no system certificates, so it gets a list (as with the helper)

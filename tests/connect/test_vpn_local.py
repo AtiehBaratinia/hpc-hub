@@ -764,6 +764,17 @@ def test_the_installed_apps_vpn_starts_from_the_copy(tmp_path, monkeypatch):
     assert str(res) not in vpn.script(4022) and str(res) not in " ".join(vpn.extra_args)
 
 
+def test_with_its_programs_gone_a_window_still_knows_the_vpn_running_by_its_name(monkeypatch):
+    """The next window found the app's folder gone and named openconnect without .exe, so on Windows the VPN running
+    as openconnect.exe wasn't its: it wasn't picked up (CI, Windows, 2026-12-06)."""
+    monkeypatch.setattr(vpn_local, "programs", lambda: None)
+    monkeypatch.setattr(vpn_local, "OPENCONNECT", "openconnect.exe")  # Windows' name, on every system
+    vpn = vpn_local.LocalVpn(cluster("vpn.example.edu"), print)
+    assert (Path(vpn.openconnect).name, vpn.ocproxy) == (vpn_local.OPENCONNECT, vpn_local.TUNNEL)
+    monkeypatch.setattr(vpn_local, "image", lambda pid: vpn_local.OPENCONNECT)
+    assert vpn._running(4242)
+
+
 def test_a_developers_or_tests_programs_stay_where_they_are(tmp_path, monkeypatch):
     _, oc, tunnel = _app(tmp_path, monkeypatch)
     monkeypatch.delenv("HPC_HUB_RESOURCES")
