@@ -6,10 +6,10 @@ import { useState } from 'react'
 import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Cluster } from '../../types/clusters'
-import { CheckRow } from '../e/CheckRow'
 import { EDialog } from '../e/EDialog'
 import { Field } from '../e/Field'
 import { MainButton } from '../e/MainButton'
+import { RememberPassword } from './PasswordStoreInfo'
 import { useLogin } from './useLogin'
 
 export function WrongPasswordDialog({ cluster: c, detail, onClose }:
@@ -47,7 +47,7 @@ export function WrongPasswordDialog({ cluster: c, detail, onClose }:
         <p className="text-sm text-dim">{t('clusters.wrongPassword.oneTry')}</p>
         {error && <p role="alert" className="pt-1 font-semibold text-bad">{error}</p>}
       </form>
-      <CheckRow label={t('clusters.question.rememberPassword')} checked={remember} onChange={setKept} />
+      <RememberPassword checked={remember} onChange={setKept} />
     </EDialog>
   )
 }

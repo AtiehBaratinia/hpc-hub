@@ -114,6 +114,13 @@ def login(cluster: str) -> dict:
     return out
 
 
+@method("clusters.password_store")
+def password_store() -> dict:
+    """Where a remembered password is kept on this computer or phone (credentials.store_name), for the note by
+    Remember my password: {store: "gnome-keyring" | "kwallet" | "keychain" | "windows" | "phone"}."""
+    return {"store": credentials.store_name()}
+
+
 def _username(username: str) -> str:
     username = username.strip()
     if not username:

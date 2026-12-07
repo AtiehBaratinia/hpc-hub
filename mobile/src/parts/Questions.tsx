@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { DuoDialog } from '@shared/components/clusters/DuoDialog'
 import { askAnswer } from '@shared/components/clusters/askAnswer'
 import { copy } from '@shared/components/clusters/loginCopy'
+import { InfoButton, StoreNote, usePasswordStore } from '@shared/components/clusters/PasswordStoreInfo'
 import { load, useClusters } from '@shared/components/clusters/store'
 import { useEvent } from '@shared/hooks'
 import { t } from '@shared/i18n'
@@ -27,7 +28,8 @@ function demoQuestions(): Question[] {
   const cluster = demo?.get('cluster') ?? 'wulver'
   const prompt = kind === 'confirm' ? "The server looks different from last time. Connect anyway?"
     : kind === 'ask' ? 'Password:' : ''
-  return [{ id: 'demo', kind, cluster, name: cluster, prompt, title: kind === 'confirm' ? 'Check the server' : undefined }]
+  return [{ id: 'demo', kind, cluster, name: cluster, prompt, title: kind === 'confirm' ? 'Check the server' : undefined,
+    remember: kind === 'ask' ? false : undefined }]
 }
 
 export function Questions() {
@@ -36,6 +38,8 @@ export function Questions() {
   const [questions, setQuestions] = useState<Question[]>(demoQuestions)
   const [text, setText] = useState('')
   const [remember, setRemember] = useState(false)  // Remember my password: unchecked at first (logins.py)
+  const [info, setInfo] = useState(false)  // its (i): where the password is kept (PasswordStoreInfo.tsx)
+  const store = usePasswordStore()
   useEffect(load, [])
   // the cluster's own name, from the cluster it is about
   const nameOf = (id: string, fallback = id) => clusters?.find((c) => c.id === id)?.name ?? fallback
@@ -44,6 +48,7 @@ export function Questions() {
     setQuestions((all) => all.filter((x) => x.id !== q.id))
     setText('')
     setRemember(false)
+    setInfo(false)
     call('question.answer', { id: q.id, answer: value }).catch((e: Error) => toast(e.message))
   }
 
@@ -139,9 +144,15 @@ export function Questions() {
                   font-semibold tracking-[0.2em] tabular-nums outline-none placeholder:text-line-strong
                   focus:border-accent focus:ring-1 focus:ring-accent" />
             : <Field label={label} type="password" autoFocus value={text} onChange={(e) => setText(e.target.value)} />}
-          {!code && q.remember !== undefined && <label className="flex min-h-12 items-center gap-3">
-            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)}
-              className="size-5 accent-[var(--color-accent)]" />{t('clusters.question.rememberPassword')}</label>}
+          {!code && q.remember !== undefined && <>
+            <div className="flex min-h-12 items-center gap-3">
+              <label className="flex min-h-12 items-center gap-3">
+                <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)}
+                  className="size-5 accent-[var(--color-accent)]" />{t('clusters.question.rememberPassword')}</label>
+              {store && <InfoButton open={info} onToggle={() => setInfo((o) => !o)} controls="remember-info" />}
+            </div>
+            {store && info && <StoreNote store={store} id="remember-info" className="mb-2 ml-8" />}
+          </>}
         </form>
       </Sheet>
     )

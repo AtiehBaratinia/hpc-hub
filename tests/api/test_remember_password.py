@@ -208,3 +208,18 @@ def test_auto_reconnect_uses_the_logins_for_connect(hub, monkeypatch):
     monkeypatch.setattr(reconnect, "start", lambda s, logins_fn, blocker: got.update(fn=logins_fn) or False)
     Hub.lost(hub, hub.sessions["delta"])
     assert got["fn"] is logins.for_connect
+
+
+@pytest.mark.parametrize(("platform", "desktop", "store"), [
+    ("linux", "GNOME", "gnome-keyring"),
+    ("linux", "", "gnome-keyring"),  # no desktop named: GNOME Keyring, the common one
+    ("linux", "KDE", "kwallet"),
+    ("linux", "ubuntu:KDE", "kwallet"),
+    ("darwin", "KDE", "keychain"),  # only Linux looks at the desktop
+    ("win32", "", "windows"),
+    ("android", "", "phone"),
+])
+def test_the_note_by_remember_my_password_names_this_systems_store(monkeypatch, platform, desktop, store):
+    monkeypatch.setattr(credentials.sys, "platform", platform)
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", desktop)
+    assert logins.password_store() == {"store": store}

@@ -6,6 +6,7 @@ Linux) is asked once per login. Saving or clearing one changes what is kept. Not
 keyring or a dismissed unlock looks the same as no login, so the next load asks again."""
 
 import json
+import os
 import sys
 import threading
 from contextlib import closing
@@ -135,6 +136,21 @@ def _vault():
     else:
         raise RuntimeError("No safe place to keep passwords here. Install GNOME Keyring or KWallet")
     return Keyring()
+
+
+def store_name() -> str:
+    """Which store keeps the passwords here, so the app can name it next to Remember my password: "keychain"
+    (macOS), "windows" (Credential Manager), "phone" (the encrypted file on Android), "kwallet" (Linux on KDE)
+    or "gnome-keyring" (Linux otherwise: libsecret and secretstorage both reach the desktop's Secret Service)."""
+    if sys.platform == "darwin":
+        return "keychain"
+    if sys.platform == "win32":
+        return "windows"
+    if sys.platform == "android":
+        return "phone"
+    if "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "").upper():
+        return "kwallet"
+    return "gnome-keyring"
 
 
 def _secret_service() -> bool:

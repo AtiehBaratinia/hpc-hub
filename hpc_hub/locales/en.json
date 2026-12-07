@@ -1022,6 +1022,19 @@
       "answer": "Answer",
       "rememberPassword": "Remember my password"
     },
+    "passwordStore": {
+      "whereKept": "Where is my password kept?",
+      "savedIn": "HPC Hub saves your password in {store}, your system's password store.",
+      "savedOnPhone": "HPC Hub saves your password in an encrypted file on this phone.",
+      "onlyUsed": "Your saved password is only used to sign in to this cluster and its VPN.",
+      "leaveUnchecked": "Leave this box unchecked and HPC Hub won't save your password.",
+      "removeFrom": "To remove your password from {store}, open the cluster's Settings and select \"Forget saved password\".",
+      "removeOnPhone": "To remove your password, open the cluster's Settings and select \"Forget saved password\".",
+      "gnomeKeyring": "GNOME Keyring",
+      "kwallet": "KWallet",
+      "keychain": "Keychain",
+      "windows": "Windows Credential Manager"
+    },
     "queuePickers": {
       "queue": "Queue",
       "default": "Default",

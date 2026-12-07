@@ -240,6 +240,14 @@ export const answers: Record<string, unknown> = {
             + "which isn't on yet. It's checked when you connect, and if it's wrong you can type it again then." }
         : { ok: true, text: '' }), 1200)),
   'clusters.forget_logins': () => null,
+  // where a remembered password is kept: ?store=gnome-keyring|kwallet|keychain|windows|phone for design work,
+  // else the browser's own system's
+  'clusters.password_store': () => {
+    const asked = new URLSearchParams(location.search).get('store')
+    const ua = navigator.userAgent
+    return { store: asked ?? (/Android/.test(ua) ? 'phone' : /Mac/.test(ua) ? 'keychain' : /Windows/.test(ua) ? 'windows'
+      : 'gnome-keyring') }
+  },
   'clusters.maintenance': (): Maintenance => ({ start: '2026-11-10T07:50:00', tz: 'EST', minutes_left: 2345, active: false }),
   'clusters.partitions': ({ partition, qos }: { partition?: string; qos?: string }): Limits => {
     const caps: [number, string][] = []

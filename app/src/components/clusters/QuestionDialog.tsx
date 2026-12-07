@@ -9,10 +9,10 @@ import { Field } from '../e/Field'
 import { List } from '../e/List'
 import { MainButton } from '../e/MainButton'
 import { Row } from '../e/Row'
-import { CheckRow } from '../e/CheckRow'
 import { askAnswer } from './askAnswer'
 import { AuthenticatorHelp } from './AuthenticatorHelp'
 import { ChromeWindowLogin } from './ChromeWindowLogin'
+import { RememberPassword } from './PasswordStoreInfo'
 import { WebLogin } from './WebLogin'
 
 const digits = (text: string) => text.replace(/\s/g, '')
@@ -76,8 +76,7 @@ export function QuestionDialog({ q, cluster, onAnswer }:
       <form className="px-5 pb-2" onSubmit={(e) => { e.preventDefault(); send() }}>
         <Field label={t('clusters.question.answer')} type="password" value={text} autoFocus onChange={(e) => setText(e.target.value)} />
       </form>
-      {q.remember !== undefined && <CheckRow label={t('clusters.question.rememberPassword')} checked={remember}
-        onChange={setRemember} />}
+      {q.remember !== undefined && <RememberPassword checked={remember} onChange={setRemember} />}
     </EDialog>
   )
 }
