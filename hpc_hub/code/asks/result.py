@@ -43,7 +43,7 @@ class Result:
 def _text(data: bytes) -> str | None:
     try:
         return data.decode()
-    except UnicodeDecodeError:
+    except UnicodeDecodeError:  # quiet: not text: None says so to the caller
         return None
 
 
@@ -52,7 +52,7 @@ def chat_id_from_log(log: str) -> tuple[str, str]:
     for chunk in (log.strip(), log.strip().splitlines()[-1] if log.strip() else ""):
         try:
             data = json.loads(chunk)
-        except ValueError:
+        except ValueError:  # quiet: the whole log, then its last line: either may not be the JSON
             continue
         if isinstance(data, dict):
             sid = str(data.get("session_id", ""))

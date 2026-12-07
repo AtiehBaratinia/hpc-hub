@@ -7,6 +7,7 @@ import re
 import shlex
 from collections.abc import Callable
 
+from ..core import applog
 from ..core.ssh import SshMaster
 from ..core.text import Text, t
 from .git import ENV, GitError
@@ -96,7 +97,9 @@ def explain(ssh: SshMaster, folder: str, remote: str, err: str,
         return None
     try:
         out = ssh.run(_look(folder, remote), timeout=45).stdout
-    except Exception:  # noqa: BLE001 (a look that fails leaves git's own words)
+    except Exception as e:  # noqa: BLE001 (a look that fails leaves git's own words)
+        getattr(ssh, "log", applog.note)(f"GitHub: looking at why the sign-in was turned down failed: "
+                                         f"{type(e).__name__}: {e}")
         return None
     got = dict(line[1:].split("=", 1) for line in out.splitlines() if line.startswith("@") and "=" in line)
     repo = repo_of(got.get("url", "")) or repo_of(err)

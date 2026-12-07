@@ -4,6 +4,7 @@ import re
 import shlex
 from collections.abc import Callable
 
+from ..core import applog
 from ..core.ssh import SshMaster
 from ..core.text import t, tn
 from . import github, saved
@@ -12,6 +13,12 @@ from .git_shell import SEP, g, parts, rev, run
 
 ASIDE = "refs/hpc-hub/aside/"
 HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)", re.M)
+
+
+def _said(ssh: SshMaster, what: str, res) -> None:
+    said = (res.stderr or "").strip()
+    tail = f": {said.splitlines()[-1]}" if said else ""
+    getattr(ssh, "log", applog.note)(f"{what} (exit code {res.returncode}){tail}")
 
 
 def _target(ssh: SshMaster, folder: str, name: str) -> dict:
@@ -85,7 +92,9 @@ def switch(ssh: SshMaster, folder: str, target: str, mode: str, step: Callable[[
     if remotes:
         step(t("backend.latex.branches.gotLatest"))
         remote = tg["remote"] or ("origin" if "origin" in remotes else remotes[0])
-        ssh.run(github.net(folder, f"fetch -q {shlex.quote(remote)}"), timeout=300)
+        got = ssh.run(github.net(folder, f"fetch -q {shlex.quote(remote)}"), timeout=300)
+        if got.returncode != 0:  # the switch goes on with what was fetched before
+            _said(ssh, f"Branches: getting the latest from {remote} failed", got)
     step(tn("backend.latex.branches.updating", c["files"]))
     if mode == "keep" and tracked:
         aside = saved.snapshot(ssh, folder, f"Kept on {here}", new_files=False)["commit"]
@@ -102,7 +111,9 @@ def switch(ssh: SshMaster, folder: str, target: str, mode: str, step: Callable[[
             restore_aside(ssh, folder, here)
         raise GitError(res.stderr.strip() or t("backend.latex.branches.couldNotSwitch"))
     if not tracked:
-        ssh.run(f"{G} merge -q --ff-only '@{{u}}'", timeout=120)  # the latest from origin, when it is just newer
+        got = ssh.run(f"{G} merge -q --ff-only '@{{u}}'", timeout=120)  # the latest from origin, when just newer
+        if got.returncode != 0:  # no upstream, or both moved on: the branch stays as it was
+            _said(ssh, f"Branches: {tg['name']} wasn't moved up to its remote", got)
     back = restore_aside(ssh, folder, tg["name"])
     return {"branch": tg["name"], "from": here, "brought": len(c["changes"]) if mode == "bring" else 0,
             "kept": len(c["changes"]) if mode == "keep" else 0, "back": back}

@@ -56,7 +56,7 @@ def parse_list(text: str) -> list[Status]:
     for i in range(0, len(parts) - 1, 2):
         try:
             meta = json.loads(parts[i].strip())
-        except ValueError:
+        except ValueError:  # quiet: a run still being set up: listed next time
             continue
         state, _, last = parts[i + 1].lstrip("\n").partition("\n")
         out.append(status_of(meta, state, last if state.strip() == "failed" else ""))
