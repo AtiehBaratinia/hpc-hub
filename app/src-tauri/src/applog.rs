@@ -6,13 +6,18 @@
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard};
 
 pub const NAME: &str = "window.log";
 /// Bytes, before it is moved to window.log.1 when opened.
 pub const MAX: u64 = 1_000_000;
 
 /// The log folder, as the backend's log_dir: %APPDATA%\HPC Hub\logs on Windows, else $XDG_CACHE_HOME/hpc-hub.
+/// Tests write to a folder of their own, never to your real log.
 pub fn dir() -> Option<PathBuf> {
+    if cfg!(test) {
+        return Some(std::env::temp_dir().join(format!("hpc-hub-window-log-test-{}", std::process::id())));
+    }
     dir_from(|k| std::env::var_os(k), cfg!(windows))
 }
 
@@ -30,7 +35,7 @@ pub fn open() -> Option<File> {
     std::fs::create_dir_all(&dir).ok()?;
     let path = dir.join(NAME);
     if std::fs::metadata(&path).map(|m| m.len() > MAX).unwrap_or(false) {
-        let _ = std::fs::rename(&path, dir.join(format!("{NAME}.1")));
+        let _ = std::fs::rename(&path, dir.join(format!("{NAME}.1"))); // quiet: the log can't log this; it just grows
     }
     let mut options = OpenOptions::new();
     options.create(true).append(true);
@@ -50,8 +55,19 @@ fn now() -> String {
 /// One line in the log, with the time.
 pub fn note(line: &str) {
     if let Some(mut f) = open() {
-        let _ = writeln!(f, "{} {line}", now());
+        let _ = writeln!(f, "{} {line}", now()); // quiet: nowhere left to say the log can't be written
     }
+}
+
+/// The mutex's value even when a thread panicked while holding it. The panic is in this log already (catch_panics),
+/// and one broken call must not break every later one: a poisoned lock used to fail, or quietly do nothing, for the
+/// rest of the run (2026-12-06). Said once per lock: the poison is cleared.
+pub fn lock<'a, T>(m: &'a Mutex<T>, what: &str) -> MutexGuard<'a, T> {
+    m.lock().unwrap_or_else(|poisoned| {
+        note(&format!("{what}: a panic left it locked; carrying on"));
+        m.clear_poison();
+        poisoned.into_inner()
+    })
 }
 
 /// A panic goes in the log (with where it happened) before it does what it did before.
@@ -61,6 +77,12 @@ pub fn catch_panics() {
         note(&format!("HPC Hub's window panicked: {info}\n{}", std::backtrace::Backtrace::force_capture()));
         before(info);
     }));
+}
+
+/// What the tests' log holds so far.
+#[cfg(test)]
+pub fn read() -> String {
+    dir().and_then(|d| std::fs::read_to_string(d.join(NAME)).ok()).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -79,5 +101,27 @@ mod tests {
         assert_eq!(dir_from(env, true), Some(PathBuf::from("C:\\Users\\jdoe\\AppData\\Roaming").join("HPC Hub").join("logs")));
         let xdg = |k: &str| (k == "XDG_CACHE_HOME").then(|| OsString::from("/tmp/c"));
         assert_eq!(dir_from(xdg, false), Some(PathBuf::from("/tmp/c/hpc-hub")));
+    }
+
+    #[test]
+    fn tests_never_write_the_real_log() {
+        let d = dir().unwrap();
+        assert!(d.starts_with(std::env::temp_dir()) && d.to_string_lossy().contains("test"), "{d:?}");
+    }
+
+    #[test]
+    fn a_lock_a_panic_left_behind_still_works_and_says_so() {
+        let m = std::sync::Arc::new(Mutex::new(1));
+        let held = m.clone();
+        let _ = std::thread::spawn(move || { // quiet: it panics on purpose
+            let _g = held.lock().unwrap();
+            panic!("on purpose, in a test");
+        })
+        .join();
+        assert!(m.is_poisoned());
+        *lock(&m, "the poisoned test lock") += 1;
+        assert_eq!(*lock(&m, "the poisoned test lock"), 2);
+        assert!(!m.is_poisoned());
+        assert_eq!(read().matches("the poisoned test lock: a panic left it locked").count(), 1);
     }
 }

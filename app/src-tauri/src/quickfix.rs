@@ -103,7 +103,7 @@ pub fn restore(py: &Path, files: &HashMap<String, Vec<u8>>) -> std::io::Result<(
             let kind = std::fs::symlink_metadata(&path)?.file_type();
             if kind.is_dir() {
                 clean(&path, &here, files)?;
-                let _ = std::fs::remove_dir(&path); // only when nothing is left in it
+                let _ = std::fs::remove_dir(&path); // quiet: removed only when nothing is left in it
             } else if !(kind.is_file() && files.contains_key(&here)) {
                 std::fs::remove_file(&path)?;
             }
@@ -167,15 +167,17 @@ impl QuickFix {
     pub fn begin(&self) {
         let starting = self.root.join(STARTING);
         if let Some((n, _)) = &self.using {
-            let _ = std::fs::write(&starting, n.to_string());
+            crate::applog::note(&format!("quick fix {n} in use"));
+            logged(std::fs::write(&starting, n.to_string()), "marking it as starting");
             return;
         }
         let Some(n) = current(&self.root, &self.version) else { return };
         if was_starting(&self.root, n) {
+            crate::applog::note(&format!("quick fix {n} not used: its last start never got its window up"));
             let failed = std::fs::read_to_string(self.root.join(FAILED)).unwrap_or_default();
-            let _ = std::fs::write(self.root.join(FAILED), format!("{failed}{n}\n"));
-            let _ = std::fs::remove_file(self.root.join("current.json"));
-            let _ = std::fs::remove_file(&starting);
+            logged(std::fs::write(self.root.join(FAILED), format!("{failed}{n}\n")), "adding it to the failed list");
+            logged(std::fs::remove_file(self.root.join("current.json")), "removing current.json");
+            logged(std::fs::remove_file(&starting), "removing the starting mark");
         }
     }
 
@@ -189,6 +191,13 @@ impl QuickFix {
             env.push(("HPC_HUB_QUICKFIX_NUMBER", n.to_string()));
         }
         env
+    }
+}
+
+/// A change on disk the next start depends on: when it fails, window.log says so (already gone is what was wanted).
+fn logged(done: std::io::Result<()>, what: &str) {
+    if let Err(e) = done.or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }) {
+        crate::applog::note(&format!("quick fix: {what} failed: {e}"));
     }
 }
 
@@ -218,8 +227,9 @@ fn pick(root: &Path, version: &str, pubkey: &str) -> Option<(u64, PathBuf, Check
         Ok(fix) => fix,
         Err(why) => {
             eprintln!("hpc-hub: quick fix {n} not used: {why}");
-            let _ = std::fs::remove_file(root.join("current.json"));
-            let _ = std::fs::remove_dir_all(&dir);
+            crate::applog::note(&format!("quick fix {n} not used: {why}"));
+            logged(std::fs::remove_file(root.join("current.json")), "removing current.json");
+            logged(std::fs::remove_dir_all(&dir), "removing a fix that didn't check out");
             return None;
         }
     };
@@ -233,7 +243,8 @@ fn pick(root: &Path, version: &str, pubkey: &str) -> Option<(u64, PathBuf, Check
 #[tauri::command]
 pub fn quick_fix_started(fix: tauri::State<Option<QuickFix>>) {
     if let Some(fix) = fix.inner() {
-        let _ = std::fs::remove_file(fix.root.join(STARTING));
+        // left behind, the next start would drop a fix that works as failed
+        logged(std::fs::remove_file(fix.root.join(STARTING)), "removing the starting mark");
     }
 }
 
@@ -318,7 +329,7 @@ mod tests {
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("hpchub-qf-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_dir_all(&d); // quiet: a test's temp folder
         std::fs::create_dir_all(&d).unwrap();
         d
     }
@@ -380,7 +391,7 @@ mod tests {
         assert!(py.join("hpc_hub/__init__.py").is_file());
         assert!(!py.join("hpc_hub/planted.py").exists() && !py.join("hpc_hub/__pycache__").exists());
         assert_eq!(fix.ui["index.html"], b"<html>fixed</html>");
-        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&root); // quiet: a test's temp folder
     }
 
     #[cfg(unix)]
@@ -395,7 +406,7 @@ mod tests {
         assert!(pick(&root, V, TEST_KEY).is_some());
         assert!(dir.join("py/hpc_hub/core").is_dir() && !std::fs::symlink_metadata(dir.join("py/hpc_hub/core")).unwrap().file_type().is_symlink());
         assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0, "nothing written through the link");
-        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&root); // quiet: a test's temp folder
     }
 
     #[test]
@@ -416,7 +427,7 @@ mod tests {
         let dir = installed(&root, 4, "fix-4.zip"); // installed by an older version: no zip kept
         std::fs::remove_file(dir.join(KEPT)).unwrap();
         assert!(pick(&root, V, TEST_KEY).is_none());
-        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&root); // quiet: a test's temp folder
     }
 
     #[test]
@@ -432,7 +443,7 @@ mod tests {
         next.begin();
         assert_eq!(std::fs::read_to_string(root.join(FAILED)).unwrap(), "4\n");
         assert!(!root.join("current.json").exists() && !root.join(STARTING).exists());
-        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&root); // quiet: a test's temp folder
     }
 
     // 2026-11-29: fixes 22, 46 and 48 were on a laptop's failed list though they worked
@@ -451,7 +462,7 @@ mod tests {
         next.begin();
         assert_eq!(next.using.as_ref().map(|u| u.0), Some(4));
         assert!(!root.join(FAILED).exists());
-        let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&root); // quiet: a test's temp folder
     }
 
     #[test]
@@ -464,6 +475,20 @@ mod tests {
         let src = include_str!("quickfix.rs").replace("\r\n", "\n"); // a Windows checkout has CRLF
         let pick_src = &src[src.find("fn pick(").unwrap()..];
         assert!(!pick_src[..pick_src.find("\n}\n").unwrap()].contains("fs::write"), "choosing writes nothing");
+    }
+
+    /// 2026-12-06: the starting mark and the failed list were written with every error ignored; a mark that stays
+    /// behind drops a good fix at the next start, and nothing said why.
+    #[test]
+    fn a_mark_that_cant_be_written_is_logged_and_already_gone_is_not() {
+        let root = tmp("logged");
+        std::fs::write(root.join("a-file"), "x").unwrap();
+        logged(std::fs::write(root.join("a-file").join("starting"), "4"), "marking test fix 4 as starting");
+        logged(std::fs::remove_file(root.join("never-there")), "removing test fix 4's mark");
+        let log = crate::applog::read();
+        assert!(log.contains("quick fix: marking test fix 4 as starting failed:"), "{log}");
+        assert!(!log.contains("removing test fix 4's mark"));
+        let _ = std::fs::remove_dir_all(&root); // quiet: a test's temp folder
     }
 
     #[test]

@@ -46,8 +46,13 @@ pub fn avoid_colrv1() {
     let Some((file, text)) = plan(env("APPIMAGE").is_some(), env("HPC_HUB_COLOR_EMOJI").is_some(),
                                   current.as_deref(), &cache, |p| p.is_file()) else { return };
     let same = std::fs::read_to_string(&file).map(|t| t == text).unwrap_or(false);
-    if !same && (file.parent().map(std::fs::create_dir_all).transpose().is_err() || std::fs::write(&file, text).is_err()) {
-        return;
+    if !same {
+        let written = file.parent().map(std::fs::create_dir_all).transpose().and_then(|_| std::fs::write(&file, text));
+        if let Err(e) = written {
+            // the window then may abort on a color emoji (see the top): the log says why
+            crate::applog::note(&format!("the font config without COLRv1 emoji couldn't be written: {e}"));
+            return;
+        }
     }
     // SAFETY: called first thing in main, before any other thread exists
     unsafe { std::env::set_var("FONTCONFIG_FILE", &file) };
