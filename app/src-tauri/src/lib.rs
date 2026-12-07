@@ -250,7 +250,7 @@ mod tests {
     /// ended in a panic. Now the hook comes first, and a failed start is a line in window.log and exit code 1.
     #[test]
     fn a_start_that_fails_says_why_in_the_log() {
-        let src = include_str!("lib.rs");
+        let src = include_str!("lib.rs").replace("\r\n", "\n"); // a Windows checkout has CRLF
         let run = &src[src.find("pub fn run()").unwrap()..];
         let run = &run[..run.find("\n}\n").unwrap()];
         assert!(run.find("applog::catch_panics();").unwrap() < run.find("quickfix::apply").unwrap());

@@ -35,6 +35,8 @@ class NeedsWebLogin(VpnError):
 def end_stale_sign_ins() -> None:
     """A sign-in left waiting by an app that quit keeps openconnect's browser port, so the next one fails with
     "Address already in use": end ours (the ones whose browser is hpc-hub-sso) before starting."""
+    if not hasattr(os, "getuid"):  # Windows: no pkill, and no user id to give it; os.getuid raised there (CI)
+        return
     try:  # exit code 1: none found, which is the usual case
         res = subprocess.run(["pkill", "-u", str(os.getuid()), "-f", "openconnect --authenticate .*hpc-hub-sso"],
                              capture_output=True, text=True, timeout=10)

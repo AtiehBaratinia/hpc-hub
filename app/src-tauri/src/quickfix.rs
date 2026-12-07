@@ -176,8 +176,8 @@ impl QuickFix {
             crate::applog::note(&format!("quick fix {n} not used: its last start never got its window up"));
             let failed = std::fs::read_to_string(self.root.join(FAILED)).unwrap_or_default();
             logged(std::fs::write(self.root.join(FAILED), format!("{failed}{n}\n")), "adding it to the failed list");
-            logged(std::fs::remove_file(self.root.join("current.json")), "removing current.json");
-            logged(std::fs::remove_file(&starting), "removing the starting mark");
+            removed(std::fs::remove_file(self.root.join("current.json")), "removing current.json");
+            removed(std::fs::remove_file(&starting), "removing the starting mark");
         }
     }
 
@@ -196,9 +196,15 @@ impl QuickFix {
 
 /// A change on disk the next start depends on: when it fails, window.log says so (already gone is what was wanted).
 fn logged(done: std::io::Result<()>, what: &str) {
-    if let Err(e) = done.or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }) {
+    if let Err(e) = done {
         crate::applog::note(&format!("quick fix: {what} failed: {e}"));
     }
+}
+
+/// A removal: one already gone is what was wanted, so only another failure is logged. Writes go through logged()
+/// with every error: Windows says "not found" for a write into a folder that isn't one (CI, 2026-12-06).
+fn removed(done: std::io::Result<()>, what: &str) {
+    logged(done.or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }), what)
 }
 
 /// The fix current.json names for this version.
@@ -228,8 +234,8 @@ fn pick(root: &Path, version: &str, pubkey: &str) -> Option<(u64, PathBuf, Check
         Err(why) => {
             eprintln!("hpc-hub: quick fix {n} not used: {why}");
             crate::applog::note(&format!("quick fix {n} not used: {why}"));
-            logged(std::fs::remove_file(root.join("current.json")), "removing current.json");
-            logged(std::fs::remove_dir_all(&dir), "removing a fix that didn't check out");
+            removed(std::fs::remove_file(root.join("current.json")), "removing current.json");
+            removed(std::fs::remove_dir_all(&dir), "removing a fix that didn't check out");
             return None;
         }
     };
@@ -244,7 +250,7 @@ fn pick(root: &Path, version: &str, pubkey: &str) -> Option<(u64, PathBuf, Check
 pub fn quick_fix_started(fix: tauri::State<Option<QuickFix>>) {
     if let Some(fix) = fix.inner() {
         // left behind, the next start would drop a fix that works as failed
-        logged(std::fs::remove_file(fix.root.join(STARTING)), "removing the starting mark");
+        removed(std::fs::remove_file(fix.root.join(STARTING)), "removing the starting mark");
     }
 }
 
@@ -484,7 +490,7 @@ mod tests {
         let root = tmp("logged");
         std::fs::write(root.join("a-file"), "x").unwrap();
         logged(std::fs::write(root.join("a-file").join("starting"), "4"), "marking test fix 4 as starting");
-        logged(std::fs::remove_file(root.join("never-there")), "removing test fix 4's mark");
+        removed(std::fs::remove_file(root.join("never-there")), "removing test fix 4's mark");
         let log = crate::applog::read();
         assert!(log.contains("quick fix: marking test fix 4 as starting failed:"), "{log}");
         assert!(!log.contains("removing test fix 4's mark"));
