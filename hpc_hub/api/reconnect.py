@@ -12,12 +12,14 @@ callback wakes the wait (kick) instead of it looking every 10 s, and out of sigh
 
 import threading
 import time
+import traceback
 from collections.abc import Callable
 from urllib.parse import urlsplit
 
 from ..connect.network import reachable
-from ..connect.session import LOST
+from ..connect.session import LOST, say
 from ..connect.state import State
+from ..core import applog
 
 WAIT = 12 * 3600.0  # stop waiting for the network after this long
 POLL = 10.0  # seconds between looks at the network
@@ -84,6 +86,8 @@ def _run(s, logins, blocker, back, wait, poll, quiet=lambda: False) -> None:
             if back(s.cfg):
                 break
             if time.monotonic() >= deadline:
+                say(s, f"The network didn't come back in {round(wait / 3600)} h, so HPC Hub stopped waiting to "
+                       "connect again; press Reconnect")
                 return
             with _kicked:
                 _kicked.wait(max(poll, AWAY_POLL) if quiet() else poll)
@@ -91,14 +95,20 @@ def _run(s, logins, blocker, back, wait, poll, quiet=lambda: False) -> None:
             return
         try:
             ssh, vpn = logins(s.cfg)
-        except ValueError:  # no saved login: nothing to connect with
+        except ValueError as e:  # no saved login: nothing to connect with
+            say(s, f"The network is back, but there is no saved login to connect again with ({e}); press Reconnect")
             return
-        if blocker(s):  # another cluster's VPN is up now; switching is your call
+        other = blocker(s)
+        if other:  # another cluster's VPN is up now; switching is your call
+            name = getattr(getattr(other, "cfg", None), "name", "") or "another cluster"
+            say(s, f"The network is back, but {name}'s VPN is up, so it doesn't connect again by itself; press "
+                   "Reconnect")
             return
         s.set_waiting(False)
         s.connect(ssh, vpn, s.vpn_only, auto=True, quiet=quiet())
-    except Exception:  # noqa: BLE001 - Reconnect still works by hand
-        pass
+    except Exception as e:  # noqa: BLE001 - Reconnect still works by hand
+        say(s, f"Connecting again by itself broke ({type(e).__name__}: {e}); press Reconnect")
+        applog.note(traceback.format_exc().rstrip())
     finally:
         with _lock:
             _waiting.discard(s.cfg.id)

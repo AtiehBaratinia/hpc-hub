@@ -92,7 +92,7 @@ def run_interactive(
                     try:
                         proc.stdin.write((reply + "\n").encode())
                         proc.stdin.flush()
-                    except BrokenPipeError:
+                    except BrokenPipeError:  # it ended already: its exit code and messages, read below, say why
                         pass
                     break
             continue
@@ -144,7 +144,7 @@ def nm_secrets(auth: dict[str, str], gateway: str, lookup=socket.gethostbyname) 
     if not resolve and host:
         try:
             resolve = f"{host}:{lookup(host)}"
-        except OSError:
+        except OSError:  # no pinned address then: the VPN program looks the name up itself
             resolve = ""
     return {"cookie": auth["COOKIE"], "gateway": gw, "gwcert": auth.get("FINGERPRINT", ""), "resolve": resolve}
 
@@ -222,6 +222,9 @@ class Vpn:
 
     def is_active(self) -> bool:
         res = self._nmcli("-t", "-g", "NAME", "connection", "show", "--active")
+        if res.returncode != 0:  # NetworkManager not answering looks like a VPN that is down: say which it is
+            self.log(f"vpn: nmcli couldn't list the active connections (exit code {res.returncode}): "
+                     f"{res.stderr.strip()[:200]}")
         return self.name in res.stdout.splitlines()
 
     def authenticate(
@@ -317,4 +320,6 @@ class Vpn:
 
     def down(self) -> None:
         if self.is_active():
-            self._nmcli("connection", "down", "id", self.name)
+            res = self._nmcli("connection", "down", "id", self.name)
+            if res.returncode != 0:
+                self.log(f"vpn: nmcli couldn't stop the VPN (exit code {res.returncode}): {res.stderr.strip()[:200]}")

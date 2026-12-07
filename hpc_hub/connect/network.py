@@ -2,20 +2,39 @@
 
 import socket
 import subprocess
+import threading
 
 from ..core.ssh import SshMaster
 
+_why = threading.local()  # why the last reachable() or link_works() on this thread said no (last_failure)
+
+
+def last_failure() -> str:
+    """Why the last reachable() or link_works() on this thread said no ("" if it didn't), once: for the log, so a
+    VPN started "because the cluster can't be reached" says what the network answered (2026-12-06)."""
+    why, _why.text = getattr(_why, "text", ""), ""
+    return why
+
+
+def _failed(text: str) -> bool:
+    _why.text = text
+    return False
+
 
 def reachable(host: str, port: int, timeout: float = 3.0) -> bool:
+    _why.text = ""
     try:
         with socket.create_connection((host, port), timeout=timeout):
             return True
-    except OSError:
-        return False
+    except TimeoutError:
+        return _failed(f"no answer from {host}:{port} in {timeout:g} s")
+    except OSError as e:
+        return _failed(f"{host}:{port}: {e.strerror or e}")
 
 
 def route_device(host: str) -> str:
-    """Network interface the laptop uses to reach host (vpn0, wlp3s0…), or ""."""
+    """Network interface the laptop uses to reach host (vpn0, wlp3s0…), or "". Only the log's words depend on it
+    (which network you are on): "" just says less, so its failures stay quiet (no ip on Windows and macOS)."""
     try:
         ip = socket.gethostbyname(host)
         out = subprocess.run(["ip", "route", "get", ip], capture_output=True, text=True, timeout=5).stdout
@@ -40,8 +59,16 @@ def network_name(dev: str) -> str:
 
 
 def link_works(ssh: SshMaster) -> bool:
-    """The login is alive and a command really gets through (not just a stale socket)."""
+    """The login is alive and a command really gets through (not just a stale socket). No: last_failure says why."""
+    _why.text = ""
     try:
-        return ssh.alive() and ssh.on_login("true", timeout=15).returncode == 0
-    except (OSError, subprocess.SubprocessError):
-        return False
+        if not ssh.alive():
+            return _failed("the SSH login is gone")
+        res = ssh.on_login("true", timeout=15)
+    except subprocess.TimeoutExpired:
+        return _failed("the cluster didn't answer in 15 s")
+    except (OSError, subprocess.SubprocessError) as e:
+        return _failed(f"{type(e).__name__}: {e}")
+    if res.returncode != 0:
+        return _failed(f"a test command failed (exit code {res.returncode}): {(res.stderr or '').strip()[:200]}")
+    return True

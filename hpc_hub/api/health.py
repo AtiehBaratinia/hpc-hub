@@ -6,9 +6,12 @@ back (and the terminals attach again), and one a moment after the phone moves to
 
 import threading
 import time
+import traceback
 from collections.abc import Callable, Iterable
 
+from ..connect.session import say
 from ..connect.state import State
+from ..core import applog
 
 EVERY = 30.0  # seconds between checks
 TICK = 5.0  # how often the loop looks at the clocks
@@ -56,8 +59,9 @@ class Health:
                 if woke and self.on_awake:
                     self.on_awake(s.cfg.id)
                 s.check_node()
-        except Exception:  # noqa: BLE001 - a check that breaks tells nothing; the next one tries again
-            pass
+        except Exception as e:  # noqa: BLE001 - the next check tries again; this one says why it broke
+            say(s, f"Connection check broke: {type(e).__name__}: {e}")
+            applog.note(traceback.format_exc().rstrip())
         finally:
             with self._lock:
                 self._busy.discard(s.cfg.id)
@@ -100,7 +104,7 @@ class Health:
                     try:
                         self.on_woke(asleep)
                     except Exception:  # noqa: BLE001 - measuring must never stop the checks
-                        pass
+                        applog.note(f"Measuring the VPN after a sleep failed:\n{traceback.format_exc().rstrip()}")
                 if not now and self.stop.wait(self.after_wake):
                     return
                 wall, mono = time.time(), time.monotonic()
@@ -155,7 +159,9 @@ def start() -> Health:
     h = _current = Health(lambda: hub().sessions.values(),
                           on_awake=lambda cluster: hub().emit("awake", {"cluster": cluster}),
                           on_woke=lambda slept: vpn_sleeps.after_wake(hub().sessions.values(), slept))
-    # logind through jeepney (the app), else through PyGObject (run from the repository), else the clocks
-    h.jumps = not (sleep_watch.start(hub().before_sleep, h.resumed) or watch_sleep(h.resumed))
+    # logind through jeepney (the app), else through PyGObject (run from the repository), else the clocks; the
+    # clocks again if logind's bus goes away later (2026-12-06: until then nothing noticed waking up any more)
+    h.jumps = not (sleep_watch.start(hub().before_sleep, h.resumed, lost=lambda: setattr(h, "jumps", True))
+                   or watch_sleep(h.resumed))
     threading.Thread(target=h.run, name="health", daemon=True).start()
     return h

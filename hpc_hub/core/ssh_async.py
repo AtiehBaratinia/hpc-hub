@@ -100,6 +100,8 @@ class _Client(asyncssh.SSHClient):
         self.m._lost = True
         if exc:
             self.m.log(f"ssh: {exc}")
+        elif self.m._conn is not None:  # not stop(): the cluster closed it (2026-12-06: that said nothing)
+            self.m.log("ssh: the cluster closed the connection")
 
     def auth_banner_received(self, msg: str, lang: str) -> None:
         self.m._log_lines(msg)
@@ -372,7 +374,8 @@ class AsyncSshMaster(SshMaster):
         """OpenSSH's StrictHostKeyChecking=accept-new: a new host is remembered, a changed key refused."""
         try:
             known = asyncssh.read_known_hosts(str(KNOWN_HOSTS)).match(host, addr, None if port == 22 else port)
-        except (OSError, ValueError, asyncssh.Error):
+        except (OSError, ValueError, asyncssh.Error) as e:
+            self.log(f"ssh: {KNOWN_HOSTS} couldn't be read ({e}), so {host} counts as a new host")
             known = ((), ())
         if known[0] or known[1]:
             return False
@@ -381,8 +384,8 @@ class AsyncSshMaster(SshMaster):
         try:
             with open(KNOWN_HOSTS, "a", encoding="utf-8") as fh:
                 fh.write(f"{entry} {kind} {data}\n")
-        except OSError:
-            pass
+        except OSError as e:
+            self.log(f"ssh: {entry}'s key couldn't be saved in {KNOWN_HOSTS}: {e}")
         self.log(f"ssh: Warning: Permanently added '{entry}' ({kind}) to the list of known hosts.")
         return True
 
@@ -396,8 +399,8 @@ class AsyncSshMaster(SshMaster):
         if conn or bridge:
             try:
                 call(self._shutdown(conn, bridge, listeners), 15)
-            except Exception:  # noqa: BLE001 - it is going away either way
-                pass
+            except Exception as e:  # noqa: BLE001 - it is going away either way
+                self.log(f"ssh: closing the connection didn't finish: {type(e).__name__}: {e}")
 
     @staticmethod
     async def _shutdown(conn, bridge, listeners) -> None:
@@ -475,7 +478,7 @@ class AsyncSshMaster(SshMaster):
                 while data := await proc.stdout.read(65536):
                     on_data(data)
                 await proc.wait_closed()
-            except (OSError, asyncssh.Error):
+            except (OSError, asyncssh.Error):  # the channel broke: on_exit's 255 tells the terminal
                 pass
             on_exit(255 if proc.exit_status is None else proc.exit_status)
 
@@ -501,8 +504,10 @@ class AsyncSshMaster(SshMaster):
                 rc = 2
             writer.write(ssh_bridge.frame(b"x", str(rc).encode()))
             await writer.drain()
-        except (OSError, ValueError, TimeoutError, asyncssh.Error, asyncio.IncompleteReadError):
+        except (ConnectionError, asyncio.IncompleteReadError):  # the local program went away (it was stopped)
             pass
+        except (OSError, ValueError, TimeoutError, asyncssh.Error) as e:
+            self.log(f"ssh: a command through the connection broke: {type(e).__name__}: {e}")
         finally:
             writer.close()
 

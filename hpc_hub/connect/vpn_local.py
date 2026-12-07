@@ -26,6 +26,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from ..core import applog
 from ..core.config import ClusterConfig
 from ..core.paths import WINDOWS, resources_dir, runtime_dir
 from ..core.text import t
@@ -108,9 +109,10 @@ def _files(oc: Path, tunnel: Path) -> list[tuple[Path, str]]:
 
 
 _made: dict[tuple, Path] = {}
+_copy_failed: set[str] = set()  # why copies failed, each said once (LocalVpn is made on every look at the VPN)
 
 
-def lasting(oc: Path, tunnel: Path) -> tuple[Path, Path]:
+def lasting(oc: Path, tunnel: Path, log: Callable[[str], None] | None = None) -> tuple[Path, Path]:
     """openconnect and the forwarder as a copy of their own, outside the installed app, on every system, so the VPN
     outlives the window and an update, and the next window picks it up with no new sign-in (2026-12-06, owner:
     "on windows and mac os be same as linux"). Run from the app's folder, the VPN went with it: Linux's AppImage
@@ -129,7 +131,11 @@ def lasting(oc: Path, tunnel: Path) -> tuple[Path, Path]:
         home = _made[key]
         (home / DONE).touch()
         _tidy(home)
-    except OSError:
+    except OSError as e:
+        if str(e) not in _copy_failed:
+            _copy_failed.add(str(e))
+            (log or applog.note)(f"vpn: HPC Hub's VPN programs couldn't be copied ({e}), so they run from the app's "
+                                 "folder: the VPN ends when the window closes or HPC Hub updates")
         return oc, tunnel
     root = tunnel.parent
     moved_oc = home / oc.relative_to(root) if any(f == oc for f, _ in files) else oc
@@ -195,7 +201,8 @@ def image(pid: int) -> str:
         try:
             out = subprocess.run(["ps", "-p", str(pid), "-o", "comm="], capture_output=True, text=True,
                                  timeout=5).stdout.strip()
-        except (OSError, subprocess.SubprocessError):
+        except (OSError, subprocess.SubprocessError) as e:  # taken as not running: the VPN looks down
+            applog.note(f"vpn: ps couldn't say what pid {pid} runs: {type(e).__name__}: {e}")
             return ""
         return Path(out).name if out and "<defunct>" not in out else ""
     if not WINDOWS:
@@ -226,7 +233,7 @@ def end(pid: int) -> None:
     """Stop pid now (TerminateProcess on Windows)."""
     try:
         os.kill(pid, signal.SIGTERM)
-    except OSError:
+    except OSError:  # it ended already
         pass
 
 
@@ -242,7 +249,7 @@ class LocalVpn(vpn_android.AndroidVpn):
         super().__init__(cfg, log)
         found = programs()
         if found and _installed(found[1]):  # run from a copy of their own, so the VPN outlives the app (lasting)
-            found = lasting(*found)
+            found = lasting(*found, log=log)
         self.openconnect, self.ocproxy = (str(found[0]), str(found[1])) if found else ("openconnect", TUNNEL)
         self.external_browser = ""
         cafile = Path(self.openconnect).with_name("cert.pem")
@@ -289,7 +296,8 @@ class LocalVpn(vpn_android.AndroidVpn):
         """The messages file to the log, line by line, until openconnect ends or this HPC Hub does."""
         try:
             f = open(self.messages_file(), "rb")  # noqa: SIM115 - read for as long as the VPN runs
-        except OSError:
+        except OSError as e:
+            self.log(f"vpn: its messages can't be read ({e}), so the log won't show them")
             return
         started, rest, done = time.monotonic(), b"", False
         with f:
@@ -305,6 +313,15 @@ class LocalVpn(vpn_android.AndroidVpn):
                 if not done:
                     time.sleep(TAIL if time.monotonic() - started < vpn_android.UP_TIMEOUT else TAIL_LATER)
         self._say([rest], last)
+        self.log(f"vpn: openconnect ended (exit code {proc.returncode})")
+
+    def last_words(self) -> str:
+        """The last line in the messages file: a VPN picked up from before has no _pump, so the log lacks it."""
+        try:
+            lines = self.messages_file().read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:  # none: no last words to add
+            return ""
+        return next((line.strip() for line in reversed(lines) if line.strip()), "")[:300]
 
     def _say(self, lines: list[bytes], last: list[str]) -> None:
         for raw in lines:
@@ -339,13 +356,13 @@ class LocalVpn(vpn_android.AndroidVpn):
         pid_file = self._pid_file()
         try:
             tunnel = int(pid_file.read_text().strip())
-        except (OSError, ValueError):
+        except (OSError, ValueError):  # no forwarder noted: nothing to end
             tunnel = 0
         if tunnel and _ours(tunnel, TUNNEL):
             end(tunnel)
         try:
             pid_file.unlink()
-        except OSError:
+        except OSError:  # none
             pass
 
 

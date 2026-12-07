@@ -660,7 +660,8 @@ def test_hpc_hub_still_logs_them_and_knows_the_last_words(messages):
     last: list[str] = []
     proc = vpn._spawn(_says("POST https://vpn.example.edu/", "Cookie was rejected by server", code=1))
     vpn._pump(proc, last)  # returns once openconnect has ended and every line is read
-    assert lines == ["vpn: POST https://vpn.example.edu/", "vpn: Cookie was rejected by server"]
+    assert lines == ["vpn: POST https://vpn.example.edu/", "vpn: Cookie was rejected by server",
+                     "vpn: openconnect ended (exit code 1)"]  # its end is said too (2026-12-06)
     assert last == ["Cookie was rejected by server"]  # what the card says when the VPN didn't come up
 
 
