@@ -2,6 +2,7 @@
 
 import subprocess
 import threading
+import traceback
 from dataclasses import replace
 
 from ..compute import groups, limits, salloc, slurm
@@ -83,7 +84,8 @@ class NodesMixin:
         if self.default_account is None and self.ssh:
             try:
                 self.default_account = slurm.default_account(self.ssh)
-            except (SshError, OSError, subprocess.SubprocessError):
+            except (SshError, OSError, subprocess.SubprocessError) as e:
+                self._log(f"Couldn't read your default Slurm account: {message(e)}")
                 return ""
         return self.default_account or ""
 
@@ -91,8 +93,9 @@ class NodesMixin:
         def run():
             try:
                 self.limits = limits.fetch(self.ssh, self.cfg.id)
-            except (SshError, OSError, subprocess.SubprocessError):
-                pass
+            except (SshError, OSError, subprocess.SubprocessError) as e:
+                # without them a request can't be fitted to its queue's limits, so Slurm may refuse it: say why
+                self._log(f"Couldn't read the cluster's Slurm limits: {message(e)}")
         threading.Thread(target=run, daemon=True).start()
 
     def request_node(self, profile: ComputeProfile | None = None) -> None:
@@ -101,7 +104,7 @@ class NodesMixin:
             return
         self.pick_node = False
         self._cancel.clear()
-        self._thread = threading.Thread(target=self._allocate_safely, args=(profile,), daemon=True)
+        self._thread = threading.Thread(target=self._allocate_guarded, args=(profile,), daemon=True)
         self._thread.start()
 
     def release_node(self) -> None:
@@ -127,10 +130,13 @@ class NodesMixin:
             return
 
         def run():
-            self.check_node()
-            if not self.allocation:
-                self._cancel.clear()
-                self._allocate_safely(profile)
+            try:
+                self.check_node()
+                if not self.allocation:
+                    self._cancel.clear()
+                    self._allocate_guarded(profile)
+            except Exception:  # noqa: BLE001 - on_done still runs, so whoever waits for the node isn't left hanging
+                self._log_traceback()
             on_done(self.allocation)
 
         threading.Thread(target=run, daemon=True).start()
@@ -147,6 +153,9 @@ class NodesMixin:
                 why = self._why(e, profile or self.cfg.profile)
                 self._log(f"Node request for {job_name} failed: {why}")
                 on_done(None, why)
+            except Exception as e:  # noqa: BLE001 - 2026-12-06: on_done never ran, and the agent waited forever
+                self._log_traceback()
+                on_done(None, message(e))
 
         threading.Thread(target=run, daemon=True).start()
 
@@ -157,8 +166,9 @@ class NodesMixin:
             return
         try:
             running = {j.job_id for j in slurm.running_jobs(self.ssh)}
-        except (OSError, subprocess.SubprocessError):
-            return  # can't tell, keep it
+        except (OSError, subprocess.SubprocessError) as e:  # can't tell, keep it
+            self._log(f"Couldn't check that job {a.job_id} still runs, so it is kept: {message(e)}")
+            return
         if a.job_id in running or self.allocation is not a:
             return
         self._log(f"Job {a.job_id} on {a.node} has ended")
@@ -193,7 +203,8 @@ class NodesMixin:
         """None: Slurm didn't answer, so whether it runs is unknown."""
         try:
             return slurm.job_state(self.ssh, job_id) == "RUNNING"
-        except (OSError, subprocess.SubprocessError):
+        except (OSError, subprocess.SubprocessError) as e:
+            self._log(f"Slurm didn't say whether job {job_id} runs: {message(e)}")
             return None
 
     def _allocate_safely(self, profile: ComputeProfile | None = None) -> None:
@@ -203,7 +214,8 @@ class NodesMixin:
             return
         try:
             waiting = slurm.waiting_job(self.ssh)
-        except (OSError, subprocess.SubprocessError):
+        except (OSError, subprocess.SubprocessError) as e:
+            self._log(f"Couldn't look for a node request already in the queue: {message(e)}")
             waiting = None
         if waiting:  # asked for earlier (the connection may have dropped since): never a second one in the queue
             got = self._follow_waiting(waiting.job_id)
@@ -228,12 +240,27 @@ class NodesMixin:
             return
         self._set(State.CONNECTED)
 
+    def _allocate_guarded(self, profile: ComputeProfile | None = None) -> None:
+        """_allocate_safely on a worker thread. An error nobody expected says why on the card, instead of ending the
+        thread and leaving the card waiting for a node for good (2026-12-06)."""
+        try:
+            self._allocate_safely(profile)
+        except Exception as e:  # noqa: BLE001 - last resort: its traceback goes to the cluster's log
+            self._log_traceback()
+            if self.state in (State.ALLOCATING, State.CONNECTED):
+                self._set(State.CONNECTED, t("backend.node.noNode", why=message(e)))
+
+    def _log_traceback(self) -> None:
+        for line in traceback.format_exc().splitlines():
+            self._log(line)
+
     def _wait_for_earlier_request(self) -> bool:
         """Blocking. A node request of the app still in the queue (asked before the app restarted or the
         connection dropped): wait for it on the card, Stop waiting cancels it. False when there is none."""
         try:
             waiting = slurm.waiting_job(self.ssh)
-        except (OSError, subprocess.SubprocessError):
+        except (OSError, subprocess.SubprocessError) as e:
+            self._log(f"Couldn't look for a node request already in the queue: {message(e)}")
             return False
         if not waiting:
             return False
@@ -260,7 +287,8 @@ class NodesMixin:
             if res.returncode == 0 and state == "RUNNING":
                 try:
                     self.allocation = Allocation(job_id, slurm.node_of(self.ssh, job_id), owned=True)
-                except SlurmError:
+                except SlurmError as e:
+                    self._log(f"Job {job_id} runs, but its node couldn't be read: {message(e)}")
                     return "gone"
                 self._log(f"Job {job_id} got node {self.allocation.node}")
                 return "granted"

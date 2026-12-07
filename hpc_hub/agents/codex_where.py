@@ -35,12 +35,12 @@ if job:
     try:
         env = dict(os.environ, SLURM_TIME_FORMAT="%s")
         out = subprocess.check_output(["sacct", "-j", job, "-X", "-n", "-P", "-o", "Start,End"], env=env,
-                                      stderr=subprocess.DEVNULL).decode("utf-8", "replace").split()
+                                      stderr=subprocess.DEVNULL, timeout=20).decode("utf-8", "replace").split()
         if out:
             parts = (out[0].split("|") + ["", ""])[:2]
             start = int(parts[0]) if parts[0].isdigit() else 0
             end = int(parts[1]) if parts[1].isdigit() else 0
-    except (OSError, subprocess.CalledProcessError, ValueError):
+    except (OSError, subprocess.SubprocessError, ValueError):  # quiet: no job, no sacct or it hung: start unknown
         pass
 root = os.path.realpath(os.path.expanduser("~/.codex/sessions"))
 hexed = len(tag) == 8
@@ -54,7 +54,7 @@ for path in glob.glob(os.path.join(root, "*", "*", "*", "rollout-*.jsonl")):
     cid = m.group(2).lower()
     try:
         mtime = int(os.path.getmtime(path))
-    except OSError:
+    except OSError:  # quiet: gone while looked at
         continue
     if (hexed and not cid.startswith(tag)) or (not hexed and mtime < since):
         continue
@@ -64,11 +64,11 @@ for path in glob.glob(os.path.join(root, "*", "*", "*", "rollout-*.jsonl")):
             line = json.loads(f.readline(8 << 20).decode("utf-8", "replace"))
         if isinstance(line, dict) and line.get("type") == "session_meta" and isinstance(line.get("payload"), dict):
             meta = line["payload"]
-    except (OSError, ValueError):
+    except (OSError, ValueError):  # quiet: no first line yet: its name says when
         pass
     try:
         ts = calendar.timegm(time.strptime(str(meta.get("timestamp", ""))[:19], "%Y-%m-%dT%H:%M:%S"))
-    except ValueError:
+    except ValueError:  # quiet: a name with local time, read next
         ts = int(time.mktime(time.strptime(m.group(1), "%Y-%m-%dT%H-%M-%S")))  # the name has local time
     cwd = meta.get("cwd") if isinstance(meta.get("cwd"), str) else ""
     shown = path  # as ~/.codex/sessions/..., also when home is a link (root is where it leads)

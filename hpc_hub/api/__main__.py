@@ -4,9 +4,12 @@ import atexit
 import os
 import sys
 
-from ..core import desktop_icon, hostenv, single
+from ..core import applog, desktop_icon, hostenv, single
 
 hostenv.apply()  # before anything starts a program or opens TLS: as on this computer, not as in the bundle
+from ..core.quickfix import app_version  # noqa: E402
+
+applog.start(app_version())  # stderr (every error's traceback) also into hpc-hub.log, which a bug report sends
 desktop_icon.refresh()  # Linux: the app menu gets the icon this version brought
 
 from . import health, hub, methods  # noqa: E402

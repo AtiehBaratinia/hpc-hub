@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from ..clusters import vpn_gateways
+from ..core import applog
 from ..core.config import ClusterConfig
 from ..core.paths import WINDOWS, resources_dir
 from ..core.text import message, t
@@ -27,6 +28,7 @@ UP_TIMEOUT = 90  # seconds from "up" to the tunnel being there
 # the built-in clusters' gateways (never ones from your settings) are always allowed, so adding one later needs no
 # new prompt
 KNOWN_GATEWAYS = vpn_gateways()
+_said: dict[str, str] = {}  # cluster id -> the helper's tunnel error the log last told (each said once)
 
 
 class HelperMissing(VpnError):
@@ -92,7 +94,7 @@ def untrusted_server(error: str) -> str:
 def installed_version(address: str | None = None) -> str | None:
     try:
         return str(request({"op": "version"}, timeout=5, address=address).get("version") or "")
-    except HelperMissing:
+    except HelperMissing:  # quiet: None is the answer, not installed
         return None
 
 
@@ -114,10 +116,15 @@ def _user_id() -> str:
     """Who may ask the helper: your Windows SID, or your macOS uid."""
     if not WINDOWS:
         return str(os.getuid())
-    out = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, text=True, timeout=15,
-                         creationflags=0x0800_0000).stdout  # CREATE_NO_WINDOW
-    sid = out.strip().rsplit(",", 1)[-1].strip().strip('"')
+    try:
+        res = subprocess.run(["whoami", "/user", "/fo", "csv", "/nh"], capture_output=True, text=True, timeout=15,
+                             creationflags=0x0800_0000)  # CREATE_NO_WINDOW
+    except (OSError, subprocess.SubprocessError) as e:  # not there, or it hung
+        applog.note(f"vpn: whoami couldn't say who you are: {type(e).__name__}: {e}")
+        raise VpnError(t("backend.vpn.noWindowsId")) from e
+    sid = res.stdout.strip().rsplit(",", 1)[-1].strip().strip('"')
     if not sid.startswith("S-1-"):
+        applog.note(f"vpn: whoami gave no user id (exit code {res.returncode}): {res.stderr.strip()[:200]}")
         raise VpnError(t("backend.vpn.noWindowsId"))
     return sid
 
@@ -135,13 +142,19 @@ def install(gateways: list[str]) -> None:
     if not program.exists():
         raise VpnError(t("backend.vpn.helperNotShipped", program=str(program)))
     args = install_args(gateways, _user_id(), bundle())
+    said = ""
     if WINDOWS:
         code = _run_as_admin_windows(program, args)
     else:
         line = " ".join(shlex.quote(a) for a in [str(program), *args])
         script = f'do shell script "{_applescript(line)}" with administrator privileges'
-        code = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=300).returncode
+        try:
+            res = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=300)
+            code, said = res.returncode, res.stderr.strip()[:300]
+        except (OSError, subprocess.SubprocessError) as e:  # no osascript, or nobody typed the password in 5 minutes
+            code, said = -1, f"{type(e).__name__}: {e}"
     if code != 0:
+        applog.note(f"vpn: installing the VPN helper failed (exit code {code})" + (f": {said}" if said else ""))
         raise VpnError(t("backend.vpn.helperNotInstalled"))
     for _ in range(20):  # the service needs a moment to start
         if installed_version() == VERSION:
@@ -168,7 +181,8 @@ def standard_user() -> bool:
         ctypes.windll.kernel32.CloseHandle(token)
         # 1 default (no split token): a standard account, unless this already runs as admin; 3 limited: an admin
         return bool(ok) and kind.value == 1 and not ctypes.windll.shell32.IsUserAnAdmin()
-    except (AttributeError, OSError):
+    except (AttributeError, OSError) as e:  # taken as an account that can set up the helper: it asks then
+        applog.note(f"vpn: couldn't tell whether this Windows account is a standard one: {type(e).__name__}: {e}")
         return False
 
 
@@ -300,9 +314,15 @@ class HelperVpn(Vpn):
 
     def is_active(self) -> bool:
         try:
-            return self._status().get("state") == "up"
-        except VpnError:
+            status = self._status()
+        except VpnError as e:  # taken as down: the log says it was the helper that didn't answer
+            self.log(f"vpn: couldn't ask the VPN helper whether the tunnel is up: {e}")
             return False
+        error = str(status.get("error") or "")
+        if status.get("state") != "up" and error and _said.get(self.cfg.id) != error:
+            _said[self.cfg.id] = error
+            self.log(f"vpn: the VPN helper says the tunnel is {status.get('state') or 'not up'}: {error}")
+        return status.get("state") == "up"
 
     def up(self, auth: dict[str, str]) -> None:
         req = up_request(self.cfg, auth)
@@ -331,7 +351,7 @@ class HelperVpn(Vpn):
     def down(self) -> None:
         try:
             _checked(request({"op": "down", "name": tunnel_name(self.cfg.id)}, timeout=30, address=self.address))
-        except HelperMissing:
+        except HelperMissing:  # quiet: no helper, so no tunnel of its own to stop
             pass
 
 
@@ -342,7 +362,7 @@ def openconnect_program() -> Path:
         shipped = bundle() / "openconnect" / name
         if shipped.exists():
             return shipped
-    except VpnError:
+    except VpnError:  # quiet: no app resources (run from source): the one on PATH
         pass
     return Path("openconnect")
 

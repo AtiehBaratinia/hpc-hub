@@ -7,8 +7,10 @@ import os
 import re
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
+from . import applog
 from .text import t
 
 APP_FOLDER = "HPC Hub"
@@ -23,7 +25,7 @@ def downloads(home: Path | None = None, platform: str = sys.platform, env=os.env
         config = Path(env.get("XDG_CONFIG_HOME") or home / ".config") / "user-dirs.dirs"
         try:
             m = XDG_LINE.search(config.read_text(errors="replace"))
-        except OSError:
+        except OSError:  # quiet: no desktop setting for it, so ~/Downloads, as on any other system
             m = None
         if m and m.group(1).strip():
             named = Path(m.group(1).replace("$HOME", str(home)).rstrip("/") or "/")
@@ -43,8 +45,27 @@ def cluster_folder(cluster: str, **kw) -> Path:
 def inside_app_folder(path: Path, **kw) -> bool:
     try:
         return path.resolve().is_relative_to((downloads(**kw) / APP_FOLDER).resolve())
-    except OSError:
+    except OSError:  # quiet: a path that can't be resolved isn't one HPC Hub saved; the caller says so
         return False
+
+
+def _start(argv: list[str], **kw) -> None:
+    """Start this computer's opener (xdg-open, open, explorer). One that isn't installed is an error the window
+    shows; one that ends with an error is logged. 2026-12-06: both were silent, so "Open" just did nothing."""
+    try:
+        proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                **kw)
+    except OSError as e:
+        applog.note(f"couldn't start {argv[0]} to open a saved file: {type(e).__name__}: {e}")
+        raise RuntimeError(t("backend.core.noOpener", program=argv[0])) from e
+    if sys.platform != "win32":  # explorer /select, ends with 1 even when it worked
+        threading.Thread(target=_said_when_done, args=(proc, argv[0]), daemon=True, name="opener").start()
+
+
+def _said_when_done(proc, program: str) -> None:
+    code = proc.wait()
+    if code:
+        applog.note(f"{program} couldn't open a saved file (exit code {code})")
 
 
 def open_here(path: str) -> None:
@@ -57,8 +78,7 @@ def open_here(path: str) -> None:
         os.startfile(str(p))  # noqa: S606 - the file's own app, as a double click would
         return
     opener = "open" if sys.platform == "darwin" else "xdg-open"
-    subprocess.Popen([opener, str(p)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                     stderr=subprocess.DEVNULL, start_new_session=True)
+    _start([opener, str(p)], start_new_session=True)
 
 
 def show_here(path: str) -> None:
@@ -73,5 +93,4 @@ def show_here(path: str) -> None:
         argv = ["open", "-R", str(p)]
     else:
         argv = ["xdg-open", str(p.parent)]
-    subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                     start_new_session=sys.platform != "win32")
+    _start(argv, start_new_session=sys.platform != "win32")

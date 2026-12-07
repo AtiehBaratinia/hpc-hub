@@ -20,6 +20,8 @@ import { HeaderBar } from './components/HeaderBar'
 import { Questions } from './components/Questions'
 import { setReportPage } from './components/report/open'
 import { DemoCrash, PageBoundary } from './components/report/PageBoundary'
+import { PartBoundary } from './components/report/PartBoundary'
+import { noted } from './components/report/recent'
 import { ReportHost } from './components/report/ReportHost'
 import { Sidebar } from './components/Sidebar'
 import { startWorkspace } from './components/terminals/workspace/watch'
@@ -115,10 +117,10 @@ export default function App() {
       setAppearance(p.appearance)
       setMenuBar(!!p.menu_bar)
       if (off(start as Page, experimentsOf(p))) setPage('clusters')  // ?page=latex while it's off
-    }).catch(() => {}).finally(() => setPrefsRead(true))
+    }).catch(noted('Could not read the preferences at start')).finally(() => setPrefsRead(true))
     call<{ blocked: boolean; message: string }>('app.status').then((s) => setBlocked(s.blocked ? s.message : ''))
-      .catch(() => {})
-    call<SetupStatus>('setup.status').then(setSetup).catch(() => {})
+      .catch(noted('Could not ask whether another HPC Hub is open'))
+    call<SetupStatus>('setup.status').then(setSetup).catch(noted('Could not read the setup status'))
   }, [])
   useEvent('unblocked', () => location.reload())  // the other HPC Hub closed: this one carries on (hub.py)
   useEffect(() => startWorkspace({ openTabs: true }), [])  // the tabs kept on each cluster open here too
@@ -174,12 +176,15 @@ export default function App() {
         onClose={() => setSettings(false)} onExperimental={showExperimental} page={page} go={go} sidebar={sidebar}
         onSidebar={toggle} experiments={experiments}>
       <div className="flex min-h-0 flex-1">
-        {sidebar && <Sidebar page={page} onPick={(p) => go(p)} experiments={experiments} floating={narrow}
-          onSettings={() => { setFloating(false); setSettings(true) }} />}
+        {sidebar && <PartBoundary name="sidebar"
+          className="w-[220px] shrink-0 flex-col border-r border-line bg-window p-3">
+          <Sidebar page={page} onPick={(p) => go(p)} experiments={experiments} floating={narrow}
+            onSettings={() => { setFloating(false); setSettings(true) }} /></PartBoundary>}
         {narrow && floating && <div className="fixed inset-0 z-30 bg-scrim" onClick={() => setFloating(false)} />}
         <main className="flex min-w-0 flex-1 flex-col">
-          <HeaderBar title={titleOf(page)} onSidebar={toggle} sidebar={sidebar && !narrow}
-            chip={picksCluster(page, params.tab) ? <ClusterPicker /> : undefined} />
+          <PartBoundary name="header" className="h-12 shrink-0 border-b border-line bg-header px-3">
+            <HeaderBar title={titleOf(page)} onSidebar={toggle} sidebar={sidebar && !narrow}
+              chip={picksCluster(page, params.tab) ? <ClusterPicker /> : undefined} /></PartBoundary>
           <div ref={pageArea} className="min-h-0 flex-1 overflow-auto">
             <PageBoundary key={page}>
             <Suspense fallback={<div className="grid h-full place-items-center"><Spinner size={24} /></div>}>
@@ -194,10 +199,11 @@ export default function App() {
         </main>
       </div>
       </AppKeys>
-      <Questions />
-      <UpdateChecker />
-      <LinkPicker />
-      <ReportHost />
+      {/* each on its own: one that throws leaves the window, and the others, as they are */}
+      <PartBoundary name="sign-in questions" quiet><Questions /></PartBoundary>
+      <PartBoundary name="update checker" quiet><UpdateChecker /></PartBoundary>
+      <PartBoundary name="link picker" quiet><LinkPicker /></PartBoundary>
+      <PartBoundary name="report window" quiet><ReportHost /></PartBoundary>
     </ToastProvider>
     </NavContext.Provider>
   )

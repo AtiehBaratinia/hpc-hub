@@ -15,6 +15,7 @@ up on the forwarder. openconnect for Windows learned it from packaging/vpn/openc
 the tunnel is a named pipe (VPNPIPE), and when the forwarder closes it, openconnect logs out and exits, so that is
 how it is stopped there."""
 
+import hashlib
 import os
 import shlex
 import shutil
@@ -25,8 +26,9 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from ..core import applog
 from ..core.config import ClusterConfig
-from ..core.paths import WINDOWS, runtime_dir
+from ..core.paths import WINDOWS, resources_dir, runtime_dir
 from ..core.text import t
 from . import vpn_android, vpn_helper
 from .vpn import VpnError
@@ -52,7 +54,7 @@ def _wanted() -> tuple[Path, Path] | None:
         return here / OPENCONNECT, here / TUNNEL
     try:
         folder = vpn_helper.bundle()
-    except VpnError:
+    except VpnError:  # quiet: None is the answer (run from source, no app resources)
         return None
     oc, tunnel = folder / "openconnect" / OPENCONNECT, folder / TUNNEL
     if LINUX and not oc.is_file():  # Linux ships only the tunnel: the computer's openconnect does the rest
@@ -75,6 +77,105 @@ def missing() -> str:
         return "this copy of HPC Hub has no VPN programs"
     gone = [str(path) for path in found if not path.is_file()]
     return f"{' and '.join(gone)} not found" if gone else ""
+
+
+KEEP_DAYS = 7  # another version's copy unused this long goes (a VPN still running from it was used since)
+DONE = ".complete"  # written last in a copy, and touched each time it is used
+
+
+def _copies() -> Path:
+    """Where the copies go: %LOCALAPPDATA%\\HPC Hub\\vpn on Windows, <data>/hpc-hub/vpn elsewhere."""
+    if WINDOWS:
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "HPC Hub" / "vpn"
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "hpc-hub" / "vpn"
+
+
+def _installed(tunnel: Path) -> bool:
+    """Are these the programs in the installed app's folder (not a test's, or a developer's)?"""
+    root = resources_dir()
+    return root is not None and root in tunnel.parents
+
+
+def _files(oc: Path, tunnel: Path) -> list[tuple[Path, str]]:
+    """What runs the VPN, each with its place in a copy: the forwarder, and openconnect's folder when it ships (its
+    libraries, its certificates) rather than being the computer's (Linux)."""
+    root = tunnel.parent
+    out = {tunnel.name: tunnel}
+    if root == oc.parent or root in oc.parent.parents:
+        for f in sorted(oc.parent.rglob("*")):
+            if f.is_file():
+                out.setdefault(f.relative_to(root).as_posix(), f)
+    return [(f, name) for name, f in out.items()]
+
+
+_made: dict[tuple, Path] = {}
+_copy_failed: set[str] = set()  # why copies failed, each said once (LocalVpn is made on every look at the VPN)
+
+
+def lasting(oc: Path, tunnel: Path, log: Callable[[str], None] | None = None) -> tuple[Path, Path]:
+    """openconnect and the forwarder as a copy of their own, outside the installed app, on every system, so the VPN
+    outlives the window and an update, and the next window picks it up with no new sign-in (2026-12-06, owner:
+    "on windows and mac os be same as linux"). Run from the app's folder, the VPN went with it: Linux's AppImage
+    mount goes when the window closes (the forwarder died, SIGBUS), Windows can't replace a running program so each
+    update had to stop the VPN (app/src-tauri/windows/hooks.nsh), and macOS replaces the app under it.
+    One copy per version, named by its contents; another version's goes once unused for KEEP_DAYS. When it can't be
+    copied (a full disk), the programs where they are."""
+    files = _files(oc, tunnel)
+    try:
+        key = tuple((str(f), f.stat().st_size, f.stat().st_mtime_ns) for f, _ in files)
+        if key not in _made or not (_made[key] / DONE).is_file():
+            digest = hashlib.sha256()
+            for f, name in files:
+                digest.update(name.encode() + b"\0" + f.read_bytes() + b"\0")
+            _made[key] = _copy(files, digest.hexdigest()[:16])
+        home = _made[key]
+        (home / DONE).touch()
+        _tidy(home)
+    except OSError as e:
+        if str(e) not in _copy_failed:
+            _copy_failed.add(str(e))
+            (log or applog.note)(f"vpn: HPC Hub's VPN programs couldn't be copied ({e}), so they run from the app's "
+                                 "folder: the VPN ends when the window closes or HPC Hub updates")
+        return oc, tunnel
+    root = tunnel.parent
+    moved_oc = home / oc.relative_to(root) if any(f == oc for f, _ in files) else oc
+    return moved_oc, home / tunnel.name
+
+
+def _copy(files: list[tuple[Path, str]], tag: str) -> Path:
+    home = _copies() / tag
+    if (home / DONE).is_file():
+        return home
+    part = _copies() / f".{tag}.{os.getpid()}"
+    shutil.rmtree(part, ignore_errors=True)
+    for f, name in files:
+        (part / name).parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        shutil.copy2(f, part / name)
+    (part / DONE).touch()
+    shutil.rmtree(home, ignore_errors=True)  # half a copy, from a start that stopped midway
+    try:
+        os.replace(part, home)
+    except OSError:  # another HPC Hub made it meanwhile
+        shutil.rmtree(part, ignore_errors=True)
+        if not (home / DONE).is_file():
+            raise
+    return home
+
+
+def _tidy(keep: Path) -> None:
+    """Other versions' copies unused for KEEP_DAYS, and half copies a day old. One in use stays: on Windows its
+    running programs can't be deleted, and anywhere a VPN started from it touched it when it started."""
+    now = time.time()
+    for old in keep.parent.iterdir():
+        if old == keep or not old.is_dir():
+            continue
+        mark = old / DONE
+        try:
+            age = now - (mark.stat().st_mtime if mark.is_file() else old.stat().st_mtime)
+        except OSError:  # quiet: tidying is best effort; it is looked at again next time
+            continue
+        if age > (KEEP_DAYS * 86400 if mark.is_file() else 86400):
+            shutil.rmtree(old, ignore_errors=True)
 
 
 def system_openconnect() -> Path | None:
@@ -100,13 +201,14 @@ def image(pid: int) -> str:
         try:
             out = subprocess.run(["ps", "-p", str(pid), "-o", "comm="], capture_output=True, text=True,
                                  timeout=5).stdout.strip()
-        except (OSError, subprocess.SubprocessError):
+        except (OSError, subprocess.SubprocessError) as e:  # taken as not running: the VPN looks down
+            applog.note(f"vpn: ps couldn't say what pid {pid} runs: {type(e).__name__}: {e}")
             return ""
         return Path(out).name if out and "<defunct>" not in out else ""
     if not WINDOWS:
         try:
             return Path(os.readlink(f"/proc/{pid}/exe")).name
-        except OSError:
+        except OSError:  # quiet: no such process (or not ours to read): "" is the answer
             return ""
     import ctypes
     from ctypes import wintypes
@@ -127,12 +229,44 @@ def image(pid: int) -> str:
         kernel.CloseHandle(handle)
 
 
+def started(pid: int) -> str:
+    """When pid started, as the system tells it ("" if it can't): the same program name on the same pid is the same
+    process only if this is the same too (vpn_android's _noted)."""
+    if MAC:
+        try:
+            return subprocess.run(["ps", "-p", str(pid), "-o", "lstart="], capture_output=True, text=True,
+                                  timeout=5).stdout.strip()
+        except (OSError, subprocess.SubprocessError) as e:  # unknown: the program's name alone tells (_noted)
+            applog.note(f"vpn: ps couldn't say when pid {pid} started: {type(e).__name__}: {e}")
+            return ""
+    if not WINDOWS:
+        try:  # field 22, clock ticks after boot; the program's name (field 2) may hold spaces and brackets
+            return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+        except (OSError, IndexError):  # quiet: ended meanwhile; unknown, so the program's name alone tells
+            return ""
+    import ctypes
+    from ctypes import wintypes
+    kernel = ctypes.windll.kernel32
+    handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ""
+    try:
+        times = [wintypes.FILETIME() for _ in range(4)]  # creation, exit, kernel, user
+        if not kernel.GetProcessTimes(handle, *(ctypes.byref(x) for x in times)):
+            return ""
+        return str((times[0].dwHighDateTime << 32) | times[0].dwLowDateTime)
+    finally:
+        kernel.CloseHandle(handle)
+
+
 def end(pid: int) -> None:
     """Stop pid now (TerminateProcess on Windows)."""
     try:
         os.kill(pid, signal.SIGTERM)
-    except OSError:
+    except ProcessLookupError:  # quiet: it ended already
         pass
+    except OSError as e:  # Windows says so for one that ended too (invalid handle), but also when it can't
+        applog.note(f"vpn: pid {pid} couldn't be ended: {type(e).__name__}: {e}")
 
 
 def _ours(pid: int, name: str) -> bool:
@@ -146,7 +280,9 @@ class LocalVpn(vpn_android.AndroidVpn):
     def __init__(self, cfg: ClusterConfig, log: Callable[[str], None]):
         super().__init__(cfg, log)
         found = programs()
-        self.openconnect, self.ocproxy = (str(found[0]), str(found[1])) if found else ("openconnect", TUNNEL)
+        if found and _installed(found[1]):  # run from a copy of their own, so the VPN outlives the app (lasting)
+            found = lasting(*found, log=log)
+        self.openconnect, self.ocproxy = (str(found[0]), str(found[1])) if found else (OPENCONNECT, TUNNEL)
         self.external_browser = ""
         cafile = Path(self.openconnect).with_name("cert.pem")
         # macOS: the shipped openconnect knows no system certificates, so it gets a list (as with the helper)
@@ -192,12 +328,17 @@ class LocalVpn(vpn_android.AndroidVpn):
         """The messages file to the log, line by line, until openconnect ends or this HPC Hub does."""
         try:
             f = open(self.messages_file(), "rb")  # noqa: SIM115 - read for as long as the VPN runs
-        except OSError:
+        except OSError as e:
+            self.log(f"vpn: its messages can't be read ({e}), so the log won't show them")
             return
         started, rest, done = time.monotonic(), b"", False
         with f:
             while True:
-                chunk = f.read()
+                try:
+                    chunk = f.read()
+                except OSError as e:  # the VPN goes on; only its messages stop reaching the log
+                    self.log(f"vpn: its messages couldn't be read any more ({e}), so the log won't show them")
+                    return
                 if chunk:
                     *lines, rest = (rest + chunk).split(b"\n")
                     self._say(lines, last)
@@ -208,6 +349,15 @@ class LocalVpn(vpn_android.AndroidVpn):
                 if not done:
                     time.sleep(TAIL if time.monotonic() - started < vpn_android.UP_TIMEOUT else TAIL_LATER)
         self._say([rest], last)
+        self.log(f"vpn: openconnect ended (exit code {proc.returncode})")
+
+    def last_words(self) -> str:
+        """The last line in the messages file: a VPN picked up from before has no _pump, so the log lacks it."""
+        try:
+            lines = self.messages_file().read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:  # quiet: none, so no last words to add
+            return ""
+        return next((line.strip() for line in reversed(lines) if line.strip()), "")[:300]
 
     def _say(self, lines: list[bytes], last: list[str]) -> None:
         for raw in lines:
@@ -219,11 +369,14 @@ class LocalVpn(vpn_android.AndroidVpn):
     def _running(self, pid: int) -> bool:
         return _ours(pid, Path(self.openconnect).name)
 
+    def _since(self, pid: int) -> str:
+        return started(pid)
+
     def _stop(self, pid: int, proc: subprocess.Popen | None) -> None:
         """Windows: end the forwarder, so openconnect logs out and exits by itself; end openconnect after 5 s if
         it hasn't. Elsewhere SIGTERM does the same (openconnect logs out, and hangs up on the forwarder)."""
         if not WINDOWS:
-            vpn_android.stop(pid, proc)
+            vpn_android.stop(pid, proc, running=self._running)
         else:
             self._end_tunnel()
             deadline = time.monotonic() + 5
@@ -242,13 +395,13 @@ class LocalVpn(vpn_android.AndroidVpn):
         pid_file = self._pid_file()
         try:
             tunnel = int(pid_file.read_text().strip())
-        except (OSError, ValueError):
+        except (OSError, ValueError):  # quiet: no forwarder noted, so nothing to end
             tunnel = 0
         if tunnel and _ours(tunnel, TUNNEL):
             end(tunnel)
         try:
             pid_file.unlink()
-        except OSError:
+        except OSError:  # quiet: none; a note left names a pid that is checked (_ours) before use
             pass
 
 

@@ -36,5 +36,5 @@ def test_an_account_that_cant_run_jobs_is_not_on_usage():
     # 2026-12-01: Delta's "noalloc" showed as a second, empty Delta allocation
     from types import SimpleNamespace
     ssh = SimpleNamespace(read=lambda script, timeout=60: SimpleNamespace(
-        stdout="noalloc||0|0\nab12-delta-cpu||600|0\n"))
+        returncode=0, stdout="noalloc||0|0\nab12-delta-cpu||600|0\n", stderr=""))
     assert [a.account for a in accounts.account_usage(ssh)] == ["ab12-delta-cpu"]

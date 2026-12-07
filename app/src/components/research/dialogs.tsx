@@ -12,6 +12,7 @@ import { EButton } from '../e/EButton'
 import { EDialog } from '../e/EDialog'
 import { Field } from '../e/Field'
 import { BOX } from '../e/styles'
+import { noted } from '../report/recent'
 import { Spinner } from '../ui/Spinner'
 import { useToast } from '../useToast'
 import { GoesStays, type Item } from './parts'
@@ -190,21 +191,22 @@ function GhCodeDialog({ data, onClose, onDone }:
         if (stop) return
         if (r.state === 'done') { waiting.current = false; onDone(r.user ?? ''); return }
         if (r.state === 'failed') { waiting.current = false; setError(r.message || t('terminals.research.code.notFinished')); return }
-      } catch { /* the next poll tries again */ }
+      } catch { /* quiet: rpc.ts keeps it; the next poll tries again */ }
       timer = window.setTimeout(poll, 3000)
     }
     call<DeviceCode>('tools.gh_login_start', { cluster: data.cluster })
       .then((c) => {
         if (stop) return
         setCode(c)
-        copyText(c.code).catch(() => {})
+        copyText(c.code).catch(noted('Could not copy the GitHub code'))
         timer = window.setTimeout(poll, 3000)
       })
       .catch((e) => { waiting.current = false; setError(errorOf(e)) })
     return () => {
       stop = true
       window.clearTimeout(timer)
-      if (waiting.current) call('tools.gh_login_cancel', { cluster: data.cluster }).catch(() => {})
+      if (waiting.current) call('tools.gh_login_cancel', { cluster: data.cluster })
+        .catch(() => {})  // quiet: rpc.ts keeps it; the window is closing
     }
   }, [data.cluster, onDone])
   return (
@@ -249,7 +251,7 @@ export function GitDialog({ data, after, onClose, onDone }:
       if (!s.login) return
       setName((n) => n || s.name)
       setEmail((m) => { if (!m) setFromGh(true); return m || s.email })
-    }).catch(() => {})
+    }).catch(noted('Could not read the git name and email'))
   }, [signedIn, data.cluster])
   async function save() {
     setBusy(true)

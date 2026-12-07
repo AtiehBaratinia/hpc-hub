@@ -9,6 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from ...core import applog
 from ...core.text import t
 from . import env
 from .align import align, fill_gaps
@@ -101,16 +102,23 @@ def cached(pdf: bytes, voice: str) -> Narration | None:
     meta = cache_dir() / _key(pdf, voice) / "narration.json"
     if not meta.exists():
         return None
-    raw = json.loads(meta.read_text())
-    return Narration(meta.parent / "audio.mp3", raw["duration"], raw["words"], raw["timings"])
+    try:
+        raw = json.loads(meta.read_text())
+        return Narration(meta.parent / "audio.mp3", raw["duration"], raw["words"], raw["timings"])
+    except (OSError, ValueError, KeyError, TypeError) as e:  # 2026-12-06: a damaged one failed that PDF for good
+        applog.note(f"Read aloud: a saved recording can't be read ({type(e).__name__}: {e}); it is made again")
+        return None
 
 
 def _tidy() -> None:
     """Short first recordings left behind (the app closed before the full one arrived)."""
     now = time.time()
     for d in cache_dir().glob("part-*"):
-        if now - d.stat().st_mtime > 3600:
-            shutil.rmtree(d, ignore_errors=True)
+        try:
+            if now - d.stat().st_mtime > 3600:
+                shutil.rmtree(d, ignore_errors=True)
+        except OSError:  # quiet: another Read aloud removed it first, which is what we wanted
+            pass
 
 
 def plan(pdf: bytes, voice: str, progress: Callable[[str], None] = lambda text: None) -> Plan:
@@ -185,25 +193,54 @@ def _record(py: Path, voice: str, texts: list[str], keys: list[str], store: Path
             progress: Callable[[str], None]) -> None:
     """Speech for the given chunks into store/<key>.mp3 + .json, through the edge-tts worker."""
     out = Path(tempfile.mkdtemp(prefix="incoming-", dir=store))  # one per run: two at once don't clash
-    proc = subprocess.Popen([str(py), str(WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, text=True, env=env.clean())
-    proc.stdin.write(json.dumps({"voice": voice, "out": str(out), "chunks": texts}))
-    proc.stdin.close()
-    done = 0
-    for line in proc.stdout:
-        msg = json.loads(line)
-        if "error" in msg:
-            proc.kill()
-            raise RuntimeError(t("backend.readAloud.ttsFailed", error=str(msg["error"])))
-        i = msg["i"]
-        (out / f"{i}.mp3").replace(store / f"{keys[i]}.mp3")
-        (store / f"{keys[i]}.json").write_text(json.dumps(msg["tokens"]))  # last, so .json means complete
-        done += 1
-        progress(t("backend.readAloud.recording", done=done, total=len(texts)))
-    shutil.rmtree(out, ignore_errors=True)
+    try:
+        proc = subprocess.Popen([str(py), str(WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True, env=env.clean())
+    except OSError as e:  # a FileNotFoundError stays one: readaloud's _trouble says "can't run here" for it
+        applog.note(f"Read aloud: the voice's Python couldn't start: {type(e).__name__}: {e}")
+        shutil.rmtree(out, ignore_errors=True)
+        raise
+    done, ended = 0, False
+    try:
+        proc.stdin.write(json.dumps({"voice": voice, "out": str(out), "chunks": texts}))
+        proc.stdin.close()
+        for line in proc.stdout:
+            msg = json.loads(line)
+            if "error" in msg:
+                applog.note(f"Read aloud: text to speech failed: {msg['error']}")
+                raise RuntimeError(t("backend.readAloud.ttsFailed", error=str(msg["error"])))
+            i = msg["i"]
+            (out / f"{i}.mp3").replace(store / f"{keys[i]}.mp3")
+            (store / f"{keys[i]}.json").write_text(json.dumps(msg["tokens"]))  # last, so .json means complete
+            done += 1
+            progress(t("backend.readAloud.recording", done=done, total=len(texts)))
+        ended = True
+    except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
+        # 2026-12-06: a worker that died at once (a broken pipe) or wrote something else said only Python's words,
+        # and one that wrote something else was left running, its folder behind
+        err = _stderr(proc)
+        applog.note(f"Read aloud: the voice worker failed: {type(e).__name__}: {e}" + (f"\n{err}" if err else ""))
+        raise RuntimeError(err.splitlines()[-1] if err else t("backend.readAloud.ttsFailedPlain")) from e
+    finally:
+        if not ended and proc.poll() is None:
+            proc.kill()  # no worker is left behind
+        shutil.rmtree(out, ignore_errors=True)
     if proc.wait() != 0 or done != len(texts):
         err = proc.stderr.read().strip()
+        applog.note(f"Read aloud: the voice worker ended with exit code {proc.returncode} after {done} of "
+                    f"{len(texts)} parts" + (f":\n{err}" if err else ""))
         raise RuntimeError(err.splitlines()[-1] if err else t("backend.readAloud.ttsFailedPlain"))
+
+
+def _stderr(proc: subprocess.Popen) -> str:
+    """What a failed worker said, once it has ended (it is stopped first)."""
+    try:
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait(timeout=10)
+        return proc.stderr.read().strip()
+    except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+        return f"({type(e).__name__}: {e})"
 
 
 def say(word: str, voice: str) -> Path:

@@ -2,6 +2,7 @@
 // time a name, a grey item or a tick changes. A click comes back as the command's name and runs here.
 import { useEffect, useLayoutEffect, useRef } from 'react'
 
+import { noted } from '../../report/recent'
 import { inTauri, isMac } from '../platform'
 import { macMenu, type MenuContext } from './commands'
 
@@ -30,7 +31,7 @@ export function useNativeMenu(c: MenuContext, run: (id: string) => void) {
     let gone = false
     import('@tauri-apps/api/event').then(({ listen }) => listen<string>('app-menu', (e) => latest.current(e.payload)))
       .then((un) => { if (gone) un(); else stop = un })
-      .catch(() => {})
+      .catch(noted('Could not listen to the app menu'))
     return () => { gone = true; stop?.() }
   }, [])
 }

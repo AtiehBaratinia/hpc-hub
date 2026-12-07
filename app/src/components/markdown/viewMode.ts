@@ -14,13 +14,13 @@ export function lastMdMode(): MdMode {
   try {
     const v = localStorage.getItem(KEY)
     return MD_MODES.includes(v as MdMode) ? v as MdMode : 'preview'
-  } catch {
+  } catch {  // quiet: no storage (a private window): the default
     return 'preview'
   }
 }
 
 export function rememberMdMode(m: MdMode) {
-  try { localStorage.setItem(KEY, m) } catch { /* private window: only for this visit */ }
+  try { localStorage.setItem(KEY, m) } catch { /* quiet: private window: only for this visit */ }
 }
 
 /** Ctrl+Shift+V: the page, or back to the text from it. */

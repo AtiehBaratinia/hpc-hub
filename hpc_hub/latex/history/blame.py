@@ -93,7 +93,7 @@ def line_story(ssh: SshMaster, folder: str, path: str, line: int, at: str = "") 
             oc = ob["commits"][oh]
             older = {"rev": prev["hash"], "path": prev["path"], "line": pair[0]["o"], "hash": oh,
                      "subject": oc["summary"], "author": oc["author"], "time": oc["time"]}
-        except GitError:
+        except GitError:  # quiet: no older line to show (renamed or gone): the card shows this one
             older = None
     shown = len(pair)
     return {"uncommitted": False, "commit": {k: v for k, v in full.items() if k != "files"}, "path": c["path"],

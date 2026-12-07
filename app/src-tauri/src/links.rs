@@ -25,20 +25,28 @@ pub async fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> 
             // GTK only on its own thread; this command runs elsewhere (async), so waiting here is fine
             app.run_on_main_thread(move || {
                 let done = w.gtk_window().map_err(|e| e.to_string()).and_then(|win| in_front(&win, &link));
-                let _ = tx.send(done);
+                let _ = tx.send(done); // quiet: gone only if this command was dropped, then nobody waits
             })
             .map_err(|e| e.to_string())?;
-            if let Ok(Ok(())) = rx.recv() {
-                return Ok(());
+            match rx.recv() {
+                Ok(Ok(())) => return Ok(()),
+                Ok(Err(e)) => crate::applog::note(&format!("a link didn't open through GTK, trying another way: {e}")),
+                Err(_) => crate::applog::note("a link didn't open through GTK (no answer), trying another way"),
             }
             // GTK couldn't (no browser registered with it): xdg-open, as this computer has it
         }
-        if crate::hostenv::changes(&env_vars()).is_some() && xdg_open(&url).is_ok() {
-            return Ok(());
+        if crate::hostenv::changes(&env_vars()).is_some() {
+            match xdg_open(&url) {
+                Ok(()) => return Ok(()),
+                Err(e) => crate::applog::note(&format!("a link didn't open with xdg-open, trying another way: {e}")),
+            }
         }
     }
-    let _ = &app;
-    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
+    let _ = &app; // quiet: not a Result; only Linux uses app
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| {
+        crate::applog::note(&format!("a link didn't open: {e}"));
+        e.to_string()
+    })
 }
 
 #[cfg(target_os = "linux")]

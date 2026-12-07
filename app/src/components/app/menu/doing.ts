@@ -1,5 +1,6 @@
 // What some menu commands do that isn't a page's: a page's own key sent to it, text editing where you type, zoom and
 // full screen. Each works in the app and in the plain-browser demo.
+import { noted } from '../../report/recent'
 import { readClipboard } from '../clipboard'
 import { inTauri } from '../platform'
 import { keyEvent, specFor, type Keys, type Spec } from './keys'
@@ -62,7 +63,7 @@ function savedZoom(): number {
   try {
     const z = Number(localStorage.getItem(ZOOM_KEY))
     return STEPS.includes(z) ? z : 1
-  } catch {
+  } catch {  // quiet: no storage (a private window): the default
     return 1
   }
 }
@@ -80,13 +81,13 @@ async function applyZoom(z: number) {
 
 export function zoom(step: 1 | -1 | 0) {
   zoomNow = nextZoom(zoomNow, step)
-  try { localStorage.setItem(ZOOM_KEY, String(zoomNow)) } catch { /* private window: this time only */ }
-  void applyZoom(zoomNow).catch(() => {})
+  try { localStorage.setItem(ZOOM_KEY, String(zoomNow)) } catch { /* quiet: private window: this time only */ }
+  void applyZoom(zoomNow).catch(noted('Could not zoom the window'))
 }
 
 /** At start: the zoom picked last time. */
 export function restoreZoom() {
-  if (zoomNow !== 1) void applyZoom(zoomNow).catch(() => {})
+  if (zoomNow !== 1) void applyZoom(zoomNow).catch(noted('Could not zoom the window'))
 }
 
 /** Full screen, or back. */

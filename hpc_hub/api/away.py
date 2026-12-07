@@ -24,6 +24,12 @@ def is_away() -> bool:
     return _away
 
 
+def on_phone() -> bool:
+    """The Android app: coming back into sight signs a held cluster in (hub.come_back). The desktop never does; a
+    held cluster there waits for Reconnect."""
+    return sys.platform == "android"
+
+
 def set_away(away: bool) -> bool:
     """The phone app went out of sight (True) or came back. False: nothing changed."""
     global _away
@@ -47,14 +53,14 @@ def _note(text: str) -> None:
     try:
         sys.stderr.write(f"phone: {text}\n")
         sys.stderr.flush()
-    except (OSError, ValueError):
+    except (OSError, ValueError):  # quiet: no stderr to say it on, so nowhere to say this either
         pass
 
 
 def _pace(away: bool) -> None:
     try:
         from ..core import ssh_async
-    except ImportError:  # no asyncssh here (OpenSSH computers): their keepalives are ssh's own
+    except ImportError:  # quiet: no asyncssh here (OpenSSH computers); their keepalives are ssh's own
         return
     ssh_async.set_pace(away)
 

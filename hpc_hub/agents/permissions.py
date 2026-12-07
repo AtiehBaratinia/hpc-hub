@@ -9,6 +9,7 @@ import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..core import applog
 from ..core.ssh import SshMaster
 from ..core.text import t
 
@@ -76,13 +77,21 @@ def defaults() -> set[str]:
 def parse(settings_text: str, guard_text: str) -> Permissions:
     try:
         settings = json.loads(settings_text) if settings_text.strip() else {}
-    except ValueError:
+    except ValueError as e:  # a hand edit gone wrong: saving replaces it (settings.json.bak keeps it)
+        applog.note(f"Permissions: ~/{SETTINGS} on the cluster isn't valid JSON ({e}): it is read as empty")
         settings = {}
-    perm = settings.get("permissions") or {}
-    allowed = {m.group(1) for r in perm.get("allow", []) if (m := RULE.match(r))}
+    if not isinstance(settings, dict):  # 2026-12-06: valid JSON but no object failed the Permissions page
+        applog.note(f"Permissions: ~/{SETTINGS} on the cluster isn't a JSON object: it is read as empty")
+        settings = {}
+    perm = settings.get("permissions") if isinstance(settings.get("permissions"), dict) else {}
+    allowed = {m.group(1) for r in perm.get("allow", []) if isinstance(r, str) and (m := RULE.match(r))}
     try:
         guard = json.loads(guard_text) if guard_text.strip() else None
-    except ValueError:
+    except ValueError as e:
+        applog.note(f"Permissions: ~/{GUARD_CONF} on the cluster isn't valid JSON ({e}): its defaults are used")
+        guard = None
+    if guard is not None and not isinstance(guard, dict):
+        applog.note(f"Permissions: ~/{GUARD_CONF} on the cluster isn't a JSON object: its defaults are used")
         guard = None
     has_hook = GUARD.split("/")[-1] in json.dumps(settings.get("hooks", {}))
     if not has_hook:  # never set up by HPC Hub: start from the suggested list
@@ -122,7 +131,7 @@ SET_KEY = """import json, os, sys
 p = os.path.expanduser("~/.claude/settings.json")
 try:
     s = json.load(open(p))
-except (OSError, ValueError):
+except (OSError, ValueError):  # quiet: no settings yet: this key starts them
     s = {}
 s[sys.argv[1]] = json.loads(sys.argv[2])
 os.makedirs(os.path.dirname(p), exist_ok=True)

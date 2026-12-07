@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { t } from '../../../../i18n'
 
+import { noted } from '../../../report/recent'
 import { HoverLine } from './HoverLine'
 import type { Box, Click, Doc, Drawn, PdfMark, PinAt } from './types'
 
@@ -36,7 +37,8 @@ export function PageView({ doc, n, w, h, scale, targets, root, onSource, pins = 
       c.height = Math.floor(v.height)
       const t = page.render({ canvas: c, viewport: v } as Parameters<typeof page.render>[0])
       task = t
-      t.promise.catch(() => {})
+      t.promise
+        .catch((e: Error) => { if (e?.name !== 'RenderingCancelledException') noted('Could not draw a PDF page')(e) })
     })
     return () => { dead = true; task?.cancel() }
   }, [seen, doc, n, scale])

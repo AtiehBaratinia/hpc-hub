@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { GitState, HCommit, Refs, SavedVersion } from '../../../types/history'
+import { noted } from '../../report/recent'
 import { git, type Where } from './git'
 
 export function useRepo(where: Where, active: boolean, onFirst: (st: GitState, log: HCommit[]) => Promise<void>) {
@@ -20,7 +21,7 @@ export function useRepo(where: Where, active: boolean, onFirst: (st: GitState, l
       const [log, sv] = await Promise.all([git<HCommit[]>('log', where), git<SavedVersion[]>('saved', where)])
       setCommits(log)
       setSaved(sv)
-      git<Refs>('refs', where).then(setRefs).catch(() => {})
+      git<Refs>('refs', where).then(setRefs).catch(noted('Could not read the branches'))
       if (first.current) {
         first.current = false
         await onFirst(st, log)

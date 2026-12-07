@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 from ..compute import limits
 from ..compute.slurm import Allocation
-from ..core import tunnels
+from ..core import applog, tunnels
 from ..core.config import ClusterConfig
 from ..core.credentials import Login
 from ..core.paths import log_dir
@@ -19,7 +19,7 @@ from ..core.text import message, t
 from . import chrome_window, prompts, vpn_helper, vpn_local, vpn_sso
 from .askpass_server import AskpassServer
 from .messages import CANCELLED, plain, wrong_password
-from .network import link_works, network_name, reachable, route_device
+from .network import last_failure, link_works, network_name, reachable, route_device, ssh_greets
 from .nodes import NodesMixin
 from .state import State
 from .vpn import NeedsWebLogin, Vpn, VpnError
@@ -53,6 +53,16 @@ SSO_USER = "hpc-hub:sso-username"
 SSO_PASS = "hpc-hub:sso-password"
 
 
+def say(s, line: str) -> None:
+    """A line in the session's log (the cluster's log file and the app's log panel), else in HPC Hub's own
+    (applog.note): for code that has a session, or something standing in for one (tests)."""
+    log = getattr(s, "_log", None)
+    if log:
+        log(line)
+    else:
+        applog.note(f"{getattr(getattr(s, 'cfg', None), 'id', '?')}: {line}")
+
+
 class ClusterSession(NodesMixin):
     _allocation: Allocation | None = None
     _ssh: SshMaster | None = None
@@ -67,6 +77,7 @@ class ClusterSession(NodesMixin):
         self.vpn_only = False
         self._cancel = threading.Event()
         self._thread: threading.Thread | None = None
+        self._starting = threading.Lock()  # connect: the busy check and turning busy are one step
         self.limits = limits.cached(cfg.id)  # longest time per partition and QoS
         self.default_account: str | None = None  # looked up once per login
         self.pick_node = False  # connected and waiting for you to pick a node (cfg.ask_node)
@@ -112,8 +123,8 @@ class ClusterSession(NodesMixin):
                 path.replace(path.with_suffix(".log.old"))
             with open(path, "a", encoding="utf-8") as fh:
                 fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {line}\n")
-        except OSError:
-            pass
+        except OSError as e:  # a full disk: the line still goes to HPC Hub's own log
+            applog.note(f"{self.cfg.id}: {line} (its log file can't be written: {e})")
 
     @property
     def connected(self) -> bool:
@@ -140,16 +151,19 @@ class ClusterSession(NodesMixin):
 
     def connect(self, ssh_login: Login, vpn_login: Login | None, vpn_only: bool = False, auto: bool = False,
                 quiet: bool = False) -> None:
-        if self.state.busy:
-            return
-        self.auto = auto
-        self.quiet = auto and quiet
-        self.held = False
-        if auto:
-            self._log("Connecting again by itself after the connection dropped")
-        self._cancel.clear()
-        self.vpn_only = vpn_only
-        self._set(State.VPN if self.cfg.vpn.enabled else State.SIGNING_IN)  # busy now, so a double-click is ignored
+        # one step under a lock: the reconnect wait (api/reconnect.py) connecting just as you pressed Reconnect
+        # both found the card not busy, and two sign-ins started, each with a VPN of its own (2026-12-06)
+        with self._starting:
+            if self.state.busy:
+                return
+            self.auto = auto
+            self.quiet = auto and quiet
+            self.held = False
+            if auto:
+                self._log("Connecting again by itself after the connection dropped")
+            self._cancel.clear()
+            self.vpn_only = vpn_only
+            self._set(State.VPN if self.cfg.vpn.enabled else State.SIGNING_IN)  # busy now: a double-click is ignored
         self._thread = threading.Thread(
             target=self._guarded, args=(self._connect, ssh_login, vpn_login), daemon=True)
         self._thread.start()
@@ -200,26 +214,35 @@ class ClusterSession(NodesMixin):
         def run():
             if self._thread and self._thread is not threading.current_thread():
                 self._thread.join(timeout=30)
-            self._disconnect()
+            self._guarded(self._disconnect)  # an error nobody expected: logged, and the card leaves Disconnecting
             if on_done:
                 on_done()
 
         threading.Thread(target=run, daemon=True).start()
 
     def healthy(self) -> bool:
-        """Blocking check; run off the UI thread."""
+        """Blocking check; run off the UI thread. Each way it fails says so in the log (2026-12-06: a connection
+        marked lost never said why)."""
         if self.vpn_used and not self.vpn.is_active():
+            self._log("Connection check: the VPN is down")
             return False
         if self.vpn_only:
             return self.vpn_used
-        if not (self.ssh and self.ssh.alive()):
+        if not self.ssh:
+            self._log("Connection check: there is no SSH login")
+            return False
+        if not self.ssh.alive():
+            self._log("Connection check: the SSH login has ended")
             return False
         for attempt in range(2):  # after sleep the master can look alive while its link is dead
             try:
-                if self.ssh.on_login("true", timeout=15).returncode == 0:
+                res = self.ssh.on_login("true", timeout=15)
+                if res.returncode == 0:
                     return True
+                why = f"a test command failed (exit code {res.returncode}): {(res.stderr or '').strip()[:200]}"
             except subprocess.TimeoutExpired:
-                pass
+                why = "the cluster didn't answer in 15 s"
+            self._log(f"Connection check {attempt + 1} of 2: {why}")
             if attempt == 0:
                 time.sleep(5)
         return False
@@ -317,12 +340,10 @@ class ClusterSession(NodesMixin):
                 self._log("Still signed in to the cluster, so no Duo this time")
                 self._after_login()
                 return
-        if self.quiet:  # nothing that could ask for Duo while you aren't looking at HPC Hub
+        if self.quiet:  # nothing that could ask for Duo by itself (api/reconnect.py)
             self._hold()
             return
-        if self.ssh:
-            self.ssh.stop()
-            self.ssh = None
+        self._stop_ssh()
         token = self.askpass.register(on_prompt)
         try:
             self.vpn_used = False
@@ -333,15 +354,21 @@ class ClusterSession(NodesMixin):
                 if up:
                     self._log("VPN already up")
                     self.vpn_used = True
-                elif not self.vpn_only and self.cfg.host and reachable(self.cfg.host, self.cfg.port):
+                elif not self.vpn_only and self.cfg.host and self._answers_directly():
                     dev = route_device(self.cfg.host)
                     if dev.startswith(("vpn", "tun", "cscotun", "wg", "ppp")):
                         self._log(f"Already on a VPN that reaches {self.cfg.host} ({dev}), skipping VPN")
+                    elif not dev:  # Windows and macOS: no `ip route`, so which network it is can't be told
+                        self._log(f"{self.cfg.host} is reachable directly (the campus network, or a VPN of the "
+                                  "computer's own), skipping VPN")
                     else:
                         net = network_name(dev)
                         self._log(f"On {net or 'the campus network'}, {self.cfg.host} is reachable directly, "
                                   "skipping VPN")
                 else:
+                    why = last_failure()
+                    if why and not self.vpn_only and self.cfg.host:  # what the campus check found
+                        self._log(f"{self.cfg.host} can't be reached directly ({why}), so the VPN connects")
                     self._bring_up_vpn(vpn_login or ssh_login, token, vpn_kind if vpn_login else "ssh")
                     self.vpn_used = True
             if self.vpn_only:
@@ -362,12 +389,20 @@ class ClusterSession(NodesMixin):
             elif self.wrong_password and not self._cancel.is_set():
                 self._fail(wrong_password(self.cfg, ssh_login.username))
             else:
-                self._fail(plain(self._no_code_hint(message(e), asked), self.cfg))
+                duo = any(prompts.classify(p) == prompts.DUO for p in asked)
+                self._fail(plain(self._no_code_hint(message(e), asked), self.cfg, duo_asked=duo))
             return
         finally:
             self.askpass.unregister(token)
 
         self._after_login()
+
+    def _answers_directly(self) -> bool:
+        """The login node's SSH server answers without the VPN (on campus). An open port isn't one: off campus,
+        right after the VPN failed to start again, a firewall can take the connection on port 22 with no SSH server
+        behind it, and the VPN was skipped for a login that could only time out (2026-12-06, from a Windows
+        tester's log of 2026-12-05)."""
+        return reachable(self.cfg.host, self.cfg.port) and ssh_greets(self.cfg.host, self.cfg.port or 22)
 
     def _login_still_open(self, live) -> bool:
         """The login answers. After a drop (auto) it is given time: through a short sleep the cluster keeps it open,
@@ -375,6 +410,9 @@ class ClusterSession(NodesMixin):
         for the cluster (ServerAlive*, a few minutes), and Duo is asked only when it is really gone."""
         if link_works(live):
             return True
+        why = last_failure()
+        if why and why != "the SSH login is gone":  # gone: none from before, the usual first Connect
+            self._log(f"The login from before doesn't answer: {why}")
         if not self.auto or not live.alive() or self._vpn_gone():
             return False
         self._set(State.SIGNING_IN, t("backend.connect.pickingUpLogin"))
@@ -390,14 +428,13 @@ class ClusterSession(NodesMixin):
         return False
 
     def _hold(self) -> None:
-        """A quiet try (on a computer, or the phone app out of sight) found the login gone: signing in again is left
-        for you (Reconnect; on the phone, opening HPC Hub), so a Duo push never comes that you didn't ask for. The
-        card says dropped meanwhile."""
-        self._log("Signing in again needs you, so it waits until you open HPC Hub" if sys.platform == "android"
-                  else "The cluster ended your login, and signing in again sends Duo: press Reconnect when you want it")
-        if self.ssh:
-            self.ssh.stop()
-            self.ssh = None
+        """A quiet try (by itself after a drop: always on the computer, out of sight on the phone) found the login
+        gone: signing in again is left for you (Reconnect, or opening the phone app), so a Duo push never comes that
+        you didn't ask for. The card says dropped meanwhile."""
+        step = "asks for your code" if self.cfg.second_factor == "code" else "sends a Duo push"
+        self._log(f"The login from before is gone and signing in again {step}, so HPC Hub doesn't do it by itself: "
+                  "press Reconnect (on the phone: it waits until you open HPC Hub)")
+        self._stop_ssh()
         self.held = True
         self._set(State.ERROR, LOST)
         held = getattr(self.listener, "held", None)  # you may have come back meanwhile (api/hub.py)
@@ -410,7 +447,8 @@ class ClusterSession(NodesMixin):
         try:
             return (self.cfg.vpn.enabled and self.vpn_used and not self.vpn.is_active()
                     and not reachable(self.cfg.host, self.cfg.port, timeout=5))
-        except OSError:
+        except OSError as e:
+            self._log(f"Couldn't tell whether the VPN is still up ({e}); waiting for the login from before")
             return False
 
     def _no_code_hint(self, err: str, asked: list[str]) -> str:
@@ -474,6 +512,7 @@ class ClusterSession(NodesMixin):
         self._set(State.VPN, self.cfg.vpn.gateway)
         gw = urlsplit(self.cfg.vpn.gateway if "//" in self.cfg.vpn.gateway else "//" + self.cfg.vpn.gateway)
         if gw.hostname and not reachable(gw.hostname, gw.port or 443, timeout=8):
+            self._log(f"The VPN server can't be reached: {last_failure() or 'no reason given'}")
             raise VpnError(t("backend.vpn.cantReachServer", server=gw.hostname, host=self.cfg.host))
         if not (self.vpn_only or sys.platform == "android" or vpn_local.is_local(vpn)):  # an old or partial install
             self._log(f"HPC Hub's own VPN can't run here ({vpn_local.missing()}), so the system's VPN connects")
@@ -538,7 +577,7 @@ class ClusterSession(NodesMixin):
             return True
         try:
             vpn.down()
-        except OSError as e:
+        except OSError as e:  # the helper's VpnError goes on to the card, as before
             self._log(f"VPN down failed: {e}")
         return False
 
@@ -584,11 +623,19 @@ class ClusterSession(NodesMixin):
             raise VpnError(message(e)) from e
         return {"COOKIE": cookie, "HOST": host, "FINGERPRINT": pin}
 
+    def _stop_ssh(self) -> None:
+        """End the SSH login, if there is one. A failure to end it is logged, not raised: Disconnect, or a connect that
+        failed, must still reach its end, or the card stayed at Disconnecting (or busy) for good (2026-12-06)."""
+        ssh, self.ssh = self.ssh, None
+        if ssh:
+            try:
+                ssh.stop()
+            except Exception as e:  # noqa: BLE001 - it is going away either way; the log says what went wrong
+                self._log(f"Ending the SSH login failed: {type(e).__name__}: {e}")
+
     def _fail(self, message: str) -> None:
         self._log(message)
-        if self.ssh:
-            self.ssh.stop()
-            self.ssh = None
+        self._stop_ssh()
         if self._cancel.is_set():
             self._log(CANCELLED)
             self._set(State.DISCONNECTED, CANCELLED)
@@ -604,13 +651,14 @@ class ClusterSession(NodesMixin):
             if self.allocation:
                 self._log(f"Leaving your job {self.allocation.job_id} running on {self.allocation.node}; "
                           "Release node ends it")
-            self.ssh.stop()
-            self.ssh = None
+            self._stop_ssh()
         self.allocation = None
         if self.vpn_used:
             self.vpn_used = False
             try:
                 self.vpn.down()
-            except OSError as e:
+            except (OSError, VpnError, subprocess.SubprocessError) as e:
+                # 2026-12-06: the helper's VpnError, or nmcli's timeout, went past this and ended the disconnect
+                # thread, so the card stayed at Disconnecting
                 self._log(f"VPN down failed: {e}")
         self._set(State.DISCONNECTED)

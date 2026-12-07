@@ -9,7 +9,7 @@ import time
 from dataclasses import dataclass, field
 from functools import partial
 
-from ...core import config, text
+from ...core import applog, config, text
 from ...files import remote_fs, transfer
 from ...files.status import size_text, task_line
 from ...globus import api as globus
@@ -69,7 +69,8 @@ def start(title: str, how: str, work, task: str = "", status: str = "", name: st
 def _run(t: Transfer, work) -> None:
     try:
         work(t)
-    except Exception as e:  # noqa: BLE001 - shows on the transfer's row
+    except Exception as e:  # noqa: BLE001 - shows on the transfer's row, and in HPC Hub's log for a bug report
+        applog.note(f"files: copy {t.id} ({t.how}) stopped: {type(e).__name__}: {e}")
         t.progress.error = t.progress.error or text.message(e)
         t.status = (text.t(CANCELLED) if t.progress.cancelled.is_set()
                     else text.t("backend.files.failed", error=t.progress.error))
@@ -101,7 +102,8 @@ def _resume_globus() -> None:
         return
     try:
         tasks = client.tasks(10)
-    except globus.GlobusError:
+    except globus.GlobusError as e:  # those copies run on at Globus; only their rows here are missing
+        applog.note(f"files: Globus copies from before couldn't be listed: {e}")
         return
     for task in reversed(tasks):
         if task.get("status") not in ("ACTIVE", "INACTIVE"):
@@ -209,7 +211,7 @@ def _watch(t: Transfer, client: globus.Globus) -> None:
     while True:
         try:
             info = client.task(t.task)
-        except globus.GlobusError as e:
+        except globus.GlobusError as e:  # quiet: shown on the transfer's row; the next look tries again
             t.status = text.t("backend.files.globusSays", error=text.message(e))
         else:
             p.done, p.total = info.files_done, info.files

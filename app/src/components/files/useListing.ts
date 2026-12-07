@@ -4,6 +4,7 @@ import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Cluster } from '../../types/clusters'
 import type { Listing, Place } from '../../types/files'
+import { noted } from '../report/recent'
 import { useToast } from '../useToast'
 import { memory } from './memory'
 
@@ -50,7 +51,7 @@ export function useListing(cluster: string, connected: boolean, clusters: Cluste
     setError('')
     if (!connected) return
     go(memory.paths[cluster] ?? '')
-    call<Place[]>('files.places', { cluster }).then(setPlaces).catch(() => {})
+    call<Place[]>('files.places', { cluster }).then(setPlaces).catch(noted('Could not list the places'))
   }, [cluster, connected, go, pickRows])
 
   return { listing, path, loading, error, places, selected, picked, pickRows, go }

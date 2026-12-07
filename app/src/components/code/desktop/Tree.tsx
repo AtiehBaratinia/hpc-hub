@@ -6,6 +6,7 @@ import { t, tn, tx } from '../../../i18n'
 import { call } from '../../../rpc'
 import { inTauri } from '../../app/platform'
 import { useTransfers } from '../../files/useTransfers'
+import { noted } from '../../report/recent'
 import { useToast } from '../../useToast'
 import { dropDir, logical, uploading } from './treeDrop'
 import type { Entry, Listing } from '../../../types/files'
@@ -123,7 +124,7 @@ export function Tree({ cluster, root, home, head, current, onOpen, onOther, onBr
         const dir = under(p.position)
         if (dir && p.paths.length) drop.current.upload(p.paths, dir)
       }
-    })).then((f) => { if (gone) f(); else off = f }).catch(() => {})
+    })).then((f) => { if (gone) f(); else off = f }).catch(noted('Could not listen for files dropped on the tree'))
     return () => { gone = true; off?.() }
   }, [])
 

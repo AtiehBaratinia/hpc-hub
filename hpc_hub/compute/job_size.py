@@ -7,6 +7,7 @@ import json
 import shlex
 from pathlib import Path
 
+from ..core import applog
 from ..core.ssh import SshMaster
 from ..core.text import t, tn
 from .job_text import joined
@@ -54,6 +55,8 @@ def check(ssh: SshMaster, path: str, text: str = "") -> dict:
     if not path.strip():
         raise ValueError(t("backend.jobs.openScript"))
     res = ssh.on_login(check_command(path, text), timeout=120)
+    for note in (x for x in res.stderr.splitlines() if x.startswith("hpchub-size: ")):  # sacct didn't run, ...
+        getattr(ssh, "log", applog.note)(f"Job size: {note[13:]}")
     lines = res.stdout.strip().splitlines()
     try:
         return json.loads(lines[-1])

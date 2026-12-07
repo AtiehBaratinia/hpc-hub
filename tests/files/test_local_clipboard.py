@@ -56,3 +56,17 @@ def test_copied_text(monkeypatch):
     monkeypatch.setattr(local_clipboard.shutil, "which", lambda name: None)
     with pytest.raises(local_clipboard.Unreadable):
         local_clipboard.copied_text("linux")
+
+
+def test_a_clipboard_program_that_fails_is_logged(monkeypatch):
+    """2026-12-06: a clipboard tool that hung or vanished made Paste find nothing, and nothing said why."""
+    from hpc_hub.core import applog
+    lines: list[str] = []
+    monkeypatch.setattr(applog, "note", lines.append)
+
+    def stuck(argv, **kw):
+        raise local_clipboard.subprocess.TimeoutExpired(argv, kw.get("timeout"))
+
+    monkeypatch.setattr(local_clipboard.subprocess, "run", stuck)
+    assert local_clipboard._run(["wl-paste", "--list-types"]) == ""
+    assert len(lines) == 1 and lines[0].startswith("clipboard: wl-paste failed: TimeoutExpired")

@@ -9,6 +9,7 @@ import { SetUp } from '../components/globus/SetUp'
 import { SignIn } from '../components/globus/SignIn'
 import { usePane, type Pane } from '../components/globus/usePane'
 import { useTasks } from '../components/globus/useTasks'
+import { noted } from '../components/report/recent'
 import { EmptyState } from '../components/ui/EmptyState'
 import { Spinner } from '../components/ui/Spinner'
 import { useToast } from '../components/useToast'
@@ -26,7 +27,8 @@ export function Globus() {
   const [picking, setPicking] = useState<GlobusCluster | null>(null)
   const [settings, setSettings] = useState(false)
 
-  const refresh = useCallback(() => call<GlobusStatus>('globus.status').then(setStatus).catch(() => {}), [])
+  const refresh = useCallback(() => call<GlobusStatus>('globus.status').then(setStatus)
+    .catch(noted('Could not read the Globus status')), [])
   const left = usePane(refresh)
   const right = usePane(refresh)
   const panes = useRef<Pane[]>([])

@@ -67,17 +67,17 @@ export function search<N>(query: string, rows: { page: PageId; items: Item<N>[] 
  *  cleared site data): then it opens on General and nothing is remembered. */
 const KEY = 'hpc-hub.settings.page'
 type Store = Pick<Storage, 'getItem' | 'setItem'>
-const local = (): Store | null => { try { return globalThis.localStorage ?? null } catch { return null } }
+const local = (): Store | null => { try { return globalThis.localStorage ?? null } catch { return null } }  // quiet: no storage
 
 export function lastPage(store: Store | null = local()): PageId {
   try {
     const p = store?.getItem(KEY)
     return PAGES.some((x) => x.id === p) ? p as PageId : 'general'
-  } catch { return 'general' }
+  } catch { return 'general' }  // quiet: no storage
 }
 
 export function rememberPage(page: PageId, store: Store | null = local()): void {
-  try { store?.setItem(KEY, page) } catch { /* blocked: it opens on General next time */ }
+  try { store?.setItem(KEY, page) } catch { /* quiet: blocked: it opens on General next time */ }
 }
 
 /** Back to the top of the dialog's scrolling area, before a page or a search replaces what is in it. Leaving it to

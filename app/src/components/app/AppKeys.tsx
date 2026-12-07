@@ -10,6 +10,8 @@ import type { Cluster } from '../../types'
 import { useActiveCluster } from '../clusters/active'
 import { ComputeDialog } from '../clusters/ComputeDialog'
 import { openReport } from '../report/open'
+import { PartBoundary } from '../report/PartBoundary'
+import { noted } from '../report/recent'
 import { setMonitorBar, useEnabled } from '../terminals/monitorBarSetting'
 import { useToast } from '../useToast'
 import { AboutDialog, DOCS, SOURCE } from './About'
@@ -91,7 +93,7 @@ export function AppKeys({ settings, onSettings, onClose, onExperimental, page, g
       call('preferences.set', { appearance: a }).catch((e: Error) => toast(e.message))
     },
     zoom,
-    fullScreen: () => { void fullScreen().catch(() => {}) },
+    fullScreen: () => { void fullScreen().catch(noted('Could not switch full screen')) },
     docs: () => { void openLink(DOCS) },
     shortcuts: () => setOpen('shortcuts'),
     report: () => openReport({ kind: 'user' }),
@@ -165,18 +167,21 @@ export function AppKeys({ settings, onSettings, onClose, onExperimental, page, g
   return (
     <>
       <div className="flex h-full flex-col">
-        {bar && <MenuBar rows={menuRows(context)} onRun={run} />}
+        {bar && <PartBoundary name="menu bar" quiet><MenuBar rows={menuRows(context)} onRun={run} /></PartBoundary>}
         {children}
       </div>
-      {settings && <PreferencesDialog onClose={onClose} onExperimental={onExperimental}
-        onDisconnectAndQuit={() => { onClose(); void quit.disconnectAndQuit() }}
-        onReset={(kind) => { onClose(); void quit.resetAndQuit(kind) }} />}
-      {open === 'shortcuts' && <ShortcutsDialog context={context} onClose={() => setOpen('')} />}
-      {open === 'about' && <AboutDialog onClose={() => setOpen('')} />}
-      {open === 'export' && <ExportDialog onClose={() => setOpen('')} />}
-      {open === 'import' && <ImportDialog onClose={() => setOpen('')} />}
-      {node && <ComputeDialog cluster={node} onClose={() => setNode(null)} />}
-      {quit.dialog}
+      {/* the menu's windows: one that throws while drawing goes, with a toast, and the window stays */}
+      <PartBoundary name="menu window" quiet>
+        {settings && <PreferencesDialog onClose={onClose} onExperimental={onExperimental}
+          onDisconnectAndQuit={() => { onClose(); void quit.disconnectAndQuit() }}
+          onReset={(kind) => { onClose(); void quit.resetAndQuit(kind) }} />}
+        {open === 'shortcuts' && <ShortcutsDialog context={context} onClose={() => setOpen('')} />}
+        {open === 'about' && <AboutDialog onClose={() => setOpen('')} />}
+        {open === 'export' && <ExportDialog onClose={() => setOpen('')} />}
+        {open === 'import' && <ImportDialog onClose={() => setOpen('')} />}
+        {node && <ComputeDialog cluster={node} onClose={() => setNode(null)} />}
+      </PartBoundary>
+      <PartBoundary name="quit window" quiet>{quit.dialog}</PartBoundary>
     </>
   )
 }

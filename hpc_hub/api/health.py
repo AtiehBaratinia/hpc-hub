@@ -6,9 +6,12 @@ back (and the terminals attach again), and one a moment after the phone moves to
 
 import threading
 import time
+import traceback
 from collections.abc import Callable, Iterable
 
+from ..connect.session import say
 from ..connect.state import State
+from ..core import applog
 
 EVERY = 30.0  # seconds between checks
 TICK = 5.0  # how often the loop looks at the clocks
@@ -46,7 +49,12 @@ class Health:
                 if s.cfg.id in self._busy:
                     continue
                 self._busy.add(s.cfg.id)
-            threading.Thread(target=self._check_one, args=(s, woke), daemon=True).start()
+            try:
+                threading.Thread(target=self._check_one, args=(s, woke), daemon=True).start()
+            except RuntimeError:  # no thread to spare: not left "being checked" for good, so the next pass tries
+                with self._lock:
+                    self._busy.discard(s.cfg.id)
+                raise
 
     def _check_one(self, s, woke: bool = False) -> None:
         try:
@@ -56,8 +64,9 @@ class Health:
                 if woke and self.on_awake:
                     self.on_awake(s.cfg.id)
                 s.check_node()
-        except Exception:  # noqa: BLE001 - a check that breaks tells nothing; the next one tries again
-            pass
+        except Exception as e:  # noqa: BLE001 - the next check tries again; this one says why it broke
+            say(s, f"Connection check broke: {type(e).__name__}: {e}")
+            applog.note(traceback.format_exc().rstrip())
         finally:
             with self._lock:
                 self._busy.discard(s.cfg.id)
@@ -85,41 +94,47 @@ class Health:
         wall, mono = time.time(), time.monotonic()
         last = mono
         while not self.stop.is_set():
-            due = self._net_at
-            self._wake.wait(self.tick if due is None else max(0.0, min(self.tick, due - time.monotonic())))
-            self._wake.clear()
-            now_wall, now_mono = time.time(), time.monotonic()
-            # a phone out of sight sleeps between its wake-ups all the time: that is no reason to check
-            asleep = (now_wall - wall) - (now_mono - mono)  # the monotonic clock stops while the computer sleeps
-            slept = self.jumps and not self.away and asleep > JUMP
-            wall, mono = now_wall, now_mono
-            if self._woke or slept:
-                woke_from_sleep = not self._now  # not you coming back to the phone app
-                self._woke, now, self._now = False, self._now, False
-                if self.on_woke and woke_from_sleep and asleep > JUMP:
-                    try:
-                        self.on_woke(asleep)
-                    except Exception:  # noqa: BLE001 - measuring must never stop the checks
-                        pass
-                if not now and self.stop.wait(self.after_wake):
+            try:  # 2026-12-06: an error here ended the thread, and nothing checked the connections again
+                due = self._net_at
+                self._wake.wait(self.tick if due is None else max(0.0, min(self.tick, due - time.monotonic())))
+                self._wake.clear()
+                now_wall, now_mono = time.time(), time.monotonic()
+                # a phone out of sight sleeps between its wake-ups all the time: that is no reason to check
+                asleep = (now_wall - wall) - (now_mono - mono)  # the monotonic clock stops while the computer sleeps
+                slept = self.jumps and not self.away and asleep > JUMP
+                wall, mono = now_wall, now_mono
+                if self._woke or slept:
+                    woke_from_sleep = not self._now  # not you coming back to the phone app
+                    self._woke, now, self._now = False, self._now, False
+                    if self.on_woke and woke_from_sleep and asleep > JUMP:
+                        try:
+                            self.on_woke(asleep)
+                        except Exception:  # noqa: BLE001 - measuring must never stop the checks
+                            applog.note(f"Measuring the VPN after a sleep failed:\n{traceback.format_exc().rstrip()}")
+                    if not now and self.stop.wait(self.after_wake):
+                        return
+                    wall, mono = time.time(), time.monotonic()
+                    self.check_all(woke=True)
+                    last = mono
+                elif self._net_at is not None and now_mono >= self._net_at:
+                    self._net_at = None
+                    self.check_all()
+                    last = now_mono
+                elif not self.away and now_mono - last >= self.every:
+                    self.check_all()
+                    last = now_mono
+            except Exception:  # noqa: BLE001 - last resort: say why, and the next pass tries again
+                applog.note(f"Connection checks: a pass failed:\n{traceback.format_exc().rstrip()}")
+                last = time.monotonic()  # not again at once: the next one is due a full period later
+                if self.stop.wait(self.tick):
                     return
-                wall, mono = time.time(), time.monotonic()
-                self.check_all(woke=True)
-                last = mono
-            elif self._net_at is not None and now_mono >= self._net_at:
-                self._net_at = None
-                self.check_all()
-                last = now_mono
-            elif not self.away and now_mono - last >= self.every:
-                self.check_all()
-                last = now_mono
 
 
 def watch_sleep(on_resume: Callable[[], None]) -> bool:
     """Call on_resume when logind says the computer woke up. False: no logind here (not Linux, no D-Bus)."""
     try:
         from gi.repository import Gio, GLib
-    except (ImportError, ValueError):
+    except (ImportError, ValueError):  # quiet: no PyGObject (the app has none): the clocks tell waking instead
         return False
     ready, ok = threading.Event(), []
 
@@ -134,7 +149,8 @@ def watch_sleep(on_resume: Callable[[], None]) -> bool:
             bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
             bus.signal_subscribe("org.freedesktop.login1", "org.freedesktop.login1.Manager", "PrepareForSleep",
                                  "/org/freedesktop/login1", None, Gio.DBusSignalFlags.NONE, on_signal)
-        except GLib.Error:
+        except GLib.Error as e:
+            applog.note(f"Sleep watch: logind can't be heard through PyGObject ({e}); the clocks tell waking instead")
             ready.set()
             return
         ok.append(True)
@@ -155,7 +171,9 @@ def start() -> Health:
     h = _current = Health(lambda: hub().sessions.values(),
                           on_awake=lambda cluster: hub().emit("awake", {"cluster": cluster}),
                           on_woke=lambda slept: vpn_sleeps.after_wake(hub().sessions.values(), slept))
-    # logind through jeepney (the app), else through PyGObject (run from the repository), else the clocks
-    h.jumps = not (sleep_watch.start(hub().before_sleep, h.resumed) or watch_sleep(h.resumed))
+    # logind through jeepney (the app), else through PyGObject (run from the repository), else the clocks; the
+    # clocks again if logind's bus goes away later (2026-12-06: until then nothing noticed waking up any more)
+    h.jumps = not (sleep_watch.start(hub().before_sleep, h.resumed, lost=lambda: setattr(h, "jumps", True))
+                   or watch_sleep(h.resumed))
     threading.Thread(target=h.run, name="health", daemon=True).start()
     return h

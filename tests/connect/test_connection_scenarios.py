@@ -1,0 +1,963 @@
+"""Every way a cluster connection breaks and comes back, on make-believe programs, so it runs on Windows, macOS and
+Linux alike. Owner, 2026-12-06: "vpn that keeps getting disconnected, or even close ssh make my friend that she is
+windows keep annoying, so please write full tests and check every scenario".
+
+The real session (connect/session.py), the real HPC Hub VPN (connect/vpn_local.py: its note, its resume, how it
+stops on each system) and the real reconnect wait (api/reconnect.py) run against a World: the computer's processes
+(openconnect and the forwarder, by program name), the VPN gateway (which sign-ins it still takes), the network
+(up, campus or not) and the cluster's SSH login. Each test checks what happened and that the connection log says
+so: no outcome is silent."""
+
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from hpc_hub.api import reconnect
+from hpc_hub.connect import messages, vpn_android, vpn_helper, vpn_local
+from hpc_hub.connect import session as session_mod
+from hpc_hub.connect.session import LOST, ClusterSession, State
+from hpc_hub.connect.vpn import VpnError
+from hpc_hub.core import ssh_async, tunnels
+from hpc_hub.core.config import ClusterConfig
+from hpc_hub.core.credentials import Login
+from hpc_hub.core.ssh import SshError
+from hpc_hub.core.text import t
+
+HOST, GATEWAY = "login.example.edu", "vpn.example.edu"
+DUO = "Duo two-factor login for jdoe\n\n 1. Duo Push to XXX-XXX-0042\n 2. Phone call\n\nPasscode or option (1-2): "
+FIRST_PID = 9_000_000  # never a real process: Linux's pids end at 4194304
+
+
+# -- the world: processes, the gateway, the network, the cluster ----------------------------------------------
+
+class Proc:
+    """openconnect as Popen sees it."""
+
+    def __init__(self, world: "World", pid: int):
+        self.world, self.pid, self.returncode = world, pid, None
+        self.stdin = SimpleNamespace(write=self._cookie, close=lambda: None)
+
+    def _cookie(self, data: bytes) -> None:
+        cookie = data.decode().strip()
+        self.world.tunnels[self.pid]["cookie"] = cookie
+        if cookie not in self.world.valid:  # the gateway says no: openconnect ends at once
+            self.world.events.append("gateway refused the sign-in")
+            self.world.exit(self.pid)
+
+    def poll(self):
+        if self.pid not in self.world.procs and self.returncode is None:
+            self.returncode = 1
+        return self.returncode
+
+    def wait(self, timeout=None):
+        return self.poll()
+
+
+class World:
+    def __init__(self, oc_name: str, tunnel_name: str, windows: bool):
+        self.oc_name, self.tunnel_name, self.windows = oc_name, tunnel_name, windows
+        self.net = True  # the laptop has a network
+        self.campus = False  # the login node answers without a VPN
+        self.firewall = False  # off campus, something accepts TCP on port 22 but no SSH server answers
+        self.procs: dict[int, str] = {}  # pid -> program name
+        self.tunnels: dict[int, dict] = {}  # openconnect pid -> {"port", "fwd", "cookie"}
+        self.valid: set[str] = set()  # sign-ins the gateway still takes
+        self.events: list[str] = []
+        self.signed = 0
+        self.next_pid = FIRST_PID
+        self.next_port = 41000
+        self.port = 0
+        self.ssh: dict | None = None  # the cluster's login: {"port": local port or 0, "owner": FakeMaster}
+        self.shared_ssh = True  # OpenSSH's ControlMaster outlives the window; asyncssh's login (Windows) doesn't
+        self.duo = "approve"  # the SSH login's Duo: approve, late (no answer in time)
+        self.vpn_duo = "approve"
+        self.ssh_stall = False  # the SSH server takes the connection but the login never gets anywhere
+        self.born: dict[int, str] = {}  # pid -> when it started
+
+    # processes
+    def spawn(self, name: str) -> int:
+        self.next_pid += 4
+        self.procs[self.next_pid] = name
+        self.born[self.next_pid] = f"tick {self.next_pid}"
+        return self.next_pid
+
+    def image(self, pid: int) -> str:
+        return self.procs.get(pid, "")
+
+    def started(self, pid: int) -> str:
+        return self.born.get(pid, "") if pid in self.procs else ""
+
+    def exit(self, pid: int) -> None:
+        """A process ends; openconnect's forwarder goes with it, and the SSH login through it."""
+        self.procs.pop(pid, None)
+        tunnel = self.tunnels.get(pid)
+        if tunnel:
+            self.procs.pop(tunnel["fwd"], None)
+            self._cut(tunnel["port"])
+
+    def _cut(self, port: int) -> None:
+        if self.ssh and self.ssh["port"] == port:
+            self.events.append("ssh login ended")
+            self.ssh = None
+
+    def kill(self, pid: int, sig: int) -> None:
+        if pid not in self.procs:
+            raise ProcessLookupError(pid)
+        self.events.append(f"kill {self.procs[pid]} {'TERM' if sig == signal.SIGTERM else 'KILL'}")
+        tunnel = self.tunnels.get(pid)
+        # openconnect logs out, then ends. Not on Windows, and not when these tests run on a real Windows: there
+        # os.kill's SIGTERM is TerminateProcess (and SIGKILL doesn't exist, so _drop sends it), which ends it with
+        # no logout (CI, 2026-12-06: the fake logged out on Windows, so its resume was refused)
+        if tunnel and sig == signal.SIGTERM and not self.windows and sys.platform != "win32":
+            self.logout(tunnel)
+        for oc, tun in self.tunnels.items():
+            if tun["fwd"] == pid and oc in self.procs:  # the forwarder hangs up: openconnect logs out and ends
+                self.procs.pop(pid, None)
+                self.logout(tun)
+                self.exit(oc)
+                return
+        self.exit(pid)
+
+    def logout(self, tunnel: dict) -> None:
+        if tunnel.get("cookie") in self.valid:
+            self.valid.discard(tunnel["cookie"])
+            self.events.append("vpn logged out")
+
+    def openconnects(self) -> list[int]:
+        return [pid for pid, name in self.procs.items() if name == self.oc_name]
+
+    # the network
+    def carries(self, port: int) -> bool:
+        """The tunnel on this local port reaches the cluster's SSH server."""
+        for oc, tun in self.tunnels.items():
+            if tun["port"] == port and oc in self.procs and tun["fwd"] in self.procs:
+                return self.net and tun.get("cookie") in self.valid and not tun.get("dead")
+        return False
+
+    def reachable(self, host: str, port: int, timeout: float = 3.0) -> bool:
+        if host == GATEWAY:
+            return self.net
+        return self.net and (self.campus or self.firewall)
+
+    def greets(self, host: str, port: int, timeout: float = 5.0) -> bool:
+        return self.net and self.campus and host == HOST
+
+    def network_back(self, cfg) -> bool:
+        return self.net
+
+
+def make_master(world: World):
+    class FakeMaster:
+        """The SSH login: Duo on start, through HPC Hub's VPN when it is up (tunnels.local_port), else directly."""
+
+        def __init__(self, cfg, username, env, log, ask=None):
+            self.cfg, self.ask, self.log, self.work_node = cfg, ask, log, ""
+
+        def start(self, timeout=180, cancelled=lambda: False):
+            port = tunnels.local_port(self.cfg.host, self.cfg.port) or 0
+            if world.ssh_stall or port and not world.carries(port) or not port and not world.greets(HOST, 22):
+                world.events.append("ssh timed out")
+                self.log(f"ssh: {t('backend.ssh.loginTimedOut')}")  # as both real logins say it
+                raise SshError(t("backend.ssh.loginTimedOut"))
+            answer = self.ask(DUO) if self.ask else None
+            world.events.append("ssh duo")
+            if answer is None:
+                raise SshError(t("backend.ssh.cancelled"))
+            while world.duo == "wait":  # the push is on the phone, not approved yet
+                if cancelled():
+                    raise SshError(t("backend.ssh.cancelled"))
+                time.sleep(0.01)
+            if world.duo == "late":
+                raise SshError(t("backend.ssh.loginTimedOut"))
+            world.ssh = {"port": port, "owner": self}
+
+        def alive(self):
+            return world.ssh is not None and (world.shared_ssh or world.ssh["owner"] is self)
+
+        def on_login(self, command, timeout=60, fast=None):
+            port = world.ssh["port"] if world.ssh else 0
+            ok = self.alive() and (world.carries(port) if port else world.greets(HOST, 22))
+            return subprocess.CompletedProcess(command, 0 if ok else 255, "", "")
+
+        def stop(self):
+            if world.ssh and world.ssh["owner"] is self:
+                world.ssh = None
+
+        def find_slurm(self):
+            return True
+
+    return FakeMaster
+
+
+class Listener:
+    def __init__(self, lost=None):
+        self.states, self.lines, self.asked = [], [], []
+        self.done = threading.Event()
+        self._lost = lost
+
+    def state_changed(self, s):
+        self.states.append((s.state, s.detail))
+        if s.state in (State.CONNECTED, State.ERROR, State.DISCONNECTED) and not s.waiting:
+            self.done.set()
+
+    def log(self, s, line):
+        self.lines.append(line)
+
+    def ask(self, s, prompt):
+        self.asked.append(prompt)
+        return None
+
+    def code(self, s, prompt, note="", auto=True):
+        return None
+
+    def lost(self, s):
+        if self._lost:
+            self._lost(s)
+
+    def said(self, words: str) -> bool:
+        return any(words in line for line in self.lines)
+
+
+@pytest.fixture(params=["windows", "linux", "mac"])
+def world(request, tmp_path, monkeypatch):
+    """HPC Hub's own VPN on a make-believe Windows, Linux or macOS, whatever this computer is."""
+    name = request.param
+    win = name == "windows"
+    oc_name = "openconnect.exe" if win else "openconnect"
+    tunnel_name = "hpc-hub-vpn-tunnel.exe" if win else "hpc-hub-vpn-tunnel"
+    folder = tmp_path / "vpn"
+    folder.mkdir()
+    for f in (oc_name, tunnel_name):
+        (folder / f).write_text("")
+    monkeypatch.setenv("HPC_HUB_VPN_DIR", str(folder))
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "run"))
+    (tmp_path / "run").mkdir()
+    for flag, on in (("WINDOWS", win), ("MAC", name == "mac"), ("LINUX", name == "linux")):
+        monkeypatch.setattr(vpn_local, flag, on)
+    monkeypatch.setattr(vpn_local, "OPENCONNECT", oc_name)
+    monkeypatch.setattr(vpn_local, "TUNNEL", tunnel_name)
+    monkeypatch.setattr(vpn_helper, "needs_helper", lambda: False)
+
+    w = World(oc_name, tunnel_name, win)
+    w.shared_ssh = not win  # Windows signs in with asyncssh, inside the backend
+    monkeypatch.setattr(vpn_android, "_started", {})
+    monkeypatch.setattr(vpn_android, "_stoppers", {})
+    monkeypatch.setattr(vpn_android, "_signed", {})
+    monkeypatch.setattr(tunnels, "_ports", {})
+    monkeypatch.setattr(vpn_local, "image", w.image)
+    monkeypatch.setattr(vpn_local, "started", w.started, raising=False)
+    monkeypatch.setattr(os, "kill", w.kill)
+    monkeypatch.setattr(vpn_android, "UP_TIMEOUT", 3)
+    monkeypatch.setattr(vpn_android, "RESUME_TIMEOUT", 3)
+
+    def free_port():
+        w.next_port += 1
+        w.port = w.next_port
+        return w.port
+
+    def spawn(self, argv):
+        pid = w.spawn(oc_name)
+        fwd = w.spawn(tunnel_name)
+        self._pid_file().write_text(str(fwd))  # the forwarder's --pid-file
+        w.tunnels[pid] = {"port": w.port, "fwd": fwd}
+        return Proc(w, pid)
+
+    def authenticate(self, username, password, ask=None, on_duo=None, cancelled=lambda: False, env=None, duo=None):
+        w.events.append("vpn sign-in")
+        if duo:
+            duo(DUO, 1)
+        if w.vpn_duo != "approve":
+            raise VpnError(t("backend.vpn.loginTimedOut"))
+        w.signed += 1
+        cookie = f"cookie-{w.signed}"
+        w.valid.add(cookie)
+        return {"COOKIE": cookie, "HOST": GATEWAY, "FINGERPRINT": "pin-sha256:made-up"}
+
+    monkeypatch.setattr(vpn_android, "free_port", free_port)
+    monkeypatch.setattr(vpn_android, "tunnel_argv", lambda cfg, auth, oc, script, extra: [oc, "--script", script])
+    monkeypatch.setattr(vpn_android, "ssh_answers", lambda port, timeout=5: w.carries(port))
+    monkeypatch.setattr(session_mod, "ssh_answers", lambda port, timeout=5: w.carries(port))
+    monkeypatch.setattr(vpn_local.LocalVpn, "_spawn", spawn)
+    monkeypatch.setattr(vpn_local.LocalVpn, "_pump", lambda self, proc, last: None)
+    monkeypatch.setattr(vpn_local.LocalVpn, "authenticate", authenticate)
+    monkeypatch.setattr(session_mod, "reachable", w.reachable)
+    if hasattr(session_mod, "ssh_greets"):
+        monkeypatch.setattr(session_mod, "ssh_greets", w.greets)
+    monkeypatch.setattr(session_mod, "route_device", lambda host: "")
+    monkeypatch.setattr(session_mod, "network_name", lambda dev: "")
+    monkeypatch.setattr(session_mod, "new_master", make_master(w))
+    monkeypatch.setattr(session_mod, "RIDE_POLL", 0.01)
+    monkeypatch.setattr(session_mod, "RIDE_OUT", 0.2)
+    monkeypatch.setattr(session_mod.time, "sleep", lambda s: threading.Event().wait(min(s, 0.01)))
+    # the node side is tests of its own (test_session, test_after_sleep): here a job that runs on
+    monkeypatch.setattr(ClusterSession, "_read_limits", lambda self: None)
+    monkeypatch.setattr(ClusterSession, "_job_running", lambda self, job: True)
+    monkeypatch.setattr(ClusterSession, "_reuse_running_job", lambda self, quiet=False: False)
+    monkeypatch.setattr(ClusterSession, "_wait_for_earlier_request", lambda self: False)
+    yield w
+    w.procs.clear()  # nothing real ever ran; nothing is left to end
+
+
+def cluster() -> ClusterConfig:
+    cfg = ClusterConfig(id="wulver", name="Wulver", host=HOST, request_node_on_connect=False)
+    cfg.vpn.enabled, cfg.vpn.gateway = True, GATEWAY
+    return cfg
+
+
+ASKPASS = SimpleNamespace(register=lambda handler: "token", unregister=lambda token: None, env=lambda token: {})
+
+
+def new_session(rec: Listener | None = None) -> tuple[ClusterSession, Listener]:
+    rec = rec or Listener()
+    return ClusterSession(cluster(), ASKPASS, rec), rec
+
+
+def wait(s: ClusterSession, rec: Listener, timeout: float = 20) -> None:
+    assert rec.done.wait(timeout), rec.lines
+    if s._thread:
+        s._thread.join(timeout)
+    rec.done.clear()
+
+
+def connected(world: World, job: str = "") -> tuple[ClusterSession, Listener]:
+    """Connect pressed: the VPN signs in (Duo), then SSH (Duo); a job runs on n0042."""
+    s, rec = new_session()
+    s.connect(Login("jdoe", "pw"), Login("jdoe", "pw"))
+    wait(s, rec)
+    assert s.state == State.CONNECTED and s.vpn_used, rec.lines
+    assert world.events == ["vpn sign-in", "ssh duo"], world.events
+    if job:
+        from hpc_hub.compute.slurm import Allocation
+        s.allocation = Allocation(job_id=job, node="n0042")
+    world.events.clear()
+    rec.lines.clear()
+    return s, rec
+
+
+def again(s: ClusterSession, rec: Listener, auto: bool = True, quiet: bool = False) -> None:
+    """The drop was noticed and the session connects again (by itself, as reconnect.py does, or Reconnect)."""
+    s.state = State.CONNECTED
+    s.mark_lost()
+    assert s.state == State.ERROR and s.detail == LOST
+    rec.done.clear()
+    s.connect(Login("jdoe", "pw"), Login("jdoe", "pw"), auto=auto, quiet=quiet)
+    wait(s, rec)
+
+
+def tunnel(world: World) -> dict:
+    (oc,) = world.openconnects()
+    return world.tunnels[oc]
+
+
+def disconnect(s: ClusterSession, rec: Listener) -> None:
+    done = threading.Event()
+    s.disconnect(on_done=done.set)
+    assert done.wait(20)
+
+
+# -- 1. SSH dies, the VPN stays ---------------------------------------------------------------------------------
+
+def test_1_ssh_login_dies_while_the_vpn_stays_up_reconnects_on_the_same_vpn_and_job(world):
+    s, rec = connected(world, job="4242")
+    oc = world.openconnects()
+    world.ssh = None  # the cluster ended the login (or its keepalives gave up)
+    assert not s.healthy()
+    again(s, rec)
+    assert s.state == State.CONNECTED, rec.lines
+    assert world.events == ["ssh duo"], world.events  # no VPN sign-in, no VPN restart
+    assert world.openconnects() == oc and world.signed == 1
+    assert s.allocation.job_id == "4242"
+    assert rec.said("VPN already up") and rec.said("Reusing job 4242 on n0042")
+    disconnect(s, rec)
+
+
+# -- 2 and 3. the tunnel or openconnect dies --------------------------------------------------------------------
+
+def test_2_forwarder_gone_while_openconnect_stays_resumes_with_the_same_sign_in(world):
+    s, rec = connected(world, job="4242")
+    world.exit(tunnel(world)["fwd"])  # the forwarder crashed; openconnect runs on, carrying nothing
+    assert s.vpn.is_active() and not s.healthy()
+    again(s, rec)
+    assert s.state == State.CONNECTED, rec.lines
+    assert "vpn sign-in" not in world.events and world.signed == 1, world.events  # no Duo for the VPN
+    assert len(world.openconnects()) == 1
+    assert rec.said("doesn't answer through it") and rec.said("VPN connected again, with the same sign-in")
+    disconnect(s, rec)
+
+
+def test_2_resume_the_gateway_refuses_means_one_new_sign_in_and_the_log_says_so(world):
+    s, rec = connected(world)
+    world.exit(tunnel(world)["fwd"])
+    world.valid.clear()  # the gateway ended the session meanwhile
+    again(s, rec)
+    assert s.state == State.CONNECTED, rec.lines
+    assert world.events.count("vpn sign-in") == 1 and len(world.openconnects()) == 1, world.events
+    assert rec.said("doesn't answer through it") and rec.said("vpn: ")
+    disconnect(s, rec)
+
+
+def test_2_with_a_vpn_web_sign_in_a_refused_resume_leaves_it_lost_with_reconnect(world, monkeypatch):
+    """Reconnecting by itself never opens a sign-in page: the card says Connection lost, and Reconnect is yours."""
+    from hpc_hub.connect import vpn_sso
+    from hpc_hub.connect.vpn import NeedsWebLogin
+
+    s, rec = connected(world)
+    world.exit(tunnel(world)["fwd"])
+    world.valid.clear()
+
+    def web(self, *a, **k):
+        raise NeedsWebLogin("web")
+
+    monkeypatch.setattr(vpn_local.LocalVpn, "authenticate", web)
+    monkeypatch.setattr(vpn_sso, "start", lambda gateway, ua: object())
+    again(s, rec)
+    assert (s.state, s.detail) == (State.ERROR, LOST), rec.lines
+    assert rec.said("press Reconnect") and not world.openconnects()
+
+
+def test_3_openconnect_dies_the_vpn_comes_back_with_its_sign_in(world):
+    s, rec = connected(world, job="4242")
+    world.exit(world.openconnects()[0])  # openconnect crashed (the forwarder went with it)
+    assert not s.vpn.is_active() and not s.healthy()
+    again(s, rec)
+    assert s.state == State.CONNECTED, rec.lines
+    assert "vpn sign-in" not in world.events and world.signed == 1, world.events
+    assert rec.said("VPN connected again with the sign-in it had, so no Duo")
+    assert len(world.openconnects()) == 1 and s.allocation.job_id == "4242"
+    disconnect(s, rec)
+
+
+def test_3_disconnect_after_openconnect_died_ends_nothing_else_and_leaves_no_note(world):
+    s, rec = connected(world)
+    world.exit(world.openconnects()[0])
+    world.events.clear()
+    disconnect(s, rec)
+    assert s.state == State.DISCONNECTED and not world.procs, world.events
+    assert not any(e.startswith("kill") for e in world.events), world.events
+    assert vpn_android._read_state("wulver") is None
+
+
+# -- 4. the VPN is up but the cluster doesn't answer through it (the Windows tester's log, 2026-12-05) ------------
+
+def test_4_up_but_silent_with_no_sign_in_in_memory_logs_out_before_signing_in_again(world):
+    """The VPN came from an earlier window (its note), so this one has no sign-in to start it again with. It ends
+    with a proper logout, so the gateway frees that session before the new sign-in (2026-12-06)."""
+    if sys.platform == "win32" and not world.windows:  # Linux's and macOS's logout is SIGTERM, which real Windows
+        pytest.skip("can't send: there it ends the program with no logout (the [windows] case runs)")
+    s, rec = connected(world)
+    old = tunnel(world)
+    old["dead"] = True  # the network moved under it: openconnect runs on, nothing gets through
+    vpn_android._signed.clear()  # a new window: the sign-in lived in the old one's memory
+    again(s, rec, auto=False)
+    assert s.state == State.CONNECTED, rec.lines
+    assert rec.said("doesn't answer through it")
+    assert old["cookie"] not in world.valid, f"the old VPN session was left signed in on the gateway: {world.events}"
+    assert world.events.count("vpn sign-in") == 1 and len(world.openconnects()) == 1, world.events
+    disconnect(s, rec)
+
+
+def test_4_off_campus_a_port_that_opens_but_never_says_ssh_is_not_the_campus(world):
+    """2026-12-05, Windows: "The VPN is up, but wulver.njit.edu doesn't answer through it. Starting the VPN again."
+    then "On the campus network, wulver.njit.edu is reachable directly, skipping VPN", then "SSH login timed out"
+    and "Duo wasn't approved in time". Off campus, a firewall (or a captive portal) took the TCP connection on port
+    22 but no SSH server was behind it: the campus check took an open port for the cluster."""
+    s, rec = connected(world)
+    world.exit(tunnel(world)["fwd"])
+    vpn_android._signed.clear()  # nothing to resume with
+    world.firewall = True
+    again(s, rec, auto=False)
+    assert not rec.said("skipping VPN"), rec.lines
+    assert world.events.count("vpn sign-in") == 1, world.events
+    assert s.state == State.CONNECTED and s.vpn_used, rec.lines
+    disconnect(s, rec)
+
+
+def test_4_on_campus_the_vpn_is_left_out_for_real_and_the_log_says_so(world):
+    s, rec = connected(world)
+    world.exit(tunnel(world)["fwd"])
+    vpn_android._signed.clear()
+    world.campus = True
+    again(s, rec, auto=False)
+    assert s.state == State.CONNECTED and not s.vpn_used, rec.lines
+    assert rec.said("reachable directly") and rec.said("skipping VPN") and "vpn sign-in" not in world.events
+    assert not world.openconnects()
+    disconnect(s, rec)
+
+
+def test_4_an_ssh_login_that_timed_out_before_duo_asked_does_not_blame_duo(world):
+    """No Duo was ever asked (the cluster took the connection but the login never got that far), so "Duo wasn't
+    approved in time" sent her to her phone for a push that never came."""
+    s, rec = connected(world)
+    world.ssh = None
+    world.ssh_stall = True
+    again(s, rec, auto=False)
+    assert s.state == State.ERROR and "ssh duo" not in world.events, world.events
+    assert s.detail == t("backend.connect.signInTooSlow"), s.detail
+    assert rec.said(t("backend.ssh.loginTimedOut"))
+
+
+def test_4_an_ssh_login_that_timed_out_at_duo_still_says_duo(world):
+    s, rec = connected(world)
+    world.ssh = None
+    world.duo = "late"
+    again(s, rec, auto=False)
+    assert (s.state, s.detail) == (State.ERROR, t("backend.connect.duoTooSlow"))
+
+
+# -- 5. sleep and wake ----------------------------------------------------------------------------------------------
+
+def test_5_wake_with_the_vpn_and_the_login_kept_goes_on_without_any_duo(world):
+    s, rec = connected(world, job="4242")
+    world.net = False  # asleep
+    assert not s.healthy()
+    world.net = True  # awake: openconnect got back in with its sign-in, the login answers again
+    again(s, rec, auto=True)
+    assert s.state == State.CONNECTED, rec.lines
+    assert world.events == [], world.events
+    assert rec.said("Still signed in to the cluster, so no Duo this time")
+    disconnect(s, rec)
+
+
+def test_5_wake_with_the_login_alive_but_slow_to_answer_waits_for_it(world):
+    s, rec = connected(world, job="4242")
+    world.net = False
+    s.state = State.CONNECTED
+    s.mark_lost()
+    threading.Timer(0.05, lambda: setattr(world, "net", True)).start()  # the Wi-Fi comes back a moment later
+    rec.done.clear()
+    s.connect(Login("jdoe", "pw"), Login("jdoe", "pw"), auto=True)
+    wait(s, rec)
+    assert s.state == State.CONNECTED and world.events == [], (world.events, rec.lines)
+    assert rec.said("no Duo if it does")
+    disconnect(s, rec)
+
+
+def test_5_wake_with_the_vpn_session_expired_signs_in_once_and_says_why(world):
+    """A sign-in that may ask (Reconnect pressed, or the phone app in sight): Duo once. Nothing more."""
+    s, rec = connected(world, job="4242")
+    world.valid.clear()  # the gateway ended the session while the laptop slept
+    world.exit(world.openconnects()[0])  # openconnect gave up getting back in
+    again(s, rec, auto=True)
+    assert s.state == State.CONNECTED, rec.lines
+    assert world.events.count("vpn sign-in") == 1 and world.events.count("ssh duo") == 1, world.events
+    assert len(world.openconnects()) == 1 and s.allocation.job_id == "4242"
+    disconnect(s, rec)
+
+
+def test_5_quiet_try_with_the_vpn_expired_asks_nothing_and_waits_for_you(world):
+    """The phone in your pocket (quiet): no Duo push, no VPN sign-in; the card says lost until you come back."""
+    s, rec = connected(world)
+    world.valid.clear()
+    world.exit(world.openconnects()[0])
+    world.events.clear()
+    again(s, rec, auto=True, quiet=True)
+    assert (s.state, s.detail, s.held) == (State.ERROR, LOST, True), rec.lines
+    assert world.events == [] and not world.openconnects(), world.events
+    assert rec.said("waits until you open HPC Hub")
+
+
+def test_5_quiet_try_with_the_login_kept_goes_on(world):
+    s, rec = connected(world)
+    again(s, rec, auto=True, quiet=True)
+    assert s.state == State.CONNECTED and world.events == [], rec.lines
+
+
+def test_5_wake_with_the_vpn_kept_but_the_login_gone_asks_only_ssh_duo(world):
+    s, rec = connected(world, job="4242")
+    world.ssh = None
+    again(s, rec, auto=True)
+    assert s.state == State.CONNECTED and world.events == ["ssh duo"], world.events
+    assert rec.said("VPN already up")
+    disconnect(s, rec)
+
+
+# -- 6. another network ---------------------------------------------------------------------------------------------
+
+def test_6_another_wifi_openconnect_gets_back_in_and_nothing_is_asked(world):
+    """openconnect reconnects by itself with its sign-in (--reconnect-timeout); the login inside the tunnel goes
+    on. A health check meanwhile may fail once; the next one passes."""
+    s, rec = connected(world)
+    world.net = False
+    assert not s.healthy()
+    world.net = True
+    assert s.healthy()
+    assert world.events == [] and len(world.openconnects()) == 1
+    disconnect(s, rec)
+
+
+# -- 7, 8, 9. the window closes and opens again -------------------------------------------------------------------
+
+def close_window(world: World) -> None:
+    """The backend ends: the VPN lives on (its note), the sign-in in memory doesn't, nor asyncssh's login."""
+    vpn_android._started.clear()
+    vpn_android._stoppers.clear()
+    vpn_android._signed.clear()
+    tunnels._ports.clear()
+    if not world.shared_ssh:
+        world.ssh = None
+
+
+def test_7_the_next_window_picks_up_the_vpn_and_the_login(world):
+    s, _ = connected(world)
+    close_window(world)
+    s2, rec2 = new_session()
+    s2.adopt("jdoe")
+    if world.shared_ssh:  # OpenSSH's login outlived the window
+        assert s2.state == State.CONNECTED and s2.ssh and s2.vpn_used, rec2.lines
+        assert rec2.said("Picked up running SSH session")
+    else:  # Windows: the VPN is there, the login went with the window; Connect asks SSH's Duo only
+        assert s2.state == State.DISCONNECTED and rec2.said("HPC Hub's own VPN is still up from before")
+        s2.connect(Login("jdoe", "pw"), Login("jdoe", "pw"))
+        wait(s2, rec2)
+        assert s2.state == State.CONNECTED and rec2.said("VPN already up")
+    assert "vpn sign-in" not in world.events and len(world.openconnects()) == 1, world.events
+    disconnect(s2, rec2)
+    assert not world.openconnects()
+
+
+def test_8_the_vpn_died_while_no_window_was_open(world):
+    connected(world)
+    close_window(world)
+    world.exit(world.openconnects()[0])
+    s2, rec2 = new_session()
+    s2.adopt("jdoe")
+    assert s2.state == State.DISCONNECTED and not s2.vpn_used
+    s2.connect(Login("jdoe", "pw"), Login("jdoe", "pw"))
+    wait(s2, rec2)
+    assert s2.state == State.CONNECTED, rec2.lines
+    assert world.events.count("vpn sign-in") == 1 and len(world.openconnects()) == 1, world.events
+    assert vpn_android._read_state("wulver")["pid"] == world.openconnects()[0]  # the new one's note
+    disconnect(s2, rec2)
+    assert not world.openconnects() and vpn_android._read_state("wulver") is None
+
+
+def test_9_after_an_update_the_next_window_takes_up_the_vpn_from_the_older_copy(world, tmp_path, monkeypatch):
+    """The VPN runs from the older version's copy; the new HPC Hub's programs are elsewhere and named the same."""
+    connected(world)
+    close_window(world)
+    newer = tmp_path / "newer"
+    newer.mkdir()
+    for f in (world.oc_name, world.tunnel_name):
+        (newer / f).write_text("new")
+    monkeypatch.setenv("HPC_HUB_VPN_DIR", str(newer))
+    s2, rec2 = new_session()
+    assert s2.vpn.openconnect.startswith(str(newer))
+    assert s2.vpn.is_active()
+    s2.connect(Login("jdoe", "pw"), Login("jdoe", "pw"))
+    wait(s2, rec2)
+    assert s2.state == State.CONNECTED and "vpn sign-in" not in world.events, world.events
+    disconnect(s2, rec2)
+    assert not world.openconnects()
+
+
+# -- 10. a note that points at another program ----------------------------------------------------------------------
+
+def test_10_a_stale_note_pointing_at_another_program_is_not_a_vpn_and_nothing_is_ended(world):
+    run = vpn_android._state_file("wulver")
+    stranger = world.spawn("firefox.exe" if world.windows else "firefox")
+    run.write_text(f'{{"pid": {stranger}, "port": 41999}}')
+    vpn_local.LocalVpn(cluster(), print)._pid_file().write_text(str(stranger))
+    s, rec = new_session()
+    s.adopt("jdoe")
+    assert s.state == State.DISCONNECTED
+    s.connect(Login("jdoe", "pw"), Login("jdoe", "pw"))
+    wait(s, rec)
+    assert s.state == State.CONNECTED, rec.lines
+    assert stranger in world.procs and not any("firefox" in e for e in world.events), world.events
+    disconnect(s, rec)
+
+
+def test_10_another_clusters_vpn_on_a_reused_pid_is_left_alone(world):
+    """After a restart (Windows keeps the notes) the pid in wulver's old note is now another cluster's openconnect:
+    wulver must not take it for its own VPN, nor end it."""
+    from hpc_hub.connect import vpn_android as va
+    other = world.spawn(world.oc_name)
+    other_fwd = world.spawn(world.tunnel_name)
+    world.tunnels[other] = {"port": 45000, "fwd": other_fwd, "cookie": "other"}
+    world.valid.add("other")
+    va._state_file("lochness").write_text(f'{{"pid": {other}, "port": 45000}}')
+    va._state_file("wulver").write_text(  # stale: its openconnect ended with the restart, the pid is lochness's now
+        f'{{"pid": {other}, "port": 45000, "since": "before the restart"}}')
+    s, rec = new_session()
+    s.connect(Login("jdoe", "pw"), Login("jdoe", "pw"))
+    wait(s, rec)
+    assert other in world.procs and "other" in world.valid, world.events
+    disconnect(s, rec)
+    assert other in world.procs
+
+
+# -- 11. Duo times out, or you stop the sign-in -----------------------------------------------------------------
+
+def test_11_duo_too_slow_mid_reconnect_says_so_keeps_the_vpn_and_reconnect_works(world):
+    s, rec = connected(world, job="4242")
+    world.ssh = None
+    world.duo = "late"
+    again(s, rec, auto=True)
+    assert (s.state, s.detail) == (State.ERROR, t("backend.connect.duoTooSlow")), rec.lines
+    assert s.ssh is None and s.vpn_used and len(world.openconnects()) == 1
+    assert rec.said(t("backend.connect.duoTooSlow"))
+    world.duo = "approve"
+    rec.done.clear()
+    s.connect(Login("jdoe", "pw"), Login("jdoe", "pw"))  # Reconnect
+    wait(s, rec)
+    assert s.state == State.CONNECTED and s.allocation.job_id == "4242", rec.lines
+    disconnect(s, rec)
+
+
+def test_11_vpn_duo_too_slow_mid_reconnect_leaves_no_vpn_and_reconnect_works(world):
+    s, rec = connected(world)
+    world.valid.clear()
+    world.exit(world.openconnects()[0])
+    world.vpn_duo = "late"
+    again(s, rec, auto=True)
+    assert s.state == State.ERROR and s.detail == t("backend.connect.vpnTooSlow"), (s.detail, rec.lines)
+    assert not world.openconnects() and s.ssh is None
+    world.vpn_duo = "approve"
+    rec.done.clear()
+    s.connect(Login("jdoe", "pw"), Login("jdoe", "pw"))
+    wait(s, rec)
+    assert s.state == State.CONNECTED and len(world.openconnects()) == 1, rec.lines
+    disconnect(s, rec)
+
+
+def test_11_stopping_the_sign_in_while_duo_waits_is_cancelled_and_reconnect_works(world):
+    s, rec = connected(world, job="4242")
+    world.ssh = None
+    world.duo = "wait"
+    s.state = State.CONNECTED
+    s.mark_lost()
+    rec.done.clear()
+    s.connect(Login("jdoe", "pw"), Login("jdoe", "pw"), auto=True)
+    deadline = time.monotonic() + 10
+    while "ssh duo" not in world.events and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert s.state == State.DUO
+    s.cancel()  # Stop signing in
+    wait(s, rec)
+    assert (s.state, s.detail) == (State.DISCONNECTED, messages.CANCELLED), rec.lines
+    assert rec.said(messages.CANCELLED) and s.ssh is None and len(world.openconnects()) == 1
+    world.duo = "approve"
+    s.connect(Login("jdoe", "pw"), Login("jdoe", "pw"))  # Reconnect
+    wait(s, rec)
+    assert s.state == State.CONNECTED and s.allocation.job_id == "4242", rec.lines
+    disconnect(s, rec)
+
+
+# -- 12. a network that keeps dropping ----------------------------------------------------------------------------
+
+def until(check, timeout: float = 10) -> bool:
+    deadline = time.monotonic() + timeout
+    while not check() and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return check()
+
+
+def test_12_flapping_starts_one_wait_and_one_try_per_drop(world):
+    s, rec = connected(world)
+    starts = []
+
+    def logins(cfg):
+        return Login("jdoe", "pw"), Login("jdoe", "pw")
+
+    def lost(sess):
+        starts.append(reconnect.start(sess, logins, lambda sess: None, back=lambda cfg: world.net, poll=0.01,
+                                      quiet=lambda: False))
+
+    rec._lost = lost
+    for _ in range(3):  # three drops, each noticed by the health check, a job list and a terminal
+        world.net = False
+        for _ in range(3):
+            s.mark_lost()
+        assert until(lambda: "wulver" in reconnect._waiting)
+        assert not reconnect.start(s, logins, lambda sess: None, back=lambda cfg: world.net, poll=0.01)
+        world.net = True
+        assert until(lambda: s.state == State.CONNECTED and "wulver" not in reconnect._waiting), rec.lines
+    assert starts == [True, True, True]
+    assert len(world.openconnects()) == 1 and world.events == [], world.events
+    assert sum("Still signed in to the cluster" in line for line in rec.lines) == 3
+    disconnect(s, rec)
+
+
+def test_12_reconnect_by_itself_and_reconnect_pressed_at_once_start_one_sign_in(world):
+    """The reconnect wait connects just as you press Reconnect: one sign-in, one VPN, never two."""
+    s, rec = connected(world)
+    world.ssh = None
+    world.valid.clear()
+    world.exit(world.openconnects()[0])
+    s.state, s.detail = State.ERROR, LOST
+    hold, inside = threading.Event(), threading.Event()
+    log = rec.log
+
+    def slow_log(sess, line):  # the "by itself" line is logged before the card turns busy: press Reconnect then
+        log(sess, line)
+        if "by itself" in line and not inside.is_set():
+            inside.set()
+            hold.wait(5)
+
+    rec.log = slow_log
+    logins = (Login("jdoe", "pw"), Login("jdoe", "pw"))
+    auto = threading.Thread(target=s.connect, args=logins, kwargs={"auto": True})
+    auto.start()
+    assert inside.wait(5)
+    pressed = threading.Thread(target=s.connect, args=logins)  # you press Reconnect
+    pressed.start()
+    time.sleep(0.1)
+    hold.set()
+    auto.join(10)
+    pressed.join(10)
+    assert until(lambda: not s.state.busy)
+    time.sleep(0.2)
+    assert world.events.count("vpn sign-in") == 1 and len(world.openconnects()) == 1, world.events
+    disconnect(s, rec)
+
+
+def _dropped_by_itself(world, s, rec):
+    """The health check notices the drop and reconnect.py waits for the network, as on the computer (no quiet= given:
+    the default, not a test's choice)."""
+    from hpc_hub.api import away
+
+    def lost(sess):
+        reconnect.start(sess, lambda cfg: (Login("jdoe", "pw"), Login("jdoe", "pw")), lambda sess: None,
+                        back=lambda cfg: True, poll=0.01)
+
+    rec._lost = lost
+    assert not away.on_phone()
+    s.mark_lost()
+    assert until(lambda: "wulver" not in reconnect._waiting and not s.state.busy), rec.lines
+
+
+def test_13_after_hibernating_a_gone_login_sends_no_duo_by_itself(world):
+    """A Windows tester, 2026-12-07: "I hibernated my laptop... Out of the blue, it asked for Duo push. It shouldn't
+    ask for Duo push unless I ask for it!" The login from before is gone: the card says dropped, nothing is pushed."""
+    s, rec = connected(world, job="4242")
+    world.ssh = None  # the cluster (or Windows on wake) ended the login
+    _dropped_by_itself(world, s, rec)
+    assert (s.state, s.detail, s.held) == (State.ERROR, LOST, True), rec.lines
+    assert world.events == [], world.events  # no Duo push, no VPN sign-in
+    assert rec.said("doesn't do it by itself") and rec.said("press Reconnect")
+    rec.done.clear()
+    s.connect(Login("jdoe", "pw"), Login("jdoe", "pw"))  # she presses Reconnect: now Duo asks, once
+    wait(s, rec)
+    assert s.state == State.CONNECTED and world.events == ["ssh duo"], world.events
+    assert s.allocation.job_id == "4242" and not s.held
+    disconnect(s, rec)
+
+
+def test_13_after_hibernating_with_the_vpn_expired_signs_in_to_nothing_by_itself(world):
+    s, rec = connected(world)
+    world.ssh = None
+    world.valid.clear()  # the gateway ended the VPN session while the laptop slept
+    world.exit(world.openconnects()[0])
+    _dropped_by_itself(world, s, rec)
+    assert (s.state, s.detail, s.held) == (State.ERROR, LOST, True), rec.lines
+    assert world.events == [] and not world.openconnects(), world.events
+
+
+def test_13_a_login_the_cluster_kept_is_picked_up_by_itself_without_duo(world):
+    """A short sleep the cluster rode out: no Reconnect needed and no Duo."""
+    s, rec = connected(world, job="4242")
+    _dropped_by_itself(world, s, rec)
+    assert s.state == State.CONNECTED and world.events == [], (world.events, rec.lines)
+    assert s.allocation.job_id == "4242"
+    disconnect(s, rec)
+
+
+def test_12_after_giving_up_nothing_is_left_running(world):
+    s, rec = connected(world)
+    world.valid.clear()
+    world.exit(world.openconnects()[0])
+    world.vpn_duo = "late"
+    again(s, rec, auto=True)
+    assert s.state == State.ERROR and not world.openconnects()
+    assert vpn_android._read_state("wulver") is None
+
+
+# -- Windows specifics ------------------------------------------------------------------------------------------
+
+def test_windows_asyncssh_gives_duo_the_whole_login_time(monkeypatch):
+    """asyncssh's connect_timeout covers the whole login, Duo included: 30 s left too little to find the phone and
+    approve the push, so on Windows "Duo wasn't approved in time" came while you were still approving. OpenSSH
+    (macOS, Linux) waits the whole login timeout, 3 minutes."""
+    seen = {}
+
+    async def create_connection(factory, host, port, **kwargs):
+        seen.update(kwargs)
+        raise OSError(111, "refused")
+
+    monkeypatch.setattr(ssh_async.asyncssh, "create_connection", create_connection)
+    cfg = ClusterConfig(id="wulver", name="Wulver", host="127.0.0.1", port=1)
+    with pytest.raises(SshError):
+        ssh_async.AsyncSshMaster(cfg, "jdoe", {}, print).start(timeout=180)
+    assert seen["login_timeout"] == 180
+    assert seen["connect_timeout"] is None or seen["connect_timeout"] >= 180, seen
+
+
+def test_stopping_an_adopted_vpn_on_linux_and_macos_ends_it_even_if_logout_hangs(world, monkeypatch):
+    """A VPN from an earlier window (no Popen): SIGTERM asks openconnect to log out, which can hang on a dead
+    network; it is ended after 5 s all the same, or it lived on unseen next to the next one."""
+    if world.windows or sys.platform == "win32":  # Windows has no SIGKILL; it ends it through its forwarder
+        pytest.skip("Windows ends it through its forwarder (test_vpn_local)")
+    connected(world)
+    close_window(world)
+    oc = world.openconnects()[0]
+    fwd = tunnel(world)["fwd"]
+    real_kill = world.kill
+
+    def stubborn(pid, sig):  # the logout hangs: openconnect stays through SIGTERM and its forwarder's end
+        if pid == oc and sig == signal.SIGTERM:
+            world.events.append("kill openconnect TERM (hangs)")
+        elif pid == fwd:
+            world.procs.pop(fwd, None)
+        else:
+            real_kill(pid, sig)
+
+    monkeypatch.setattr(os, "kill", stubborn)
+    vpn_local.LocalVpn(cluster(), print).down()
+    assert oc not in world.procs and "kill openconnect KILL" in world.events, world.events
+
+
+# -- the checks themselves, for real ------------------------------------------------------------------------------
+
+def _server(hello: bytes):
+    import socket
+    listener = socket.create_server(("127.0.0.1", 0))
+
+    def serve():
+        while True:
+            try:
+                conn, _ = listener.accept()
+            except OSError:
+                return
+            with conn:
+                if hello:
+                    conn.sendall(hello)
+                else:
+                    conn.recv(1)  # takes the connection and says nothing, as a firewall can
+
+    threading.Thread(target=serve, daemon=True).start()
+    return listener
+
+
+def test_an_ssh_server_greets_and_an_open_port_alone_does_not():
+    from hpc_hub.connect.network import ssh_greets
+    ssh, silent, other = _server(b"SSH-2.0-made-up\r\n"), _server(b""), _server(b"HTTP/1.1 200 OK\r\n")
+    try:
+        assert ssh_greets("127.0.0.1", ssh.getsockname()[1])
+        assert not ssh_greets("127.0.0.1", silent.getsockname()[1], timeout=0.5)
+        assert not ssh_greets("127.0.0.1", other.getsockname()[1])
+    finally:
+        for s in (ssh, silent, other):
+            s.close()
+
+
+def test_a_process_start_time_is_known_and_stays_the_same():
+    """vpn_local.started on this very system (Linux /proc, macOS ps, Windows GetProcessTimes)."""
+    first = vpn_local.started(os.getpid())
+    assert first and vpn_local.started(os.getpid()) == first
+    assert vpn_local.started(FIRST_PID) == ""  # no such process

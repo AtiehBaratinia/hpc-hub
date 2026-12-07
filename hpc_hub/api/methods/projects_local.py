@@ -80,7 +80,7 @@ def _files(path: str, dst, parent: str, dest: str, skip: list[str], size: int):
         try:
             _add(Project(os.path.basename(path), dst.cfg.id, dest, kind="code"))
             report(text.t("backend.projects.doneInProjects", size=size_text(p.done)))
-        except ValueError:  # already in the list (copied before)
+        except ValueError:  # quiet: already in the list (copied before)
             report(text.t("backend.files.doneSize", size=size_text(p.done)))
     return work
 

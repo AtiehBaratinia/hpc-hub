@@ -4,6 +4,7 @@ import json
 import re
 from dataclasses import asdict, dataclass, field, replace
 
+from ..core import applog
 from ..core.config import ComputeProfile
 from ..core.paths import log_dir
 from ..core.text import t
@@ -345,16 +346,24 @@ def _file(cluster_id: str):
 
 
 def fetch(ssh, cluster_id: str) -> Limits:
-    limits = parse(ssh.read(FETCH, timeout=30).stdout)
-    if limits.partitions:
+    res = ssh.read(FETCH, timeout=30)
+    limits = parse(res.stdout)
+    if not limits.partitions:  # the node form then has text boxes only: say why
+        said = res.stderr.strip()
+        getattr(ssh, "log", applog.note)(f"Limits: the cluster's queues couldn't be read (exit code {res.returncode})"
+                                         + (f": {said.splitlines()[-1]}" if said else ""))
+        return limits
+    try:
         _file(cluster_id).write_text(json.dumps(asdict(limits)))
+    except OSError as e:  # 2026-12-06: a full disk failed the node form, though the limits had come
+        applog.note(f"Limits: those of {cluster_id} couldn't be kept for next time: {type(e).__name__}: {e}")
     return limits
 
 
 def cached(cluster_id: str) -> Limits | None:
     try:
         return Limits(**json.loads(_file(cluster_id).read_text()))
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError):  # quiet: none kept yet, or from an older HPC Hub: fetched again
         return None
 
 

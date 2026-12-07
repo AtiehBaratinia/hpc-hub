@@ -5,6 +5,7 @@ import subprocess
 import time
 from dataclasses import dataclass
 
+from ..core import applog
 from ..core.ssh import SshMaster
 from ..core.text import t
 
@@ -57,7 +58,11 @@ def resources(ssh: SshMaster, job_id: str) -> str:
 
 
 def cancel(ssh: SshMaster, job_id: str) -> None:
-    ssh.on_login(f"scancel {int(job_id)}")  # it may be the job this shell lives in
+    res = ssh.on_login(f"scancel {int(job_id)}")  # it may be the job this shell lives in
+    if res.returncode != 0:  # 2026-12-06: a job that went on running (and using SUs) left no word anywhere
+        said = (res.stderr or res.stdout or "").strip()
+        getattr(ssh, "log", applog.note)(f"slurm: scancel {int(job_id)} failed (exit code {res.returncode})"
+                                         + (f": {said.splitlines()[-1]}" if said else ""))
 
 
 def job_state(ssh: SshMaster, job_id: str) -> str:

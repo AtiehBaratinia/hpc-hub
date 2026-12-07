@@ -8,7 +8,7 @@ export const DRAFT_MAX = 200_000  // characters kept at most
 const keyOf = (t: { cluster: string; session: string }) => `${PREFIX}${t.cluster}/${t.session}`
 
 export function loadDraft(t: { cluster: string; session: string }): string {
-  try { return localStorage.getItem(keyOf(t)) ?? '' } catch { return '' }
+  try { return localStorage.getItem(keyOf(t)) ?? '' } catch { return '' }  // quiet: no storage
 }
 
 /** Keep text for the tab; empty (sent, or cleared) forgets it. */
@@ -16,7 +16,7 @@ export function saveDraft(t: { cluster: string; session: string }, text: string)
   try {
     if (text.trim()) localStorage.setItem(keyOf(t), text.slice(0, DRAFT_MAX))
     else localStorage.removeItem(keyOf(t))
-  } catch { /* storage off: kept while the view shows */ }
+  } catch { /* quiet: storage off: kept while the view shows */ }
 }
 
 /** A chat that came back (Open again, Continue) runs under a new session name: what was in the old one's box goes

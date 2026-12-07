@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass, field, fields, replace
 
 from ..compute import limits, slurm_args
 from ..compute.job_text import joined
+from ..core import applog
 from ..core.config import AgentSettings, ComputeProfile
 from ..core.ssh import SshMaster
 from ..core.text import t
@@ -196,7 +197,11 @@ def parse_list(text: str) -> list[Status]:
         if line == "@@SCHED":
             try:
                 raw = json.loads(next(lines, ""))
-            except ValueError:
+            except ValueError as e:
+                applog.note(f"Schedules: a schedule.json on the cluster isn't valid JSON ({e}): it isn't listed")
+                continue
+            if not isinstance(raw, dict):  # 2026-12-06: one like that failed the whole list
+                applog.note("Schedules: a schedule.json on the cluster isn't a JSON object: it isn't listed")
                 continue
             if isinstance(raw.get("hours"), int):  # saved before minutes
                 raw.setdefault("minutes", raw["hours"] * 60)

@@ -38,9 +38,10 @@ pub fn fit_main(app: &tauri::AppHandle) {
     let least = ((360.0 * scale) as u32, (400.0 * scale) as u32);
     let gap = (16.0 * scale) as u32;
     if let Some(((w, h), (x, y))) = fitted((size.width, size.height), (area.position.x, area.position.y),
-                                           (area.size.width, area.size.height), least, gap) {
-        let _ = win.set_size(PhysicalSize::new(w, h));
-        let _ = win.set_position(PhysicalPosition::new(x, y));
+                                           (area.size.width, area.size.height), least, gap)
+        && let Err(e) = win.set_size(PhysicalSize::new(w, h)).and_then(|_| win.set_position(PhysicalPosition::new(x, y)))
+    {
+        crate::applog::note(&format!("the window couldn't be fitted to the screen: {e}"));
     }
 }
 

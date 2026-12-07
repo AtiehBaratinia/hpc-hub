@@ -426,7 +426,7 @@ describe('the menu bar is optional', () => {
     expect(store.canShowMenuBar).toBe(true)  // this test runs as Windows/Linux
     store.setMenuBar(false)
     expect(appSource).toContain('setMenuBar(!!p.menu_bar)')
-    expect(keysSource).toContain('{bar && <MenuBar')
+    expect(keysSource).toContain('{bar && <PartBoundary name="menu bar" quiet><MenuBar')
   })
   it('the ☰ button is gone from the sidebar and the top bar', () => {
     for (const src of [appSource, sidebarSource, headerSource, keysSource]) {

@@ -12,7 +12,10 @@ PyGObject (packaging/backend.spec). No logind, no D-Bus, or not Linux: start() s
 import os
 import sys
 import threading
+import traceback
 from collections.abc import Callable
+
+from ..core import applog
 
 WHY = "Pausing terminal output so the cluster keeps your login"
 HOLD = 3.0  # seconds the window gets to close its terminals before the laptop sleeps
@@ -24,7 +27,8 @@ def _inhibit(conn, new_method_call, address) -> int | None:
     try:
         reply = conn.send_and_get_reply(msg, timeout=10)
         return reply.body[0].to_raw_fd()
-    except Exception:  # noqa: BLE001 - not allowed here (a locked-down system): just no pause
+    except Exception as e:  # noqa: BLE001 - not allowed here (a locked-down system): just no pause
+        applog.note(f"Sleep watch: logind won't hold the sleep for the terminals ({type(e).__name__}: {e})")
         return None
 
 
@@ -32,13 +36,14 @@ def _release(fd: int | None) -> None:
     if fd is not None:
         try:
             os.close(fd)
-        except OSError:
+        except OSError:  # quiet: closed already; logind lets the sleep go on either way
             pass
 
 
-def start(before: Callable[[], None], after: Callable[[], None]) -> bool:
+def start(before: Callable[[], None], after: Callable[[], None], lost: Callable[[], None] = lambda: None) -> bool:
     """before: the laptop is about to sleep (called on this module's thread; it may take up to HOLD seconds).
-    after: it woke up. False: this computer can't tell (then health.py's clock check notices waking)."""
+    after: it woke up. False: this computer can't tell (then health.py's clock check notices waking). lost: the
+    bus went away later, so waking must be noticed another way from now on."""
     if not sys.platform.startswith("linux"):
         return False
     try:
@@ -48,33 +53,45 @@ def start(before: Callable[[], None], after: Callable[[], None]) -> bool:
         rule = MatchRule(type="signal", interface="org.freedesktop.login1.Manager", member="PrepareForSleep",
                          path="/org/freedesktop/login1")
         Proxy(message_bus, conn).AddMatch(rule)
-    except Exception:  # noqa: BLE001 - no jeepney, no system bus
+    except Exception as e:  # noqa: BLE001 - no jeepney, no system bus
+        applog.note(f"Sleep watch: logind can't be heard ({type(e).__name__}: {e}); waking up is noticed another way")
         return False
     login1 = DBusAddress("/org/freedesktop/login1", bus_name="org.freedesktop.login1",
                          interface="org.freedesktop.login1.Manager")
 
     def run() -> None:
+        try:
+            watch()
+        except Exception:  # noqa: BLE001 - 2026-12-06: it ended without a word, and nothing noticed waking up any more
+            applog.note(f"Sleep watch stopped; waking up is noticed by the clocks from now on:\n"
+                        f"{traceback.format_exc().rstrip()}")
+            lost()
+
+    def watch() -> None:
         fd = _inhibit(conn, new_method_call, login1)
         with conn.filter(rule) as queue:
             while True:
                 try:
                     going = bool(conn.recv_until_filtered(queue).body[0])
-                except Exception:  # noqa: BLE001 - the bus went away
+                except Exception as e:  # noqa: BLE001 - the bus went away
+                    applog.note(f"Sleep watch: logind's bus went away ({type(e).__name__}: {e}); waking up is "
+                                "noticed by the clocks from now on")
                     _release(fd)
+                    lost()
                     return
                 if going:
                     try:
                         before()
                     except Exception:  # noqa: BLE001 - sleeping must never wait on a mistake here
-                        pass
+                        applog.note(f"Before sleeping:\n{traceback.format_exc().rstrip()}")
                     _release(fd)
                     fd = None
                 else:
                     fd = fd if fd is not None else _inhibit(conn, new_method_call, login1)
                     try:
                         after()
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except Exception:  # noqa: BLE001 - the next wake tries again
+                        applog.note(f"After waking up:\n{traceback.format_exc().rstrip()}")
 
     threading.Thread(target=run, name="sleep-watch", daemon=True).start()
     return True

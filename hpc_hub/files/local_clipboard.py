@@ -7,6 +7,7 @@ import subprocess
 import sys
 from urllib.parse import unquote, urlsplit
 
+from ..core import applog
 from ..core.text import t
 
 URI_TYPES = ("text/uri-list", "x-special/gnome-copied-files")  # what Files, Dolphin, Thunar... put there
@@ -46,8 +47,10 @@ def _run(argv: list[str], timeout: float = 5) -> str:
     try:
         res = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
                              timeout=timeout, stdin=subprocess.DEVNULL, creationflags=flags)
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired) as e:  # then pasting files finds none: say why
+        applog.note(f"clipboard: {argv[0]} failed: {type(e).__name__}: {e}")
         return ""
+    # a non-zero exit is the usual "nothing of that kind copied" (wl-paste, xclip): no news
     return res.stdout if res.returncode == 0 else ""
 
 

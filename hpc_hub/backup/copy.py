@@ -8,6 +8,7 @@ import shlex
 
 from ..compute import slurm_args
 from ..compute.job_text import duration_text
+from ..core import applog
 from ..core.config import ComputeProfile
 from ..core.text import t
 from .model import Progress, Result
@@ -237,7 +238,7 @@ def parse_progress(text: str) -> Progress:
     p = Progress(state=state if state in STATES else "failed")
     try:
         f = json.loads(parts[2]) if parts[2].strip() else {}
-    except ValueError:
+    except ValueError:  # quiet: caught mid-write; the next look reads it whole
         f = {}
     p.total_bytes, p.files_total = f.get("bytes", 0), f.get("files", 0)
     last = [m for m in PROGRESS.finditer(parts[1].replace("\r", "\n"))]
@@ -277,9 +278,15 @@ def detail(p: Progress) -> str:
 
 
 def parse_result(text: str) -> Result:
+    if not text.strip():  # not written yet
+        return Result()
     try:
         d = json.loads(text)
-    except ValueError:
+    except ValueError as e:
+        applog.note(f"backup: the copy's result.json can't be read: {e}")
+        return Result()
+    if not isinstance(d, dict):  # 2026-12-06: anything but an object raised AttributeError here
+        applog.note(f"backup: the copy's result.json isn't an object but {type(d).__name__}")
         return Result()
     return Result(**{k: v for k, v in d.items() if k in Result.__dataclass_fields__})
 

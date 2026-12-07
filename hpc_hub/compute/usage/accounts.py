@@ -1,8 +1,10 @@
 import json
 from dataclasses import dataclass
 
+from ...core import applog
 from ...core.ssh import SshMaster
 from ..groups import NO_JOBS
+from .sections import answer
 
 # SDSC keeps SUs in expanse-client, Yale bills them per fiscal year (getusage), elsewhere they are Slurm limits.
 # No exit: this runs in the long-lived shell.
@@ -49,7 +51,8 @@ def parse_getusage(text: str) -> list[AccountUsage]:
     for account, lines in blocks.items():
         try:
             d = json.loads("\n".join(lines))
-        except ValueError:
+        except ValueError as e:  # getusage said something else (an error): that group isn't shown
+            applog.note(f"Usage: getusage's answer for {account} isn't JSON ({e})")
             continue
         rows = [r for r in d.get("rows", []) if isinstance(r, dict)]
         used = sum(float(r.get("su_hours") or 0) for r in rows)
@@ -77,4 +80,5 @@ def parse_usage(text: str) -> list[AccountUsage]:
 def account_usage(ssh: SshMaster) -> list[AccountUsage]:
     """Your groups and their SUs, leaving out the ones that can't run jobs (Delta's "noalloc" showed on Usage as a
     second Delta allocation with nothing in it, 2026-12-01)."""
-    return [a for a in parse_usage(ssh.read(USAGE, timeout=60).stdout) if a.account not in NO_JOBS]
+    got = answer(ssh, ssh.read(USAGE, timeout=60), "Usage")
+    return [a for a in parse_usage(got) if a.account not in NO_JOBS]

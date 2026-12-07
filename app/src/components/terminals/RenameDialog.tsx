@@ -10,7 +10,7 @@ const CHATS: Record<string, string> = { claude: 'Claude' }  // agents whose chat
 const CHAT_KEY = 'hpchub.renameChat'  // remembered: on unless you turned it off
 
 function remembered(): boolean {
-  try { return localStorage.getItem(CHAT_KEY) !== 'off' } catch { return true }
+  try { return localStorage.getItem(CHAT_KEY) !== 'off' } catch { return true }  // quiet: no storage
 }
 
 /** onRename(label, chat): chat asks the agent in it (Claude) to take the name too, so its resume list shows it. */
@@ -27,7 +27,7 @@ export function RenameDialog({ target, onClose, onRename }:
   }
   const pick = (on: boolean) => {
     setChat(on)
-    try { localStorage.setItem(CHAT_KEY, on ? 'on' : 'off') } catch { /* only a convenience */ }
+    try { localStorage.setItem(CHAT_KEY, on ? 'on' : 'off') } catch { /* quiet: only a convenience */ }
   }
   return (
     <Dialog title={t('terminals.rename.title')} onClose={onClose} width={400} actions={<>

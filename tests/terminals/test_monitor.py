@@ -140,3 +140,28 @@ def test_the_script_runs_here(monkeypatch):
     assert first["host"] and first["mem_total"] > first["mem_used"] > 0 and first["uptime"] > 0
     assert any(d["mount"] in ("/", "/tmp") for d in first["disks"]) or not first["disks"]
     assert second["cpu"] is not None and 0 <= second["cpu"] <= 100 and second["down"] is not None
+
+
+@posix
+def test_a_watcher_that_fails_doesnt_freeze_the_bar():
+    """2026-12-06: a watcher that raised ended the host's sampling thread, which still counted as running, so the
+    bar froze for good (no new loop ever started) and nothing said why. Now it is logged and the samples go on."""
+    end = f"\n{monitor.END}\n"
+    text = ("host n0042\nnic eth0\n" + "\n".join(block(300, 700, (1000, 0), (0, 0), 100.0)) + end
+            + "\n".join(block(400, 800, (4000, 0), (0, 0), 103.0)) + end)
+    ssh = FakeSsh(text)
+    ssh.log = (lines := []).append
+    got, done = [], threading.Event()
+
+    def fn(stats):
+        got.append(stats)
+        if len(got) == 1:
+            raise RuntimeError("the window went away")
+        done.set()
+
+    unwatch = monitor.watch(ssh, "n0042", fn)
+    try:
+        assert done.wait(10), "the second sample never came"
+    finally:
+        unwatch()
+    assert lines == ["monitor: showing the stats failed: RuntimeError: the window went away"]

@@ -19,7 +19,7 @@ export async function openSpot(cluster: string, cwd: string, s: Spot, go: Go, sa
   try {
     await call('files.list', { cluster, path })
     go('code', { cluster, folder: path })
-  } catch {
+  } catch {  // quiet: rpc.ts keeps the failed call, and the reply says nothing is there
     say(t('terminals.chat.openSpot.nothingAt', { path }))
   }
 }

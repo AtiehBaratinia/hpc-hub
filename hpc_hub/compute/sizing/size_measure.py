@@ -9,6 +9,7 @@ import posixpath
 import re
 import shlex
 import subprocess
+import sys
 import time
 
 STORE = os.path.expanduser("~/.hpc-hub/job-sizes.json")
@@ -28,7 +29,7 @@ SHORT = {"c": "cpus-per-task", "n": "ntasks", "N": "nodes", "p": "partition", "t
 def number(text, default=0):
     try:
         return int(str(text).strip())
-    except ValueError:
+    except ValueError:  # quiet: sacct's blank or Unknown: the default
         return default
 
 
@@ -54,7 +55,7 @@ def seconds(text):
     try:
         parts = [float(p) for p in rest.split(":")]
         d = int(days) if days else 0
-    except ValueError:
+    except ValueError:  # quiet: Unknown or INVALID: 0 is "unknown"
         return 0
     if len(parts) > 3:
         return 0
@@ -109,7 +110,7 @@ def directives(text):
         if s.startswith("#SBATCH"):
             try:
                 opts.update(split_sbatch(shlex.split(s[len("#SBATCH"):], comments=True))[0])
-            except ValueError:
+            except ValueError:  # quiet: unbalanced quotes: sbatch itself refuses that line
                 pass
     return opts
 
@@ -168,17 +169,22 @@ def parse_sacct(text, submit=True, kinds=True):
 def shlex_words(line):
     try:
         return shlex.split(line)
-    except ValueError:
+    except ValueError:  # quiet: unbalanced quotes: split on spaces instead
         return line.split()
 
 
 def sh(argv, timeout=120):
+    """(exit code, output). A failure is said on stderr, so stdout stays the answer (JSON for the app), and
+    the app's log has why the advice had no history (2026-12-06)."""
     try:
         p = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True,
                            timeout=timeout)
-        return p.returncode, p.stdout
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError) as e:  # not installed, or it hung
+        sys.stderr.write("hpchub-size: %s didn't run: %s\n" % (argv[0], e))
         return 1, ""
+    if p.returncode != 0 and p.stderr.strip():
+        sys.stderr.write("hpchub-size: %s: %s\n" % (argv[0], p.stderr.strip().splitlines()[-1]))
+    return p.returncode, p.stdout
 
 
 def load(path=None):
@@ -187,7 +193,7 @@ def load(path=None):
             data = json.load(f)
         if isinstance(data.get("kinds"), dict):
             return data
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, AttributeError):  # quiet: none kept yet (or damaged): sacct fills it again
         pass
     return {"since": 0, "kinds": {}}
 

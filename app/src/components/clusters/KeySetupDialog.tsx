@@ -6,6 +6,7 @@ import { call } from '../../rpc'
 import type { Cluster, KeySetup } from '../../types/clusters'
 import { EButton } from '../e/EButton'
 import { EDialog } from '../e/EDialog'
+import { noted } from '../report/recent'
 import { Spinner } from '../ui/Spinner'
 import { shortName } from './loginCopy'
 
@@ -26,7 +27,7 @@ export function KeySetupDialog({ cluster: c, onClose, onDone }:
         finished.current = true
         setTimeout(() => done.current(got.user), 1200)  // long enough to read "Key added"
       }
-    }).catch(() => {})
+    }).catch(noted('Key setup: could not read its progress'))
     call<KeySetup>('keysetup.start', { cluster: c.id }).then((got) => live && setS(got))
       .catch((e: Error) => live && setS({ state: 'failed', title: t('clusters.keySetup.couldNotStart'), text: e.message,
         user: '' }))
@@ -34,7 +35,8 @@ export function KeySetupDialog({ cluster: c, onClose, onDone }:
     return () => {
       live = false
       clearInterval(timer)
-      if (!finished.current) call('keysetup.stop', { cluster: c.id }).catch(() => {})
+      if (!finished.current) call('keysetup.stop', { cluster: c.id })
+        .catch(() => {})  // quiet: rpc.ts keeps it; the window is closing
     }
   }, [c.id])
 

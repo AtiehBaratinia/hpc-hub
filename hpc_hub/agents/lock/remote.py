@@ -5,6 +5,7 @@ import json
 import subprocess
 import time
 
+from ...core import applog
 from ...core.ssh import SshMaster
 from ...core.text import t
 from ..guard_files import remote_lock as rl
@@ -32,9 +33,17 @@ def _install_bin(ssh: SshMaster) -> str:
 def status(ssh: SshMaster) -> dict:
     """remote-lock status --json, or {} when it isn't there."""
     res = ssh.run(f"test -x ~/{BIN} && ~/{BIN} status --json 2>/dev/null; true")
+    if res.returncode != 0:  # "; true": only the connection fails it. Not set up is what the page then shows
+        said = res.stderr.strip()
+        getattr(ssh, "log", applog.note)(f"remote-lock: its state couldn't be read (exit code {res.returncode})"
+                                         + (f": {said.splitlines()[-1]}" if said else ""))
+        return {}
     try:
         return json.loads(res.stdout.strip().splitlines()[-1])
-    except (ValueError, IndexError):
+    except IndexError:  # quiet: no output: remote-lock isn't installed
+        return {}
+    except ValueError as e:
+        getattr(ssh, "log", applog.note)(f"remote-lock: status --json said something else ({e})")
         return {}
 
 

@@ -114,3 +114,15 @@ def test_stop(setup):
     gate.set()
     time.sleep(0.05)
     assert keysetup.status("sdsc")["state"] == "stopped" and not store
+
+
+def test_a_key_that_cant_be_saved_fails_with_why_instead_of_working_for_good(setup, monkeypatch, capsys):
+    """2026-12-06: a locked keyring's error ended the thread, and the dialog said Adding the key for good."""
+    def locked(cluster, kind, login):
+        raise RuntimeError("the keyring is locked")
+
+    monkeypatch.setattr(credentials, "save", locked)
+    keysetup.start("sdsc")
+    got = wait_state("sdsc", "failed")
+    assert got["title"] == "Could not finish" and "the keyring is locked" in got["text"]
+    assert "keysetup: sdsc: adding the key broke" in capsys.readouterr().err

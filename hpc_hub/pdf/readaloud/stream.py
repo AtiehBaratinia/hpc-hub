@@ -104,7 +104,8 @@ def _handler(find: Callable[[str], Path | None]) -> type[BaseHTTPRequestHandler]
                             break
                         self.wfile.write(piece)
                         left -= len(piece)
-            except (BrokenPipeError, ConnectionResetError):
-                pass  # the player seeked or stopped: it drops the connection
+            # the player seeked or stopped: it drops the connection (Windows says ConnectionAborted for it)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):  # quiet: the player left
+                pass
     return Handler
 

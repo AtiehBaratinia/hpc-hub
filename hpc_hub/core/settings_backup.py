@@ -16,7 +16,7 @@ import shutil
 import time
 from pathlib import Path
 
-from . import credentials
+from . import applog, credentials
 from .config import CONFIG_DIR
 from .text import t, tn
 
@@ -94,8 +94,9 @@ def _settings_files() -> dict[str, str]:
             if p.is_file() and p.suffix in FILE_TYPES:
                 try:
                     out[p.name] = p.read_text(encoding="utf-8")
-                except (OSError, UnicodeDecodeError):
-                    pass
+                except (OSError, UnicodeDecodeError) as e:  # left out of the backup: that must not go unsaid
+                    applog.note(f"settings backup: {p.name} can't be read, so it isn't in the backup: "
+                                f"{type(e).__name__}: {e}")
     return out
 
 
@@ -105,7 +106,9 @@ def _logins(cluster_ids: list[str]) -> list[dict]:
     for cluster, kind in [*((c, k) for c in cluster_ids for k in (credentials.SSH, credentials.VPN)), GLOBUS]:
         try:
             login = credentials.load(cluster, kind)
-        except Exception:  # noqa: BLE001  a keyring that can't answer: that login stays out
+        except Exception as e:  # noqa: BLE001  a keyring that can't answer: that login stays out, and that is said
+            applog.note(f"settings backup: the keyring couldn't give the {kind} login for {cluster}, so it isn't in "
+                        f"the backup: {type(e).__name__}: {e}")
             login = None
         if login and (login.username or login.password):
             found.append({"cluster": cluster, "kind": kind, "username": login.username, "password": login.password})
@@ -125,8 +128,8 @@ def summary(contents: dict) -> dict:
         import tomllib
         table = tomllib.loads(files.get("clusters.toml", "")).get("clusters", {})
         clusters = [(v.get("name") or k) for k, v in table.items() if isinstance(v, dict)]
-    except (ValueError, ImportError, AttributeError):
-        pass
+    except (ValueError, ImportError, AttributeError) as e:  # the summary then names no clusters
+        applog.note(f"settings backup: the backup's clusters.toml can't be read: {type(e).__name__}: {e}")
     logins = contents.get("logins") or []
     return {"made": contents.get("made"), "version": contents.get("version", ""), "files": sorted(files),
             "clusters": [c for c in clusters if c],

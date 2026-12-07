@@ -67,8 +67,8 @@ def main(scratch, out, now):
             for path, size in sorted(chosen[to]):
                 try:
                     st = os.lstat(os.path.join(scratch, path))
-                except OSError:
-                    continue  # gone since the scan
+                except OSError:  # quiet: gone since the scan, so nothing to copy
+                    continue
                 if now - st.st_mtime < BUSY_SECONDS:
                     busy.append(path)
                     continue

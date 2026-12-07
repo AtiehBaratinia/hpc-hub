@@ -1,6 +1,26 @@
 import pytest
 
-from hpc_hub.core import downloads
+from hpc_hub.core import applog, downloads
+
+
+class Done:
+    """A started opener that ended with code."""
+
+    def __init__(self, code: int = 0):
+        self.code = code
+
+    def wait(self, timeout=None):
+        return self.code
+
+
+class Now:
+    """A thread that runs at start(), so its log line is there when the call returns."""
+
+    def __init__(self, target, args=(), **_):
+        self.target, self.args = target, args
+
+    def start(self):
+        self.target(*self.args)
 
 
 def setting(tmp_path, line):
@@ -31,7 +51,7 @@ def test_cluster_folder_and_open_guard(tmp_path, monkeypatch):
     monkeypatch.setattr(downloads, "downloads", lambda **_: tmp_path / "Downloads")
     monkeypatch.setattr(downloads.sys, "platform", "linux")  # xdg-open; Windows opens with os.startfile
     opened = []
-    monkeypatch.setattr(downloads.subprocess, "Popen", lambda argv, **_: opened.append(argv))
+    monkeypatch.setattr(downloads.subprocess, "Popen", lambda argv, **_: opened.append(argv) or Done())
     page = folder / "a.html"
     page.write_text("hi")
     downloads.open_here(str(page))
@@ -49,7 +69,7 @@ def test_show_in_folder(tmp_path, monkeypatch, platform, want):
     monkeypatch.setattr(downloads, "downloads", lambda **_: tmp_path / "Downloads")
     monkeypatch.setattr(downloads.sys, "platform", platform)
     shown = []
-    monkeypatch.setattr(downloads.subprocess, "Popen", lambda argv, **_: shown.append(argv))
+    monkeypatch.setattr(downloads.subprocess, "Popen", lambda argv, **_: shown.append(argv) or Done())
     pdf = downloads.cluster_folder("wulver") / "thesis (1).pdf"
     pdf.write_bytes(b"%PDF-1.5")
     downloads.show_here(str(pdf))
@@ -58,3 +78,37 @@ def test_show_in_folder(tmp_path, monkeypatch, platform, want):
         downloads.show_here(str(tmp_path / "elsewhere.pdf"))
     with pytest.raises(ValueError):
         downloads.show_here(str(pdf.parent / "gone.pdf"))
+
+
+def _saved(tmp_path, monkeypatch):
+    monkeypatch.setattr(downloads, "downloads", lambda **_: tmp_path / "Downloads")
+    monkeypatch.setattr(downloads.sys, "platform", "linux")
+    page = downloads.cluster_folder("wulver") / "a.html"
+    page.write_text("hi")
+    return page
+
+
+def test_no_opener_installed_is_an_error_the_window_shows(tmp_path, monkeypatch):
+    """2026-12-06: a Linux without xdg-open raised a bare FileNotFoundError; now it says what is missing, and logs."""
+    page = _saved(tmp_path, monkeypatch)
+    lines = []
+    monkeypatch.setattr(applog, "note", lines.append)
+
+    def missing(argv, **_):
+        raise FileNotFoundError(2, "No such file or directory", argv[0])
+
+    monkeypatch.setattr(downloads.subprocess, "Popen", missing)
+    with pytest.raises(RuntimeError, match="xdg-open isn't installed"):
+        downloads.open_here(str(page))
+    assert len(lines) == 1 and "xdg-open" in lines[0] and "FileNotFoundError" in lines[0]
+
+
+def test_an_opener_that_fails_is_logged(tmp_path, monkeypatch):
+    """2026-12-06: xdg-open finding no app for the file ended with an error code nobody saw: Open did nothing."""
+    page = _saved(tmp_path, monkeypatch)
+    lines = []
+    monkeypatch.setattr(applog, "note", lines.append)
+    monkeypatch.setattr(downloads.subprocess, "Popen", lambda argv, **_: Done(4))
+    monkeypatch.setattr(downloads.threading, "Thread", Now)
+    downloads.open_here(str(page))
+    assert lines == ["xdg-open couldn't open a saved file (exit code 4)"]

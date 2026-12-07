@@ -107,9 +107,10 @@ def ask_app(prompt: str) -> str | None:
             s.connect(path)
             s.sendall(json.dumps({"token": token, "prompt": prompt}).encode() + b"\n")
             reply = json.loads(s.makefile("rb").readline() or b"{}")
-    except (OSError, ValueError):
+    except (OSError, ValueError) as e:  # no filling in then: you type the login yourself
+        sys.stderr.write(f"hpc-hub-sso: HPC Hub didn't answer ({type(e).__name__}: {e})\n")
         return None
-    return reply.get("answer") if reply.get("ok") else None
+    return reply.get("answer") if isinstance(reply, dict) and reply.get("ok") else None
 
 
 # Sign-in hosts outside the university's own site that may get the password. Okta only as the university's own
@@ -182,7 +183,7 @@ class AutoFill:
     def _stepped(self, view, result, _data) -> None:
         try:
             did = view.evaluate_javascript_finish(result).to_string()
-        except GLib.Error:
+        except GLib.Error:  # quiet: the page changed meanwhile; it is looked at again soon (POLL)
             did = ""
         if did == "off":  # you used the page yourself: no more filling in
             self.off = True

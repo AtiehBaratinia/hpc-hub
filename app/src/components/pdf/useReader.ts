@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 
+import { noted } from '../report/recent'
 import type { Snapshot, Source } from './narrator'
 import { Reader } from './reader'
 import { voices, type Voice } from './voices'
@@ -18,6 +19,6 @@ export function useReaderState(r: Reader): Snapshot {
 
 export function useVoices(): Voice[] {
   const [list, setList] = useState<Voice[]>([])
-  useEffect(() => { voices().then((v) => setList(v.voices)).catch(() => {}) }, [])
+  useEffect(() => { voices().then((v) => setList(v.voices)).catch(noted('Read aloud: could not list the voices')) }, [])
   return list
 }

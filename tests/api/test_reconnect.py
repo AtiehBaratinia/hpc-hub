@@ -314,7 +314,8 @@ def test_ssh_keeps_a_quiet_login_long_enough_for_the_network_to_come_back():
 
 def test_on_a_computer_the_try_by_itself_asks_nothing():
     s = Fake()
-    assert go(s)  # as the hub starts it: nothing about the phone
+    # as the hub starts it: quiet= is reconnect.py's own default, not the test's
+    assert reconnect.start(s, logins, no_blocker, on=lambda: True, back=lambda cfg: True, poll=0.01)
     assert s.connected.wait(5)
     finished(s)
     assert s.quiet is True  # only the login from before the drop: no password typed for you, no Duo push

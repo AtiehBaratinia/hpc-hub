@@ -599,6 +599,8 @@
       "shotAlt": "The screenshot that will be sent",
       "scrubbed": "Names, folders and addresses were replaced with placeholders such as {user} and {ip}. Passwords are never included. Nothing is sent until you press Send.",
       "pageStopped": "A page stopped working: {error}",
+      "partStopped": "A part of the window stopped working: {error}",
+      "thisPartStopped": "This part stopped working",
       "hubStopped": "HPC Hub stopped working",
       "thisPageStopped": "This page stopped working",
       "notAffected": "Your clusters, jobs and files are not affected. Reload to start it again.",
@@ -862,8 +864,8 @@
       "stopWaiting": "Stop waiting",
       "settingsLabel": "{name} settings",
       "moreLabel": "More for {name}",
-      "droppedDetail": "{detail}.",
-      "droppedReconnecting": "{detail}. HPC Hub connects again by itself once the network is back.",
+      "droppedDetail": "{detail}. Reconnect {step}.",
+      "droppedReconnecting": "{detail}. When the network is back, HPC Hub picks it up again if your sign-in is still open, with no Duo.",
       "waitingForNode": "Waiting for a free node. Usually under a minute, longer when the cluster is busy.",
       "onNode": "On node {node} {job}",
       "jobLine": "· job {job}",
@@ -906,15 +908,17 @@
     "notConnected": {
       "openClusters": "Open Clusters",
       "connectingTo": "Connecting to {name}…",
-      "droppedReconnecting": "Lost connection to {name}. Reconnecting when the network returns.",
-      "droppedReconnect": "Lost connection to {name}. Reconnect to continue.",
+      "droppedReconnecting": "Lost connection to {name}. When the network returns, HPC Hub picks it up again if your sign-in is still open.",
+      "droppedReconnect": "Lost connection to {name}. Reconnect {step}.",
       "connectToSee": "Connect to see {name}",
       "reconnect": "Reconnect",
       "connect": "Connect",
       "connectingTitle": "Connecting to {name}",
       "droppedTitle": "Lost connection to {name}",
-      "lostReconnecting": "HPC Hub will reconnect when the network returns.",
-      "lost": "Check your network, then reconnect.",
+      "lostReconnecting": "When the network returns, HPC Hub picks the connection up again if your sign-in is still open. It never sends a Duo push by itself.",
+      "lost": "Your sign-in ended. HPC Hub doesn't sign in again by itself: Reconnect {step}.",
+      "stepDuo": "sends a Duo push to your phone",
+      "stepCode": "asks for your authenticator code",
       "notConnectedTitle": "{name} is not connected",
       "connectToSeeWhat": "Connect to see its {what}."
     },
@@ -6204,7 +6208,8 @@
       "vpnOnlyInstallFailedNoAdmin": "{error}. VPN only needs the VPN helper, which an administrator allows once. Connect works without it. {ways}"
     },
     "app": {
-      "sdscCodeSignIn": "Choose Log In Using Globus, then ACCESS CI, and sign in with your ACCESS login."
+      "sdscCodeSignIn": "Choose Log In Using Globus, then ACCESS CI, and sign in with your ACCESS login.",
+      "answerNotSent": "HPC Hub couldn't send the answer to this: {error}"
     },
     "report": {
       "notPng": "The screenshot must be a PNG",
@@ -6317,7 +6322,8 @@
       "hostKeyChanged": "Host key verification failed: {host} is not the server it was before (its key differs from the one in {file})",
       "fileMissing": "Can't open {file}: the file isn't there",
       "connectFailed": "connect to host {host} port {port}: {error}",
-      "notConnected": "Not connected to the cluster"
+      "notConnected": "Not connected to the cluster",
+      "noSsh": "SSH could not be started on this computer: {error}. Install OpenSSH and try again."
     },
     "pairing": {
       "wrongCode": "This code was made for another phone code. Type the code shown on this phone on the desktop again.",
@@ -6348,6 +6354,7 @@
       "fixNotOurs": "The quick fix isn't from HPC Hub's releases",
       "fixOtherVersion": "The quick fix is for {version} fix {number}, not this version",
       "notSaved": "Not a file HPC Hub saved: {path}",
+      "noOpener": "Nothing on this computer could open it: {program} isn't installed",
       "notAppImage": "This HPC Hub wasn't installed as an AppImage, so remove it the way you installed it (for example with your package manager).",
       "noUninstaller": "The Windows uninstaller wasn't found. Remove HPC Hub in Settings > Apps.",
       "notFromApp": "HPC Hub isn't running from its app, so there's nothing to move to the Trash.",
@@ -6740,7 +6747,8 @@
       "ttsFailed": "Text to speech failed: {error}",
       "ttsFailedPlain": "Text to speech failed",
       "needsPython": "Read aloud needs Python 3 on this computer",
-      "pipFailed": "pip failed",
+      "setupFailed": "Setting up the voice failed: {error}",
+      "setupTimedOut": "Setting up the voice took too long. Check your connection and try again.",
       "couldNotReadWords": "Could not read the words of this PDF",
       "notAWord": "'{word}' is not a word to look up",
       "noDefinition": "No definition found for '{word}'",

@@ -6,6 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from ...core import applog
 from ...core.text import t
 
 PACKAGES = ["edge-tts==7.3.1",  # 7.2.8 now gets 403 from the service
@@ -53,14 +54,31 @@ def _marker() -> str:
     return ".ok-" + "+".join(PACKAGES)
 
 
+def _step(argv: list[str], what: str, timeout: float) -> None:
+    """One step of setting the voice up. 2026-12-06: a failed venv said only "returned non-zero exit status 1" and
+    its reason was lost (Debian without python3-venv; Windows' Store stand-in for python; macOS' python3 that asks
+    for the developer tools first). Now the log keeps what it said, and you see its last line."""
+    try:
+        res = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=clean())
+    except FileNotFoundError as e:  # what readaloud's _trouble knows as "no Python here": kept as it is
+        applog.note(f"Read aloud: {what} couldn't start, {argv[0]} is missing: {e}")
+        raise
+    except subprocess.TimeoutExpired:
+        applog.note(f"Read aloud: {what} took over {timeout:.0f} s and was stopped")
+        raise RuntimeError(t("backend.readAloud.setupTimedOut")) from None
+    except OSError as e:
+        applog.note(f"Read aloud: {what} couldn't start: {type(e).__name__}: {e}")
+        raise RuntimeError(t("backend.readAloud.setupFailed", error=str(e))) from e
+    if res.returncode != 0:
+        said = (res.stderr or res.stdout or "").strip()
+        applog.note(f"Read aloud: {what} failed (exit code {res.returncode})" + (f":\n{said}" if said else ""))
+        last = said.splitlines()[-1] if said else f"exit code {res.returncode}"
+        raise RuntimeError(t("backend.readAloud.setupFailed", error=last))
+
+
 def install() -> Path:
     d = folder()
-    subprocess.run([*_system_python(), "-m", "venv", str(d)], check=True, capture_output=True, timeout=300,
-                   env=clean())
-    res = subprocess.run([str(_program("pip")), "install", "-q", *PACKAGES], capture_output=True, text=True,
-                         env=clean(), timeout=600)
-    if res.returncode != 0:
-        raise RuntimeError(res.stderr.strip().splitlines()[-1] if res.stderr.strip()
-                           else t("backend.readAloud.pipFailed"))
+    _step([*_system_python(), "-m", "venv", str(d)], "making its Python environment", 300)
+    _step([str(_program("pip")), "install", "-q", *PACKAGES], "installing edge-tts and PyMuPDF", 600)
     (d / _marker()).touch()
     return _program("python")

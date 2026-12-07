@@ -29,7 +29,7 @@ def entries() -> list[dict]:
     try:
         found = json.loads(file().read_text(encoding="utf-8"))
         return found if isinstance(found, list) else []
-    except (OSError, ValueError):
+    except (OSError, ValueError):  # quiet: none yet (or unreadable): measuring starts over, nothing depends on it
         return []
 
 
@@ -54,7 +54,7 @@ def _last_words(vpn) -> str:
     try:
         lines = [x.strip() for x in vpn.messages_file().read_text(errors="replace").splitlines() if x.strip()]
         return lines[-1] if lines else ""
-    except OSError:
+    except OSError:  # quiet: none; the log line says "no reason given"
         return ""
 
 
@@ -77,17 +77,22 @@ def after_wake(sessions: Iterable, slept: float, wait: float = WAIT,
     if not watched:
         return 0
 
+    def look_at(s, vpn, pid) -> None:
+        state = vpn_android._read_state(s.cfg.id)
+        kept = bool(state and state["pid"] == pid and vpn._running(pid) and vpn_android.ssh_answers(state["port"]))
+        why = "" if kept else _last_words(vpn)
+        note(s.cfg.id, slept, kept, why)
+        limit_kept, limit_ended = limit(s.cfg.id)
+        s._log(f"VPN after a sleep of {round(slept / 60)} min: "
+               + ("the gateway kept the session" if kept else f"the session had ended ({why or 'no reason given'})")
+               + f". Longest kept so far: {limit_kept} min, shortest ended: {limit_ended} min")
+
     def look() -> None:
         for s, vpn, pid in watched:
-            state = vpn_android._read_state(s.cfg.id)
-            kept = bool(state and state["pid"] == pid and vpn._running(pid)
-                        and vpn_android.ssh_answers(state["port"]))
-            why = "" if kept else _last_words(vpn)
-            note(s.cfg.id, slept, kept, why)
-            limit_kept, limit_ended = limit(s.cfg.id)
-            s._log(f"VPN after a sleep of {round(slept / 60)} min: "
-                   + ("the gateway kept the session" if kept else f"the session had ended ({why or 'no reason given'})")
-                   + f". Longest kept so far: {limit_kept} min, shortest ended: {limit_ended} min")
+            try:  # 2026-12-06: a file that couldn't be written ended the timer: the rest went unmeasured
+                look_at(s, vpn, pid)
+            except Exception as e:  # noqa: BLE001 - measuring is a nicety: say why, and go on with the next one
+                s._log(f"Measuring the VPN after a sleep failed: {type(e).__name__}: {e}")
 
     (later or _later)(wait, look)
     return len(watched)

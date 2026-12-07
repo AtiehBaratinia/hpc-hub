@@ -49,7 +49,7 @@ export function missingMethod(_method: string) {
 
 export async function unfinishedUpdate(): Promise<string | null> {
   if (!inTauri) return null
-  const v = await call<AppVersion>('app.version').catch(() => null)
+  const v = await call<AppVersion>('app.version').catch(() => null)  // quiet: rpc.ts keeps the failed call
   const text = v ? unfinishedNote(v) : null
   if (text) found(text)
   return note

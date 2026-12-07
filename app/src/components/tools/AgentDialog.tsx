@@ -16,6 +16,7 @@ import { Section } from '../e/Section'
 import { TextArea } from '../e/TextArea'
 import { ToggleRow } from '../e/ToggleRow'
 import { basename } from '../files/format'
+import { noted } from '../report/recent'
 import { Spinner } from '../ui/Spinner'
 import { FolderField } from './fields'
 import { chatPlace, sendable, when } from './format'
@@ -42,7 +43,8 @@ export function AgentDialog({ setup, agent: a, project = '', onClose, onBack }:
     // the last list at once (reading chats can take seconds on a cold cluster), then the fresh one
     let fresh = false
     const where = { cluster: setup.id, agent: a.id, folder: project }
-    call<Chats | null>('tools.chats_cached', where).then((c) => { if (c && !fresh) setChats(c) }).catch(() => {})
+    call<Chats | null>('tools.chats_cached', where).then((c) => { if (c && !fresh) setChats(c) })
+      .catch(noted('Could not read the saved chats'))
     call<Chats>('tools.chats', where)
       .then((c) => { fresh = true; setChats(c) })
       .catch((e: Error) => { fresh = true; setError(e.message) })

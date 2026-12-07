@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 
 import { call } from '../../../../rpc'
 import type { AgentChoice, AgentPick } from '../../../../types/history'
+import { noted } from '../../../report/recent'
 
 let current: AgentChoice | null = null
 let loading = false
@@ -14,7 +15,8 @@ export function useAgentChoice(): AgentChoice | null {
   useEffect(() => {
     if (current || loading) return
     loading = true
-    call<AgentChoice>('latex.agent_choice').then(set).catch(() => {}).finally(() => { loading = false })
+    call<AgentChoice>('latex.agent_choice').then(set)
+      .catch(noted('Could not read the LaTeX agent choice')).finally(() => { loading = false })
   }, [])
   return c
 }

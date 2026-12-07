@@ -212,43 +212,63 @@ fn label(id: &str) -> String {
 }
 
 /// The saved login from the backend's askpass server: one JSON line each way, with the one-time token.
+/// None when there is none; why goes in window.log (never the token or the answer): before 2026-12-06 a sign-in
+/// that filled in nothing left no trace of why.
 fn ask(fill: &Fill, prompt: &str) -> Option<String> {
+    asked(fill, prompt).inspect_err(|why| crate::applog::note(&format!("sign-in: no {prompt} to fill in: {why}"))).ok()
+}
+
+fn asked(fill: &Fill, prompt: &str) -> Result<String, String> {
     let line = serde_json::json!({"token": fill.token, "prompt": prompt}).to_string();
+    fn fail(what: &'static str) -> impl Fn(std::io::Error) -> String {
+        move |e| format!("{what}: {e}")
+    }
     if let Some(addr) = fill.socket.strip_prefix("tcp:") {
-        let addr: std::net::SocketAddr = addr.parse().ok()?;
+        let addr: std::net::SocketAddr = addr.parse().map_err(|_| "the helper's address can't be read")?;
         if !addr.ip().is_loopback() {
-            return None; // the token only ever goes to this computer
+            return Err("the helper isn't on this computer".into()); // the token only ever goes to this computer
         }
-        let sock = std::net::TcpStream::connect_timeout(&addr, Duration::from_secs(5)).ok()?;
-        sock.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
+        let sock = std::net::TcpStream::connect_timeout(&addr, Duration::from_secs(5)).map_err(fail("connecting"))?;
+        sock.set_read_timeout(Some(Duration::from_secs(10))).map_err(fail("setting a time limit"))?;
         return talk(sock, &line);
     }
     #[cfg(unix)]
     {
-        let sock = std::os::unix::net::UnixStream::connect(&fill.socket).ok()?;
-        sock.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
+        let sock = std::os::unix::net::UnixStream::connect(&fill.socket).map_err(fail("connecting"))?;
+        sock.set_read_timeout(Some(Duration::from_secs(10))).map_err(fail("setting a time limit"))?;
         talk(sock, &line)
     }
     #[cfg(not(unix))]
-    None
+    Err("the helper's address isn't tcp: on this system".into())
 }
 
-fn talk(mut sock: impl Read + Write, line: &str) -> Option<String> {
-    sock.write_all(format!("{line}\n").as_bytes()).ok()?;
+fn talk(mut sock: impl Read + Write, line: &str) -> Result<String, String> {
+    sock.write_all(format!("{line}\n").as_bytes()).map_err(|e| format!("asking: {e}"))?;
     let mut reply = String::new();
-    BufReader::new(sock).read_line(&mut reply).ok()?;
-    let v: serde_json::Value = serde_json::from_str(&reply).ok()?;
-    if v["ok"].as_bool()? { v["answer"].as_str().map(String::from) } else { None }
+    BufReader::new(sock).read_line(&mut reply).map_err(|e| format!("reading the answer: {e}"))?;
+    let v: serde_json::Value = serde_json::from_str(&reply).map_err(|_| "the answer isn't JSON")?;
+    match (v["ok"].as_bool(), v["answer"].as_str()) {
+        (Some(true), Some(answer)) => Ok(answer.to_string()),
+        (Some(false), _) => Err("the helper said no (none saved, or the token was used up)".into()),
+        _ => Err("the answer has no ok and answer".into()),
+    }
+}
+
+/// The run, even after a panic in a thread that held it: the sign-in carries on rather than stopping dead.
+fn lock(run: &Shared) -> std::sync::MutexGuard<'_, Run> {
+    crate::applog::lock(run, "the sign-in window's state")
 }
 
 fn status(app: &AppHandle, run: &Shared, text: &str) {
-    let id = run.lock().map(|r| r.id.clone()).unwrap_or_default();
-    let _ = app.emit_to("main", "sso-status", Status { id, text: text.into() });
+    let id = lock(run).id.clone();
+    if let Err(e) = app.emit_to("main", "sso-status", Status { id, text: text.into() }) {
+        crate::applog::note(&format!("sign-in: its status couldn't reach the page: {e}"));
+    }
 }
 
 /// Report once: the token, or why there is none. The login is forgotten here.
 fn finish(app: &AppHandle, run: &Shared, token: String, error: &str) {
-    let Ok(mut r) = run.lock() else { return };
+    let mut r = lock(run);
     if r.finished {
         return;
     }
@@ -256,7 +276,12 @@ fn finish(app: &AppHandle, run: &Shared, token: String, error: &str) {
     r.password.clear();
     let done = Done { id: r.id.clone(), token, error: error.into() };
     drop(r);
-    let _ = app.emit_to("main", "sso-result", done);
+    let how = if done.token.is_empty() { format!("no token: {}", done.error) } else { "got the token".into() };
+    crate::applog::note(&format!("sign-in {}: {how}", done.id));
+    // the VPN waits for this answer: when it can't be given, the log says so
+    if let Err(e) = app.emit_to("main", "sso-result", done) {
+        crate::applog::note(&format!("sign-in: its result couldn't reach the page: {e}"));
+    }
 }
 
 /// Something is left to fill in: the password, or with none known (Remember password off) the username only.
@@ -265,9 +290,7 @@ fn fills(r: &Run) -> bool {
 }
 
 fn later(w: &WebviewWindow, run: &Shared, ms: u64) {
-    if let Ok(mut r) = run.lock() {
-        r.timer = true;
-    }
+    lock(run).timer = true;
     let (w, run) = (w.clone(), run.clone());
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(ms));
@@ -279,7 +302,7 @@ fn step(w: &WebviewWindow, run: &Shared) {
     // asked before taking the lock: it waits for the main thread, which may be waiting for the lock
     let uri = w.url().map(|u| u.to_string()).unwrap_or_default();
     let script = {
-        let Ok(mut r) = run.lock() else { return };
+        let mut r = lock(run);
         r.timer = false;
         if !fills(&r) || r.off || r.finished {
             return;
@@ -310,8 +333,8 @@ fn step(w: &WebviewWindow, run: &Shared) {
 }
 
 fn stepped(w: &WebviewWindow, run: &Shared, out: &str) {
-    let did: String = serde_json::from_str(out).unwrap_or_default();
-    let Ok(mut r) = run.lock() else { return };
+    let did: String = serde_json::from_str(out).unwrap_or_default(); // not a word it knows: look again (below)
+    let mut r = lock(run);
     match did.as_str() {
         "off" => r.off = true,
         "pass" => {
@@ -335,7 +358,7 @@ fn stepped(w: &WebviewWindow, run: &Shared, out: &str) {
 }
 
 fn loaded(w: &WebviewWindow, run: &Shared, url: &Url) {
-    let Ok(mut r) = run.lock() else { return };
+    let mut r = lock(run);
     if r.finished {
         return;
     }
@@ -370,7 +393,9 @@ fn loaded(w: &WebviewWindow, run: &Shared, url: &Url) {
             };
             let error = if token.is_empty() { error } else { String::new() };
             finish(w.app_handle(), &run, token, &error);
-            let _ = w.destroy();
+            if let Err(e) = w.destroy() {
+                crate::applog::note(&format!("sign-in: its window couldn't be closed: {e}"));
+            }
         });
         return;
     }
@@ -386,20 +411,21 @@ fn navigating(app: &AppHandle, run: &Shared, url: &Url) -> bool {
     if !matches!(url.scheme(), "https" | "http" | "about" | "blob" | "data") {
         return false;
     }
-    let (id, active) = match run.lock() {
-        Ok(r) => (r.id.clone(), !r.password.is_empty() && !r.done_pass && !r.off && !r.finished),
-        Err(_) => return true,
+    let (id, active) = {
+        let r = lock(run);
+        (r.id.clone(), !r.password.is_empty() && !r.done_pass && !r.off && !r.finished)
     };
     if active {
         if let Some(w) = app.get_webview_window(&label(&id)) {
             let run = run.clone();
-            let _ = w.eval_with_callback(CLICKED, move |out| {
+            let asked = w.eval_with_callback(CLICKED, move |out| {
                 if out.trim() == "true" {
-                    if let Ok(mut r) = run.lock() {
-                        r.off = true;
-                    }
+                    lock(&run).off = true;
                 }
             });
+            if let Err(e) = asked {
+                crate::applog::note(&format!("sign-in: can't tell whether you clicked a link: {e}"));
+            }
         }
     }
     true
@@ -420,7 +446,9 @@ fn from_main(webview: &tauri::Webview, id: &str) -> Result<(), String> {
 pub async fn sso_open(app: AppHandle, webview: tauri::Webview, req: SignIn) -> Result<(), String> {
     from_main(&webview, &req.id)?;
     if let Some(w) = app.get_webview_window(&label(&req.id)) {
-        let _ = w.set_focus();
+        if let Err(e) = w.set_focus() {
+            crate::applog::note(&format!("sign-in: its window couldn't come to the front: {e}"));
+        }
         return Ok(());
     }
     let url = Url::parse(&req.login_url).map_err(|e| e.to_string())?;
@@ -454,11 +482,15 @@ pub async fn sso_open(app: AppHandle, webview: tauri::Webview, req: SignIn) -> R
             }
         });
     #[cfg(not(target_os = "macos"))]
-    if let Ok(dir) = app.path().app_local_data_dir() {
+    match app.path().app_local_data_dir() {
         // its own cookies, kept between runs, so Okta or Microsoft can remember you like a browser does
-        builder = builder.data_directory(dir.join("sign-in"));
+        Ok(dir) => builder = builder.data_directory(dir.join("sign-in")),
+        Err(e) => crate::applog::note(&format!("sign-in: no folder to keep its cookies in: {e}")),
     }
-    let w = builder.build().map_err(|e| e.to_string())?;
+    let w = builder.build().map_err(|e| {
+        crate::applog::note(&format!("sign-in: its window couldn't open: {e}"));
+        e.to_string()
+    })?;
     let (close_app, close_run) = (app.clone(), run.clone());
     w.on_window_event(move |e| {
         if matches!(e, WindowEvent::Destroyed) {
@@ -471,9 +503,10 @@ pub async fn sso_open(app: AppHandle, webview: tauri::Webview, req: SignIn) -> R
 #[tauri::command]
 pub fn sso_show(app: AppHandle, webview: tauri::Webview, id: String) -> Result<(), String> {
     from_main(&webview, &id)?;
-    if let Some(w) = app.get_webview_window(&label(&id)) {
-        let _ = w.unminimize();
-        let _ = w.set_focus();
+    if let Some(w) = app.get_webview_window(&label(&id))
+        && let Err(e) = w.unminimize().and_then(|_| w.set_focus())
+    {
+        crate::applog::note(&format!("sign-in: its window couldn't come to the front: {e}"));
     }
     Ok(())
 }
@@ -482,8 +515,10 @@ pub fn sso_show(app: AppHandle, webview: tauri::Webview, id: String) -> Result<(
 #[tauri::command]
 pub fn sso_close(app: AppHandle, webview: tauri::Webview, id: String) -> Result<(), String> {
     from_main(&webview, &id)?;
-    if let Some(w) = app.get_webview_window(&label(&id)) {
-        let _ = w.destroy();
+    if let Some(w) = app.get_webview_window(&label(&id))
+        && let Err(e) = w.destroy()
+    {
+        crate::applog::note(&format!("sign-in: its window couldn't be closed: {e}"));
     }
     Ok(())
 }
@@ -520,6 +555,19 @@ mod tests {
         assert_eq!(ask(&away, SSO_PASS), None, "never sends the token off this computer");
         let junk = Fill { socket: "tcp:not-an-address".into(), token: "t0".into() };
         assert_eq!(ask(&junk, SSO_PASS), None);
+    }
+
+    /// 2026-12-06: a sign-in that filled in nothing left no trace of why. The reason is logged, never the token.
+    #[test]
+    fn why_nothing_was_filled_in_goes_in_the_log() {
+        let socket = askpass_on_loopback("t1", "s3cret");
+        assert_eq!(ask(&Fill { socket, token: "wrong-t1".into() }, SSO_USER), None);
+        let away = Fill { socket: "tcp:192.0.2.1:9".into(), token: "t1-away".into() };
+        assert_eq!(ask(&away, SSO_USER), None);
+        let log = crate::applog::read();
+        assert!(log.contains("sign-in: no hpc-hub:sso-username to fill in: the helper said no"), "{log}");
+        assert!(log.contains("sign-in: no hpc-hub:sso-username to fill in: the helper isn't on this computer"));
+        assert!(!log.contains("wrong-t1") && !log.contains("t1-away") && !log.contains("s3cret"));
     }
 
     #[test]

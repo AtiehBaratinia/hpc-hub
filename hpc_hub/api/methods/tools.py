@@ -16,6 +16,7 @@ from ...agents import chats as chat_store
 from ...compute import slurm
 from ...compute.limits import slurm_time
 from ...compute.slurm import Allocation
+from ...connect.session import say
 from ...core import remote
 from ...files import remote_fs
 from ...terminals import tmux
@@ -116,8 +117,8 @@ def _with_node(s, a: Allocation | None) -> Allocation | None:
     if a and not a.node:
         try:
             a.node = slurm.node_of(s.ssh, a.job_id)
-        except (OSError, subprocess.SubprocessError, slurm.SlurmError):
-            pass
+        except (OSError, subprocess.SubprocessError, slurm.SlurmError) as e:  # no node: the caller says it failed
+            say(s, f"The node of job {a.job_id} couldn't be read: {e}")
     return a
 
 
@@ -198,7 +199,7 @@ def agent_start(cluster: str, agent: str, folder: str = "", chat_id: str = "", l
     if a.remote_setting:  # remote control comes from the agent's settings, not a flag: set it first
         try:
             permissions.set_remote(s.ssh, a.remote_setting, c.remote)
-        except OSError as e:
+        except OSError as e:  # quiet: said in the progress the window shows
             progress(cluster, f"Could not set remote control: {e}")
     # a new Claude or Cursor chat gets its id now: the tmux name ends in its start, so the Chat view finds its file
     session_id = str(uuid.uuid4()) if a in (catalog.CLAUDE, catalog.CURSOR) and not chat_id else ""

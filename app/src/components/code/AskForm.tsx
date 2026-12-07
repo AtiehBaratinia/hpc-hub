@@ -28,7 +28,7 @@ const SHORTCUTS = [
 const LAST = 'hpc-hub-code-agent'
 
 function remembered(): string {
-  try { return localStorage.getItem(LAST) ?? '' } catch { return '' }
+  try { return localStorage.getItem(LAST) ?? '' } catch { return '' }  // quiet: no storage
 }
 
 const CHIP = 'inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3 text-sm font-semibold transition-colors ' +
@@ -81,7 +81,7 @@ export function AskForm({ context, kind: firstKind = 'free', errorText = '', err
         await sendToAgent(target, ctx, kind, question, kind === 'fix' ? error : '', fileKey)
         onSent?.(target)
       } else {
-        try { localStorage.setItem(LAST, agent) } catch { /* private window */ }
+        try { localStorage.setItem(LAST, agent) } catch { /* quiet: private window */ }
         const id = await startAsk({ ...ctx, agent, kind, question: question.trim(),
           ...(kind === 'fix' ? { error_text: error.trim() } : {}) })
         onStarted(id)

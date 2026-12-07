@@ -46,7 +46,7 @@ def _read(path: Path) -> Chat | None:
             head = f.read(HEAD)
             f.seek(max(0, st.st_size - HEAD))
             tail = f.read(HEAD)
-    except OSError:
+    except OSError:  # quiet: a chat file gone or locked while listed is left out
         return None
     cwd = first = title = custom = last = ""
     for line in head.splitlines():
@@ -54,7 +54,7 @@ def _read(path: Path) -> Chat | None:
             break
         try:
             d = json.loads(line)
-        except ValueError:
+        except ValueError:  # quiet: a line cut off at the edge of what was read
             continue
         if not isinstance(d, dict):
             continue
@@ -66,7 +66,7 @@ def _read(path: Path) -> Chat | None:
     for line in tail.splitlines():
         try:
             d = json.loads(line)
-        except ValueError:
+        except ValueError:  # quiet: a line cut off at the edge of what was read
             continue
         kind = d.get("type") if isinstance(d, dict) else None
         if kind == "custom-title":
@@ -92,7 +92,7 @@ def _tree(path: Path) -> int:
         for name in files:
             try:
                 total += os.lstat(os.path.join(top, name)).st_size
-            except OSError:
+            except OSError:  # quiet: gone while counted: it adds nothing
                 pass
     return total
 
@@ -123,7 +123,7 @@ def parts(folder: str) -> list[tuple[str, int]]:
         try:
             size = _tree(Path(entry.path)) if entry.is_dir(follow_symlinks=False) else entry.stat(
                 follow_symlinks=False).st_size
-        except OSError:
+        except OSError:  # quiet: gone while listed: it isn't shown
             continue
         out.append((entry.name, size))
     return sorted(out, key=lambda x: -x[1])

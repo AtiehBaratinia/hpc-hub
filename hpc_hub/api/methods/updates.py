@@ -1,7 +1,7 @@
 """Quick fixes (hpc_hub/core/quickfix.py): which one is in use, whether a newer one is out, and
 installing it. The window restarts the app afterwards."""
 
-from ...core import quickfix, text
+from ...core import applog, quickfix, text
 from ...core.text import t
 from ..server import method
 
@@ -38,4 +38,5 @@ def quick_fix_stage(version: str) -> dict | None:
     try:
         return quickfix.stage(version)
     except (quickfix.BadFix, OSError, ValueError) as e:
+        applog.note(f"updates: the quick fix of {version} is left out: {type(e).__name__}: {e}")
         return {"skipped": str(e)}

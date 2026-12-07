@@ -7,6 +7,7 @@ import secrets
 import shlex
 import time
 
+from ..core import applog
 from ..core.ssh import SshMaster
 from ..core.text import t
 from ..files import remote_fs
@@ -32,7 +33,9 @@ def _read(ssh: SshMaster, path: str) -> tuple[list[dict], str]:
         return [], ""
     try:
         notes = json.loads(raw).get("notes", [])
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError) as e:  # a damaged file: the next note written replaces it
+        getattr(ssh, "log", applog.note)(f"Notes: {path} isn't HPC Hub's notes file ({type(e).__name__}: {e}): "
+                                         "it shows none")
         notes = []
     return [n for n in notes if isinstance(n, dict) and n.get("id")], hashlib.sha1(raw.encode()).hexdigest()
 

@@ -4,6 +4,7 @@ import { useEvent } from '../../hooks'
 import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { Cluster, Session } from '../../types'
+import { noted } from '../report/recent'
 import { inTauri } from './platform'
 
 export type NoticeKind = 'duo' | 'connected' | 'node' | 'job' | 'copy' | 'ask' | 'backup' | 'backup_done'
@@ -19,12 +20,17 @@ export function setNotifier(fn: Notifier | null) {
   custom = fn
 }
 
+/** Never fails: one that could not be shown is kept for a bug report ("I was never told my job ended"). */
 export async function notify(title: string, body: string, about?: Notice) {
-  if (custom) return custom(title, body, about)
-  if (!inTauri || document.hasFocus()) return
-  const n = await import('@tauri-apps/plugin-notification')
-  allowed ??= n.isPermissionGranted().then((ok) => ok || n.requestPermission().then((p) => p === 'granted'))
-  if (await allowed) n.sendNotification({ title, body })
+  try {
+    if (custom) return await custom(title, body, about)
+    if (!inTauri || document.hasFocus()) return
+    const n = await import('@tauri-apps/plugin-notification')
+    allowed ??= n.isPermissionGranted().then((ok) => ok || n.requestPermission().then((p) => p === 'granted'))
+    if (await allowed) n.sendNotification({ title, body })
+  } catch (e) {
+    noted(`Could not show a notification (${about?.kind ?? 'other'})`)(e)
+  }
 }
 
 export function useSessionNotifications() {
@@ -32,9 +38,9 @@ export function useSessionNotifications() {
   const states = useRef<Record<string, string>>({})
   useEffect(() => {
     call<Cluster[]>('clusters.list').then((cs) => { names.current = Object.fromEntries(cs.map((c) => [c.id, c.name])) })
-      .catch(() => {})
+      .catch(noted('Notifications: could not read the cluster names'))
     call<Session[]>('sessions.list').then((ss) => ss.forEach((s) => { states.current[s.id] ??= s.state }))
-      .catch(() => {})
+      .catch(noted('Notifications: could not read the sessions'))
   }, [])
   useEvent<Session>('session', (s) => {
     const was = states.current[s.id]
@@ -43,11 +49,12 @@ export function useSessionNotifications() {
     const name = names.current[s.id] ?? s.id
     if (s.state === 'Approve Duo on your phone') {
       notify(t('app.notify.approveDuo', { name }), s.detail ?? '', { kind: 'duo', page: 'clusters', params: { cluster: s.id } })
-        .catch(() => {})
+        .catch(() => {})  // quiet: notify() keeps its own failure
     } else if (s.state === 'Connected' && was) {
       notify(t('app.notify.connected', { name }),
         s.node ? t('app.notify.nodeJob', { node: s.node, job: s.job ?? '' }) : s.detail || t('app.notify.signedIn'),
-        { kind: 'connected', page: 'clusters', params: { cluster: s.id } }).catch(() => {})
+        { kind: 'connected', page: 'clusters', params: { cluster: s.id } })
+          .catch(() => {})  // quiet: notify() keeps its own failure
     }
   })
 }

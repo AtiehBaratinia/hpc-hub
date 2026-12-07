@@ -155,3 +155,41 @@ def test_after_waking_only_clusters_whose_login_answered_attach_their_terminals(
     while h._busy and time.monotonic() < end:
         time.sleep(0.01)
     assert awake == [c[0].id]
+
+
+def test_a_bus_that_goes_away_says_so_and_the_clocks_take_over(bus, capsys):
+    """2026-12-06: when logind's bus went away, nothing said so, and nothing noticed waking up any more (the clocks
+    were off, since logind was meant to tell)."""
+    lost = threading.Event()
+    sleep_watch.start(lambda: None, lambda: None, lost=lost.set)
+    assert lost.wait(5)
+    assert "Sleep watch: logind's bus went away (OSError: the bus went away)" in capsys.readouterr().err
+
+
+def test_a_mistake_before_sleeping_is_in_the_log(bus, capsys):
+    _, signals, _ = bus
+    signals += [True]
+    lost = threading.Event()
+
+    def broken():
+        raise RuntimeError("no window")
+
+    sleep_watch.start(broken, lambda: None, lost=lost.set)
+    assert lost.wait(5)
+    err = capsys.readouterr().err
+    assert "Before sleeping:" in err and "RuntimeError: no window" in err
+
+
+def test_a_watch_that_breaks_where_nothing_expected_it_says_so_and_the_clocks_take_over(bus, monkeypatch, capsys):
+    """2026-12-06: an error outside the bus's own read (asking for the inhibitor, opening the filter) ended the
+    thread without a word, and the clocks stayed off: nothing noticed waking up any more."""
+    def broken(*a):
+        raise RuntimeError("no fd passing on this bus")
+
+    monkeypatch.setattr(sleep_watch, "_inhibit", broken)
+    lost = threading.Event()
+    sleep_watch.start(lambda: None, lambda: None, lost=lost.set)
+    assert lost.wait(5)
+    err = capsys.readouterr().err
+    assert "Sleep watch stopped; waking up is noticed by the clocks from now on" in err
+    assert "no fd passing on this bus" in err

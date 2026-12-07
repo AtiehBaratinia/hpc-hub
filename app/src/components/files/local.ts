@@ -24,7 +24,8 @@ async function pickFolder(title: string): Promise<string | null> {
   if (!inTauri) return '/home/jdoe/Downloads'
   const { open } = await import('@tauri-apps/plugin-dialog')
   const { downloadDir } = await import('@tauri-apps/api/path')
-  return open({ title, directory: true, defaultPath: await downloadDir().catch(() => undefined) })
+  const start = await downloadDir().catch(() => undefined)  // quiet: the dialog opens in its usual folder
+  return open({ title, directory: true, defaultPath: start })
 }
 
 /** Downloads/HPC Hub/<cluster>: where files come to be opened. */

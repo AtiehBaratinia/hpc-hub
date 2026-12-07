@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 
 import { t } from '../../i18n'
 import { copyText } from '../app/clipboard'
+import { noted } from '../report/recent'
 import type { Token } from './highlight'
 
 export type Look = 'page' | 'compact' | 'chat'
@@ -29,7 +30,8 @@ export function CodeBlock({ code, info, look, phone, marked, children }: { code:
     if (!info) return
     let live = true
     import('./highlight').then((m) => m.tokens(code, info))
-      .then((tokens) => { if (live && tokens) setPainted({ code, info, tokens }) }).catch(() => {})
+      .then((tokens) => { if (live && tokens) setPainted({ code, info, tokens }) })
+        .catch(noted('Could not highlight a code block'))
     return () => { live = false }
   }, [code, info])
   useEffect(() => {
@@ -38,7 +40,7 @@ export function CodeBlock({ code, info, look, phone, marked, children }: { code:
     return () => clearTimeout(timer)
   }, [copied])
 
-  const copy = () => void copyText(code).then(() => setCopied(true)).catch(() => {})
+  const copy = () => void copyText(code).then(() => setCopied(true)).catch(noted('Could not copy a code block'))
   const colored = !marked && painted && painted.code === code && painted.info === info
   const lang = info.trim().split(/\s/)[0]
   const pre = colored ? <pre><code>{paint(code, painted.tokens)}</code></pre> : <pre>{children}</pre>

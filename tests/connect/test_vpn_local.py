@@ -228,6 +228,20 @@ def server(tmp_path, monkeypatch):
     s.close()
 
 
+
+def _greeting(port: int, tries: int = 3) -> bytes:
+    """The far side's first line through the tunnel. A connection that ends empty is tried again, as up() does
+    (ssh_answers): on a slow machine the first one right after a new tunnel can (the build's Linux runner, once in
+    many runs, 2026-12-06)."""
+    line = b""
+    for _ in range(tries):
+        with socket.create_connection(("127.0.0.1", port), timeout=10) as c:
+            line = c.makefile("rb").readline()
+        if line:
+            return line
+        time.sleep(1)
+    return line
+
 def cluster(gateway: str) -> ClusterConfig:
     cfg = ClusterConfig(id="wulver", name="Wulver", host="login.example.edu")
     cfg.vpn.enabled = True
@@ -480,10 +494,30 @@ def test_a_tunnel_started_again_keeps_its_sign_in(server):
     assert vpn.resume(), lines[-5:]
     assert server.seen == ["tunnel", "tunnel"], "the first one logged out"
     port = tunnels.local_port("login.example.edu", 22)
-    with socket.create_connection(("127.0.0.1", port), timeout=10) as c:
-        assert c.makefile("rb").readline() == b"SSH-2.0-far-side\r\n"
+    assert _greeting(port) == b"SSH-2.0-far-side\r\n"
     assert not any(COOKIE in line for line in lines)
     vpn.down()
+
+
+@real
+def test_a_tunnel_from_an_earlier_window_that_cant_be_resumed_logs_out(server):
+    """The next window has no sign-in of its own to start the VPN again with (it lived in the old one's memory):
+    resume ends it with a logout, so the gateway frees that session before the new sign-in (2026-12-06)."""
+    lines: list[str] = []
+    gateway = f"vpn.example.edu:{server.port}"
+    vpn = vpn_local.LocalVpn(cluster(gateway), lines.append)
+    vpn.up({"COOKIE": COOKIE, "HOST": gateway, "FINGERPRINT": server.pin, "RESOLVE": "vpn.example.edu:127.0.0.1"})
+    assert vpn_android._read_state("wulver").get("since"), "the note says when its openconnect started"
+    vpn_android._started.clear()
+    vpn_android._signed.clear()  # the next window
+    nxt = vpn_local.LocalVpn(cluster(gateway), lines.append)
+    assert nxt.is_active()
+    assert not nxt.resume()
+    deadline = time.monotonic() + 10
+    while "bye" not in server.seen and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert server.seen == ["tunnel", "bye"], server.seen
+    assert not nxt.is_active() and vpn_android._read_state("wulver") is None
 
 
 # -- Linux (2026-12-01): NetworkManager's VPN signs out whenever the laptop sleeps, so Duo every morning --------
@@ -660,7 +694,8 @@ def test_hpc_hub_still_logs_them_and_knows_the_last_words(messages):
     last: list[str] = []
     proc = vpn._spawn(_says("POST https://vpn.example.edu/", "Cookie was rejected by server", code=1))
     vpn._pump(proc, last)  # returns once openconnect has ended and every line is read
-    assert lines == ["vpn: POST https://vpn.example.edu/", "vpn: Cookie was rejected by server"]
+    assert lines == ["vpn: POST https://vpn.example.edu/", "vpn: Cookie was rejected by server",
+                     "vpn: openconnect ended (exit code 1)"]  # its end is said too (2026-12-06)
     assert last == ["Cookie was rejected by server"]  # what the card says when the VPN didn't come up
 
 
@@ -678,3 +713,137 @@ def test_the_phone_keeps_its_pipe(tmp_path, monkeypatch):
     proc = vpn._spawn(_says("hello"))
     assert proc.stderr is not None
     proc.communicate(timeout=30)
+
+
+# -- the VPN runs from a copy of its own, so it outlives the window and an update -----------------------------
+# 2026-12-06: on Linux the forwarder ran from the AppImage's mount, which goes when the window closes: it died
+# (SIGBUS), the VPN left up for the next window carried nothing, and that window signed in again (Duo) beside it.
+# Windows' installer had to stop the VPN on each update (a running program can't be replaced), and macOS replaces
+# the app under it. Owner: "on windows and mac os be same as linux".
+
+def _app(tmp_path, monkeypatch, version: bytes = b"v1"):
+    """An installed app's vpn folder, as each system ships it: openconnect in a folder of its own (its libraries and
+    certificates beside it), the forwarder next to that folder."""
+    res = tmp_path / "HPC Hub"
+    vpn = res / "vpn"
+    (vpn / "openconnect" / "lib").mkdir(parents=True, exist_ok=True)
+    oc = vpn / "openconnect" / vpn_local.OPENCONNECT
+    oc.write_bytes(b"openconnect " + version)
+    (vpn / "openconnect" / "lib" / "libgnutls.dylib").write_bytes(b"lib " + version)
+    (vpn / "openconnect" / "cert.pem").write_bytes(b"certs")
+    tunnel = vpn / vpn_local.TUNNEL
+    tunnel.write_bytes(b"tunnel " + version)
+    for f in (oc, tunnel):
+        f.chmod(0o755)
+    monkeypatch.setenv("HPC_HUB_RESOURCES", str(res))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "data"))
+    vpn_local._made.clear()
+    return res, oc, tunnel
+
+
+def test_the_vpn_programs_run_from_a_copy_outside_the_app(tmp_path, monkeypatch):
+    res, oc, tunnel = _app(tmp_path, monkeypatch)
+    oc2, tunnel2 = vpn_local.lasting(oc, tunnel)
+    assert res not in oc2.parents and res not in tunnel2.parents
+    assert (oc2.read_bytes(), tunnel2.read_bytes()) == (b"openconnect v1", b"tunnel v1")
+    assert oc2.with_name("cert.pem").read_bytes() == b"certs"  # macOS: its certificate list
+    assert (oc2.parent / "lib" / "libgnutls.dylib").is_file()  # macOS: @executable_path/lib; Windows: its DLLs
+    assert (oc2.name, tunnel2.name) == (vpn_local.OPENCONNECT, vpn_local.TUNNEL)  # a stale one is found by name
+    if os.name != "nt":
+        assert os.access(oc2, os.X_OK) and os.access(tunnel2, os.X_OK)
+    assert vpn_local.lasting(oc, tunnel) == (oc2, tunnel2)  # the same copy next time
+
+
+def test_linux_copies_only_the_forwarder_as_openconnect_is_the_computers(tmp_path, monkeypatch):
+    _, _, tunnel = _app(tmp_path, monkeypatch)
+    system = Path("/usr/bin/openconnect")
+    oc2, tunnel2 = vpn_local.lasting(system, tunnel)
+    assert oc2 == system and tunnel2.read_bytes() == b"tunnel v1"
+    assert not (tunnel2.parent / "openconnect").exists()
+
+
+def test_an_update_gets_its_own_copy_and_leaves_the_running_one(tmp_path, monkeypatch):
+    res, oc, tunnel = _app(tmp_path, monkeypatch)
+    old = vpn_local.lasting(oc, tunnel)
+    _app(tmp_path, monkeypatch, b"v2")  # the installer put the new version in place
+    new = vpn_local.lasting(oc, tunnel)
+    assert new[1] != old[1] and new[1].read_bytes() == b"tunnel v2"
+    assert old[1].read_bytes() == b"tunnel v1"  # a VPN from before the update may still run from it
+
+
+def test_a_copy_unused_for_a_week_goes(tmp_path, monkeypatch):
+    res, oc, tunnel = _app(tmp_path, monkeypatch)
+    old = vpn_local.lasting(oc, tunnel)[1].parent
+    week = time.time() - (vpn_local.KEEP_DAYS + 1) * 86400
+    os.utime(old / vpn_local.DONE, (week, week))
+    half = old.parent / ".abc.123"
+    half.mkdir()
+    os.utime(half, (time.time() - 2 * 86400,) * 2)
+    _app(tmp_path, monkeypatch, b"v2")
+    vpn_local.lasting(oc, tunnel)
+    assert not old.exists() and not half.exists()
+
+
+def test_when_it_cant_be_copied_the_vpn_starts_from_the_app(tmp_path, monkeypatch):
+    _, oc, tunnel = _app(tmp_path, monkeypatch)
+    (tmp_path / "data").write_text("a file, not a folder")
+    assert vpn_local.lasting(oc, tunnel) == (oc, tunnel)
+
+
+def test_the_installed_apps_vpn_starts_from_the_copy(tmp_path, monkeypatch):
+    res, oc, tunnel = _app(tmp_path, monkeypatch)
+    monkeypatch.setattr(vpn_local, "programs", lambda: (oc, tunnel))
+    vpn = vpn_local.LocalVpn(cluster("vpn.example.edu"), print)
+    assert (vpn.openconnect, vpn.ocproxy) == tuple(map(str, vpn_local.lasting(oc, tunnel)))
+    assert str(res) not in vpn.script(4022) and str(res) not in " ".join(vpn.extra_args)
+
+
+def test_with_its_programs_gone_a_window_still_knows_the_vpn_running_by_its_name(monkeypatch):
+    """The next window found the app's folder gone and named openconnect without .exe, so on Windows the VPN running
+    as openconnect.exe wasn't its: it wasn't picked up (CI, Windows, 2026-12-06)."""
+    monkeypatch.setattr(vpn_local, "programs", lambda: None)
+    monkeypatch.setattr(vpn_local, "OPENCONNECT", "openconnect.exe")  # Windows' name, on every system
+    vpn = vpn_local.LocalVpn(cluster("vpn.example.edu"), print)
+    assert (Path(vpn.openconnect).name, vpn.ocproxy) == (vpn_local.OPENCONNECT, vpn_local.TUNNEL)
+    monkeypatch.setattr(vpn_local, "image", lambda pid: vpn_local.OPENCONNECT)
+    assert vpn._running(4242)
+
+
+def test_a_developers_or_tests_programs_stay_where_they_are(tmp_path, monkeypatch):
+    _, oc, tunnel = _app(tmp_path, monkeypatch)
+    monkeypatch.delenv("HPC_HUB_RESOURCES")
+    monkeypatch.setattr(vpn_local, "programs", lambda: (oc, tunnel))
+    assert vpn_local.LocalVpn(cluster("vpn.example.edu"), print).ocproxy == str(tunnel)
+
+
+@real
+def test_the_vpn_outlives_the_apps_folder_and_the_next_window_takes_it_up(server, monkeypatch):
+    """End to end, as an update does it: the VPN starts from the installed app's programs, the app's folder is then
+    taken away (Windows can't, while a program runs from it), and the connection still carries; the next window
+    finds the VPN up and uses it, with no new sign-in."""
+    folder = Path(os.environ["HPC_HUB_VPN_DIR"])
+    monkeypatch.setenv("HPC_HUB_RESOURCES", str(folder.parent))  # its programs are the installed app's
+    gateway = f"vpn.example.edu:{server.port}"
+    vpn = vpn_local.LocalVpn(cluster(gateway), print)
+    assert folder not in Path(vpn.ocproxy).parents  # a copy of its own
+    vpn.up({"COOKIE": COOKIE, "HOST": gateway, "FINGERPRINT": server.pin, "RESOLVE": "vpn.example.edu:127.0.0.1"})
+    port = tunnels.local_port("login.example.edu", 22)
+
+    gone = folder.with_name("vpn-before-the-update")
+    folder.rename(gone)  # fails on Windows while openconnect or the forwarder runs from it
+    shutil.rmtree(gone)
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as c:
+        f = c.makefile("rwb")
+        assert f.readline() == b"SSH-2.0-far-side\r\n"
+        f.write(b"after the update\n")
+        f.flush()
+        assert f.readline() == b"after the update\n"
+
+    vpn_android._started.clear()  # the next window: a new backend, which started nothing itself
+    nxt = vpn_local.LocalVpn(cluster(gateway), print)
+    try:
+        assert nxt.is_active() and tunnels.local_port("login.example.edu", 22) == port
+        assert server.seen == ["tunnel"]  # one sign-in, no second
+    finally:
+        nxt.down()  # by its note, as Disconnect in the next window does

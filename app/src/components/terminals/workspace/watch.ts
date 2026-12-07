@@ -3,6 +3,7 @@
 // tab's connection ends, and every few minutes while tabs are kept.
 import type { Session } from '../../../types/clusters'
 import { clusterSnapshot, load, watchClusters } from '../../clusters/store'
+import { noted } from '../../report/recent'
 import { getState, subscribe as watchTabs } from '../tabStore'
 import { computerId } from './computer'
 import { openAll } from './open'
@@ -30,8 +31,9 @@ async function first(cluster: string) {
       if (opened && w.by && w.by !== computerId()) setStore({ elsewhere: { ...getStore().elsewhere, [cluster]: true } })
     }
     markRead(cluster, w)
-  } catch {
+  } catch (e) {
     // not now: the next change of the cluster tries again
+    noted('Could not open the workspace')(e)
   } finally {
     reading.delete(cluster)
   }
@@ -45,7 +47,7 @@ export function lookSoon(cluster: string, ms = SETTLE_MS) {
     soon.delete(cluster)
     if (reading.has(cluster)) return
     reading.add(cluster)
-    readSpace(cluster).catch(() => {}).finally(() => reading.delete(cluster))
+    readSpace(cluster).catch(noted('Could not read the workspace')).finally(() => reading.delete(cluster))
   }, ms))
 }
 

@@ -38,6 +38,9 @@ def test_the_login_itself_goes_through_it_too(monkeypatch):
         def poll(self):
             return 255
 
+        def wait(self, timeout=None):
+            return 255
+
     monkeypatch.setattr(ssh.subprocess, "Popen", lambda argv, **kw: started.append(argv) or Proc())
     m = master()
     monkeypatch.setattr(m, "alive", lambda: False)

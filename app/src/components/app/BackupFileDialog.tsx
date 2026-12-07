@@ -21,7 +21,7 @@ async function pick(folder: boolean): Promise<string | null> {
   if (!inTauri) return folder ? '/home/jdoe/Documents' : '/home/jdoe/Documents/hpc-hub-backup-2026-11-18.hpchub'
   const { open } = await import('@tauri-apps/plugin-dialog')
   const { documentDir } = await import('@tauri-apps/api/path')
-  const start = await documentDir().catch(() => undefined)
+  const start = await documentDir().catch(() => undefined)  // quiet: the dialog opens in its usual folder
   const got = await open(folder
     ? { title: t('app.backupFile.whereTitle'), directory: true, multiple: false, defaultPath: start }
     : { title: t('app.backupFile.pickTitle'), multiple: false, defaultPath: start,

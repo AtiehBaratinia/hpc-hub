@@ -3,6 +3,7 @@ import { listen } from '@tauri-apps/api/event'
 
 import { call, notify, on } from '../../rpc'
 import { inTauri } from '../app/platform'
+import { noted } from '../report/recent'
 import { bytes } from './base64'
 
 const CHANNEL = 'hpc-hub-channel'
@@ -38,7 +39,7 @@ function deliver(id: number, item: Uint8Array | { code: number }) {
  * back with Codex attached twice). So it is closed; the session runs on and its tab attaches again. */
 function leftOver(id: number, running: boolean) {
   early.delete(id)
-  if (running) ptyClose(id).catch(() => {})
+  if (running) ptyClose(id).catch(noted('Could not close a leftover terminal'))
 }
 
 const ready = inTauri ? Promise.all([

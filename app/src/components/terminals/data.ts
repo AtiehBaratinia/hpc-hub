@@ -4,6 +4,7 @@ import { useEvent } from '../../hooks'
 import { call } from '../../rpc'
 import type { Cluster, Session } from '../../types'
 import type { Listing } from '../../types/terminals'
+import { noted } from '../report/recent'
 
 export type Live = { id: string; name: string; node: string; job: string }
 
@@ -13,9 +14,9 @@ export function useLive(): Live[] {
   const [clusters, setClusters] = useState<Cluster[]>([])
   const [sessions, setSessions] = useState<Record<string, Session>>({})
   useEffect(() => {
-    call<Cluster[]>('clusters.list').then(setClusters).catch(() => {})
+    call<Cluster[]>('clusters.list').then(setClusters).catch(noted('Could not list the clusters'))
     call<Session[]>('sessions.list').then((all) => setSessions(Object.fromEntries(all.map((s) => [s.id, s]))))
-      .catch(() => {})
+      .catch(noted('Could not list the sessions'))
   }, [])
   useEvent<Session>('session', (s) => setSessions((all) => ({ ...all, [s.id]: s })))
   return clusters.filter((c) => sessions[c.id]?.connected)

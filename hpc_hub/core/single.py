@@ -7,7 +7,7 @@ from .text import t
 
 try:
     import fcntl
-except ImportError:  # Windows
+except ImportError:  # quiet: Windows, which locks with msvcrt
     import msvcrt
     fcntl = None
 
@@ -42,7 +42,7 @@ def _try() -> bool:
     f = open(runtime_dir() / "app.lock", "a")  # not "w": that would empty a file someone else holds
     try:
         _lock(f)
-    except OSError:
+    except OSError:  # quiet: another HPC Hub holds it, which is the answer asked for
         f.close()
         return False
     _held = f
@@ -61,6 +61,6 @@ def release() -> None:
         else:
             f.seek(0)
             msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
-    except OSError:
+    except OSError:  # quiet: closing the file below lets go of the lock too
         pass
     f.close()

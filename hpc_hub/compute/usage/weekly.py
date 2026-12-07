@@ -49,7 +49,7 @@ def parse_weekly(text: str, per_su: int = 1) -> dict[str, Weekly] | None:
     rc = re.search(r"^@RC (\d+)", text, re.M)
     try:
         today = date.fromisoformat((sec.get("TODAY") or [""])[0].strip())
-    except ValueError:
+    except ValueError:  # quiet: the script didn't run: None says "not known" (run_script logged why)
         return None
     if not rc or rc.group(1) != "0":
         return None
@@ -61,7 +61,7 @@ def parse_weekly(text: str, per_su: int = 1) -> dict[str, Weekly] | None:
             continue
         try:
             sus = float(p[4]) * factor.get(p[3], 1.0) / per_su
-        except ValueError:
+        except ValueError:  # quiet: a job with no billing number bills nothing
             continue
         w = out.setdefault(p[1], Weekly([0.0] * WEEKS))
         if p[0] == "U":
@@ -70,7 +70,7 @@ def parse_weekly(text: str, per_su: int = 1) -> dict[str, Weekly] | None:
             continue
         try:
             age = max((today - date.fromisoformat(p[2])).days, 0)
-        except ValueError:  # Unknown: never started
+        except ValueError:  # quiet: Unknown: never started
             continue
         week = WEEKS - 1 - min(age // 7, WEEKS - 1)  # jobs that began before the 12 weeks count in the first
         w.weeks[week] += sus

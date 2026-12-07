@@ -128,7 +128,7 @@ fn item<R: Runtime, M: Manager<R>>(app: &M, i: &Item) -> tauri::Result<MenuItemK
                 None => {}
             }
             #[cfg(not(target_os = "macos"))]
-            let _ = role;
+            let _ = role; // quiet: not a Result; the role is the Mac's only
             MenuItemKind::Submenu(sub)
         }
     })
@@ -156,7 +156,9 @@ pub fn set_app_menu(app: AppHandle, menu: Vec<Item>) -> Result<(), String> {
 
 /// A click on one of the page's items: its command's name goes to the page.
 pub fn clicked<R: Runtime>(app: &AppHandle<R>, id: &str) {
-    let _ = app.emit_to("main", "app-menu", id);
+    if let Err(e) = app.emit_to("main", "app-menu", id) {
+        crate::applog::note(&format!("the menu's {id} couldn't reach the page: {e}"));
+    }
 }
 
 #[cfg(test)]

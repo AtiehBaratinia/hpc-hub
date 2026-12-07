@@ -13,8 +13,10 @@ import secrets
 import socket
 import struct
 import threading
+import traceback
 from collections.abc import Callable
 
+from ..core import applog
 from ..core.paths import ASKPASS_BIN, WINDOWS, runtime_dir
 
 # Handler gets the prompt text, returns the answer or None to refuse.
@@ -99,13 +101,16 @@ class AskpassServer:
         while self._sock:
             try:
                 conn, _ = self._sock.accept()
-            except OSError:
+            except OSError as e:
+                if self._sock:  # not stop(): from now on no sign-in question reaches HPC Hub
+                    applog.note(f"askpass: the socket for sign-in questions stopped taking them: {e}")
                 return
             threading.Thread(target=self._serve, args=(conn,), daemon=True).start()
 
     def _serve(self, conn: socket.socket) -> None:
         with conn:
             if not self._tcp and peer_uid(conn) != os.getuid():
+                applog.note("askpass: refused a question from a program of another user")
                 return
             conn.settimeout(10)
             try:
@@ -113,11 +118,19 @@ class AskpassServer:
                 if not line.startswith(b"{"):
                     return  # an HTTP request or anything else: no answer
                 req = json.loads(line)
-            except (ValueError, OSError):
+            except (ValueError, OSError) as e:
+                applog.note(f"askpass: a sign-in question couldn't be read: {type(e).__name__}: {e}")
                 return
             if not isinstance(req, dict):
                 return
             handler = self._find(str(req.get("token", "")))
-            answer = handler(str(req.get("prompt", ""))) if handler else None
+            try:
+                answer = handler(str(req.get("prompt", ""))) if handler else None
+            except Exception:  # noqa: BLE001 - no answer then, as if cancelled; the traceback says why
+                applog.note(f"askpass: answering a sign-in question failed:\n{traceback.format_exc().rstrip()}")
+                answer = None
             reply = {"ok": answer is not None, "answer": answer or ""}
-            conn.sendall(json.dumps(reply).encode() + b"\n")
+            try:
+                conn.sendall(json.dumps(reply).encode() + b"\n")
+            except OSError as e:  # the program that asked is gone; its own end says why
+                applog.note(f"askpass: the answer couldn't be sent back: {type(e).__name__}: {e}")

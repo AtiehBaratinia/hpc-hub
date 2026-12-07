@@ -5,6 +5,7 @@ import shlex
 
 from ..agents import schedules
 from ..compute import slurm_args
+from ..core import applog
 from ..core.config import ComputeProfile
 from ..core.text import Text, t, tn
 from . import scan
@@ -27,7 +28,8 @@ def schedule(scratch: str, purge: Purge, cluster_id: str, *, enabled: bool = Tru
 def options(s: schedules.Schedule) -> dict:
     try:
         o = json.loads(s.task)
-    except ValueError:
+    except ValueError as e:  # the reminder then runs with the usual options: say why
+        applog.note(f"backup: the reminder's options can't be read, so the usual ones apply: {e}")
         o = {}
     return o if isinstance(o, dict) else {}
 

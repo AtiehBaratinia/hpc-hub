@@ -23,6 +23,13 @@ def version() -> dict:
     return {"version": app_version(), "fix": running(), "build": built_as()}
 
 
+@method("app.bye")
+def bye() -> None:
+    """The window is closing (app/src-tauri/src/backend.rs stop): the log says it closed, not that it died."""
+    from ...core import applog
+    applog.bye()
+
+
 @method("clusters.list")
 def clusters() -> list[dict]:
     """The clusters you use (setup.choose) and their settings (no secrets live there)."""

@@ -45,7 +45,7 @@ pub type State = Mutex<Crashes>;
 /// Asked by the page when it starts: did the window just come back from a crash?
 #[tauri::command]
 pub fn window_restarted(state: tauri::State<'_, State>) -> bool {
-    state.lock().map(|mut c| c.take_untold()).unwrap_or(false)
+    crate::applog::lock(&state, "the window's crash count").take_untold()
 }
 
 fn html(s: &str) -> String {
@@ -80,49 +80,63 @@ pub fn watch(app: &tauri::App) {
     let Some(w) = app.get_webview_window("main") else { return };
     let url = w.url().map(|u| u.to_string()).unwrap_or_default();
     let handle = app.handle().clone();
-    let next = move || {
+    // why: what the system said, for window.log (it used to go to stderr only, which a release build throws away)
+    let next = move |why: &str| {
         let state = handle.state::<State>();
-        let next = state.lock().map(|mut c| c.crashed(Instant::now())).unwrap_or(Next::GiveUp);
-        eprintln!("HPC Hub: the window's web process stopped; {next:?}");
+        let next = crate::applog::lock(&state, "the window's crash count").crashed(Instant::now());
+        crate::applog::note(&format!("the window's web process stopped ({why}); {next:?}"));
+        eprintln!("HPC Hub: the window's web process stopped ({why}); {next:?}");
         next
     };
     #[cfg(target_os = "linux")]
-    let _ = w.with_webview(move |pw| {
+    let watched = w.with_webview(move |pw| {
         use webkit2gtk::{WebProcessTerminationReason, WebViewExt};
         pw.inner().connect_web_process_terminated(move |view, reason| {
             if matches!(reason, WebProcessTerminationReason::TerminatedByApi) {
                 return; // ended on purpose, not a crash
             }
-            match next() {
+            match next(&format!("{reason:?}")) {
                 Next::Reload => view.reload(),
                 Next::GiveUp => view.load_alternate_html(&stopped_page(&url), &url, None),
             }
         });
     });
     #[cfg(windows)]
-    let _ = w.with_webview(move |pw| unsafe {
+    let watched = w.with_webview(move |pw| unsafe {
         use webview2_com::Microsoft::Web::WebView2::Win32::{
             COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
         };
         use webview2_com::ProcessFailedEventHandler;
-        let Ok(core) = pw.controller().CoreWebView2() else { return };
+        let core = match pw.controller().CoreWebView2() {
+            Ok(core) => core,
+            Err(e) => return crate::applog::note(&format!("the window's crashes can't be watched: {e}")),
+        };
         let mut token = 0;
-        let _ = core.add_ProcessFailed(&ProcessFailedEventHandler::create(Box::new(move |sender, args| {
+        let added = core.add_ProcessFailed(&ProcessFailedEventHandler::create(Box::new(move |sender, args| {
             let (Some(view), Some(args)) = (sender, args) else { return Ok(()) };
             let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
             args.ProcessFailedKind(&mut kind)?;
-            // the page's own process; when WebView2 itself is gone there is nothing left to load into
+            // the page's own process; when WebView2 itself is gone there is nothing left to load into, but the log
+            // still says so (0: WebView2 itself, 2: a frame, 3-6: its GPU and helper processes)
             if kind != COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
+                crate::applog::note(&format!("a WebView2 process of the window stopped (kind {}); not reloaded", kind.0));
                 return Ok(());
             }
-            match next() {
+            match next("WebView2 render process exited") {
                 Next::Reload => view.Reload(),
                 Next::GiveUp => view.NavigateToString(&windows_core::HSTRING::from(stopped_page(&url))),
             }
         })), &mut token);
+        if let Err(e) = added {
+            crate::applog::note(&format!("the window's crashes can't be watched: {e}"));
+        }
     });
+    #[cfg(any(target_os = "linux", windows))]
+    if let Err(e) = watched {
+        crate::applog::note(&format!("the window's crashes can't be watched: {e}"));
+    }
     #[cfg(not(any(target_os = "linux", windows)))]
-    let _ = (w, next);
+    let _ = (w, next); // quiet: not a Result; macOS reloads by itself (see the top), nothing to watch here
 }
 
 #[cfg(test)]

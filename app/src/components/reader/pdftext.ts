@@ -31,7 +31,7 @@ export async function readText(pdf: PDFDocumentProxy, dead: () => boolean = () =
           fonts.set(it.fontName, f?.name ?? '')
         }
       }
-    } catch { /* no names: guess from the characters */ }
+    } catch { /* quiet: no names: guess from the characters */ }
     const runs: Run[] = []
     for (const it of content.items as Item[]) {
       if (!('str' in it) || !it.str) continue

@@ -28,7 +28,7 @@ async def one(i: int, text: str, voice: str, rate: str, out: str, limit: asyncio
                         start = c["offset"] / TICKS
                         tokens.append([c["text"], start, start + c["duration"] / TICKS])
                 break
-            except Exception as e:  # noqa: BLE001 - the service hiccups now and then; try again
+            except Exception as e:  # quiet: the service hiccups now and then; the 5th failure is sent  # noqa: BLE001
                 if attempt == 4:
                     print(json.dumps({"i": i, "error": str(e)}), flush=True)
                     return

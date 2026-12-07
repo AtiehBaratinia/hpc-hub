@@ -3,6 +3,7 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+from ...core import applog
 from ...core.text import t
 from . import env
 from .text import Word
@@ -20,6 +21,11 @@ def extract(data: bytes, python: Path) -> list[Word]:
                                  env=env.clean())
         if res.returncode == 0:
             return [Word(i, w[0], w[1], tuple(w[2:6])) for i, w in enumerate(json.loads(res.stdout))]
-    except (OSError, ValueError, subprocess.TimeoutExpired):
-        pass
+        said = res.stderr.strip()  # PyMuPDF's own words, e.g. a damaged or encrypted PDF
+        applog.note(f"Read aloud: reading the PDF's words failed (exit code {res.returncode})"
+                    + (f": {said.splitlines()[-1]}" if said else ""))
+    except subprocess.TimeoutExpired:
+        applog.note("Read aloud: reading the PDF's words took over 120 s and was stopped")
+    except (OSError, ValueError) as e:  # the voice's Python is gone, or its answer wasn't the word list
+        applog.note(f"Read aloud: reading the PDF's words failed: {type(e).__name__}: {e}")
     raise ValueError(t("backend.readAloud.couldNotReadWords"))

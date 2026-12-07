@@ -10,9 +10,10 @@ import queue
 import shlex
 import threading
 import time
+import traceback
 from dataclasses import asdict
 
-from ...core import downloads, remote
+from ...core import applog, downloads, remote
 from ...core.ssh import CHANNEL
 from ...core.text import t
 from ...files import remote_fs
@@ -196,15 +197,20 @@ class _Outbox:
             while True:  # what came meanwhile goes in the same pass
                 try:
                     items.append(self.q.get_nowait())
-                except queue.Empty:
+                except queue.Empty:  # quiet: nothing more came, which ends the pass
                     break
-            for kind, cid, payload in self.merge(items):
+            try:  # 2026-12-06: an error here ended the thread, and no terminal showed output any more
+                merged = self.merge(items)
+            except Exception:  # noqa: BLE001 - last resort: this pass's output is lost, the next ones still go
+                applog.note(f"terminals: output couldn't be sent:\n{traceback.format_exc().rstrip()}")
+                continue
+            for kind, cid, payload in merged:
                 try:
                     if kind == "data":
                         self.emit("term-data", {"id": cid, "data": base64.b64encode(payload).decode()})
                     else:
                         self.emit("term-exit", {"id": cid, "code": payload})
-                except Exception:  # noqa: BLE001  # a closed window: nothing to tell
+                except Exception:  # noqa: BLE001 # quiet: a closed window, so nothing to tell
                     pass
 
     @staticmethod

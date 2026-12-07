@@ -3,6 +3,7 @@
 import { call } from '../../../rpc'
 import { isDark } from '../../../theme'
 import type { HistoryOutline, HistoryWindow, Mark, MarksAnswer } from '../../../types/terminals'
+import { noted } from '../../report/recent'
 import type { Tab } from '../tabs'
 import { ANSI_DARK, ANSI_LIGHT, parseRows, type Row } from './sgr'
 
@@ -277,8 +278,9 @@ export class HistoryView {
       this.newLines = Math.max(0, this.total - this.openedTotal)
       if (atBottom) this.ensure()
       this.changed()
-    } catch {
+    } catch (e) {
       // the next output tries again; reading what is there keeps working
+      noted('Terminal history: could not read the new lines')(e)
     } finally {
       this.checkedAt = Date.now()
       this.checking = false

@@ -3,18 +3,19 @@ login asks, answered from the UI."""
 
 import json
 import secrets
-import sys
 import threading
 import time
+import traceback
 from collections.abc import Callable
 from concurrent.futures import Future, InvalidStateError
 from concurrent.futures import TimeoutError as Timeout
 
 from ..connect import chrome_window
 from ..connect.askpass_server import AskpassServer
-from ..connect.session import LOST, SSO_PASS, SSO_USER, ClusterSession
+from ..connect.session import LOST, SSO_PASS, SSO_USER, ClusterSession, say
 from ..connect.state import State
-from ..core import config, credentials, paths, single, ssh
+from ..core import applog, config, credentials, paths, single, ssh
+from ..core.text import message, t
 
 QUESTION_SECONDS = 600
 LOCK_WAIT = 15.0  # seconds to wait for the HPC Hub you just closed to let go (it gets 2 s, see backend.rs)
@@ -59,7 +60,15 @@ class Hub:
         self._begin()
 
     def _wait_for_lock(self, poll: float = 1.0) -> None:
-        while not single.take():
+        said = ""
+        while True:
+            try:
+                if single.take():
+                    break
+            except OSError as e:  # 2026-12-06: this ended the thread, and the window stayed blocked for good
+                if str(e) != said:  # once per kind of failure, not every second
+                    said = str(e)
+                    applog.note(f"The lock that makes this the only HPC Hub couldn't be taken: {type(e).__name__}: {e}")
             time.sleep(poll)
         self._begin()
         self.blocked = False
@@ -72,12 +81,13 @@ class Hub:
 
     def _adopt_all(self) -> None:
         """Connections still up from before a restart are used as they are."""
-        for s in self.sessions.values():
+        for s in list(self.sessions.values()):  # Settings may change the clusters meanwhile
             try:  # a keyring hiccup on one cluster must not stop the others
                 login = credentials.load(s.cfg.id, credentials.SSH)
                 s.adopt(credentials.cluster_username(s.cfg.host, login.username) if login else "")
-            except Exception:  # noqa: BLE001 - a cluster we can't pick up stays disconnected
-                pass
+            except Exception as e:  # noqa: BLE001 - a cluster we can't pick up stays disconnected
+                say(s, f"Couldn't pick up the connection from before: {type(e).__name__}: {e}")
+                applog.note(traceback.format_exc().rstrip())
 
     def use_clusters(self, ids: list[str]) -> None:
         """Change which clusters the app shows (first run, or Settings). A connected one can't be dropped."""
@@ -122,6 +132,12 @@ class Hub:
         try:
             return future.result(QUESTION_SECONDS)
         except Timeout:
+            s = self.sessions.get(data.get("cluster", ""))
+            line = f"Nobody answered the {kind} question in {QUESTION_SECONDS:g} s, so it was given up"
+            if s:
+                say(s, line)
+            else:
+                applog.note(line)
             return None
         finally:
             self._questions.pop(qid, None)
@@ -174,9 +190,11 @@ class Hub:
                 self.lost(s)
 
     def held(self, s: ClusterSession) -> None:
-        """A quiet try ended waiting for you, but you came back while it waited for the old login: sign in now."""
+        """A quiet try ended waiting for you, but you came back while it waited for the old login: sign in now. On
+        the phone only: on the computer a quiet try waits for Reconnect (reconnect.py), and signing in here would
+        send the Duo push nobody asked for, and hold again, for ever."""
         from . import away
-        if sys.platform == "android" and not away.is_away():  # on a computer it waits for your Reconnect
+        if away.on_phone() and not away.is_away():
             self.come_back()
 
     def log(self, s: ClusterSession, line: str) -> None:
@@ -237,7 +255,8 @@ class Hub:
             self.askpass.unregister(key)
         try:
             got = json.loads(answer) if answer else {}
-        except ValueError:
+        except ValueError as e:
+            say(s, f"The sign-in window's answer couldn't be read ({e}); taken as cancelled")
             got = {}
         token = got.get("token") if isinstance(got, dict) else ""
         if isinstance(token, str) and token:
@@ -251,10 +270,14 @@ class Hub:
         stop, future, got = threading.Event(), Future(), {}
 
         def work() -> None:
-            got["result"] = chrome_window.sign_in(start, stop.is_set, QUESTION_SECONDS)
+            try:
+                got["result"] = chrome_window.sign_in(start, stop.is_set, QUESTION_SECONDS)
+            except Exception as e:  # noqa: BLE001 - 2026-12-06: the sign-in then waited QUESTION_SECONDS for nothing
+                applog.note(f"The Chrome window's sign-in failed:\n{traceback.format_exc().rstrip()}")
+                got["result"] = ("", t("backend.browser.chromeSaid", error=message(e)))
             try:
                 future.set_result("done")
-            except InvalidStateError:  # answered from the UI meanwhile
+            except InvalidStateError:  # quiet: answered from the UI meanwhile
                 pass
 
         threading.Thread(target=work, daemon=True).start()

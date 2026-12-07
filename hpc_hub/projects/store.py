@@ -6,6 +6,7 @@ import tomllib
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
+from ..core import applog
 from ..core.config import CONFIG_DIR
 from ..core.toml_file import toml_value
 
@@ -101,7 +102,10 @@ def load_removed(path: Path | None = None) -> dict[str, int]:
     path = path or PROJECTS_FILE.parent / REMOVED
     try:
         data = json.loads(path.read_text())
-    except (OSError, ValueError):
+    except FileNotFoundError:  # quiet: none removed yet
+        return {}
+    except (OSError, ValueError) as e:  # removed projects may come back from another computer's list
+        applog.note(f"Projects: the list of removed projects can't be read: {type(e).__name__}: {e}")
         return {}
     return {k: int(v) for k, v in data.items() if isinstance(v, (int, float))} if isinstance(data, dict) else {}
 
