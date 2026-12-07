@@ -15,6 +15,7 @@ import os
 import sys
 import threading
 import time
+import traceback
 from pathlib import Path
 
 from .paths import log_dir
@@ -50,7 +51,7 @@ class _Both:
             try:
                 self._second.write(s)
                 self._second.flush()
-            except (OSError, ValueError):
+            except (OSError, ValueError):  # quiet: the log file can't take it (full disk); stderr had it
                 pass
         return n
 
@@ -68,8 +69,10 @@ def start(version: str = "") -> Path | None:
     global _file
     if _file is not None:
         return path()
-    p = path()
+    _nets()  # first: with no log file they still say it on stderr
     try:
+        p = path()  # 2026-12-06: inside the try, as a cache folder that can't be made (a file in its place, a
+        # read-only home) raised here and the backend never started
         if p.is_file() and p.stat().st_size > MAX:
             os.replace(p, p.with_name(NAME + ".1"))
         _file = open(p, "a", encoding="utf-8", errors="replace")  # noqa: SIM115 - open while HPC Hub runs
@@ -77,13 +80,14 @@ def start(version: str = "") -> Path | None:
             os.chmod(p, 0o600)
         _file.write(f"\n{_stamp()} {STARTED} {version} (pid {os.getpid()}, {sys.platform})\n")
         _file.flush()
-    except OSError:
+    except OSError as e:
         _file = None
+        note(f"HPC Hub's log file can't be written, so this run keeps no log: {e}")
         return None
     sys.stderr = _Both(sys.stderr, _file)
     try:
         faulthandler.enable(file=_file, all_threads=True)
-    except (OSError, ValueError, RuntimeError):
+    except (OSError, ValueError, RuntimeError):  # quiet: no last words then; the log itself still works
         pass
     atexit.register(_closed)
     return p
@@ -95,8 +99,82 @@ def note(line: str) -> None:
     try:
         sys.stderr.write(f"{_stamp()} {line}\n")
         sys.stderr.flush()
-    except (AttributeError, OSError, ValueError):  # no stderr at all (a windowed program): nowhere to say it
+    except (AttributeError, OSError, ValueError):  # quiet: no stderr at all (a windowed program): nowhere to say it
         pass
+
+
+def _say(text: str) -> None:
+    """For the safety nets: like note(), and never raises, whatever is wrong (a net that fails must not take the
+    process down with the error it was reporting)."""
+    try:
+        note(text.rstrip("\n"))
+    except Exception:  # noqa: BLE001  # quiet: nowhere left to write it, and the nets must never raise
+        pass
+
+
+def _trace(exc_type, exc, tb) -> str:
+    try:
+        return "".join(traceback.format_exception(exc_type, exc, tb))
+    except Exception:  # noqa: BLE001 - an exception whose str() itself fails: say what it was at least
+        return f"{getattr(exc_type, '__name__', exc_type)} (its traceback couldn't be formatted)\n"
+
+
+def _thread_died(args) -> None:
+    """threading.excepthook: a background thread's uncaught error. 2026-12-06: a thread that died (health checks,
+    a reconnect) left at most an undated traceback, and none where stderr went nowhere."""
+    if args.exc_type is SystemExit:  # a thread may end itself that way, as the default hook also says nothing
+        return
+    name = args.thread.name if args.thread is not None else "?"
+    _say(f"A background thread ({name}) died on an error it didn't catch:\n"
+         + _trace(args.exc_type, args.exc_value, args.exc_traceback))
+
+
+def _main_died(exc_type, exc, tb) -> None:
+    """sys.excepthook: the main thread's last error, just before the backend ends."""
+    if issubclass(exc_type, KeyboardInterrupt):
+        _say("HPC Hub's backend was interrupted (Ctrl+C)")
+        return
+    _say("HPC Hub's backend stops on an error it didn't catch:\n" + _trace(exc_type, exc, tb))
+
+
+def _unraisable(u) -> None:
+    """sys.unraisablehook: an error Python can't raise anywhere (in __del__, a finalizer, a closing generator)."""
+    try:
+        what = f" in {u.object!r}" if u.object is not None else ""
+    except Exception:  # noqa: BLE001 - its repr fails as well: the error is what matters
+        what = ""
+    _say(f"{u.err_msg or 'An error was ignored'}{what[:200]}:\n" + _trace(u.exc_type, u.exc_value, u.exc_traceback))
+
+
+def _nets() -> None:
+    """The process-wide safety nets: no error leaves the backend without a line in the log."""
+    threading.excepthook = _thread_died
+    sys.excepthook = _main_died
+    sys.unraisablehook = _unraisable
+
+
+def _loop_error(loop, context: dict) -> None:
+    """An asyncio loop's errors: "Task exception was never retrieved", a callback that raised. Only names, never
+    the context's reprs, as a callback's arguments can hold what must not be logged (a password sent)."""
+    try:
+        line = f"asyncio: {context.get('message') or 'an error in the loop'}"
+        task = context.get("task") or context.get("future")
+        if task is not None:
+            coro = getattr(task, "get_coro", lambda: None)()
+            line += f" ({getattr(coro, '__qualname__', type(task).__name__)})"
+        exc = context.get("exception")
+        if exc is not None:
+            line += ":\n" + _trace(type(exc), exc, exc.__traceback__)
+        _say(line)
+    except Exception:  # noqa: BLE001  # quiet: a broken context; the loop must run on
+        pass
+
+
+def watch_loop(loop):
+    """An asyncio loop's errors go to the log (a task that failed with no one awaiting it said nothing). Call it on
+    each loop HPC Hub makes, before it runs: core/ssh_async.py's. Gives the loop back."""
+    loop.set_exception_handler(_loop_error)
+    return loop
 
 
 def bye() -> None:
@@ -111,7 +189,7 @@ def _closed() -> None:
             if _file:
                 _file.write(f"{_stamp()} {ENDED if _bye else DIED}\n")
                 _file.flush()
-        except (OSError, ValueError):
+        except (OSError, ValueError):  # quiet: the log can't be written at the very end; nothing left to tell
             pass
 
 
@@ -125,7 +203,7 @@ def tail(lines: int, name: str = NAME) -> list[str]:
     for f in (p, p.with_name(name + ".1")):
         try:
             got = f.read_text(encoding="utf-8", errors="replace").splitlines()
-        except OSError:
+        except OSError:  # quiet: no such log (yet), or unreadable: the other one may have lines
             continue
         out = got + out
         if len(out) >= lines:
