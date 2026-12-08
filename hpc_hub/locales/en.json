@@ -2359,6 +2359,8 @@
       "copyCancelled": "Copy cancelled",
       "uploadCancelled": "Upload cancelled",
       "copyFailed": "Copy failed: {error}",
+      "pasteNoFiles": "Nothing to paste. Copy files on this computer first, then paste them on a folder here.",
+      "pasteFailed": "Could not read the copied files: {error}",
       "uploadFailed": "Upload failed: {error}",
       "copiedTo": "Copied to {dir}",
       "uploadedTo": "Uploaded to {dir}",

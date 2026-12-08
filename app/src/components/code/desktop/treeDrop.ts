@@ -19,3 +19,16 @@ const base = (p: string) => p.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || p
 export const uploading = (paths: string[], dir: string) =>
   t('code.treeDrop.uploading', { what: paths.length === 1 ? base(paths[0]) : tn('code.files.items', paths.length),
     dir: base(dir) })
+
+// Files copied in the computer's file manager and pasted on the tree upload too, as if dropped there (2026-12-08
+// owner: "I copy a file from my laptop, when I paste it should be pasted in code section").
+
+/** Ctrl+V, or ⌘V on a Mac; not with Shift or Alt (those paste text in other ways). */
+export const isPasteKey = (ev: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean },
+  mac: boolean) => ev.key.toLowerCase() === 'v' && (mac ? ev.metaKey : ev.ctrlKey) && !ev.shiftKey && !ev.altKey
+
+/** Where a paste goes: the chosen folder, the folder of the chosen file, or the open folder with no row chosen. */
+export function pasteDir(row: { path: string; folder: boolean } | null, root: string, parentOf: (p: string) => string) {
+  if (!row || !row.path) return root
+  return row.folder ? row.path : parentOf(row.path)
+}

@@ -1,6 +1,7 @@
 //! HPC Hub's window. The Python backend runs as a child process (backend.rs) and talks JSON-RPC with the UI;
 //! terminals run in PTYs (pty.rs). See docs/design/tauri.md.
 
+mod clipboard_files;
 mod links;
 mod app_menu;
 mod applog;
@@ -168,6 +169,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            clipboard_files::clipboard_files,
             backend::rpc_send,
             backend::backend_stopped,
             backend::backend_restart,
