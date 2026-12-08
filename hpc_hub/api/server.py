@@ -9,6 +9,7 @@ stdout carries only protocol messages; anything printed goes to stderr.
 
 import itertools
 import json
+import os
 import sys
 import threading
 import traceback
@@ -37,6 +38,19 @@ def method(name: str, slow: bool = False):
 
 CLOSE_WAIT = 2.0  # seconds what still runs gets after the window closed
 PART = 64 * 1024  # characters: a longer message goes out in parts (app/src/rpcParts.ts puts it back together)
+
+
+def server_input():
+    """The window's requests on a handle of the backend's own, and stdin (fd 0) on the null device, so no program
+    started here can share the window's pipe. 2026-12-08: an ssh that inherited it made it non-blocking while it
+    ran; reading it then found it empty, which Python takes as its end, and the backend quit with the window
+    still open ("HPC Hub stopped working in the background")."""
+    enc, errors = sys.stdin.encoding or "utf-8", sys.stdin.errors or "strict"
+    own = os.dup(0)  # not inherited by programs started later (Python's default)
+    null = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(null, 0)
+    os.close(null)
+    return open(own, "r", encoding=enc, errors=errors, newline=None)
 
 
 class Server:

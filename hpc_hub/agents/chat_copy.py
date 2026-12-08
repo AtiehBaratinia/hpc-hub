@@ -47,7 +47,7 @@ def copy(src: SshMaster, chat: Chat, dst: SshMaster, dest_folder: str, progress:
     progress.total = progress.total or chat.size
 
     got = subprocess.run(src.node_argv(f"cat {shlex.quote(f'{src_dir}/{chat.id}.jsonl')}"), capture_output=True,
-                         timeout=600)
+                         stdin=subprocess.DEVNULL, timeout=600)  # never the window's pipe (api/__main__.py)
     if got.returncode != 0:
         raise transfer.TransferError(got.stderr.decode(errors="replace").strip() or t("backend.chat.unread"))
     data = moved(got.stdout, chat.cwd, folder)

@@ -198,7 +198,8 @@ class SshMaster:
             return False
         check = ["ssh", "-O", "check", *self._target()]
         try:
-            return subprocess.run(check, capture_output=True, timeout=CONTROL_WAIT).returncode == 0
+            return subprocess.run(check, capture_output=True, stdin=subprocess.DEVNULL,
+                                  timeout=CONTROL_WAIT).returncode == 0
         except subprocess.TimeoutExpired:  # 2026-12-06: had no limit, so a stuck master held up every caller
             self.log(f"ssh: the SSH login didn't answer a check in {CONTROL_WAIT} s: counted as gone")
             return False
@@ -416,7 +417,7 @@ class SshMaster:
         spec = f"127.0.0.1:{local}:{remote_host}:{int(remote_port)}"
         try:
             res = subprocess.run(["ssh", "-O", "forward", "-L", spec, *self._target()], capture_output=True,
-                                 text=True, errors="replace", timeout=CONTROL_WAIT)
+                                 stdin=subprocess.DEVNULL, text=True, errors="replace", timeout=CONTROL_WAIT)
         except (OSError, subprocess.TimeoutExpired) as e:
             self.log(f"ssh: forwarding a port to {remote_host}:{remote_port} failed: {type(e).__name__}: {e}")
             raise SshError(t("backend.ssh.forwardFailedWhy", error=str(e))) from e
@@ -437,7 +438,8 @@ class SshMaster:
         self.close_shells()
         if self.control_path.exists():  # fails only when the login has ended already, which is the aim
             try:
-                subprocess.run(["ssh", "-O", "exit", *self._target()], capture_output=True, timeout=CONTROL_WAIT)
+                subprocess.run(["ssh", "-O", "exit", *self._target()], capture_output=True, stdin=subprocess.DEVNULL,
+                               timeout=CONTROL_WAIT)
             except (OSError, subprocess.TimeoutExpired) as e:  # the process is ended below either way
                 self.log(f"ssh: asking the SSH login to end failed: {type(e).__name__}: {e}")
         if self.proc and self.proc.poll() is None:

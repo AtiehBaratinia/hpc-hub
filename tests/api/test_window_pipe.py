@@ -1,0 +1,73 @@
+"""2026-12-08: the backend quit with the window still open ("HPC Hub stopped working in the background"). A Claude
+chat copy started ssh without its own stdin; ssh shared the window's pipe and made it non-blocking while it ran;
+reading the pipe then found it empty, which Python takes as its end, so serve() returned and the backend exited 0.
+Now the window's pipe is on a handle of the backend's own, and fd 0 is the null device."""
+
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+# a child that does to its stdin what ssh did: non-blocking, for a while
+GRAB = ("import os, fcntl, time; fl = fcntl.fcntl(0, fcntl.F_GETFL); "
+        "fcntl.fcntl(0, fcntl.F_SETFL, fl | os.O_NONBLOCK); time.sleep(3)")
+
+
+def backend(reader: str) -> str:
+    """A stand-in backend: reads the window with reader while a child it started holds its stdin; the window
+    writes one line a second later. Answers what the backend read."""
+    script = f"""
+import subprocess, sys, time
+from hpc_hub.api.server import server_input
+window = {reader}
+child = subprocess.Popen([sys.executable, "-c", {GRAB!r}])
+time.sleep(0.5)
+print("GOT " + repr(window.readline()), flush=True)
+child.wait()
+"""
+    p = subprocess.Popen([sys.executable, "-c", script], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                         cwd=ROOT)
+    time.sleep(1.2)
+    p.stdin.write("hello\n")
+    p.stdin.flush()
+    out, _ = p.communicate(timeout=20)
+    return out
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="no fcntl: the pipe can't be made non-blocking this way")
+def test_a_program_started_by_the_backend_cannot_end_its_window_pipe():
+    assert "GOT 'hello\\n'" in backend("server_input()")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="no fcntl")
+def test_without_it_the_window_pipe_reads_as_ended():
+    # what happened at 01:41: the shared stdin read as empty, so serve() ended
+    assert "GOT ''" in backend("sys.stdin")
+
+
+def test_the_backend_reads_the_window_through_its_own_handle():
+    main = (ROOT / "hpc_hub" / "api" / "__main__.py").read_text()
+    assert "window = server_input()" in main and "server.serve(window)" in main
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="fd 0 checked through /proc")
+def test_programs_started_later_get_the_null_device_as_stdin():
+    script = """
+import subprocess, sys
+from hpc_hub.api.server import server_input
+server_input()
+print(subprocess.run(["readlink", "/proc/self/fd/0"], capture_output=True, text=True).stdout.strip())
+"""
+    if not Path("/proc/self/fd/0").exists():
+        pytest.skip("no /proc")
+    out = subprocess.run([sys.executable, "-c", script], stdin=subprocess.PIPE, capture_output=True, text=True,
+                         cwd=ROOT, timeout=20).stdout
+    assert out.strip() == "/dev/null"
+
+
+def test_the_chat_copy_gives_ssh_its_own_stdin():
+    src = (ROOT / "hpc_hub" / "agents" / "chat_copy.py").read_text()
+    assert "stdin=subprocess.DEVNULL" in src.split("node_argv(f\"cat ")[1].split("\n")[1]
