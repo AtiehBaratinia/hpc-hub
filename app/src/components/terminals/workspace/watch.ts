@@ -6,6 +6,7 @@ import { clusterSnapshot, load, watchClusters } from '../../clusters/store'
 import { noted } from '../../report/recent'
 import { getState, subscribe as watchTabs } from '../tabStore'
 import { computerId } from './computer'
+import { sayElsewhereOnce } from './elsewhere'
 import { openAll } from './open'
 import { startRuns } from './run'
 import { getStore, readSpace, setStore } from './store'
@@ -28,7 +29,9 @@ async function first(cluster: string) {
     read.add(cluster)
     if (openTabs) {
       const opened = openAll(cluster, w.tabs, w.jobs)
-      if (opened && w.by && w.by !== computerId()) setStore({ elsewhere: { ...getStore().elsewhere, [cluster]: true } })
+      if (opened && w.by && w.by !== computerId() && sayElsewhereOnce()) {
+        setStore({ elsewhere: { ...getStore().elsewhere, [cluster]: true } })
+      }
     }
     markRead(cluster, w)
   } catch (e) {
