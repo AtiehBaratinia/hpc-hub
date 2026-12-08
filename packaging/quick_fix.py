@@ -11,6 +11,7 @@ puts the zip's .sig into the feed. --check
 refuses a fix that can't work without a new build: one that changes the Rust side, the packaging or the Python
 libraries the frozen backend carries. The Quick fix workflow (.github/workflows/quick-fix.yml) runs this."""
 
+import ast
 import json
 import subprocess
 import sys
@@ -27,6 +28,35 @@ NEEDS_BUILD = ("app/src-tauri/", "app/vpn-helper/", "packaging/backend", "packag
 
 def needs_build(changed: list[str]) -> list[str]:
     return [f for f in changed if f.startswith(NEEDS_BUILD)]
+
+
+def imports(sources) -> set[str]:
+    """The top-level modules these Python sources import (lazy imports in functions too), hpc_hub's own left out."""
+    out: set[str] = set()
+    for src in sources:
+        try:
+            tree = ast.parse(src)
+        except SyntaxError:
+            continue
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Import):
+                out |= {a.name.split(".")[0] for a in n.names}
+            elif isinstance(n, ast.ImportFrom) and not n.level and n.module:
+                out.add(n.module.split(".")[0])
+    return out - {"hpc_hub"}
+
+
+def new_imports(base_commit: str, package: Path | None = None) -> list[str]:
+    """Modules hpc_hub imports now that it imported nowhere at the beta's commit. The frozen backend carries only
+    what its own code imported when it was built, so a quick fix that needs one never loads: the app runs the
+    built-in version instead (2026-12-07: filecmp, and no quick fix loaded on beta 101 after that)."""
+    package = package or ROOT / "hpc_hub"
+    listed = subprocess.run(["git", "ls-tree", "-r", "--name-only", base_commit, "hpc_hub"], cwd=ROOT, check=True,
+                            capture_output=True, text=True).stdout.split()
+    before = (subprocess.run(["git", "show", f"{base_commit}:{f}"], cwd=ROOT, check=True, capture_output=True,
+                             text=True).stdout for f in listed if f.endswith(".py"))
+    now = (f.read_text(encoding="utf-8") for f in package.rglob("*.py") if "__pycache__" not in f.parts)
+    return sorted(imports(now) - imports(before))
 
 
 def files(folder: Path):
@@ -107,6 +137,10 @@ def main() -> int:
                                  capture_output=True, text=True).stdout.split()
         if blocked := needs_build(changed):
             print("This change needs a new beta build, not a quick fix:\n  " + "\n  ".join(blocked), file=sys.stderr)
+            return 1
+        if added := new_imports(base_commit):
+            print("This change imports modules the beta's backend may not carry, so it needs a new beta build, not a "
+                  "quick fix:\n  " + "\n  ".join(added), file=sys.stderr)
             return 1
 
     npm = "npm.cmd" if sys.platform == "win32" else "npm"

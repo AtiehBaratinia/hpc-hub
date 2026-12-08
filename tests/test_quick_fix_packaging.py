@@ -45,3 +45,26 @@ def test_the_signature_is_added_to_the_feed_afterwards(tmp_path):
     assert quick_fix.add_signature(tmp_path) == "c2lnbmF0dXJl"
     assert json.loads((tmp_path / "quick-fix.json").read_text())["signature"] == "c2lnbmF0dXJl"
     assert not (tmp_path / "quick-fix-12.zip.sig").exists()
+
+
+# A quick fix carries hpc_hub but not the modules the frozen backend was built without: one that imports a module
+# the beta's code never did fails to load, and the app runs the built-in version (2026-12-07: filecmp, so no quick
+# fix loaded on beta 101 after d34654a6). The check refuses such a fix, so it goes out as a beta build instead.
+
+def test_imports_finds_top_level_modules_lazy_ones_too_and_leaves_out_the_package():
+    src = ("import json, os.path\nfrom collections import abc\nfrom . import x\nfrom .y import z\n"
+           "import hpc_hub.core\nfrom hpc_hub import text\n\ndef f():\n    import colorsys\n")
+    assert quick_fix.imports([src, "this is not python ("]) == {"json", "os", "collections", "colorsys"}
+
+
+def test_a_module_the_beta_never_imported_is_named(tmp_path):
+    (tmp_path / "core").mkdir()
+    (tmp_path / "core" / "new.py").write_text("import json\n\ndef same(a, b):\n    import colorsys\n")
+    (tmp_path / "__pycache__").mkdir()
+    (tmp_path / "__pycache__" / "old.py").write_text("import antigravity\n")  # never looked at
+    assert quick_fix.new_imports("HEAD", tmp_path) == ["colorsys"]
+
+
+def test_the_package_doesnt_use_filecmp_which_beta_101s_backend_lacks():
+    sources = [f.read_text(encoding="utf-8") for f in (ROOT / "hpc_hub").rglob("*.py")]
+    assert "filecmp" not in quick_fix.imports(sources)

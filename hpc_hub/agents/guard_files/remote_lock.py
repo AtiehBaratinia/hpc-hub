@@ -18,7 +18,6 @@ With remote-lock they need the 6-digit code from your phone too.
 """
 import base64
 import calendar
-import filecmp
 import hashlib
 import hmac
 import json
@@ -62,13 +61,19 @@ class Unreadable(Exception):
     """A file that can't be read and couldn't be copied: it is left as it is, and nothing goes on."""
 
 
+def _same(a, b):
+    """The two files hold the same bytes (not filecmp: the beta 101 backend doesn't carry it)."""
+    with open(a, "rb") as x, open(b, "rb") as y:
+        return x.read() == y.read()
+
+
 def keep_bad_copy(path):
     """A copy of a file that can't be read, next to it (<name>.bad, taken: .bad2, ...), before it is written over;
     where it is. One the same already is reused, so a file that stays bad is copied once. OSError when it can't be
     made. 2026-12-07: a broken config.json or state.json was read as the default and written over later."""
     kept, n = path + ".bad", 1
     while os.path.lexists(kept):
-        if os.path.isfile(kept) and filecmp.cmp(path, kept, shallow=False):
+        if os.path.isfile(kept) and _same(path, kept):
             return kept
         n += 1
         kept = "%s.bad%d" % (path, n)

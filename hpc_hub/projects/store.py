@@ -1,6 +1,5 @@
 """The project list in projects.toml: a named folder on a cluster each."""
 
-import filecmp
 import json
 import shutil
 import time
@@ -108,7 +107,7 @@ def keep_bad_copy(path: Path) -> Path:
     empty and the next save lost it for good."""
     kept, n = path.with_name(path.name + ".bad"), 1
     while kept.exists() or kept.is_symlink():
-        if kept.is_file() and filecmp.cmp(path, kept, shallow=False):
+        if kept.is_file() and kept.read_bytes() == path.read_bytes():  # not filecmp: beta 101 lacks it
             return kept
         n += 1
         kept = path.with_name(f"{path.name}.bad{n}")
