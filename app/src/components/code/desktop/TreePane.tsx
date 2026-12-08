@@ -1,5 +1,5 @@
 import { FolderSearch, PanelLeftClose } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { t } from '../../../i18n'
 import type { Cluster, Session } from '../../../types/clusters'
@@ -9,6 +9,7 @@ import { IconButton } from '../../ui/IconButton'
 import { Spinner } from '../../ui/Spinner'
 import { MOD } from './mod'
 import { Tree } from './Tree'
+import { clampWidth, keyStep, saveWidth, savedWidth, TREE_WIDTH } from './treeWidth'
 
 /** The left side: the cluster, the project switcher and the open folder's tree. */
 export function TreePane({ cluster, active, session, root, home, current, switcher, onGoTo, onOpen, onOther, onBrowse,
@@ -19,8 +20,32 @@ export function TreePane({ cluster, active, session, root, home, current, switch
   onHide?: () => void  // the files close to a thin bar, as Terminals' sessions do (2026-12-02, the owner)
 }) {
   const connected = !!session?.connected
+  const [width, setWidth] = useState(() => savedWidth(window.innerWidth))
+  const [dragging, setDragging] = useState(false)
+  const set = (w: number) => { const c = clampWidth(w, window.innerWidth); setWidth(c); saveWidth(c) }
+  const drag = (e: React.PointerEvent) => {
+    e.preventDefault()
+    const from = e.clientX, start = width
+    setDragging(true)
+    const move = (m: PointerEvent) => setWidth(clampWidth(start + m.clientX - from, window.innerWidth))
+    const up = (m: PointerEvent) => {
+      setDragging(false)
+      set(start + m.clientX - from)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
   return (
-    <aside aria-label={t('code.treePane.label')} className="flex w-[260px] shrink-0 flex-col border-r border-line bg-window">
+    <aside aria-label={t('code.treePane.label')} style={{ width }}
+      className={`relative flex shrink-0 flex-col border-r border-line bg-window ${dragging ? 'select-none' : ''}`}>
+      <div role="separator" aria-orientation="vertical" aria-label={t('code.treePane.resize')} tabIndex={0}
+        aria-valuenow={width} title={t('code.treePane.resize')} onPointerDown={drag}
+        onDoubleClick={() => set(TREE_WIDTH)}
+        onKeyDown={(e) => { const d = keyStep(e.key, e.shiftKey); if (d) { e.preventDefault(); set(width + d) } }}
+        className={`absolute inset-y-0 -right-[3px] z-10 w-[6px] cursor-col-resize outline-none hover:bg-accent/40
+          focus-visible:bg-accent/40 ${dragging ? 'bg-accent/40' : ''}`} />
       <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line px-2">
         <ClusterPicker />
         <span className="flex-1" />
