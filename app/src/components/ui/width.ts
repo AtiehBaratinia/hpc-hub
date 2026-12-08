@@ -20,6 +20,19 @@ export function saveWidth(p: Panel, w: number, store: Pick<Storage, 'setItem'> |
   try { store?.setItem(p.key, String(w)) } catch { /* quiet: no storage */ }
 }
 
+/** The edge wakes only after the pointer rests on it this long (2026-12-08 owner: "when I wait on that for more than
+ * 3 seconds let me change it"); passing over it on the way to the sidebar or the files changes nothing. */
+export const ARM_MS = 3000
+
+/** enter starts the wait, leave cancels it (and puts the edge back to sleep); onArm runs once the wait is over. */
+export function hoverArm(onArm: (on: boolean) => void, ms = ARM_MS) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return {
+    enter() { clearTimeout(timer); timer = setTimeout(() => onArm(true), ms) },
+    leave() { clearTimeout(timer); timer = undefined; onArm(false) },
+  }
+}
+
 /** Arrow keys on the edge: 16 px a press, 64 with Shift. */
 export function keyStep(key: string, shift: boolean): number {
   const step = shift ? 64 : 16
