@@ -7,6 +7,7 @@ import { call } from '../../../rpc'
 import type { Session } from '../../../types/clusters'
 import type { Command } from '../../../types/terminals'
 import { clusterSnapshot, watchClusters } from '../../clusters/store'
+import { moveDraft } from '../../chat/draft'
 import { noted } from '../../report/recent'
 import { banner } from '../banners'
 import { tabKey } from '../tabKey'
@@ -68,6 +69,7 @@ export function check(sessions: Record<string, Session>) {
 async function bringOne(cluster: string, p: Pick, node: string) {
   const c = await call<Command>('workspace.bring_back', { cluster, session: p.session, message: p.message })
   noteReplaced(cluster, c.name, p.session)
+  moveDraft(cluster, p.session, c.name)  // what was in its message box, not sent
   const tab = getTab(tabKey(cluster, p.session))
   if (tab) revive(tab, c, node)
   else openTmux(cluster, c)

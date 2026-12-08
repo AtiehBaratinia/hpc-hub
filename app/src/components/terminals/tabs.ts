@@ -10,6 +10,7 @@ import { clusterLabel, isConnected } from '../clusters/store'
 import { noted } from '../report/recent'
 import { banner, dismiss } from './banners'
 import { chatAgent, continueLabel, endedNote } from './continueChat'
+import { moveDraft } from '../chat/draft'
 import { demoShell } from './demoShell'
 import { dropHistory } from './history/view'
 import { makeTab } from './makeTab'
@@ -163,6 +164,7 @@ export async function continueChat(tab: Tab) {
     const at = await call<{ chat_id: string; folder: string }>('chat.where', { cluster, session, title })
     const c = await call<Started>('tools.agent_start', { cluster, agent, folder: at.folder,
       chat_id: at.chat_id, label: continueLabel(title) })
+    moveDraft(cluster, session, c.name)  // what was in its message box, not sent
     close(tab.key)
     openTmux(cluster, c)
   } catch (e) {

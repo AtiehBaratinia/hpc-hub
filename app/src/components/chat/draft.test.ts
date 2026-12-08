@@ -3,7 +3,9 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import view from './ChatView.tsx?raw'
-import { DRAFT_MAX, ECHO_MS, isEcho, loadDraft, saveDraft } from './draft'
+import run from '../terminals/workspace/run.ts?raw'
+import tabs from '../terminals/tabs.ts?raw'
+import { DRAFT_MAX, ECHO_MS, isEcho, loadDraft, moveDraft, saveDraft } from './draft'
 
 const store = new Map<string, string>()
 beforeEach(() => {
@@ -85,5 +87,35 @@ describe('the message you just sent, still in Claude\'s box for a moment', () =>
     expect(view).toContain('sent.current = { text: msg, at: Date.now(), seen: false }')
     expect(view).toContain('if (sent.current?.seen) sent.current = null')
     expect(view).toContain('onClick={() => { sent.current = null; stop().catch(fail) }}')
+  })
+})
+
+// 2026-12-06 report: a message Claude never took was lost when the ended chat was opened again (a new session name)
+describe('a chat that comes back under a new session name', () => {
+  const next = 'hpchub-claude-1748302-35402a89'
+  it('takes along what was in its message box', () => {
+    saveDraft(tab, 'look at the screenshots folder')
+    moveDraft(tab.cluster, tab.session, next)
+    expect(loadDraft({ ...tab, session: next })).toBe('look at the screenshots folder')
+    expect(loadDraft(tab)).toBe('')
+  })
+  it('puts it ahead of what the new one already has', () => {
+    saveDraft(tab, 'the old one')
+    saveDraft({ ...tab, session: next }, 'typed since')
+    moveDraft(tab.cluster, tab.session, next)
+    expect(loadDraft({ ...tab, session: next })).toBe('the old one\n\ntyped since')
+  })
+  it('an empty box, or the same name, changes nothing', () => {
+    saveDraft({ ...tab, session: next }, 'typed since')
+    moveDraft(tab.cluster, tab.session, next)
+    expect(loadDraft({ ...tab, session: next })).toBe('typed since')
+    saveDraft(tab, 'stays')
+    moveDraft(tab.cluster, tab.session, tab.session)
+    expect(loadDraft(tab)).toBe('stays')
+  })
+  it('is wired where a chat comes back', () => {
+    expect(run).toContain('moveDraft(cluster, p.session, c.name)')
+    expect(tabs).toContain('moveDraft(cluster, session, c.name)')
+    expect(view).toContain('if (over && left.length) setDraft((d) => unsentInto(d, left))')
   })
 })

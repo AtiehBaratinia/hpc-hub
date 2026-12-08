@@ -28,7 +28,7 @@ import { arrive, rises, type Arrivals } from './arrivals'
 import { isEcho, loadDraft, saveDraft, type Sent } from './draft'
 import { atRest, EFFORTS, gaveBack, hookBlocked, isHookNote, items, MODELS, MODES, modelFamily, needsTerminal, sameItem, starting, toolHolds, type Item, type Mode } from './model'
 import { goesToSignIn } from './signIn'
-import { pend, pendingNote, pends, settle, type Pending } from './pending'
+import { pend, pendingNote, pends, settle, unsentInto, type Pending } from './pending'
 import { openSpot } from './openSpot'
 import { mayHoldPicture, pictureIn, splitPictures, withPictures } from './pasteImage'
 import { Pictures, rememberPicture, Thumb } from './pictures'
@@ -341,6 +341,8 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
   }, [pending.length, over])
   const { left, took: inFile } = settle(pending, shownItems, given, now)
   useEffect(() => { if (left.length < pending.length) setPending(left) }, [left.length, pending.length])  // eslint-disable-line react-hooks/exhaustive-deps
+  // over: what the agent never took goes back into your box, kept with the tab and taken along when it opens again
+  useEffect(() => { if (over && left.length) setDraft((d) => unsentInto(d, left)) }, [over, left.length])  // eslint-disable-line react-hooks/exhaustive-deps
   const swapped = useRef(new Set<string>())  // yours, in Claude's file in a dimmed copy's place: no second rise
   for (const id of inFile) swapped.current.add(id)
 
