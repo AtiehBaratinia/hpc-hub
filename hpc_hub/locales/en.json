@@ -879,6 +879,7 @@
       "onNode": "On node {node} {job}",
       "jobLine": "· job {job}",
       "jobLineElsewhere": "· job {job}, started elsewhere",
+      "details": "Details",
       "withLeft": "{line} · {left}",
       "noNode": "No compute node",
       "getOne": "Get one",
@@ -6279,7 +6280,8 @@
     "connect": {
       "cancelled": "You cancelled the sign-in.",
       "wrongPassword": "{name} didn't accept the password for {username}. Type it again, or check your {label}.",
-      "maintenance": "{name} is down for maintenance. Your password is fine.",
+      "maintenance": "{name} is down for maintenance.",
+      "maintenanceHours": "{name} is down for maintenance {hours}.",
       "duoAccountOff": "{name} took your password, but Duo says your account is disabled, so you can't sign in right now. Typing the password again won't help. Ask your university's IT help desk to turn Duo back on, then connect again.",
       "duoTooSlow": "Duo wasn't approved in time. Click Try again and approve the push on your phone.",
       "signInTooSlow": "The sign-in took too long. Click Try again.",

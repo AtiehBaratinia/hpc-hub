@@ -110,6 +110,7 @@ export type Session = {
   reconnecting?: boolean  // dropped; connects again by itself once the network is back (api/reconnect.py)
   wrong_password?: boolean  // the last sign-in failed because the cluster refused the password
   duo_for?: 'vpn' | 'ssh' | ''  // while Duo waits: which sign-in it is for (connect/session.py duo_for)
+  detail_link?: string  // a page about the error (the cluster's maintenance page): Details
   needs_password?: boolean  // reconnecting by itself stopped: no password kept (Remember password off), Reconnect asks
 }
 

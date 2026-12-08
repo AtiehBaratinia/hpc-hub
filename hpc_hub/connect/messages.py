@@ -1,6 +1,8 @@
 """What a failed connect says on the card: the raw ssh or VPN error goes to the log, the card gets a sentence a
 person can act on."""
 
+import re
+
 from ..core.config import ClusterConfig
 from ..core.text import t
 
@@ -40,10 +42,29 @@ def maintenance_notice(line: str) -> str:
     return text.strip().strip("|").strip()
 
 
-def maintenance_message(cfg: ClusterConfig) -> str:
-    """Short, as Codex wrote it (2026-12-08 owner: the long one quoting the notice wasn't friendly). The notice,
-    with its times, is in the card's Log."""
-    return t("backend.connect.maintenance", name=cfg.name)
+HOURS = re.compile(r"\b(from\s+)?(\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?\s+(?:to|until)\s+\d{1,2}(?::\d{2})?\s*"
+                   r"(?:[ap]\.?m\.?)?|until\s+\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)?)(\s*(?:today|tonight|tomorrow)\b)?",
+                   re.IGNORECASE)
+LINK = re.compile(r"https?://[^\s|<>\"']+")
+
+
+def maintenance_hours(said: str) -> str:
+    """"8:00 to 21:00 today" from the notice, or "" when it gives no hours."""
+    m = HOURS.search(said)
+    return " ".join(f"{m.group(2)} {m.group(3) or ''}".split()) if m else ""
+
+
+def banner_link(line: str) -> str:
+    """The first web address in a line of the sign-in, without the sentence's last full stop."""
+    m = LINK.search(line)
+    return m.group(0).rstrip(".,;:)") if m else ""
+
+
+def maintenance_message(cfg: ClusterConfig, said: str = "") -> str:
+    """Codex's words, the owner's pick (2026-12-08): the hours when the notice gives them; Details links to the page."""
+    hours = maintenance_hours(said)
+    return (t("backend.connect.maintenanceHours", name=cfg.name, hours=hours) if hours
+            else t("backend.connect.maintenance", name=cfg.name))
 
 
 def duo_account_off_message(cfg: ClusterConfig) -> str:

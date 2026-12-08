@@ -7,6 +7,7 @@ import { call } from '../rpc'
 import { BUSY, DUO, stateLabel, WAITING, type Cluster, type Session } from '../types/clusters'
 import { agentIcon } from './agents/AgentIcon'
 import { PairPhoneDialog } from './app/PairPhoneDialog'
+import { openLink } from './app/openLink'
 import { leftText, useTimeLeft } from './app/watch'
 import { ClusterAction } from './ClusterAction'
 import { dropped, reconnectStep } from './clusters/dropped'
@@ -130,7 +131,9 @@ export function ClusterCard({ cluster: c, session: s, log, primary = false }:
             <span className={`min-w-0 break-words ${s.state === DUO ? 'font-semibold' : ''}`}>{dropped(s)
               ? t(s.reconnecting ? 'clusters.card.droppedReconnecting' : 'clusters.card.droppedDetail',
                 { detail: s.detail ?? '', step: reconnectStep(c) })
-              : s.detail}</span>
+              : s.detail}
+              {s.state === 'Error' && s.detail_link && <> <button type="button" onClick={() => openLink(s.detail_link!)}
+                className="underline underline-offset-2 hover:opacity-80">{t('clusters.card.details')}</button></>}</span>
             {s.state === 'Error' && s.detail && !s.needs_password && !dropped(s) && <ReportLink className="ml-auto" error={`${c.name}: ${s.detail}`}
               cluster={c.id} />}
           </div>

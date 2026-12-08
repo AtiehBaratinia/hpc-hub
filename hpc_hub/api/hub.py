@@ -23,7 +23,8 @@ LOCK_WAIT = 15.0  # seconds to wait for the HPC Hub you just closed to let go (i
 
 def session_json(s: ClusterSession) -> dict:
     a = s.allocation
-    return {"id": s.cfg.id, "state": s.state.value, "detail": s.detail, "connected": s.connected,
+    return {"id": s.cfg.id, "state": s.state.value, "detail": s.detail,
+            "detail_link": s.detail_link, "connected": s.connected,
             "node": a.node if a else "", "job": a.job_id if a else "", "owned": a.owned if a else False,
             "pick_node": s.pick_node, "reconnecting": s.waiting, "duo_for": s.duo_for,
             "wrong_password": s.wrong_password and s.state == State.ERROR,

@@ -92,7 +92,10 @@ const sessions: Session[] = [
     ? { id: 'wulver', state: 'Connected', connected: true }
     : { id: 'wulver', state: 'Connected', connected: true, node: 'n0042', job: '123456', owned: true },
   { id: 'yale', state: 'Connected', connected: true },
-  { id: 'sdsc', state: 'Disconnected', connected: false },
+  typeof location !== 'undefined' && new URLSearchParams(location.search).has('maintenance')  // ?maintenance
+    ? { id: 'sdsc', state: 'Error', connected: false, detail: 'SDSC Expanse is down for maintenance 8:00 to 21:00 today.',
+      detail_link: 'https://hpc.example.edu/maintenance' }
+    : { id: 'sdsc', state: 'Disconnected', connected: false },
 ]
 
 const logs: Record<string, string[]> = {

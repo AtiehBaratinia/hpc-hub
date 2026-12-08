@@ -93,10 +93,32 @@ def test_other_lines_are_not_a_maintenance_notice(line):
     assert maintenance_notice(line) == ""
 
 
-def test_the_maintenance_message_is_short_and_has_no_dashes():
+@pytest.mark.parametrize("notice,said", [
+    ("Wulver is out service for scheduled maintenance from 8:00 to 21:00 today.",
+     "Example HPC is down for maintenance 8:00 to 21:00 today."),
+    ("The cluster is down for maintenance until 5 pm tomorrow",
+     "Example HPC is down for maintenance until 5 pm tomorrow."),
+    ("Login nodes are offline for maintenance from 9am to 1pm", "Example HPC is down for maintenance 9am to 1pm."),
+    ("The cluster is unavailable due to maintenance.", "Example HPC is down for maintenance."),  # no hours given
+    ("", "Example HPC is down for maintenance."),
+])
+def test_the_maintenance_message_gives_the_hours_when_the_notice_does(notice, said):
     from types import SimpleNamespace
 
     from hpc_hub.connect.messages import maintenance_message
-    said = maintenance_message(SimpleNamespace(name="Example HPC"))
-    assert said == "Example HPC is down for maintenance. Your password is fine."
-    assert "\u2014" not in said and "\u2013" not in said
+    got = maintenance_message(SimpleNamespace(name="Example HPC"), notice)
+    assert got == said
+    assert "\u2014" not in got and "\u2013" not in got and "password" not in got
+
+
+@pytest.mark.parametrize("line,url", [
+    ("ssh: | Please see https://hpc.example.edu/Policies/maintenance for details.           |",
+     "https://hpc.example.edu/Policies/maintenance"),
+    ("See https://status.example.edu.", "https://status.example.edu"),
+    ("ssh: |https://a.example.edu/x|", "https://a.example.edu/x"),
+    ("ssh: | no page here |", ""),
+    ("ssh: | ftp://files.example.edu |", ""),  # web pages only
+])
+def test_the_link_is_the_web_address_in_the_line(line, url):
+    from hpc_hub.connect.messages import banner_link
+    assert banner_link(line) == url

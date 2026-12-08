@@ -191,7 +191,8 @@ def test_maintenance_is_not_a_wrong_password(cluster, sshd):
     assert rec.done.wait(30)
     assert s.state == State.ERROR
     assert "didn't accept the password" not in s.detail
-    assert s.detail == "Test is down for maintenance. Your password is fine."
+    assert s.detail == "Test is down for maintenance 8:00 to 21:00 today."  # the owner's pick, hours from the notice
+    assert s.detail_link == "https://hpc.example.edu/maintenance"  # Details
     assert any("out of service for scheduled maintenance from 8:00 to 21:00 today" in x for x in rec.lines)  # Log
     assert not s.wrong_password and refused == []  # no window to type it again, and the password is kept
     assert any("down for maintenance" in line for line in rec.lines)
@@ -204,3 +205,12 @@ def test_without_maintenance_a_wrong_password_is_still_one(cluster, sshd):
     s.connect(Login("u", "not it"), None)
     assert rec.done.wait(30)
     assert s.wrong_password and "didn't accept the password" in s.detail
+
+
+def test_wrong_password_has_no_details_link(cluster, sshd):
+    cfg, askpass, _ = cluster
+    rec = Recorder()
+    s = ClusterSession(cfg, askpass, rec)
+    s.connect(Login("u", "not it"), None)
+    assert rec.done.wait(30)
+    assert s.detail_link == ""

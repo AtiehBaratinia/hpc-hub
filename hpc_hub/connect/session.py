@@ -20,6 +20,7 @@ from . import chrome_window, duo_pushes, prompts, vpn_helper, vpn_local, vpn_sso
 from .askpass_server import AskpassServer
 from .messages import (
     CANCELLED,
+    banner_link,
     duo_account_off,
     duo_account_off_message,
     maintenance_message,
@@ -81,6 +82,7 @@ class ClusterSession(NodesMixin):
         self.listener = listener
         self.state = State.DISCONNECTED
         self.detail = ""
+        self.detail_link = ""  # a page about the error: the cluster's maintenance page
         self.duo_for = ""  # while Duo waits: "vpn" or "ssh", so the window can say which sign-in it is for
         self.vpn_used = False
         self.vpn_only = False
@@ -122,8 +124,8 @@ class ClusterSession(NodesMixin):
             self._ssh.work_node = self._allocation.node if self._allocation else ""
 
     # -- state -------------------------------------------------------------
-    def _set(self, state: State, detail: str = "", duo_for: str = "") -> None:
-        self.state, self.detail = state, detail
+    def _set(self, state: State, detail: str = "", duo_for: str = "", link: str = "") -> None:
+        self.state, self.detail, self.detail_link = state, detail, link
         self.duo_for = duo_for if state == State.DUO else ""
         self.listener.state_changed(self)
 
@@ -311,8 +313,11 @@ class ClusterSession(NodesMixin):
         # Duo said it turned the account off (2026-12-08): the password asked again after it was right, not wrong
         duo_off: list[str] = []
         down: list[str] = []  # the banner said the cluster is down for maintenance: it refuses every password
+        links: list[str] = []  # web addresses in the sign-in's lines: the maintenance page
 
         def ssh_log(line: str) -> None:
+            if url := banner_link(line):
+                links.append(url)
             if not duo_off and duo_account_off(line):
                 duo_off.append(line)
             if not down and (said := maintenance_notice(line)):
@@ -427,7 +432,8 @@ class ClusterSession(NodesMixin):
                 self.wrong_password = False
                 if not self._cancel.is_set():
                     self._log("The cluster says it is down for maintenance; the password was kept")
-                    self._fail(maintenance_message(self.cfg))
+                    page = next((u for u in links if "maint" in u.lower()), links[0] if links else "")
+                    self._fail(maintenance_message(self.cfg, down[0]), link=page)
                     return
             if self.wrong_password:
                 self._refused("ssh")
@@ -694,14 +700,14 @@ class ClusterSession(NodesMixin):
             except Exception as e:  # noqa: BLE001 - it is going away either way; the log says what went wrong
                 self._log(f"Ending the SSH login failed: {type(e).__name__}: {e}")
 
-    def _fail(self, message: str) -> None:
+    def _fail(self, message: str, link: str = "") -> None:
         self._log(message)
         self._stop_ssh()
         if self._cancel.is_set():
             self._log(CANCELLED)
             self._set(State.DISCONNECTED, CANCELLED)
         else:
-            self._set(State.ERROR, message)
+            self._set(State.ERROR, message, link=link)
 
     def _disconnect(self) -> None:
         self._set(State.DISCONNECTING)
