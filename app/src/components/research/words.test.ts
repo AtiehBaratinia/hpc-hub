@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { AgentTool } from '../../types/research'
-import { agentLine, checkedWords, condaLine, ghLine, gitLine, leanLine, uvLine } from './words'
+import { agentLine, checkedWords, condaLine, ghLine, gitLine, leanLine, uvLine, globusLine } from './words'
 
 const gh = { installed: true, path: '/home/jdoe/.local/bin/gh', version: '2.96.0', signed_in: true, user: 'jdoe',
   host: 'github.com' }
@@ -49,5 +49,53 @@ describe('what the Tools rows say', () => {
   it('says when it last looked', () => {
     expect(checkedWords(1000, 1030)).toBe('Checked on the login node just now.')
     expect(checkedWords(1000, 1000 + 5 * 60)).toBe('Checked on the login node 5 min ago.')
+  })
+})
+
+// 2026-12-08: the owner wanted to see in Tools whether Globus is set up for each cluster
+describe('the Globus row', () => {
+  const cluster = (over = {}) => ({ id: 'sdsc', name: 'SDSC Expanse', collection_id: 'c1', collection_name: 'Expanse Lustre', ...over })
+  const status = (over = {}) => ({ client_id: 'id', signed_in: true, clusters: [cluster()], wants: [], ...over })
+  const text = (l: { text: string; strong?: string; after?: string }) => `${l.text}${l.strong ?? ''}${l.after ?? ''}`
+
+  it('ready: names the collection, and opens Transfer', () => {
+    const r = globusLine(status(), 'sdsc')
+    expect(r.step).toBe('open')
+    expect(r.line.dot).toBe('ok')
+    expect(r.line.strong).toBe('Expanse Lustre')
+    expect(text(r.line)).toBe('Uses Expanse Lustre')
+  })
+  it('a collection that wants an account from a domain says which', () => {
+    const want = { cluster: 'sdsc', name: 'SDSC Expanse', collection: 'Expanse Lustre', kind: 'domain', domains: ['access-ci.org'], message: '' }
+    const r = globusLine(status({ wants: [want] }), 'sdsc')
+    expect(r.step).toBe('signin')
+    expect(r.line.dot).toBe('warn')
+    expect(text(r.line)).toBe('Sign in to Expanse Lustre with your access-ci.org account')
+  })
+  it('a collection that wants an Allow says so', () => {
+    const want = { cluster: 'sdsc', name: 'SDSC Expanse', collection: 'Expanse Lustre', kind: 'consent', domains: [], message: '' }
+    expect(text(globusLine(status({ wants: [want] }), 'sdsc').line)).toBe('Allow HPC Hub to use Expanse Lustre')
+  })
+  it('another cluster asking for a sign-in leaves this one ready', () => {
+    const want = { cluster: 'delta', name: 'NCSA Delta', collection: 'x', kind: 'consent', domains: [], message: '' }
+    expect(globusLine(status({ wants: [want] }), 'sdsc').step).toBe('open')
+  })
+  it('no collection yet: pick one', () => {
+    const r = globusLine(status({ clusters: [cluster({ collection_id: '', collection_name: '' })] }), 'sdsc')
+    expect(r.step).toBe('pick')
+    expect(r.line.dot).toBe('warn')
+  })
+  it('a cluster Globus does not list yet: pick one', () => {
+    expect(globusLine(status({ clusters: [] }), 'sdsc').step).toBe('pick')
+  })
+  it('not signed in to Globus, or no Client ID: set up', () => {
+    expect(globusLine(status({ signed_in: false }), 'sdsc').step).toBe('setup')
+    expect(globusLine(status({ client_id: '' }), 'sdsc').step).toBe('setup')
+    expect(globusLine(status({ signed_in: false }), 'sdsc').line.dot).toBe('off')
+  })
+  it('has no dashes', () => {
+    for (const s of [status(), status({ signed_in: false }), status({ clusters: [] })]) {
+      expect(text(globusLine(s, 'sdsc').line)).not.toMatch(/[—–]/)
+    }
   })
 })

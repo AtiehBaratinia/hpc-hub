@@ -14,6 +14,7 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { Spinner } from '../components/ui/Spinner'
 import { useToast } from '../components/useToast'
 import { t } from '../i18n'
+import { usePageParams } from '../nav'
 import { call } from '../rpc'
 import type { CheckResult, GlobusCluster, GlobusStatus } from '../types/globus'
 
@@ -21,6 +22,7 @@ const POLL_MS = 10_000
 
 export function Globus() {
   const toast = useToast()
+  const asked = usePageParams().cluster ?? ''  // opened from a cluster's Tools: that cluster on the left
   const [status, setStatus] = useState<GlobusStatus | null>(null)
   const [error, setError] = useState('')
   const [login, setLogin] = useState<'globus.login_url' | 'globus.consent_url' | null>(null)
@@ -56,7 +58,8 @@ export function Globus() {
     if (!signedIn || !status) return
     if (!firstClusters.current) {
       firstClusters.current = true
-      const order = [...status.clusters.filter((c) => c.collection_id), ...status.clusters]
+      const order = [...status.clusters.filter((c) => c.id === asked), ...status.clusters.filter((c) => c.collection_id),
+        ...status.clusters]
       const first = order[0]?.id ?? ''
       panes.current[0].pick(first)
       panes.current[1].pick(order.find((c) => c.id !== first)?.id ?? first)

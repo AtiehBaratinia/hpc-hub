@@ -3252,6 +3252,10 @@
         "set": "Set",
         "languages": "Languages and environments",
         "aiAgents": "AI agents",
+        "fileTransfer": "File transfer",
+        "openTransfer": "Open Transfer",
+        "pickOne": "Pick one",
+        "setUp": "Set up",
         "inHome": "Everything installs in your home folder. Nothing needs admin rights."
       },
       "line": {
@@ -3268,6 +3272,11 @@
           "one": "{n} chat kept",
           "other": "{n} chats kept"
         },
+        "globusReady": "Uses {collection}",
+        "globusDomain": "Sign in to {collection} with your {domain} account",
+        "globusConsent": "Allow HPC Hub to use {collection}",
+        "globusPick": "No collection picked for this cluster yet",
+        "globusOff": "Not set up in HPC Hub yet",
         "ghNotInstalled": "Not installed. Agents use gh to work with GitHub.",
         "ghInstalled": "Installed (gh {version})",
         "ghSignedInAs": "Signed in as {user}",

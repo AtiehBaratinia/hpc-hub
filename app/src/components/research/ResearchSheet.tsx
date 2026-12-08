@@ -1,11 +1,12 @@
 // The cluster card's Tools: what this cluster has for research, each with what you can do about it. It looks when
 // it opens (one quick read-only call on the login node), not on every page load; Check again looks once more.
-import { Ellipsis, GitCommitHorizontal, Layers, LogOut, Package, RefreshCw, Sigma, Trash2 } from 'lucide-react'
+import { ArrowLeftRight, Ellipsis, GitCommitHorizontal, Layers, LogOut, Package, RefreshCw, Sigma, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 
 import { t } from '../../i18n'
 import { useGo } from '../../nav'
 import { call } from '../../rpc'
+import type { GlobusStatus } from '../../types/globus'
 import type { AgentTool, Research } from '../../types/research'
 import type { Started } from '../../types/tools'
 import { agentIcon } from '../agents/AgentIcon'
@@ -17,7 +18,7 @@ import { Spinner } from '../ui/Spinner'
 import { useToast } from '../useToast'
 import { GhInstallDialog, GhSignInDialog, GitDialog, SignOutDialog, ToolInstallDialog, UninstallDialog } from './dialogs'
 import { GithubIcon, Group, ToolRow } from './parts'
-import { agentLine, checkedWords, condaLine, ghLine, gitLine, leanLine, uvLine } from './words'
+import { agentLine, checkedWords, condaLine, ghLine, gitLine, globusLine, leanLine, uvLine } from './words'
 
 type Open = null | 'gh-install' | 'gh-signin' | 'gh-signout' | { git: boolean } | { install: 'lean' | 'uv' }
   | { signout: AgentTool } | { uninstall: AgentTool }
@@ -42,7 +43,13 @@ export function ResearchSheet({ cluster, name, onClose, onAgent }:
       .finally(() => setBusy(false))
   }, [cluster])
   useEffect(look, [look])  // busy from the start
-  const load = useCallback(() => { setBusy(true); look() }, [look])
+  // Globus: what HPC Hub already knows (no call to the cluster); a failure only leaves its row out
+  const [globus, setGlobus] = useState<GlobusStatus | null>(null)
+  const lookGlobus = useCallback(() => {
+    call<GlobusStatus>('globus.status').then(setGlobus).catch(() => setGlobus(null))  // quiet: the row stays out
+  }, [])
+  useEffect(lookGlobus, [lookGlobus])
+  const load = useCallback(() => { setBusy(true); look(); lookGlobus() }, [look, lookGlobus])
 
   const done = useCallback((text: string) => { setOpen(null); toast(text); load() }, [toast, load])
   const signedIn = useCallback(() => { setOpen({ git: true }); load() }, [load])
@@ -115,6 +122,8 @@ export function ResearchSheet({ cluster, name, onClose, onAgent }:
               <ToolRow icon={Layers} name="Conda" line={condaLine(d.conda)} />
             </Group>
             <Group title={t('terminals.research.sheet.aiAgents')}>{d.agents.map(agentRow)}</Group>
+            {globus && <GlobusGroup status={globus} cluster={cluster}
+              onGo={() => { onClose(); go('globus', { cluster }) }} />}
             <p className="px-4 pt-3 pb-2 text-sm text-dim sm:px-5">
               {t('terminals.research.sheet.inHome')}</p>
           </div>
@@ -151,5 +160,20 @@ function Skeleton() {
       <Group title="GitHub">{row(30)}{row(40)}</Group>
       <Group title={t('terminals.research.sheet.aiAgents')}>{row(25)}{row(35)}</Group>
     </div>
+  )
+}
+
+const GLOBUS_BUTTON = { open: 'terminals.research.sheet.openTransfer', signin: 'terminals.research.sheet.signIn',
+  pick: 'terminals.research.sheet.pickOne', setup: 'terminals.research.sheet.setUp' } as const
+
+/** At the bottom (the owner, 2026-12-08): whether Globus is set up for this cluster, and its next step. */
+function GlobusGroup({ status, cluster, onGo }: { status: GlobusStatus; cluster: string; onGo: () => void }) {
+  const { line, step } = globusLine(status, cluster)
+  return (
+    <Group title={t('terminals.research.sheet.fileTransfer')}>
+      <ToolRow icon={ArrowLeftRight} name="Globus" line={line}>
+        <EButton small kind="plain" onClick={onGo}>{t(GLOBUS_BUTTON[step])}</EButton>
+      </ToolRow>
+    </Group>
   )
 }

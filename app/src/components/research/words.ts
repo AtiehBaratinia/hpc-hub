@@ -1,5 +1,6 @@
 // What each row of the Tools sheet says. Short plain sentences.
 import { t, tn } from '../../i18n'
+import type { GlobusStatus } from '../../types/globus'
 import type { AgentTool, Research } from '../../types/research'
 
 export type Dot = 'ok' | 'warn' | 'off'
@@ -74,3 +75,23 @@ export function checkedWords(checked: number, now = Date.now() / 1000): string {
 // github.com's page for a new fine-grained token: you pick the repositories, the permissions and when it expires
 export const NEW_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new'
 export const looksLikeToken = (token: string) => /^(github_pat_|ghp_)\w{20,250}$/.test(token.trim())
+
+export type GlobusStep = 'open' | 'signin' | 'pick' | 'setup'
+
+/** The Globus row (2026-12-08, the owner: see in Tools whether Globus is set up for this cluster). From what the app
+ * already knows (globus.status): signed in to Globus, the cluster's collection, and whether it asked for a sign-in. */
+export function globusLine(g: GlobusStatus, cluster: string): { line: Line; step: GlobusStep } {
+  if (!g.client_id || !g.signed_in) return { line: { dot: 'off', text: t('terminals.research.line.globusOff') }, step: 'setup' }
+  const c = g.clusters.find((x) => x.id === cluster)
+  if (!c?.collection_id) return { line: { dot: 'warn', text: t('terminals.research.line.globusPick') }, step: 'pick' }
+  const collection = c.collection_name || c.collection_id
+  const want = g.wants.find((w) => w.cluster === cluster)
+  if (want) {
+    const text = want.domains.length
+      ? t('terminals.research.line.globusDomain', { collection: '{collection}', domain: want.domains.join(', ') })
+      : t('terminals.research.line.globusConsent', { collection: '{collection}' })
+    return { line: { dot: 'warn', ...bold(text, 'collection', collection) }, step: 'signin' }
+  }
+  return { line: { dot: 'ok', ...bold(t('terminals.research.line.globusReady', { collection: '{collection}' }), 'collection', collection) },
+    step: 'open' }
+}
