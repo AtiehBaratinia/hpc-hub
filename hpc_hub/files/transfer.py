@@ -68,6 +68,17 @@ def pack_command(src: str, skip: list[str] | None = None) -> str:
     return f"tar cf -{excludes} -C {shlex.quote(parent or '/')} -- {shlex.quote('./' + name)}"
 
 
+# GNU tar's exit 1 ("some files differ") when a file only changed while it was read: the archive is whole, each file
+# as it was at that moment, as rsync copies a running folder. 2026-12-08: a Claude chat copied while it ran failed
+# with "file changed as we read it". Not "file shrank" (tar pads it with zeros) nor any other message.
+CHANGED_WHILE_READ = ("file changed as we read it", "file removed before we read it")
+
+
+def only_changed_while_read(code: int, err: str) -> bool:
+    lines = [x.strip() for x in err.splitlines() if x.strip()]
+    return code == 1 and bool(lines) and all(x.endswith(CHANGED_WHILE_READ) for x in lines)
+
+
 def unpack_command(dest_dir: str) -> str:
     return f"mkdir -p -- {shlex.quote(dest_dir)} && tar xf - -C {shlex.quote(dest_dir)}"
 
@@ -170,9 +181,10 @@ def copy(src_ssh: SshMaster, src: str, dst_ssh: SshMaster, dest_dir: str, progre
             watch.saw(progress.done)
             on_update(progress)
         writer.stdin.close()
-        if reader.wait() != 0:
+        if (code := reader.wait()) != 0:
             err = reader.stderr.read().decode(errors="replace").strip()
-            raise TransferError(err or t("backend.files.readingSourceFailed"))
+            if not only_changed_while_read(code, err):
+                raise TransferError(err or t("backend.files.readingSourceFailed"))
         if writer.wait() != 0:
             err = writer.stderr.read().decode(errors="replace").strip()
             raise TransferError(err or t("backend.files.writingDestinationFailed"))

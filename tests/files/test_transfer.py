@@ -112,3 +112,40 @@ def test_stop_still_stops_when_the_cluster_cant_be_asked(tmp_path, monkeypatch):
     t.join(10)
     assert not t.is_alive() and out["error"] == "Cancelled"
     assert len(lines) == 1 and lines[0].startswith("files: stopping the copy on the cluster failed: TimeoutExpired")
+
+
+# 2026-12-08: a Claude chat copied while it ran failed with "tar: ./<id>: file changed as we read it". GNU tar
+# says so with exit 1 and still writes the whole archive: that copy is fine, other failures still fail.
+def _tar_then(monkeypatch, code: int, said: str):
+    real = transfer.pack_command
+    monkeypatch.setattr(transfer, "pack_command", lambda src, skip=None:
+                        f"{real(src, skip)}; printf '%s\\n' {said!r} >&2; exit {code}")
+
+
+def _folder(tmp_path):
+    src = tmp_path / "a" / "chat"
+    src.mkdir(parents=True)
+    (src / "tool.txt").write_text("out")
+    return src
+
+
+def test_a_file_that_changed_while_read_still_copies(tmp_path, monkeypatch):
+    src = _folder(tmp_path)
+    _tar_then(monkeypatch, 1, "tar: ./chat/tool.txt: file changed as we read it")
+    progress = transfer.Progress()
+    transfer.copy(LocalShell(), str(src), LocalShell(), str(tmp_path / "b"), progress)
+    assert (tmp_path / "b" / "chat" / "tool.txt").read_text() == "out"
+    assert progress.finished and not progress.error
+
+
+@pytest.mark.parametrize("code,said", [
+    (1, "tar: ./chat/tool.txt: file shrank by 10 bytes; padding with zeros"),  # its copy has zeros in it
+    (1, "tar: ./chat/tool.txt: file changed as we read it\ntar: ./chat/x: Cannot open: Permission denied"),
+    (2, "tar: ./chat/tool.txt: file changed as we read it"),  # 2: a fatal error, whatever it says
+    (1, ""),
+])
+def test_other_tar_failures_still_fail(tmp_path, monkeypatch, code, said):
+    src = _folder(tmp_path)
+    _tar_then(monkeypatch, code, said)
+    with pytest.raises(transfer.TransferError):
+        transfer.copy(LocalShell(), str(src), LocalShell(), str(tmp_path / "b"), transfer.Progress())
