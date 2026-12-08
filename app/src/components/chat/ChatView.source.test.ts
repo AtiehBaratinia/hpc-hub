@@ -5,6 +5,7 @@ import { en } from '../../i18n'
 
 import tab from '../terminals/makeTab.ts?raw'
 import view from './ChatView.tsx?raw'
+import chatTitle from './ChatTitle.tsx?raw'
 import terminalView from '../terminals/TerminalView.tsx?raw'
 import code from '../markdown/CodeBlock.tsx?raw'
 import page from '../markdown/MarkdownView.tsx?raw'
@@ -236,5 +237,13 @@ describe('on the phone', () => {
   it("Model and Effort open as panels from the bottom that Android's Back closes", () => {
     expect(view).toContain('useBack(() => setOpen(false), open)')
     expect(view).toContain('{open && phone && (')
+  })
+})
+
+// 2026-12-08 owner: the folder in the chat's top bar should be clickable and open it in Code
+describe("the chat's folder opens in Code", () => {
+  it('is a button that goes to Code with the folder, on the chat\'s cluster', () => {
+    expect(chatTitle).toMatch(/<button type="button" onClick=\{\(\) => go\('code', \{ cluster: tab\.cluster, folder: cwd \}\)\}/)
+    expect(chatTitle).toContain("title={t('code.markdown.openInCode', { path: cwd })}")
   })
 })

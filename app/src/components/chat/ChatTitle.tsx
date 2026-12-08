@@ -1,6 +1,9 @@
 // The chat's name at the top of a Claude or ChatGPT tab, with its node, the time the node has left, and the folder.
-// Switching chats is the tab bar's job.
+// Switching chats is the tab bar's job. The folder opens in Code (2026-12-08 owner: it should be clickable).
 import { Clock } from 'lucide-react'
+
+import { t } from '../../i18n'
+import { useGo } from '../../nav'
 
 import { useTimeLeft } from '../app/watch'
 import { useClusters } from '../clusters/store'
@@ -13,6 +16,7 @@ export function ChatTitle({ tab, cwd, name = 'Claude' }: { tab: Tab; cwd: string
   const session = useClusters().sessions[tab.cluster]
   const seconds = useTimeLeft(tab.cluster, session?.job ?? '')
   const left = nodeLeft(tab.node, session, seconds)
+  const go = useGo()
   return (
     <div className="flex h-8 min-w-0 items-center gap-2 px-2">
       <span className="size-2.5 shrink-0 rounded-full" style={{ background: tab.color || 'var(--color-orange)' }} />
@@ -20,7 +24,9 @@ export function ChatTitle({ tab, cwd, name = 'Claude' }: { tab: Tab; cwd: string
       {tab.node && <span className="shrink-0 text-sm text-dim">{tab.node}</span>}
       {left && <span title={left.tip} className={`flex shrink-0 items-center gap-1 text-sm tabular-nums ${TONE[left.tone]}`}>
         <Clock size={13} aria-hidden />{left.text}</span>}
-      {cwd && <span className="truncate text-sm text-dim">{cwd}</span>}
+      {cwd && <button type="button" onClick={() => go('code', { cluster: tab.cluster, folder: cwd })}
+        title={t('code.markdown.openInCode', { path: cwd })}
+        className="min-w-0 truncate text-sm text-dim underline-offset-2 hover:text-text hover:underline">{cwd}</button>}
     </div>
   )
 }
