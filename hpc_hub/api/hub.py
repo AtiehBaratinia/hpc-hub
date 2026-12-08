@@ -221,8 +221,13 @@ class Hub:
 
     def confirm(self, s: ClusterSession, title: str, text: str, yes: str = "") -> bool:
         """yes: the main button's words (else Set up)."""
-        return self.question("confirm", {"cluster": s.cfg.id, "name": s.cfg.name, "title": title,
-                                         "prompt": text, **({"yes": yes} if yes else {})}) == "yes"
+        return self.yes_no(title, text, yes, s.cfg.id, s.cfg.name)
+
+    def yes_no(self, title: str, text: str, yes: str = "", cluster: str = "", name: str = "") -> bool:
+        """The same question about anything (an agent's hpchub request, multirun/handlers.py), no session needed.
+        cluster: the one it is about, so Stop signing in there drops it too."""
+        return self.question("confirm", {"cluster": cluster, "name": name, "title": title, "prompt": text,
+                                         **({"yes": yes} if yes else {})}) == "yes"
 
     def pick_browser(self, s: ClusterSession) -> str:
         """Where to sign in to the VPN: the choice saved in the cluster's settings (vpn.browser), never a question

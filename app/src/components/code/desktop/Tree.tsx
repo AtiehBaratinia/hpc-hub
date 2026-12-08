@@ -4,11 +4,11 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Reac
 
 import { t, tn, tx } from '../../../i18n'
 import { call } from '../../../rpc'
-import { inTauri } from '../../app/platform'
+import { inTauri, isMac } from '../../app/platform'
 import { useTransfers } from '../../files/useTransfers'
 import { noted } from '../../report/recent'
 import { useToast } from '../../useToast'
-import { dropDir, logical, uploading } from './treeDrop'
+import { dropDir, isPasteKey, logical, pasteDir, uploading } from './treeDrop'
 import type { Entry, Listing } from '../../../types/files'
 import { basename, isDir, join, kind, parent } from '../../files/format'
 import { Spinner } from '../../ui/Spinner'
@@ -161,11 +161,25 @@ export function Tree({ cluster, root, home, head, current, onOpen, onOther, onBr
     landed: (id, dir) => sent.current.set(id, { dir, copy: true }),
   })
 
+  /** Files copied on this computer (Explorer, Finder, Files) upload into dir; nothing copied: say how to copy. */
+  const pasteFiles = (dir: string) => {
+    if (!inTauri) { toast(t('code.tree.pasteNoFiles')); return }
+    import('@tauri-apps/api/core').then(({ invoke }) => invoke<string[]>('clipboard_files'))
+      .then((paths) => { if (paths.length) drop.current.upload(paths, dir); else toast(t('code.tree.pasteNoFiles')) })
+      .catch((e: unknown) => toast(t('code.tree.pasteFailed', { error: String(e) })))
+  }
+
   /** Up and down go along the rows, right unfolds a folder, left folds it or goes to the folder it is in. */
   const onKey = (ev: KeyboardEvent<HTMLDivElement>) => {
     if (ev.key === 'Escape' && picked) { setPicked(null); ev.preventDefault(); return }
     const all = [...(box.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])]
     const i = all.indexOf(document.activeElement as HTMLElement)
+    if (isPasteKey(ev, isMac) && !(ev.target instanceof HTMLInputElement)) {
+      ev.preventDefault()
+      const row = i < 0 ? null : { path: all[i].dataset.path ?? '', folder: all[i].dataset.dir !== undefined }
+      pasteFiles(pasteDir(row, root, parent))
+      return
+    }
     if (i < 0) return
     const path = all[i].dataset.path ?? ''
     const folder = all[i].dataset.dir !== undefined

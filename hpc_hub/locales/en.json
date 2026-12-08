@@ -2391,6 +2391,8 @@
       "copyCancelled": "Copy cancelled",
       "uploadCancelled": "Upload cancelled",
       "copyFailed": "Copy failed: {error}",
+      "pasteNoFiles": "Nothing to paste. Copy files on this computer first, then paste them on a folder here.",
+      "pasteFailed": "Could not read the copied files: {error}",
       "uploadFailed": "Upload failed: {error}",
       "copiedTo": "Copied to {dir}",
       "uploadedTo": "Uploaded to {dir}",
@@ -6228,6 +6230,78 @@
       "listAnd": "{some} and {last}"
     }
   },
+  "multirun": {
+    "start": {
+      "menu": "Run on several clusters",
+      "starting": "Starting a chat to run {project} on several clusters…",
+      "install": "Install Claude"
+    },
+    "pick": {
+      "title": "Run which project on several clusters?",
+      "none": "Add a project on the Projects page first.",
+      "couldNotList": "Could not list the projects: {error}"
+    },
+    "section": {
+      "title": "Runs on several clusters",
+      "refresh": "Look for runs again",
+      "couldNotList": "Could not list the runs: {error}"
+    },
+    "board": {
+      "label": "Run {run}",
+      "title": "{project} · run {run}",
+      "started": "Started {when}",
+      "read": "Read {when}",
+      "stopAll": "Stop all",
+      "stopped": "Run {run} is stopping: its waiting jobs and watchers are cancelled.",
+      "couldNotRead": "Could not read the run: {error}",
+      "missing": "Not connected: {clusters}. Their part of the board is not read.",
+      "job": "Job",
+      "ranked": "{name} ({rank})",
+      "watchers": "Watchers",
+      "watcher": "{cluster}: {agent}, {look}",
+      "lookedAgo": "looked {ago} ago",
+      "notYet": "not looked yet",
+      "notes": "Shared notes",
+      "noteBy": "{who}, {time}:",
+      "noNotes": "No notes yet.",
+      "events": "Events",
+      "event": "{when} · {cluster} · {kind} {job} {text}"
+    },
+    "cell": {
+      "waiting": "Waiting",
+      "running": "Running",
+      "cancelled": "Cancelled",
+      "tie": "Gave way",
+      "failed": "Failed",
+      "fixed": "Fixed, again",
+      "done": "Done",
+      "lost": "Runs elsewhere",
+      "unknown": "Unknown",
+      "notHere": "Not sent here"
+    },
+    "summary": {
+      "running": {
+        "one": "{n} running",
+        "other": "{n} running"
+      },
+      "waiting": {
+        "one": "{n} waiting",
+        "other": "{n} waiting"
+      },
+      "done": {
+        "one": "{n} done",
+        "other": "{n} done"
+      },
+      "failed": {
+        "one": "{n} failed",
+        "other": "{n} failed"
+      },
+      "stopped": {
+        "one": "{n} stopped",
+        "other": "{n} stopped"
+      }
+    }
+  },
   "backend": {
     "vpn": {
       "rejectedPassword": "VPN rejected the password",
@@ -7334,6 +7408,113 @@
     },
     "clusters": {
       "keyPageCampus": "That page only loads on campus or on the VPN."
+    },
+    "multirun": {
+      "joinComma": "{first}, {rest}",
+      "plan": {
+        "badName": "Job name {job} may have only letters, digits, dots, dashes and underscores, 40 at most, and can't be watch",
+        "sameName": "Two jobs are named {job}",
+        "badMemory": "Job {job}: memory {mem} isn't a size like 500G",
+        "badCores": "Job {job}: cores must be a whole number of 1 or more",
+        "noJobs": "There are no jobs to run",
+        "tooMuchMemory": "{cluster} is left out: its biggest node has {have} GB of memory and the jobs need {need} GB",
+        "tooManyCores": "{cluster} is left out: its biggest node has {have} cores and the jobs need {need}",
+        "someTooBig": {
+          "one": "{cluster} can't take job {jobs}: it doesn't fit on its biggest node",
+          "other": "{cluster} can't take {n} jobs ({jobs}): they don't fit on its biggest node"
+        },
+        "waitingCap": "{cluster} lets you have {n} jobs in its queue: {n} go now, the other {rest} when there is room",
+        "noCluster": "None of the clusters can take these jobs",
+        "oneCluster": "Only {cluster} can take these jobs",
+        "sizesUnknown": "Node sizes aren't known yet for {clusters}, so the jobs aren't checked against them there"
+      },
+      "notesTitle": "Shared notes of run {run}",
+      "notConnected": "{cluster} isn't connected",
+      "unreachable": "{cluster} didn't answer: {error}",
+      "setup": {
+        "repo": "Putting the project on GitHub from {cluster}",
+        "clone": "Getting the project on {cluster}",
+        "ready": "{cluster}: the project is in {folder}",
+        "notUpdated": "{cluster}: the project there couldn't be brought up to date, so its jobs run what is there: {error}"
+      },
+      "submit": {
+        "cluster": "Sending the jobs on {cluster}",
+        "queueFull": "{cluster} took {n} jobs now. Its watcher sends the other {rest} when there is room",
+        "noneSent": "{cluster} took no jobs yet: {error}. Its watcher tries again every few minutes"
+      },
+      "stop": {
+        "cluster": "Stopping the run on {cluster}",
+        "failed": "{cluster}: not everything stopped: {error}"
+      },
+      "error": {
+        "noFolder": "{cluster}: there is no folder {folder}",
+        "gitFailed": "{cluster}: git failed in {folder}: {error}",
+        "pushFailed": "{cluster}: could not push to GitHub: {error}",
+        "ghMissing": "{cluster}: GitHub's gh isn't installed there. Install it in Tools first",
+        "ghSignedOut": "{cluster}: gh isn't signed in to GitHub there. Sign in in Tools first",
+        "repoFailed": "{cluster}: could not make the private GitHub repo: {error}",
+        "syncFailed": "{cluster}: could not get the run's files from GitHub: {error}",
+        "notEmpty": "{cluster}: {folder} already has other files and isn't a copy of the project. Pick another folder",
+        "cloneFailed": "{cluster}: could not get the project from GitHub: {error}",
+        "noProject": "{cluster}: {folder} isn't a copy of the project from GitHub. Set the run up first",
+        "noRun": "{cluster}: run {run} isn't on GitHub yet. Set it up first",
+        "otherRepo": "{cluster}: {folder} holds another git project ({url}). Pick another folder",
+        "writeFailed": "{cluster}: could not write the run's files: {error}",
+        "watcherFailed": "{cluster}: the watcher didn't start: {error}"
+      },
+      "mailbox": {
+        "unreadable": "HPC Hub could not read this request. Run the hpchub command again.",
+        "stale": "This request waited over 15 minutes, so HPC Hub did not run it. Run the hpchub command again.",
+        "noOp": "HPC Hub has no op {op}. The ops: {ops}.",
+        "notConnected": "HPC Hub is not connected to {clusters}. Connect in HPC Hub on the laptop, then try again.",
+        "needJobs": "Give the jobs, each with a name: {example}",
+        "needClusters": "Give the clusters in their order: {example}",
+        "badAgent": "The agent that watches a cluster is claude or codex, not {agent}.",
+        "badData": "\"data\" is none, globus or laptop, not {data}.",
+        "needRun": "Name the run: {example}. hpchub status lists the runs here.",
+        "noRun": "No run {run} in {folder}. hpchub status lists the runs here.",
+        "declined": "The person said no in HPC Hub, so nothing was done. Ask them what to change.",
+        "gaveUp": "hpchub stopped waiting before the person said yes, so nothing was done. Run it again.",
+        "setupTitle": "Set up a run on several clusters?",
+        "setupText": "An agent asks to set up a run of {project} on {clusters}: a private GitHub repository for the run, and the project on each cluster. Data: {data}. Chats: {chats}.",
+        "setUp": "Set up",
+        "data": {
+          "none": "not copied",
+          "globus": "copied with Globus",
+          "laptop": "copied from this laptop"
+        },
+        "chatsYes": "copied",
+        "chatsNo": "not copied",
+        "submitTitle": "Submit the run's jobs?",
+        "jobs": {
+          "one": "{n} job",
+          "other": "{n} jobs"
+        },
+        "submitText": "An agent asks to submit run {run}: {jobs} on {clusters} ({copies} copies in all), and a watcher on each cluster. Each job keeps running on one cluster only: its copies on the others are cancelled when it starts.",
+        "withHours": "{text} At most {hours} core hours in all.",
+        "submit": "Submit",
+        "stopTitle": "Stop the run?",
+        "stopText": "Stop run {run} on {clusters}: its waiting jobs and its watchers are cancelled.",
+        "stop": "Stop",
+        "task": "Use the hpchub skill to run this project's jobs on several of my clusters.",
+        "chatLabel": "Several clusters",
+        "hereMissing": "Put {cluster} in the clusters: the project is there, so the run starts from it.",
+        "badJobs": "Some jobs can't be planned: {why}",
+        "hereTooSmall": "{why} The project is on {cluster}, so the run can't start from there.",
+        "leftOut": "{text} Left out, as no job fits their nodes: {clusters}.",
+        "setupFailed": "The run could not be set up.",
+        "noCopy": "HPC Hub could not copy the data here. Copy it from the Projects page.",
+        "notAProject": "{folder} is not on the Projects page, so HPC Hub could not copy its data. Add it there and copy it, or copy the data yourself.",
+        "otherName": "The folder there is not named {name}, so the copy would land in another folder. Copy the data yourself.",
+        "stillCopying": {
+          "one": "Run {run} still copies its data ({n} copy going). Submit when it is done.",
+          "other": "Run {run} still copies its data ({n} copies going). Submit when they are done."
+        }
+      },
+      "couldNotRead": "Could not read the runs in {project}: {error}",
+      "agentNotHere": "A run on several clusters starts with Claude or ChatGPT, not {agent}.",
+      "installing": "Putting the hpchub command and its skill on {cluster}…",
+      "couldNotInstall": "Could not put the hpchub command on {cluster}: {error}"
     }
   }
 }

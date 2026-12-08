@@ -1,4 +1,4 @@
-import { ClipboardCopy, Copy, EllipsisVertical, FileText, Folder, GitBranch, Pencil, Trash2 } from 'lucide-react'
+import { ClipboardCopy, Copy, EllipsisVertical, FileText, Folder, GitBranch, Network, Pencil, Trash2 } from 'lucide-react'
 
 import { t } from '../../i18n'
 import type { Project } from '../../types/projects'
@@ -59,7 +59,8 @@ export function ProjectRow({ p, live, act }: { p: Project; live: Live; act: RowA
             groups={[[
               { label: t('common.edit'), icon: Pencil, onClick: () => act.edit(p) },
               { label: t('app.projects.row.copyPath'), icon: ClipboardCopy, onClick: () => act.copyPath(p) },
-            ], [{ label: t('app.projects.row.remove'), icon: Trash2, danger: true, onClick: () => act.remove(p) }]]} />
+            ], known ? [{ label: t('multirun.start.menu'), icon: Network, onClick: () => act.several(p) }] : [],
+            [{ label: t('app.projects.row.remove'), icon: Trash2, danger: true, onClick: () => act.remove(p) }]]} />
         </div>
       </td>
     </tr>

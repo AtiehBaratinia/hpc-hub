@@ -1,0 +1,316 @@
+"""What HPC Hub answers to each hpchub op (mailbox.py reads them). Ops that spend compute time or copy data
+(setup, submit, stop) ask you first in the app and say what will happen; the others only read.
+
+Part A's modules do the work: plan.make_plan, ops.setup/submit/status/stop/runs (see their docstrings)."""
+
+import importlib
+import posixpath
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from ..compute import limits as slurm_limits
+from ..core.text import message, t, tn
+from .mailbox import Request, still_waiting
+
+ASKS = ("setup", "submit", "stop")
+OPS = ("clusters", "plan", *ASKS, "status", "notes")
+DATA = ("none", "globus", "laptop")
+
+
+@dataclass
+class Context:
+    sessions: Callable[[], dict]  # cluster id -> session (.cfg, .ssh, .limits), the connected ones
+    ask: Callable[[str, str, str, str], bool]  # (cluster id, title, text, button words) -> you said yes
+    say: Callable[[str, str], None]  # (cluster id, line) into that cluster's log
+    # (source cluster id, run, ops.setup's data step) -> {"started": {cluster id: transfer id}, "skipped": [{"id",
+    # "why"}]}: the data copies, started in the background. None: nothing can copy here
+    copy: Callable[[str, dict, dict], dict] | None = None
+    copying: Callable[[str], int] = lambda run_id: 0  # the run's data copies still going
+
+
+class Declined(Exception):
+    pass
+
+
+def _a(name: str):
+    """Part A's plan or ops module, imported when used, so a test can put a stand-in in its place."""
+    return importlib.import_module(f"{__package__}.{name}")
+
+
+def handle(req: Request, cid: str, ctx: Context) -> dict:
+    """The answer hpchub prints: {"ok": True, "result": ...}, or {"ok": False, "error": why}."""
+    if req.op not in OPS:
+        return {"ok": False, "error": str(t("backend.multirun.mailbox.noOp", op=req.op, ops=", ".join(OPS)))}
+    try:
+        return {"ok": True, "result": HANDLERS[req.op](req, cid, ctx)}
+    except Declined as e:
+        return {"ok": False, "error": str(e)}
+    except (ValueError, RuntimeError, KeyError, OSError) as e:
+        return {"ok": False, "error": str(message(e))}
+
+
+# -- what the clusters allow -----------------------------------------------------------------------------------
+
+def limits_of(s) -> dict:
+    """The contract's limits for plan.make_plan: the biggest node one job may have on a queue that is yours (not a
+    GPU-only one), and how many jobs may wait at once. None where Slurm wasn't read yet."""
+    lim = getattr(s, "limits", None) or slurm_limits.cached(s.cfg.id)
+    out = {"max_node_mem_gb": None, "max_node_cores": None, "max_waiting_jobs": None, "scrontab": None}
+    if not lim or not lim.partitions:
+        return out
+    sizes = [lim.biggest(p) for p in lim.partitions if lim.yours(p) and p not in lim.gpu_only]
+    cores = [c for c, _ in sizes if c]
+    mem = [m for _, m in sizes if m]
+    qos = lim.default_qos or lim.qos_to_name(lim.default_partition, lim.default_account)
+    caps = [x.get("submitted") for x in (lim.qos_jobs.get(qos, {}), lim.account_jobs.get(lim.default_account, {}))]
+    caps = [c for c in caps if c]
+    return {**out, "max_node_mem_gb": max(mem) if mem else None, "max_node_cores": max(cores) if cores else None,
+            "max_waiting_jobs": min(caps) if caps else None}
+
+
+def _queues(s) -> list[dict]:
+    lim = getattr(s, "limits", None) or slurm_limits.cached(s.cfg.id)
+    if not lim:
+        return []
+    out = []
+    for p in lim.partitions:
+        if lim.yours(p):
+            cores, mem = lim.biggest(p)
+            out.append({"name": p, "cores": cores, "memory_gb": mem, "gpu_only": p in lim.gpu_only,
+                        "max_minutes": lim.longest(p, "")[0]})
+    return out
+
+
+def clusters(req: Request, cid: str, ctx: Context) -> dict:
+    return {"clusters": [{"id": i, "name": s.cfg.name, "here": i == cid, "limits": limits_of(s), "queues": _queues(s)}
+                         for i, s in ctx.sessions().items()]}
+
+
+# -- the run ---------------------------------------------------------------------------------------------------
+
+def connected(ctx: Context, ids: list[str]) -> dict:
+    up = ctx.sessions()
+    missing = [i for i in ids if i not in up]
+    if missing:
+        raise RuntimeError(t("backend.multirun.mailbox.notConnected", clusters=", ".join(missing)))
+    return {i: up[i] for i in ids}
+
+
+def _jobs(args: dict) -> list[dict]:
+    jobs = args.get("jobs")
+    if not isinstance(jobs, list) or not jobs or not all(isinstance(j, dict) and j.get("name") for j in jobs):
+        raise ValueError(t("backend.multirun.mailbox.needJobs",
+                           example='"jobs": [{"name": "g07", "script": "run.slurm"}]'))
+    return jobs
+
+
+def _ranked(args: dict, ctx: Context) -> list[dict]:
+    """The clusters as you ranked them (1 = best), each with its name and the agent that watches it."""
+    given = args.get("clusters")
+    if not isinstance(given, list) or not given or not all(isinstance(c, dict) and c.get("id") for c in given):
+        raise ValueError(t("backend.multirun.mailbox.needClusters",
+                           example='"clusters": [{"id": "wulver", "rank": 1, "agent": "claude"}]'))
+    up = connected(ctx, [str(c["id"]) for c in given])
+    out = []
+    for n, c in enumerate(given, 1):
+        rank = c.get("rank", n)
+        agent = c.get("agent", "claude")
+        if agent not in ("claude", "codex"):
+            raise ValueError(t("backend.multirun.mailbox.badAgent", agent=agent))
+        out.append({**c, "id": str(c["id"]), "name": up[str(c["id"])].cfg.name,
+                    "rank": rank if isinstance(rank, int) else n, "agent": agent})
+    return sorted(out, key=lambda c: c["rank"])
+
+
+def plan(req: Request, cid: str, ctx: Context) -> dict:
+    ranked = _ranked(req.args or {}, ctx)
+    up = ctx.sessions()
+    return _a("plan").make_plan(_jobs(req.args or {}), ranked, {c["id"]: limits_of(up[c["id"]]) for c in ranked})
+
+
+def folder_on(cid: str, here: str, folder: str, home: str) -> str:
+    """Where the project goes on cluster cid: the folder hpchub ran in on its own cluster (here); elsewhere the same
+    place under the home folder ("~/thesis" for /home/jdoe/thesis), or ~/<its name> when it isn't under home."""
+    if cid == here:
+        return folder
+    home = home.rstrip("/")
+    if home and folder.startswith(home + "/"):
+        return "~" + folder[len(home):]
+    return "~/" + (posixpath.basename(folder.rstrip("/")) or "project")
+
+
+def new_run(args: dict, cid: str, req: Request, clusters: list[dict]) -> dict:
+    """run.json for a new run of clusters (the eligible ones, ranked). A cluster may name its own folder."""
+    folder = str(args.get("folder") or req.cwd).rstrip("/") or req.cwd
+    return {"id": _a("run_files").new_run_id(),
+            "project": str(args.get("project") or posixpath.basename(folder)), "created": int(time.time()),
+            "clusters": [{**c, "folder": str(c.get("folder") or folder_on(c["id"], cid, folder, req.home))}
+                         for c in clusters],
+            "jobs": _jobs(args), **{k: args[k] for k in ("tie_seconds", "fix_tries", "apply_fixes_to_waiting")
+                                     if k in args}}
+
+
+def _names(run: dict) -> str:
+    return ", ".join(c.get("name") or c["id"] for c in run["clusters"])
+
+
+def _asked(req: Request, cid: str, ctx: Context, title: str, text: str, yes: str) -> None:
+    """Your yes in the app, while hpchub still waits for it (a late yes runs nothing)."""
+    if not ctx.ask(cid, title, text, yes):
+        raise Declined(t("backend.multirun.mailbox.declined"))
+    if not still_waiting(ctx.sessions()[cid].ssh, req.id):
+        raise Declined(t("backend.multirun.mailbox.gaveUp"))
+
+
+def _eligible(args: dict, cid: str, ctx: Context) -> tuple[list[dict], list[dict]]:
+    """(the ranked clusters whose biggest node takes some of the jobs, [{"id", "why"} of the others]), planned with
+    each cluster's real limits: ops.setup and ops.submit take every cluster in the run as able. The cluster hpchub
+    runs on holds the project, so it must be one of them; every job must be one the plan can take."""
+    ranked = _ranked(args, ctx)
+    if cid not in [c["id"] for c in ranked]:
+        raise ValueError(t("backend.multirun.mailbox.hereMissing", cluster=ctx.sessions()[cid].cfg.name))
+    up = ctx.sessions()
+    jobs = _jobs(args)
+    limits = {c["id"]: limits_of(up[c["id"]]) for c in ranked}
+    planned = _a("plan").make_plan(jobs, ranked, limits)
+    if len(planned["jobs"]) < len(jobs):
+        bad = [str(x["text"]) for x in planned["checks"] if not x["ok"]]
+        raise ValueError(t("backend.multirun.mailbox.badJobs", why=" ".join(bad)))
+    able = {c["id"]: c for c in planned["clusters"]}
+    if not able[cid]["eligible"]:
+        raise ValueError(t("backend.multirun.mailbox.hereTooSmall", cluster=up[cid].cfg.name,
+                           why=able[cid]["why"]))
+    sizes = _a("run_files").SIZES  # kept in run.json: setup's and submit's plan leaves out what is too big
+    return ([{**c, **{k: limits[c["id"]][k] for k in sizes if limits[c["id"]].get(k)}}
+             for c in ranked if able[c["id"]]["eligible"]],
+            [{"id": c["id"], "why": str(able[c["id"]]["why"])} for c in ranked if not able[c["id"]]["eligible"]])
+
+
+def setup(req: Request, cid: str, ctx: Context) -> dict:
+    """The run on GitHub and the project on each cluster able to take its jobs (ops.setup), then the data copies
+    git doesn't carry (ctx.copy, the Projects page's copy)."""
+    args = req.args or {}
+    data = args.get("data", "none")
+    if data not in DATA:
+        raise ValueError(t("backend.multirun.mailbox.badData", data=data))
+    clusters, left_out = _eligible(args, cid, ctx)
+    run = new_run(args, cid, req, clusters)
+    sessions = connected(ctx, [c["id"] for c in run["clusters"]])
+    chats = bool(args.get("copy_chats", False))
+    text = t("backend.multirun.mailbox.setupText", project=run["project"], clusters=_names(run),
+             data=t(f"backend.multirun.mailbox.data.{data}"),
+             chats=t("backend.multirun.mailbox.chatsYes" if chats else "backend.multirun.mailbox.chatsNo"))
+    if left_out:
+        names = {i: s.cfg.name for i, s in ctx.sessions().items()}
+        text = t("backend.multirun.mailbox.leftOut", text=text,
+                 clusters=", ".join(names.get(x["id"], x["id"]) for x in left_out))
+    _asked(req, cid, ctx, t("backend.multirun.mailbox.setupTitle"), text, t("backend.multirun.mailbox.setUp"))
+    done = _a("ops").setup(sessions, run, cid, data, chats, lambda line: ctx.say(cid, line))
+    here = done["clusters"].get(cid) or {}
+    if not here.get("ok"):  # nothing on GitHub: there is no run
+        raise RuntimeError(here.get("text") or t("backend.multirun.mailbox.setupFailed"))
+    step = done.get("data")
+    copies = None
+    if step:
+        step = {**step, "to": [x for x in step["to"] if done["clusters"].get(x, {}).get("ok")]}
+        copies = ctx.copy(cid, run, step) if ctx.copy else {
+            "started": {}, "skipped": [{"id": x, "why": t("backend.multirun.mailbox.noCopy")} for x in step["to"]]}
+    return {"run": run["id"], "clusters": [c["id"] for c in run["clusters"]], "left_out": left_out,
+            "setup": done, "copies": copies}
+
+
+def runs_in(ssh, folder: str) -> list[dict]:
+    """run.json of each run in the project folder."""
+    return _a("ops").runs(ssh, folder)
+
+
+def find_run(ssh, folder: str, rid: str) -> dict:
+    """run.json of the run rid in the project folder."""
+    rid = rid.strip()
+    if not rid:
+        raise ValueError(t("backend.multirun.mailbox.needRun", example='{"run": "r3fa91c"}'))
+    for run in runs_in(ssh, folder):
+        if run.get("id") == rid:
+            return run
+    raise ValueError(t("backend.multirun.mailbox.noRun", run=rid, folder=folder))
+
+
+def _run(req: Request, cid: str, ctx: Context) -> dict:
+    """The run named in the request, in the project where hpchub ran (or the folder it names)."""
+    args = req.args or {}
+    return find_run(ctx.sessions()[cid].ssh, str(args.get("folder") or req.cwd), str(args.get("run", "")))
+
+
+def _hours(time_text: str) -> float:
+    m = slurm_limits.minutes(str(time_text or ""))
+    return (m or 0) / 60
+
+
+def core_hours(run: dict) -> float:
+    """Every job's cores times its time limit, once: the most the run uses, since each job runs on one cluster."""
+    return sum(int(j.get("cores") or 1) * _hours(j.get("time", "")) for j in run.get("jobs", []))
+
+
+def submit(req: Request, cid: str, ctx: Context) -> dict:
+    run = _run(req, cid, ctx)
+    if busy := ctx.copying(run["id"]):  # the jobs would start without their data
+        raise RuntimeError(tn("backend.multirun.mailbox.stillCopying", busy, run=run["id"]))
+    sessions = connected(ctx, [c["id"] for c in run["clusters"]])
+    jobs = len(run.get("jobs", []))
+    hours = core_hours(run)
+    copies = sum(len(c["order"]) for c in _a("run_files").plan_of(run)["clusters"])
+    text = t("backend.multirun.mailbox.submitText", run=run["id"], jobs=tn("backend.multirun.mailbox.jobs", jobs),
+             clusters=_names(run), copies=copies)
+    if hours:
+        text = t("backend.multirun.mailbox.withHours", text=text, hours=f"{hours:,.0f}")
+    _asked(req, cid, ctx, t("backend.multirun.mailbox.submitTitle"), text, t("backend.multirun.mailbox.submit"))
+    return _a("ops").submit(sessions, run, lambda line: ctx.say(cid, line))
+
+
+def folders(run: dict) -> dict[str, str]:
+    return {c["id"]: c.get("folder", "") for c in run.get("clusters", [])}
+
+
+def sessions_of(run: dict, up: dict) -> dict:
+    """The run's clusters that are connected now (up): the board can't read the others."""
+    return {c["id"]: up[c["id"]] for c in run.get("clusters", []) if c["id"] in up}
+
+
+def board(run: dict, up: dict) -> dict:
+    return _a("ops").status(sessions_of(run, up), run["id"], folders(run))
+
+
+def status(req: Request, cid: str, ctx: Context) -> dict:
+    if not str((req.args or {}).get("run", "")).strip():  # no run named: the runs in this project
+        found = runs_in(ctx.sessions()[cid].ssh, str((req.args or {}).get("folder") or req.cwd))
+        return {"runs": [{"id": r.get("id"), "created": r.get("created"), "jobs": len(r.get("jobs", [])),
+                          "clusters": [c.get("name") or c.get("id") for c in r.get("clusters", [])]} for r in found]}
+    return board(_run(req, cid, ctx), ctx.sessions())
+
+
+def notes(req: Request, cid: str, ctx: Context) -> dict:
+    return {"notes": board(_run(req, cid, ctx), ctx.sessions()).get("notes", [])}
+
+
+def stop_text(run: dict) -> str:
+    return t("backend.multirun.mailbox.stopText", run=run["id"], clusters=_names(run))
+
+
+def stop(req: Request, cid: str, ctx: Context) -> dict:
+    run = _run(req, cid, ctx)
+    sessions = connected(ctx, [c["id"] for c in run["clusters"]])
+    _asked(req, cid, ctx, t("backend.multirun.mailbox.stopTitle"), stop_text(run), t("backend.multirun.mailbox.stop"))
+    return _a("ops").stop(sessions, run, lambda line: ctx.say(cid, line))
+
+
+def stop_from_app(run: dict, ctx: Context, cid: str) -> dict | None:
+    """Stop all on the Jobs page: the same question, then the same stop. None: you said no."""
+    sessions = connected(ctx, [c["id"] for c in run["clusters"]])
+    if not ctx.ask(cid, t("backend.multirun.mailbox.stopTitle"), stop_text(run), t("backend.multirun.mailbox.stop")):
+        return None
+    return _a("ops").stop(sessions, run, lambda line: ctx.say(cid, line))
+
+
+HANDLERS = {"clusters": clusters, "plan": plan, "setup": setup, "submit": submit, "status": status, "stop": stop,
+            "notes": notes}

@@ -1,0 +1,70 @@
+---
+name: hpchub
+description: Run the same Slurm jobs on several of the user's clusters at once with the hpchub command (HPC Hub). Use when the user wants to run experiments or jobs on more than one cluster, or asks how such a run is going.
+---
+
+# Run jobs on several clusters with hpchub
+
+`hpchub` (in ~/.local/bin; call `~/.local/bin/hpchub` if it is not on PATH) talks to HPC Hub on the user's laptop,
+which is signed in to their clusters. Run it in the project's folder. Every op prints JSON; exit code 1 means it
+failed, and stderr says why. `hpchub help` lists the ops. Arguments are one JSON object:
+`hpchub plan '{"jobs": [...]}'` or `hpchub plan - < f.json`.
+
+How a run works:
+
+- The project goes on a private GitHub repository (made with `gh` if the folder has none) and each cluster gets
+  a clone of it, by default in the same place under its home folder. Data too big for git can be copied by HPC
+  Hub (`"data"` in setup).
+- The run's own files (run.json, the order of the jobs on each cluster, claims, events and the shared notes) live
+  on a separate branch, `hpc-hub-runs`, in a small clone at `~/.hpc-hub/runs/<run>/sync` on each cluster. The
+  user's branch never gets them.
+- Every cluster gets the same jobs in a different order, so the clusters start different jobs first. A job too big
+  for a cluster's nodes never goes there. The first cluster to start a job claims it with a git push; the other
+  clusters cancel their copies. When two clusters start the same job within 120 seconds, the cluster the user
+  ranked higher keeps it.
+- Each job runs its script with bash in the project folder: `bash <script> <args>`. The script's own #SBATCH lines
+  are ignored. The job's memory, cores and time come from run.json; the queue and group come from the cluster's
+  compute settings in HPC Hub.
+- Job output and the watcher's logs are in `~/.hpc-hub/runs/<run>/logs` on each cluster. Results stay on the
+  clusters; they never go into the repository.
+- A watcher on each cluster (Claude or Codex, the user's pick per cluster) looks every 5 minutes, from scrontab or
+  from a small watcher job. It cancels copies claimed elsewhere. When a job fails it reads the error, tries a fix
+  (at most 2 times per job), writes a note for the other clusters, and submits the job again. Every watcher reads
+  the notes and applies the fixes to its waiting jobs.
+- When a cluster's queue is full, submit sends what fits and lists the rest under `"later"`: that cluster's
+  watcher sends them when there is room.
+- The compute nodes must reach GitHub to claim jobs. Where they can't, a job still runs, but it may run on two
+  clusters.
+
+## Steps (always in this order)
+
+1. Ask the user which experiments or jobs to run. Read their job scripts, then list each job with its name,
+   script, arguments, memory, cores and time limit (`{"name": "g07", "script": "run.sh", "args": "--gene 7",
+   "mem": "64G", "cores": 8, "time": "12:00:00"}`), and let the user correct it.
+2. Run `hpchub clusters`. Show the clusters with their biggest node and job limits.
+3. ASK the user to rank the clusters (1 = best; the rank breaks ties) and which agent watches each one
+   (claude or codex). Never pick the order yourself. The cluster you run on holds the project: it must be one of
+   them. A cluster may name its own `"folder"`.
+4. Run `hpchub plan` with the jobs and the ranked clusters. Show the plan: which clusters can run each job, the
+   order on each cluster, and every check. Fix what the user wants, and plan again.
+5. Ask the user before `hpchub setup` with the same jobs and clusters, plus `"data"` (`"none"`, `"globus"` or
+   `"laptop"`) and `"copy_chats"` from their answers. HPC Hub also asks them in the app: wait for it. Clusters
+   whose nodes fit no job are left out (`"left_out"`). Check `"setup"`: `ok`, and each cluster's `text` when it is
+   not ok. Tell the user about `big_files` (not in git) and `uncommitted` changes (not sent). `"copies"` lists the
+   data copies HPC Hub started and any it skipped, with why.
+6. Ask the user before `hpchub submit '{"run": "<id>"}'`. HPC Hub asks them again, and refuses while the data
+   copies still run. Report each cluster's `jobs`, `later`, `watcher` and `error`.
+7. Report progress with `hpchub status '{"run": "<id>"}'`: each job's cell on each cluster (waiting, running,
+   done, failed, fixed, cancelled, tie when it gave way, lost when it ran elsewhere), `claimed_by`, when each
+   watcher last looked, and `clusters` that did not answer. Explain failures and the fixes in `hpchub notes`.
+
+`hpchub stop '{"run": "<id>"}'` cancels the waiting jobs and the watchers (HPC Hub asks first). `hpchub status`
+with no run lists the runs in this project.
+
+## Rules
+
+- Each `setup`, `submit` and `stop` spends compute time or copies data: never run one the user has not agreed to.
+- When HPC Hub answers that the user said no, stop and ask what to change.
+- No answer for a while means HPC Hub may be closed or asking the user something: tell the user, do not retry in
+  a loop.
+- Never change the `hpc-hub-runs` branch or the files in `~/.hpc-hub/runs` yourself.

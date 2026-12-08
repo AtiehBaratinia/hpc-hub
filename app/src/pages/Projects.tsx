@@ -2,6 +2,7 @@ import { FileText } from 'lucide-react'
 import { useState } from 'react'
 
 import { Confirm } from '../components/e/Confirm'
+import { startRun } from '../components/multirun/start'
 import { expectCopies } from '../components/projects/copies'
 import { CopyDialog } from '../components/projects/CopyDialog'
 import { copyPath } from '../components/projects/copyPath'
@@ -55,6 +56,7 @@ export function Projects() {
     edit: (p) => setOpen({ kind: 'edit', mode: 'edit', p }),
     copyPath: (p) => copyPath(p.path).then(() => toast(t('app.projects.page.pathCopied'))),
     remove: (p) => setOpen({ kind: 'remove', p }),
+    several: (p) => void startRun(p, go, toast),
   }
 
   const remove = (p: Project) => {

@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import pane from '../code/desktop/TreePane.tsx?raw'
 import sidebar from '../Sidebar.tsx?raw'
-import { clampWidth, CODE_FILES, keyStep, saveWidth, savedWidth, SIDEBAR } from './width'
+import { ARM_MS, clampWidth, CODE_FILES, hoverArm, keyStep, saveWidth, savedWidth, SIDEBAR } from './width'
 import edge from './ResizeEdge.tsx?raw'
 
 const store = (v: string | null) => ({ getItem: () => v })
@@ -36,8 +36,30 @@ describe('a side panel width', () => {
   it('the edge drags, double-clicks back, and takes arrow keys', () => {
     expect(edge).toContain('role="separator"')
     expect(edge).toContain('cursor-col-resize')
-    expect(edge).toContain('onDoubleClick={() => set(panel.usual)}')
+    expect(edge).toContain('onDoubleClick={() => { if (armed) set(panel.usual) }}')
     expect(edge).toContain('onKeyDown')
+  })
+  // 2026-12-08 owner: only after resting on the edge for 3 s may it change and light up; no big hint on hover
+  it('wakes only after the pointer rests on it for 3 seconds', () => {
+    vi.useFakeTimers()
+    const seen: boolean[] = []
+    const arm = hoverArm((on) => seen.push(on))
+    expect(ARM_MS).toBe(3000)
+    arm.enter(); vi.advanceTimersByTime(2999)
+    expect(seen).toEqual([])
+    vi.advanceTimersByTime(1)
+    expect(seen).toEqual([true])
+    arm.leave()
+    expect(seen).toEqual([true, false])
+    arm.enter(); vi.advanceTimersByTime(2000); arm.leave(); vi.advanceTimersByTime(5000)  // passing over it
+    expect(seen).toEqual([true, false, false])
+    vi.useRealTimers()
+  })
+  it('before that it is quiet: no hint, no highlight, no drag', () => {
+    expect(edge).not.toContain("title={t('app.resize')}")
+    expect(edge).not.toContain('hover:bg-accent')
+    expect(edge).toContain("if (!armed) return")
+    expect(edge).toContain("armed || dragging ? 'cursor-col-resize bg-accent/40' : ''")
   })
   it('the Code files and the sidebar use it, with no fixed width', () => {
     expect(pane).not.toContain('w-[260px]')

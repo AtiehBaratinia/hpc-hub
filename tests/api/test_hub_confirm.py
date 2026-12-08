@@ -32,3 +32,13 @@ def test_confirm_without_words_leaves_the_usual_button(monkeypatch):
 def test_not_now_is_no(monkeypatch):
     asked(monkeypatch, answer=None)
     assert not Hub.__new__(Hub).confirm(S(), "t", "x", yes="Send it")
+
+
+def test_a_question_without_a_session_asks_the_same_way(monkeypatch):
+    """An agent's hpchub request (multirun/handlers.py) asks in the same dialog, about a cluster by its id."""
+    got = asked(monkeypatch)
+    assert Hub.__new__(Hub).yes_no("Submit the run's jobs?", "2 jobs on each of Wulver, Yale", "Submit", "t", "Test")
+    assert got == {"kind": "confirm", "cluster": "t", "name": "Test", "title": "Submit the run's jobs?",
+                   "prompt": "2 jobs on each of Wulver, Yale", "yes": "Submit"}
+    asked(monkeypatch, answer=None)
+    assert not Hub.__new__(Hub).yes_no("t", "x")

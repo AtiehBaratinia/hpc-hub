@@ -20,6 +20,7 @@ from pathlib import Path
 from ..compute import job_size
 from ..core import applog
 from ..core.ssh import SshMaster
+from ..multirun import install as hpchub
 
 BEGIN, END = "<!-- hpc-hub: job size -->", "<!-- /hpc-hub: job size -->"
 FILES = ["~/.gemini/GEMINI.md"]  # the agents that still read the job-size note from their own file
@@ -138,10 +139,12 @@ def launch_command(note: str | None = None) -> str:
 
 
 def prepare(ssh: SshMaster) -> None:
-    """Before an agent starts: the launch note, hpchub-size on the cluster, and Antigravity's note where it reads it."""
+    """Before an agent starts: the launch note, hpchub-size and hpchub (multirun/install.py) on the cluster, and
+    Antigravity's note where it reads it."""
     say = getattr(ssh, "log", applog.note)
     try:
-        res = ssh.run(f"{launch_command()}; {job_size.install_line()} && {write_command()}", timeout=60)
+        res = ssh.run(f"{launch_command()}; {job_size.install_line()} && {hpchub.command_line()} && "
+                      f"{write_command()}", timeout=60)
     except Exception as e:  # noqa: BLE001 - the agent starts without them, and the log says why
         say(f"Agents: the launch note and hpchub-size couldn't be put on the cluster: {type(e).__name__}: {e}")
         return

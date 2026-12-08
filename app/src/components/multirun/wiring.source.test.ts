@@ -1,0 +1,36 @@
+// Where Run on several clusters is wired in, read from the source (these unit tests run without a page).
+import { describe, expect, it } from 'vitest'
+
+import running from '../agents/Running.tsx?raw'
+import jobs from '../../pages/Jobs.tsx?raw'
+import projects from '../../pages/Projects.tsx?raw'
+import row from '../projects/ProjectRow.tsx?raw'
+import tabs from '../terminals/tabs.ts?raw'
+import board from './RunBoard.tsx?raw'
+import start from './start.ts?raw'
+
+describe('Run on several clusters', () => {
+  it("is in a known project's menu, and starts a chat there", () => {
+    expect(row).toContain("known ? [{ label: t('multirun.start.menu'), icon: Network, onClick: () => act.several(p) }]")
+    expect(projects).toContain('several: (p) => void startRun(p, go, toast)')
+  })
+  it('is on the Agents page, which asks which project', () => {
+    expect(running).toContain("onClick={() => setSeveral(true)}>{t('multirun.start.menu')}")
+    expect(running).toContain('<RunPickDialog onClose={() => setSeveral(false)} />')
+  })
+  it('puts hpchub there first, then opens the chat tab', () => {
+    expect(start).toMatch(/call<Started>\('multirun\.start', \{ cluster: p\.cluster, folder: p\.path \}\)/)
+    expect(start).toContain('openTmux(p.cluster, c)')
+  })
+  it('shows its runs on the Jobs page, read again every 30 s while shown', () => {
+    expect(jobs).toContain('<RunsSection />{body}')
+    expect(board).toContain('EVERY_MS = 30_000')
+    expect(board).toMatch(/setInterval\(\(\) => \{ if \(!document\.hidden\) read\(\) \}, EVERY_MS\)/)
+    expect(board).toContain('return () => clearInterval(timer)')
+    expect(board).toContain("call<{ stopped: boolean }>('multirun.stop', where)")
+  })
+  it('tells the backend which clusters have chats open, on every tab change', () => {
+    expect(tabs).toContain('subscribe(() => tellChats(getState().tabs))')
+    expect(tabs).toContain("call('multirun.chats', { clusters })")
+  })
+})
