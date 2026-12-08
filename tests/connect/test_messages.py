@@ -1,5 +1,7 @@
 """Plain card messages for failed connects."""
 
+import pytest
+
 from hpc_hub.connect import messages
 from hpc_hub.core import config
 
@@ -36,3 +38,33 @@ def test_messages_follow_the_house_rules():
     for text in said:
         assert " if " not in f" {text.lower()} " and "\u2014" not in text and "\u2013" not in text, text
         assert "Log in" not in text and "Login" not in text, text
+
+
+# 2026-12-08: Duo's own words when it has turned an account off or locked it
+@pytest.mark.parametrize("line", [
+    "ssh: Your account is disabled and cannot access this application. Please contact your administrator.",
+    "Your account has been locked out due to excessive authentication failures.",
+    "ssh: Your account has been locked. Please contact your administrator.",
+])
+def test_duo_account_off_is_recognized(line):
+    from hpc_hub.connect.messages import duo_account_off
+    assert duo_account_off(line)
+
+
+@pytest.mark.parametrize("line", [
+    "ssh: Permission denied (gssapi-keyex,gssapi-with-mic,keyboard-interactive).",
+    "ssh: | Use Policy (AUP) at                                                         |",
+    "Duo two-factor login for u",
+    "ssh: Success. Logging you in...",
+])
+def test_other_lines_are_not_a_duo_account_off(line):
+    from hpc_hub.connect.messages import duo_account_off
+    assert not duo_account_off(line)
+
+
+def test_the_duo_account_off_message_names_the_cluster_and_no_dashes():
+    from hpc_hub.connect.messages import duo_account_off_message
+    from hpc_hub.core.config import ClusterConfig
+    said = duo_account_off_message(ClusterConfig(id="t", name="Test", host="login.example.edu"))
+    assert "Test" in said and "Duo" in said and "password" in said
+    assert "—" not in said and "–" not in said

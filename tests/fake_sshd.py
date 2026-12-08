@@ -14,6 +14,7 @@ from hpc_hub.core import ssh_async
 WIN_BASH = Path(r"C:\Program Files\Git\bin\bash.exe")  # not System32's bash.exe, which starts WSL
 BASH = str(WIN_BASH) if sys.platform == "win32" and WIN_BASH.exists() else shutil.which("bash")
 PASSWORD = "pw"
+DUO_OFF = "Your account is disabled and cannot access this application. Please contact your administrator."
 DUO = ("Duo two-factor login for u\n\nEnter a passcode or select one of the following options:\n\n"
        " 1. Duo Push to XXX-XXX-1234\n 2. Phone call to XXX-XXX-1234\n\nPasscode or option (1-2): ")
 
@@ -43,8 +44,13 @@ class _Server(asyncssh.SSHServer):
         if self.step == 0:
             if list(responses) != [PASSWORD]:
                 return False
+            if self.sshd.duo_off:  # Duo turned the account off: it says so, then asks for the password again
+                self.step = 2
+                return "", DUO_OFF, "", []
             self.step = 1
             return "", "", "", [(DUO, False)]
+        if self.step == 2:
+            return False
         self.sshd.duo.append(list(responses))
         return list(responses) == ["1"]
 
@@ -58,6 +64,7 @@ class FakeSshd:
         root.mkdir(parents=True, exist_ok=True)
         self.mode = mode  # "duo": password then Duo over keyboard-interactive; "password": password auth
         self.duo: list[list[str]] = []  # what was answered to the Duo menu
+        self.duo_off = False  # Duo says the account is disabled after the right password (Wulver, 2026-12-08)
         self.key = asyncssh.generate_private_key("ssh-ed25519")
         self.server = None
         self.port = 0

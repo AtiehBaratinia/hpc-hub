@@ -13,6 +13,20 @@ def wrong_password(cfg: ClusterConfig, username: str) -> str:
     return t("backend.connect.wrongPassword", name=cfg.name, username=username, label=label)
 
 
+# Duo's own words when it has turned an account off or locked it (2026-12-08, Wulver): the password was right
+DUO_OFF = ("your account is disabled", "your account has been locked", "account has been locked out")
+
+
+def duo_account_off(line: str) -> bool:
+    """A line of the cluster's sign-in that says Duo turned the account off: not a wrong password."""
+    low = line.lower()
+    return any(words in low for words in DUO_OFF)
+
+
+def duo_account_off_message(cfg: ClusterConfig) -> str:
+    return t("backend.connect.duoAccountOff", name=cfg.name)
+
+
 def plain(err: str, cfg: ClusterConfig, duo_asked: bool = True) -> str:
     """A sentence for the card. Unknown errors pass through as they are (a Text keeps its key). duo_asked: Duo
     asked during this sign-in. A login that timed out before it did is not Duo's: "Duo wasn't approved in time" sent

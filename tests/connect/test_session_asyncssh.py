@@ -85,3 +85,42 @@ def test_wrong_password_stops_asking(cluster):
     assert s.state == State.ERROR and "didn't accept the password for u" in s.detail
     assert s.wrong_password  # the app asks for the password again, in a window that says so
     assert any("password asked again" in line for line in rec.lines)  # the session's lockout guard
+
+
+# 2026-12-08: Wulver's Duo turned the owner's account off. The right password was taken, Duo said "Your account is
+# disabled", the password was asked again, and the card said "didn't accept the password": they typed it over and
+# over, and HPC Hub forgot the right one each time
+def test_duo_account_disabled_is_not_a_wrong_password(cluster, sshd):
+    cfg, askpass, _ = cluster
+    sshd.duo_off = True
+    rec = Recorder()
+    s = ClusterSession(cfg, askpass, rec)
+    s.connect(Login("u", "pw"), None)
+    assert rec.done.wait(30)
+    assert s.state == State.ERROR
+    assert "didn't accept the password" not in s.detail
+    assert "Duo" in s.detail and "disabled" in s.detail
+    assert not s.wrong_password  # no window asking to type the password again
+
+
+def test_duo_account_disabled_keeps_the_typed_password(cluster, sshd, monkeypatch):
+    cfg, askpass, _ = cluster
+    sshd.duo_off = True
+    refused = []
+    rec = Recorder()
+    rec.password_refused = lambda s, kind: refused.append(kind)
+    s = ClusterSession(cfg, askpass, rec)
+    s.connect(Login("u", "pw"), None)
+    assert rec.done.wait(30)
+    assert refused == []  # the password was right: it isn't dropped
+
+
+def test_duo_account_disabled_stays_in_the_log(cluster, sshd):
+    cfg, askpass, _ = cluster
+    sshd.duo_off = True
+    rec = Recorder()
+    s = ClusterSession(cfg, askpass, rec)
+    s.connect(Login("u", "pw"), None)
+    assert rec.done.wait(30)
+    assert any("account is disabled" in line for line in rec.lines)  # the cluster's own words, for support
+    assert sshd.duo == []  # no Duo push was tried

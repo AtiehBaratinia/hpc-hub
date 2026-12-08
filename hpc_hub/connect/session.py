@@ -18,7 +18,7 @@ from ..core.ssh import SshError, SshMaster, new_master
 from ..core.text import message, t
 from . import chrome_window, prompts, vpn_helper, vpn_local, vpn_sso
 from .askpass_server import AskpassServer
-from .messages import CANCELLED, plain, wrong_password
+from .messages import CANCELLED, duo_account_off, duo_account_off_message, plain, wrong_password
 from .network import last_failure, link_works, network_name, reachable, route_device, ssh_greets
 from .nodes import NodesMixin
 from .state import State
@@ -300,6 +300,13 @@ class ClusterSession(NodesMixin):
         vpn_kind = "vpn" if self.cfg.vpn.enabled and not self.cfg.vpn.same_login_as_ssh else "ssh"
 
         stopped = []  # you closed a question (Stop signing in): ssh asks again, and gets no answer, not a new window
+        # Duo said it turned the account off (2026-12-08): the password asked again after it was right, not wrong
+        duo_off: list[str] = []
+
+        def ssh_log(line: str) -> None:
+            if not duo_off and duo_account_off(line):
+                duo_off.append(line)
+            self._log(line)
 
         def asking(answer: str | None) -> str | None:
             if answer is None:
@@ -328,7 +335,7 @@ class ClusterSession(NodesMixin):
                 handler_state[kind] += 1
                 if handler_state[kind] > 1:
                     self._log(f"{kind} asked again; stopping to avoid lockout")
-                    if kind == prompts.PASSWORD and ssh_login.password:
+                    if kind == prompts.PASSWORD and ssh_login.password and not duo_off:
                         self.wrong_password = True
                     return None
                 password = self._password(ssh_login, "ssh")
@@ -382,10 +389,18 @@ class ClusterSession(NodesMixin):
             self._set(State.SIGNING_IN, f"{ssh_login.username}@{self.cfg.host}")
             if not self.cfg.host:
                 raise SshError(t("backend.connect.loginAddressEmpty"))
-            self.ssh = new_master(self.cfg, ssh_login.username, self.askpass.env(token), self._log, ask=on_prompt)
+            self.ssh = new_master(self.cfg, ssh_login.username, self.askpass.env(token), ssh_log, ask=on_prompt)
             self.ssh.start(cancelled=self._cancel.is_set)
             self._log("SSH session ready")
         except (VpnError, SshError, OSError) as e:
+            # OpenSSH's messages come on their own thread, so Duo's words may land after the password was asked again
+            errors = list(getattr(self.ssh, "_errors", None) or [])
+            if duo_off or any(duo_account_off(line) for line in errors):
+                self.wrong_password = False
+                if not self._cancel.is_set():
+                    self._log("Duo says the account is disabled; the password was taken, so it is kept")
+                    self._fail(duo_account_off_message(self.cfg))
+                    return
             if self.wrong_password:
                 self._refused("ssh")
             if self.needs_password and not self._cancel.is_set():
