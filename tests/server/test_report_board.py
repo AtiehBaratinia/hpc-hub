@@ -245,3 +245,54 @@ def test_one_report_telling_of_two_bugs_counts_for_both(inbox):
     assert done() == 1
     call(base, "/v1/label", {"report": rid, "bug": "codex-no-node", "remove": True})
     assert [b["reports"] for b in call(base, "/v1/board")[1]["bugs"] if b["id"] == "codex-no-node"] == [0]
+
+
+TOKEN = "tok-jdoe-0123456789abcdef"  # a made-up community site token
+# hpc-hub-report-bot's Store.app_key of TOKEN (its tests check the same string): the two must agree
+TOKEN_ACCOUNT = "36767e90a3c6a5b79008c062d0c674358fed4b51b4f756ee82b7f6e018d52750"
+
+
+def send_as(base, header):
+    req = urllib.request.Request(base + "/v1/reports", data=json.dumps({"kind": "user", "text": "Papers page empty"})
+                                 .encode(), headers={"Content-Type": "application/json", "X-Real-IP": "192.0.2.9",
+                                                     **({"X-HPC-Hub-Account": header} if header is not None else {})})
+    with urllib.request.urlopen(req, timeout=10) as res:
+        assert res.status == 201
+        return json.loads(res.read())["id"]
+
+
+def test_a_signed_in_report_keeps_only_the_tokens_hash_and_only_the_owner_sees_it(inbox, tmp_path):
+    base, mod = inbox
+    signed = send_as(base, TOKEN)
+    plain = send_as(base, None)
+    odd = send_as(base, "not a token, but the report still comes in")
+    _, listed = call(base, "/v1/reports")
+    by = {r["id"]: r for r in listed}
+    assert by[signed]["account"] == TOKEN_ACCOUNT == mod.account_of(TOKEN)
+    assert by[plain]["account"] == "" and by[odd]["account"] == ""
+    stored = b"".join(f.read_bytes() for f in (tmp_path / "state").rglob("*") if f.is_file())
+    assert TOKEN.encode() not in stored  # the token itself is never kept
+    _, board = call(base, "/v1/board")
+    assert TOKEN_ACCOUNT not in json.dumps(board) and TOKEN not in json.dumps(board)
+    assert call(base, "/v1/reports", key="")[0] == 401
+
+
+def test_an_older_inbox_gets_the_account_column_in_place(tmp_path, monkeypatch):
+    import sqlite3
+    state = tmp_path / "state"
+    state.mkdir()
+    old = sqlite3.connect(state / "reports.db")
+    old.execute("CREATE TABLE reports (id TEXT PRIMARY KEY, received INTEGER, who TEXT, kind TEXT, text TEXT, "
+                "error TEXT, log TEXT, page TEXT, app TEXT, platform TEXT, os TEXT, contact TEXT, shot INTEGER, "
+                "done INTEGER DEFAULT 0, label TEXT DEFAULT '')")
+    old.execute("INSERT INTO reports (id, received, text) VALUES ('20261201-abcdef', 1, 'old one')")
+    old.commit()
+    old.close()
+    monkeypatch.setenv("STATE_DIRECTORY", str(state))
+    spec = importlib.util.spec_from_file_location("inbox_upgrade", INBOX)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    con = mod.db()
+    assert con.execute("SELECT text, account FROM reports").fetchall() == [("old one", "")]
+    mod.db().close()  # twice is fine
+    con.close()

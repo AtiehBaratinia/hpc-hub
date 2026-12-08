@@ -12,7 +12,11 @@ comes from /report/board only with the owner's key, typed on the page. A failed 
 Two wrong keys from one address and that address is never let in again, not even with the right key, and it is not
 told: it gets the same 401 as any wrong key (see lockout below). Tools on this machine calling 127.0.0.1 directly
 (no X-Real-IP from nginx), such as the reports bot, are never locked out. To let every address try again, on the
-server: sudo python3 -I /opt/hpchub-report/inbox.py --unblock-all (or delete lockout.db in the state folder)."""
+server: sudo python3 -I /opt/hpchub-report/inbox.py --unblock-all (or delete lockout.db in the state folder).
+
+A report the app sends while its person is signed in to the community site carries that site token in the
+X-HPC-Hub-Account header. The token is never kept: only account_of(token), a SHA-256 the reports bot knows its people
+by (hpc-hub-report-bot, Store.app_key), so the bot can count the report for them. Only the owner's key lists it."""
 
 import base64
 import binascii
@@ -46,6 +50,17 @@ _db_lock = threading.Lock()
 _lockout_lock = threading.Lock()
 LOCK_AFTER = 2  # wrong keys from one address before it is never let in again
 LOCKOUT = "lockout.db"  # in STATE: the addresses' wrong tries, kept as keyed hashes only, and the hash's secret
+ACCOUNT_HEADER = "X-HPC-Hub-Account"
+SITE_TOKEN = re.compile(r"^[A-Za-z0-9_-]{20,80}$")  # the community site's tokens (the bot's web.TOKEN)
+
+
+def account_of(header: str | None) -> str:
+    """What is kept for the site token a report came with: its SHA-256 with the bot's prefix, or "" for none (a
+    header that isn't a site token is left out, and the report still comes in)."""
+    token = (header or "").strip()
+    if not SITE_TOKEN.match(token):
+        return ""
+    return hashlib.sha256(("hpc-hub-app:" + token).encode()).hexdigest()
 
 
 def db() -> sqlite3.Connection:
@@ -55,8 +70,11 @@ def db() -> sqlite3.Connection:
                 "text TEXT, error TEXT, log TEXT, page TEXT, app TEXT, platform TEXT, os TEXT, contact TEXT, "
                 "shot INTEGER, done INTEGER DEFAULT 0)")
     con.execute("CREATE INDEX IF NOT EXISTS by_who ON reports (who, received)")
-    if "label" not in [r[1] for r in con.execute("PRAGMA table_info(reports)")]:
+    have = [r[1] for r in con.execute("PRAGMA table_info(reports)")]
+    if "label" not in have:
         con.execute("ALTER TABLE reports ADD COLUMN label TEXT DEFAULT ''")
+    if "account" not in have:  # who on the community site sent it (account_of), "" for no one
+        con.execute("ALTER TABLE reports ADD COLUMN account TEXT DEFAULT ''")
     con.execute("CREATE TABLE IF NOT EXISTS bugs (id TEXT PRIMARY KEY, title TEXT, status TEXT DEFAULT 'open', "
                 "fixed_in TEXT DEFAULT '', test TEXT DEFAULT '', note TEXT DEFAULT '', created INTEGER)")
     con.commit()
@@ -370,8 +388,9 @@ class Inbox(BaseHTTPRequestHandler):
                 (STATE / "shots").mkdir(exist_ok=True)
                 (STATE / "shots" / f"{rid}.png").write_bytes(shot)
             self.con.execute("INSERT INTO reports (id, received, who, kind, text, error, log, page, app, platform, os, "
-                             "contact, shot) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                             (rid, now, who, *[fields[k] for k in LIMITS], int(bool(shot))))
+                             "contact, shot, account) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                             (rid, now, who, *[fields[k] for k in LIMITS], int(bool(shot)),
+                              account_of(self.headers.get(ACCOUNT_HEADER))))
             self.con.commit()
         self.answer(201, {"id": rid})
 
@@ -398,9 +417,10 @@ class Inbox(BaseHTTPRequestHandler):
             return self.wfile.write(data)
         if self.path.split("?")[0] == "/v1/reports":
             rows = self.con.execute("SELECT id, received, kind, text, error, log, page, app, platform, os, contact, "
-                                    "shot, done, label FROM reports ORDER BY received DESC LIMIT 200").fetchall()
+                                    "shot, done, label, account FROM reports ORDER BY received DESC "
+                                    "LIMIT 200").fetchall()
             keys = ["id", "received", "kind", "text", "error", "log", "page", "app", "platform", "os", "contact",
-                    "shot", "done", "label"]
+                    "shot", "done", "label", "account"]
             return self.answer(200, [dict(zip(keys, r)) for r in rows])
         if self.path == "/v1/board":
             with _db_lock:
