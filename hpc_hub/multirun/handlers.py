@@ -98,7 +98,8 @@ def connected(ctx: Context, ids: list[str]) -> dict:
 def _jobs(args: dict) -> list[dict]:
     jobs = args.get("jobs")
     if not isinstance(jobs, list) or not jobs or not all(isinstance(j, dict) and j.get("name") for j in jobs):
-        raise ValueError(t("backend.multirun.mailbox.needJobs"))
+        raise ValueError(t("backend.multirun.mailbox.needJobs",
+                           example='"jobs": [{"name": "g07", "script": "run.slurm"}]'))
     return jobs
 
 
@@ -106,7 +107,8 @@ def _ranked(args: dict, ctx: Context) -> list[dict]:
     """The clusters as you ranked them (1 = best), each with its name and the agent that watches it."""
     given = args.get("clusters")
     if not isinstance(given, list) or not given or not all(isinstance(c, dict) and c.get("id") for c in given):
-        raise ValueError(t("backend.multirun.mailbox.needClusters"))
+        raise ValueError(t("backend.multirun.mailbox.needClusters",
+                           example='"clusters": [{"id": "wulver", "rank": 1, "agent": "claude"}]'))
     up = connected(ctx, [str(c["id"]) for c in given])
     out = []
     for n, c in enumerate(given, 1):
@@ -173,7 +175,7 @@ def find_run(ssh, folder: str, rid: str) -> dict:
     """run.json of the run rid in the project folder."""
     rid = rid.strip()
     if not rid:
-        raise ValueError(t("backend.multirun.mailbox.needRun"))
+        raise ValueError(t("backend.multirun.mailbox.needRun", example='{"run": "r3fa91c"}'))
     for run in runs_in(ssh, folder):
         if run.get("id") == rid:
             return run
