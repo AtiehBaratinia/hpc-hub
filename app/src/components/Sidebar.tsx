@@ -4,13 +4,17 @@ import { isMac } from './app/platform'
 import { SidebarFooter } from './app/SidebarFooter'
 import type { Experiments } from './app/types'
 import { SidebarLink } from './SidebarLink'
+import { useWidth } from './ui/ResizeEdge'
+import { SIDEBAR } from './ui/width'
 
 export function Sidebar({ page, onPick, experiments, onSettings, floating = false }: {
   page: Page; onPick: (p: Page) => void; experiments: Experiments; onSettings: () => void; floating?: boolean
 }) {
+  const { width, dragging, edge } = useWidth(SIDEBAR)
   return (
-    <aside className={`flex w-[220px] shrink-0 flex-col border-r border-line bg-window ${
-      floating ? 'fixed inset-y-0 left-0 z-40 shadow-[var(--shadow-menu)]' : ''}`}>
+    <aside style={{ width }} className={`flex shrink-0 flex-col border-r border-line bg-window ${
+      dragging ? 'select-none' : ''} ${floating ? 'fixed inset-y-0 left-0 z-40 shadow-[var(--shadow-menu)]' : 'relative'}`}>
+      {!floating && edge}
       {/* macOS draws its window buttons at the top left, over this row: the name starts after them */}
       <div data-tauri-drag-region className={`flex h-12 shrink-0 items-center text-md font-semibold ${
         isMac ? 'pr-[18px] pl-[84px]' : 'px-[18px]'}`}>
