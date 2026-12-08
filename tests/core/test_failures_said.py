@@ -156,7 +156,8 @@ def test_a_kept_shell_that_ends_before_we_write_says_why(monkeypatch):
         send(self, text)
 
     monkeypatch.setattr(FastShell, "_send", late)
-    with pytest.raises(FastShellError, match=r"did not start \(BrokenPipeError: "):
+    # Windows says it as OSError: [Errno 22] Invalid argument (CI, 2026-12-08)
+    with pytest.raises(FastShellError, match=r"did not start \((BrokenPipeError: |OSError: \[Errno 22\])"):
         FastShell([sys.executable, "-c", "pass"], timeout=5)
 
 

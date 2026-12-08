@@ -68,3 +68,15 @@ def test_a_module_the_beta_never_imported_is_named(tmp_path):
 def test_the_package_doesnt_use_filecmp_which_beta_101s_backend_lacks():
     sources = [f.read_text(encoding="utf-8") for f in (ROOT / "hpc_hub").rglob("*.py")]
     assert "filecmp" not in quick_fix.imports(sources)
+
+
+def test_git_output_is_read_as_utf8_on_every_system():
+    """Windows reads a pipe as cp1252 unless told: git show of a source with a non-ASCII character failed on CI."""
+    import ast
+    src = (ROOT / "packaging" / "quick_fix.py").read_text(encoding="utf-8")
+    runs = [n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "run"]
+    assert runs
+    for call in runs:
+        kw = {k.arg: k.value for k in call.keywords}
+        if "text" in kw:
+            assert getattr(kw.get("encoding"), "value", None) == "utf-8", ast.unparse(call)

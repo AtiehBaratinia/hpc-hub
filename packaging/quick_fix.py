@@ -52,9 +52,10 @@ def new_imports(base_commit: str, package: Path | None = None) -> list[str]:
     built-in version instead (2026-12-07: filecmp, and no quick fix loaded on beta 101 after that)."""
     package = package or ROOT / "hpc_hub"
     listed = subprocess.run(["git", "ls-tree", "-r", "--name-only", base_commit, "hpc_hub"], cwd=ROOT, check=True,
-                            capture_output=True, text=True).stdout.split()
+                            capture_output=True, text=True, encoding="utf-8").stdout.split()
+    # utf-8 everywhere: Windows reads git's output as cp1252, and a source with é or → failed (CI, 2026-12-08)
     before = (subprocess.run(["git", "show", f"{base_commit}:{f}"], cwd=ROOT, check=True, capture_output=True,
-                             text=True).stdout for f in listed if f.endswith(".py"))
+                             text=True, encoding="utf-8").stdout for f in listed if f.endswith(".py"))
     now = (f.read_text(encoding="utf-8") for f in package.rglob("*.py") if "__pycache__" not in f.parts)
     return sorted(imports(now) - imports(before))
 
@@ -134,7 +135,7 @@ def main() -> int:
 
     if base_commit:
         changed = subprocess.run(["git", "diff", "--name-only", base_commit, "HEAD"], cwd=ROOT, check=True,
-                                 capture_output=True, text=True).stdout.split()
+                                 capture_output=True, text=True, encoding="utf-8").stdout.split()
         if blocked := needs_build(changed):
             print("This change needs a new beta build, not a quick fix:\n  " + "\n  ".join(blocked), file=sys.stderr)
             return 1
