@@ -7292,6 +7292,49 @@
     },
     "clusters": {
       "keyPageCampus": "That page only loads on campus or on the VPN."
+    },
+    "multirun": {
+      "mailbox": {
+        "unreadable": "HPC Hub could not read this request. Run the hpchub command again.",
+        "stale": "This request waited over 15 minutes, so HPC Hub did not run it. Run the hpchub command again.",
+        "noOp": "HPC Hub has no op {op}. The ops: {ops}.",
+        "notConnected": "HPC Hub is not connected to {clusters}. Connect in HPC Hub on the laptop, then try again.",
+        "needJobs": "Give the jobs: \"jobs\": [{\"name\": \"g07\", \"script\": \"run.slurm\", ...}], each with a name.",
+        "needClusters": "Give the clusters in their order: \"clusters\": [{\"id\": \"wulver\", \"rank\": 1, \"agent\": \"claude\"}].",
+        "badAgent": "The agent that watches a cluster is claude or codex, not {agent}.",
+        "badData": "\"data\" is none, globus or laptop, not {data}.",
+        "needRun": "Name the run: {\"run\": \"r3fa91c\"}. hpchub status lists the runs here.",
+        "noRun": "No run {run} in {folder}. hpchub status lists the runs here.",
+        "declined": "The person said no in HPC Hub, so nothing was done. Ask them what to change.",
+        "gaveUp": "hpchub stopped waiting before the person said yes, so nothing was done. Run it again.",
+        "setupTitle": "Set up a run on several clusters?",
+        "setupText": "An agent asks to set up a run of {project} on {clusters}: a private GitHub repository for the run, and the project on each cluster. Data: {data}. Chats: {chats}.",
+        "setUp": "Set up",
+        "data": {
+          "none": "not copied",
+          "globus": "copied with Globus",
+          "laptop": "copied from this laptop"
+        },
+        "chatsYes": "copied",
+        "chatsNo": "not copied",
+        "submitTitle": "Submit the run's jobs?",
+        "jobs": {
+          "one": "{n} job",
+          "other": "{n} jobs"
+        },
+        "submitText": "An agent asks to submit run {run}: {jobs} on each of {clusters} ({copies} in all), and a watcher on each cluster. Each job keeps running on one cluster only: its copies on the others are cancelled when it starts.",
+        "withHours": "{text} At most {hours} core hours in all.",
+        "submit": "Submit",
+        "stopTitle": "Stop the run?",
+        "stopText": "Stop run {run} on {clusters}: its waiting jobs and its watchers are cancelled.",
+        "stop": "Stop",
+        "task": "Use the hpchub skill to run this project's jobs on several of my clusters.",
+        "chatLabel": "Several clusters"
+      },
+      "couldNotRead": "Could not read the runs in {project}: {error}",
+      "agentNotHere": "A run on several clusters starts with Claude or ChatGPT, not {agent}.",
+      "installing": "Putting the hpchub command and its skill on {cluster}…",
+      "couldNotInstall": "Could not put the hpchub command on {cluster}: {error}"
     }
   }
 }
