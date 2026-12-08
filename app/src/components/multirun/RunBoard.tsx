@@ -60,6 +60,7 @@ export function RunBoard({ run }: { run: RunSummary }) {
       {error && <p className="px-4 pb-2 text-sm text-bad">{t('multirun.board.couldNotRead', { error })}</p>}
       {!!status?.missing.length && <p className="px-4 pb-2 text-sm text-dim">
         {t('multirun.board.missing', { clusters: status.missing.join(', ') })}</p>}
+      {status?.unread?.map((why) => <p key={why} className="px-4 pb-2 text-sm text-dim">{why}</p>)}
       {board && <div className="overflow-x-auto">
         <table className="w-full border-collapse text-sm">
           <thead className="shadow-[inset_0_1px_0_var(--color-line),inset_0_-1px_0_var(--color-line)]">
@@ -74,7 +75,8 @@ export function RunBoard({ run }: { run: RunSummary }) {
               <tr key={j.name} className="border-b border-line">
                 <td className="h-9 px-4 font-medium whitespace-nowrap">{j.name}</td>
                 {clusters.map((c) => <td key={c.id} className="px-3">
-                  <Pill kind={cellKind(j.cells[c.id] ?? '')}>{cellText(j.cells[c.id] ?? '')}</Pill></td>)}
+                  {c.id in j.cells ? <Pill kind={cellKind(j.cells[c.id])}>{cellText(j.cells[c.id])}</Pill>
+                    : <span className="text-dim">{cellText(undefined)}</span>}</td>)}
               </tr>
             ))}
           </tbody>

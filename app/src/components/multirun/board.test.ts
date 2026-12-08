@@ -15,6 +15,7 @@ describe('a cell', () => {
     expect(cellText('tie')).toBe('Gave way')
     expect(cellText('requeued')).toBe('requeued')
     expect(cellText('')).toBe('Unknown')
+    expect(cellText(undefined)).toBe('Not sent here')  // too big for that cluster: no cell
   })
 })
 

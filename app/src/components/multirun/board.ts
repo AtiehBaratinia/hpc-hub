@@ -13,9 +13,11 @@ const KIND: Record<string, Status> = {
 /** The pill's look for a job's copy on a cluster. */
 export const cellKind = (state: string): Status => KIND[state] ?? 'neutral'
 
-/** What a cell says; a state this app doesn't know yet shows as it came. */
-export const cellText = (state: string): string => (CELLS as readonly string[]).includes(state)
-  ? t(`multirun.cell.${state}` as TextKey) : state || t('multirun.cell.unknown')
+/** What a cell says; a state this app doesn't know yet shows as it came. undefined: the job never goes to that
+ * cluster (too big for its nodes). */
+export const cellText = (state: string | undefined): string => state === undefined ? t('multirun.cell.notHere')
+  : (CELLS as readonly string[]).includes(state) ? t(`multirun.cell.${state}` as TextKey)
+    : state || t('multirun.cell.unknown')
 
 /** Best first: the rank breaks a tie between two clusters that start the same job. */
 export const ranked = (clusters: RunCluster[]): RunCluster[] =>
