@@ -1,0 +1,114 @@
+import { CircleStop, RefreshCw } from 'lucide-react'
+import { useEffect, useState } from 'react'
+
+import { useCall } from '../../hooks'
+import { t } from '../../i18n'
+import { call } from '../../rpc'
+import type { RunStatus, RunSummary } from '../../types/multirun'
+import { AGENT_NAMES } from '../../types/terminals'
+import { EButton } from '../e/EButton'
+import { when } from '../tools/format'
+import { IconButton } from '../ui/IconButton'
+import { Pill } from '../ui/Pill'
+import { Spinner } from '../ui/Spinner'
+import { CARD } from '../usage/card'
+import { useToast } from '../useToast'
+import { cellKind, cellText, clusterName, lastLook, ranked, recentEvents, summary } from './board'
+
+export const EVERY_MS = 30_000  // the watchers look every ~5 min: reading the board more often shows nothing new
+
+/** One run: each job's copy on each cluster, the watchers, the shared notes and the latest events, read again every
+ *  30 s while it is shown. */
+export function RunBoard({ run }: { run: RunSummary }) {
+  const toast = useToast()
+  const where = { cluster: run.cluster, folder: run.folder, run: run.id }
+  const { data: status, error, loading: reading, reload: read } = useCall<RunStatus>('multirun.status', where)
+  const [stopping, setStopping] = useState(false)
+
+  useEffect(() => {
+    const timer = setInterval(() => { if (!document.hidden) read() }, EVERY_MS)
+    return () => clearInterval(timer)
+  }, [read])
+
+  // the backend asks you first (the question dialog), and says what stops
+  const stop = () => {
+    setStopping(true)
+    call<{ stopped: boolean }>('multirun.stop', where)
+      .then((r) => { if (r.stopped) { toast(t('multirun.board.stopped', { run: run.id })); read() } })
+      .catch((e: Error) => toast(e.message, { kind: 'error' }))
+      .finally(() => setStopping(false))
+  }
+
+  const clusters = ranked(run.clusters)
+  const board = status?.board
+  const events = recentEvents(board?.events ?? [])
+  return (
+    <article className={`${CARD} mb-3`} aria-label={t('multirun.board.label', { run: run.id })}>
+      <header className="flex items-center gap-2 px-4 pt-3 pb-2">
+        <div className="min-w-0 flex-1">
+          <h3 className="truncate font-semibold">{t('multirun.board.title', { project: run.project, run: run.id })}</h3>
+          <p className="truncate text-sm text-dim">
+            {[board && summary(board), t('multirun.board.started', { when: when(run.created) }),
+              status && t('multirun.board.read', { when: when(status.checked) })].filter(Boolean).join(' · ')}
+          </p>
+        </div>
+        {reading ? <span className="grid size-9 place-items-center"><Spinner /></span>
+          : <IconButton icon={RefreshCw} label={t('common.refresh')} onClick={read} />}
+        <EButton small icon={stopping ? undefined : CircleStop} disabled={stopping} onClick={stop}>
+          {stopping ? <Spinner /> : null}{t('multirun.board.stopAll')}</EButton>
+      </header>
+      {error && <p className="px-4 pb-2 text-sm text-bad">{t('multirun.board.couldNotRead', { error })}</p>}
+      {!!status?.missing.length && <p className="px-4 pb-2 text-sm text-dim">
+        {t('multirun.board.missing', { clusters: status.missing.join(', ') })}</p>}
+      {board && <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-sm">
+          <thead className="shadow-[inset_0_1px_0_var(--color-line),inset_0_-1px_0_var(--color-line)]">
+            <tr className="text-left text-xs font-semibold text-dim">
+              <th className="h-8 px-4 font-semibold">{t('multirun.board.job')}</th>
+              {clusters.map((c) => <th key={c.id} className="h-8 px-3 font-semibold whitespace-nowrap">
+                {c.rank ? t('multirun.board.ranked', { name: c.name, rank: c.rank }) : c.name}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {board.jobs.map((j) => (
+              <tr key={j.name} className="border-b border-line">
+                <td className="h-9 px-4 font-medium whitespace-nowrap">{j.name}</td>
+                {clusters.map((c) => <td key={c.id} className="px-3">
+                  <Pill kind={cellKind(j.cells[c.id] ?? '')}>{cellText(j.cells[c.id] ?? '')}</Pill></td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>}
+      {board && <div className="grid gap-3 px-4 pt-3 pb-4 text-sm">
+        <div>
+          <h4 className="pb-1 text-xs font-semibold text-dim uppercase">{t('multirun.board.watchers')}</h4>
+          <ul className="flex flex-wrap gap-x-5 gap-y-1">
+            {clusters.map((c) => {
+              const w = board.watchers[c.id]
+              return <li key={c.id}>{t('multirun.board.watcher', { cluster: c.name,
+                agent: AGENT_NAMES[w?.agent || c.agent] ?? (w?.agent || c.agent), look: lastLook(w?.last_look) })}</li>
+            })}
+          </ul>
+        </div>
+        <div>
+          <h4 className="pb-1 text-xs font-semibold text-dim uppercase">{t('multirun.board.notes')}</h4>
+          {board.notes.length ? <ul className="grid gap-1">
+            {board.notes.slice(-5).reverse().map((n, i) => <li key={i} className="whitespace-pre-wrap">
+              <span className="text-dim">{t('multirun.board.noteBy', { who: n.who, time: n.time })}</span> {n.text}
+            </li>)}
+          </ul> : <p className="text-dim">{t('multirun.board.noNotes')}</p>}
+        </div>
+        {!!events.length && <details>
+          <summary className="cursor-default text-xs font-semibold text-dim uppercase">
+            {t('multirun.board.events')}</summary>
+          <ul className="grid gap-0.5 pt-1">
+            {events.map((e, i) => <li key={i} className="text-dim">
+              {t('multirun.board.event', { when: when(e.time), cluster: clusterName(run, e.cluster), kind: e.kind,
+                job: e.job, text: e.text })}</li>)}
+          </ul>
+        </details>}
+      </div>}
+    </article>
+  )
+}

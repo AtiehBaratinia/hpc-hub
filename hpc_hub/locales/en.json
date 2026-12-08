@@ -6195,6 +6195,77 @@
       "listAnd": "{some} and {last}"
     }
   },
+  "multirun": {
+    "start": {
+      "menu": "Run on several clusters",
+      "starting": "Starting a chat to run {project} on several clusters…",
+      "install": "Install Claude"
+    },
+    "pick": {
+      "title": "Run which project on several clusters?",
+      "none": "Add a project on the Projects page first.",
+      "couldNotList": "Could not list the projects: {error}"
+    },
+    "section": {
+      "title": "Runs on several clusters",
+      "refresh": "Look for runs again",
+      "couldNotList": "Could not list the runs: {error}"
+    },
+    "board": {
+      "label": "Run {run}",
+      "title": "{project} · run {run}",
+      "started": "Started {when}",
+      "read": "Read {when}",
+      "stopAll": "Stop all",
+      "stopped": "Run {run} is stopping: its waiting jobs and watchers are cancelled.",
+      "couldNotRead": "Could not read the run: {error}",
+      "missing": "Not connected: {clusters}. Their part of the board is not read.",
+      "job": "Job",
+      "ranked": "{name} ({rank})",
+      "watchers": "Watchers",
+      "watcher": "{cluster}: {agent}, {look}",
+      "lookedAgo": "looked {ago} ago",
+      "notYet": "not looked yet",
+      "notes": "Shared notes",
+      "noteBy": "{who}, {time}:",
+      "noNotes": "No notes yet.",
+      "events": "Events",
+      "event": "{when} · {cluster} · {kind} {job} {text}"
+    },
+    "cell": {
+      "waiting": "Waiting",
+      "running": "Running",
+      "cancelled": "Cancelled",
+      "tie": "Gave way",
+      "failed": "Failed",
+      "fixed": "Fixed, again",
+      "done": "Done",
+      "lost": "Runs elsewhere",
+      "unknown": "Unknown"
+    },
+    "summary": {
+      "running": {
+        "one": "{n} running",
+        "other": "{n} running"
+      },
+      "waiting": {
+        "one": "{n} waiting",
+        "other": "{n} waiting"
+      },
+      "done": {
+        "one": "{n} done",
+        "other": "{n} done"
+      },
+      "failed": {
+        "one": "{n} failed",
+        "other": "{n} failed"
+      },
+      "stopped": {
+        "one": "{n} stopped",
+        "other": "{n} stopped"
+      }
+    }
+  },
   "backend": {
     "vpn": {
       "rejectedPassword": "VPN rejected the password",
