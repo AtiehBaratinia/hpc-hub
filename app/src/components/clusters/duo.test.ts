@@ -34,7 +34,7 @@ describe('the sign-in checklist while Duo waits', () => {
     const rows = duoSteps(wulver, 'push', 'vpn')
     expect(shape(rows)).toEqual(['vpn:now', 'ssh:next', 'node:next'])
     expect(rows[0].sub).toBe('NJIT network')
-    expect(rows[0].side).toBe('Approve the push')
+    expect(rows[0].side).toBe('Approve the Duo push')
     expect(rows[1].side).toBe('Next')
   })
   it('the SSH push: the VPN is done, SSH now', () => {
@@ -42,10 +42,10 @@ describe('the sign-in checklist while Duo waits', () => {
     expect(shape(rows)).toEqual(['vpn:done', 'ssh:now', 'node:next'])
     expect(rows[0].side).toBe('Connected')
     expect(rows[1].sub).toBe('Wulver login')
-    expect(rows[1].side).toBe('Approve the push')
+    expect(rows[1].side).toBe('Approve the Duo push')
   })
   it('a phone call says call', () => {
-    expect(duoSteps(wulver, 'phone', 'ssh')[1].side).toBe('Answer the call')
+    expect(duoSteps(wulver, 'phone', 'ssh')[1].side).toBe('Answer the Duo call')
   })
   it('no VPN on the cluster: no VPN row; no node asked for: no node row', () => {
     const delta = { name: 'NCSA Delta', short: 'Delta', vpn: { enabled: false } }

@@ -994,8 +994,8 @@
       "stepNodeSub": "After sign in",
       "stepDone": "Connected",
       "stepNext": "Next",
-      "approveIt": "Approve the push",
-      "answerIt": "Answer the call",
+      "approveIt": "Approve the Duo push",
+      "answerIt": "Answer the Duo call",
       "waitingFor": "Waiting {time}"
     },
     "keySetup": {
