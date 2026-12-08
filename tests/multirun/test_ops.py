@@ -1,0 +1,320 @@
+"""Setting up, sending, watching and stopping a run on several clusters (multirun/ops.py). Each "cluster" is the
+local bash with its own home, fake gh and Slurm commands, and a folder of bare repos standing in for GitHub; the
+stand-in SSH keeps every command it was given."""
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from hpc_hub.core.config import AgentSettings, ClusterConfig, ComputeProfile
+from hpc_hub.multirun import ops, run_files
+from tests.multirun.world import RUN, git, jobs, make_fakes, system_path
+
+pytestmark = pytest.mark.skipif(not shutil.which("git"), reason="needs git")
+NAME = f"hpc-hub-run-{RUN}-"
+
+
+class LocalSsh:
+    """Runs what HPC Hub sends to a cluster in the local bash, as that cluster: its home, its fake commands."""
+
+    def __init__(self, env: dict):
+        self.env = env
+        self.commands: list[str] = []
+        self.broken = False
+
+    def run(self, command: str, timeout: float = 60) -> subprocess.CompletedProcess:
+        self.commands.append(command)
+        if self.broken:
+            raise OSError("connection reset by peer")
+        return subprocess.run(["bash", "-c", command], env=self.env, capture_output=True, text=True,
+                              timeout=timeout)
+
+
+class Session:
+    def __init__(self, cid: str, env: dict, agent: str = "claude"):
+        self.ssh = LocalSsh(env)
+        self.cfg = ClusterConfig(id=cid, name=cid.capitalize(), profile=ComputeProfile(account="ab12",
+                                                                                       partition="general"))
+        if agent == "codex":
+            self.cfg.codex = AgentSettings(command="codex", effort="high")
+
+
+class Lab:
+    def __init__(self, tmp: Path):
+        self.tmp = tmp
+        self.github = tmp / "github"
+        self.github.mkdir()
+        self.sessions: dict[str, Session] = {}
+        for cid in ("wulver", "expanse", "bouchet"):
+            home, fake = tmp / cid / "home", tmp / cid / "fake"
+            home.mkdir(parents=True)
+            make_fakes(fake)
+            env = {"PATH": f"{fake / 'bin'}:{system_path(tmp)}", "HOME": str(home), "USER": "jdoe",
+                   "FAKE": str(fake), "GITHUB": str(self.github), "GIT_CONFIG_NOSYSTEM": "1", "LANG": "C",
+                   "HPCHUB_PAUSE": "0.2"}
+            self.sessions[cid] = Session(cid, env, "codex" if cid == "expanse" else "claude")
+        proj = self.home("wulver") / "genes"
+        (proj / "data").mkdir(parents=True)
+        (proj / "run.slurm").write_text('echo "gene $2"\n')
+        subprocess.run(["truncate", "-s", "60M", str(proj / "data" / "big.bin")], check=True)
+        self.run = {"id": RUN, "project": "genes", "created": 1790000000,
+                    "clusters": [{"id": "wulver", "name": "Wulver", "rank": 1, "agent": "claude", "folder": "~/genes"},
+                                 {"id": "expanse", "name": "Expanse", "rank": 2, "agent": "codex",
+                                  "folder": "~/work/genes"},
+                                 {"id": "bouchet", "name": "Bouchet", "rank": 3, "agent": "claude",
+                                  "folder": "~/genes"}],
+                    "jobs": jobs(3)}
+        self.said: list[str] = []
+
+    def home(self, cid: str) -> Path:
+        return self.tmp / cid / "home"
+
+    def fake(self, cid: str) -> Path:
+        return self.tmp / cid / "fake"
+
+    def base(self, cid: str) -> Path:
+        return self.home(cid) / ".hpc-hub" / "runs" / RUN
+
+    def log(self, cid: str, name: str) -> str:
+        p = self.fake(cid) / name
+        return p.read_text() if p.exists() else ""
+
+    def setup(self, data: str = "none", **kw) -> dict:
+        return ops.setup(self.sessions, self.run, "wulver", data, False, self.said.append, **kw)
+
+    def submit(self) -> dict:
+        return ops.submit(self.sessions, self.run, self.said.append)
+
+    def repo(self) -> Path:
+        return self.github / "jdoe" / "genes.git"
+
+    def shared(self, path: str) -> str:
+        res = subprocess.run(["git", "--git-dir", str(self.repo()), "show", path], capture_output=True, text=True)
+        return res.stdout if res.returncode == 0 else ""
+
+
+@pytest.fixture
+def lab(tmp_path):
+    return Lab(tmp_path)
+
+
+def test_setup_puts_the_project_on_a_private_github_repo_and_on_every_cluster(lab):
+    out = lab.setup("globus")
+    assert out["ok"], out
+    assert out["repo"] == "https://github.com/jdoe/genes" or out["repo"].endswith("jdoe/genes.git")
+    b = out["branch"]  # git's own first branch name there (master here)
+    assert b and b != run_files.BRANCH
+    assert "repo create jdoe/genes --private --source . --remote origin --push" in lab.log("wulver", "gh.log")
+    assert lab.shared(f"{b}:run.slurm") == 'echo "gene $2"\n'
+    assert lab.shared(f"{b}:.gitignore").splitlines() == ["results/", "*.out", "slurm-*.out"]
+    assert out["big_files"] == ["data/big.bin"] and lab.shared(f"{b}:data/big.bin") == ""  # too big for git
+    runs = f"{run_files.BRANCH}:.hpchub/runs/{RUN}"
+    assert '"tie_seconds": 120' in lab.shared(f"{runs}/run.json")
+    assert lab.shared(f"{runs}/order/expanse").splitlines() == ["g01 0", "g02 1", "g00 2"]
+    assert lab.shared(f"{runs}/bin/claim.sh").startswith("#!/bin/sh")
+    assert lab.shared(f"{b}:.hpchub/runs") == ""  # your branch has none of it
+    for cid, folder in (("expanse", "work/genes"), ("bouchet", "genes")):
+        assert (lab.home(cid) / folder / "run.slurm").read_text() == 'echo "gene $2"\n'
+        assert out["clusters"][cid]["ok"] and folder in out["clusters"][cid]["text"]
+    assert out["data"] == {"how": "globus", "from": "wulver", "to": ["expanse", "bouchet"], "name": "genes",
+                           "into": {"expanse": "~/work", "bouchet": "~"},
+                           "same_name": {"expanse": True, "bouchet": True}, "skip": [".git"], "chats": False}
+    assert lab.said[0] == "Putting the project on GitHub from Wulver"
+    assert lab.setup()["data"] is None  # again: nothing to copy, and the second time is fine too
+
+
+def test_setup_keeps_your_gitignore_and_your_remote(lab):
+    proj = lab.home("wulver") / "genes"
+    bare = lab.github / "jdoe" / "genes.git"
+    git("init", "-q", "--bare", str(bare))
+    (proj / ".gitignore").write_text("*.out\ndata/\n")
+    git("init", "-q", cwd=proj)
+    git("add", "-A", cwd=proj)
+    git("commit", "-qm", "mine", cwd=proj)
+    git("remote", "add", "origin", str(bare), cwd=proj)
+    (proj / "run.slurm").write_text("# not committed yet\n")
+    out = lab.setup()
+    assert out["ok"], out
+    assert "repo create" not in lab.log("wulver", "gh.log")
+    assert lab.shared("main:.gitignore") == "*.out\ndata/\nresults/\nslurm-*.out\n"  # only what was missing
+    assert out["ignored"] == ["results/", "slurm-*.out"] and out["uncommitted"] == 1
+    assert lab.shared("main:run.slurm") == 'echo "gene $2"\n'  # your change stays yours
+
+
+def test_without_gh_it_says_to_install_it_and_touches_no_other_cluster(lab):
+    (lab.fake("wulver") / "bin" / "gh").unlink()
+    out = lab.setup()
+    assert not out["ok"] and "gh isn't installed" in out["clusters"]["wulver"]["text"]
+    assert lab.sessions["expanse"].ssh.commands == [] and lab.sessions["bouchet"].ssh.commands == []
+
+
+def test_gh_signed_out_says_to_sign_in(lab):
+    (lab.fake("wulver") / "gh-signed-out").write_text("")
+    out = lab.setup()
+    assert "gh isn't signed in" in out["clusters"]["wulver"]["text"]
+
+
+def test_a_folder_with_other_files_or_another_repo_is_not_used(lab):
+    (lab.home("expanse") / "work" / "genes").mkdir(parents=True)
+    (lab.home("expanse") / "work" / "genes" / "notes.txt").write_text("mine\n")
+    other = lab.home("bouchet") / "genes"
+    other.mkdir()
+    git("init", "-q", cwd=other)
+    git("remote", "add", "origin", "https://github.com/jdoe/thesis.git", cwd=other)
+    out = lab.setup()
+    assert not out["ok"] and out["clusters"]["wulver"]["ok"]
+    assert "already has other files" in out["clusters"]["expanse"]["text"]
+    assert "another git project (https://github.com/jdoe/thesis.git)" in out["clusters"]["bouchet"]["text"]
+    assert (lab.home("expanse") / "work" / "genes" / "notes.txt").read_text() == "mine\n"
+
+
+def test_a_cluster_that_is_not_connected_or_does_not_answer(lab):
+    del lab.sessions["bouchet"]
+    lab.sessions["expanse"].ssh.broken = True
+    out = lab.setup()
+    assert out["clusters"]["bouchet"] == {"ok": False, "text": "Bouchet isn't connected"}
+    assert out["clusters"]["expanse"]["text"] == "Expanse didn't answer: connection reset by peer"
+    assert out["clusters"]["wulver"]["ok"] and not out["ok"]
+
+
+def test_submit_sends_each_clusters_order_and_starts_its_watcher(lab):
+    assert lab.setup()["ok"]
+    (lab.fake("bouchet") / "scrontab-off").write_text("")
+    (lab.fake("expanse") / "sbatch-max").write_text("2\n")
+    out = lab.submit()
+    assert out["wulver"]["jobs"] == {"g00": "500", "g01": "501", "g02": "502"} and out["wulver"]["error"] == ""
+    assert out["wulver"]["watcher"] == "scrontab"
+    cron = lab.log("wulver", "scrontab.txt")
+    assert f"# hpc-hub-run-{RUN} begin" in cron and "*/5 * * * * sh " in cron and "#SCRON --account=ab12" in cron
+    assert str(lab.home("wulver")) in cron  # the cluster's home written out
+    sent = lab.log("expanse", "sbatch.log").splitlines()
+    assert "g01" in sent[0] and "--nice=0" in sent[0] and "g02" in sent[1] and "--nice=1" in sent[1]
+    assert out["expanse"]["jobs"] == {"g01": "500", "g02": "501"} and out["expanse"]["later"] == ["g00"]
+    assert "Expanse took 2 jobs now. Its watcher sends the other 1 when there is room" in lab.said
+    assert out["bouchet"]["watcher"] == "job:503" and lab.log("bouchet", "scrontab.txt") == ""
+    assert lab.log("bouchet", "sbatch.log").splitlines()[-1] == "--parsable watch-job.sh"
+    watch_job = (lab.base("bouchet") / "watch-job.sh").read_text()
+    assert f"#SBATCH --job-name={NAME}watch" in watch_job and "#SBATCH --time=1-00:00:00" in watch_job
+    assert "codex --no-daemon exec" in (lab.base("expanse") / "agent.sh").read_text()  # its agent
+    assert "model_reasoning_effort=high" in (lab.base("expanse") / "agent.sh").read_text()
+    assert "claude --allowedTools" in (lab.base("wulver") / "agent.sh").read_text()
+    events = lab.shared(f"{run_files.BRANCH}:.hpchub/runs/{RUN}/events.log")
+    assert events.count(" submitted ") == 8
+
+
+def test_submit_before_setup_says_so(lab):
+    out = lab.submit()
+    assert "isn't a copy of the project from GitHub" in out["wulver"]["error"]
+    assert lab.log("wulver", "sbatch.log") == ""
+
+
+def board_cells(board: dict) -> dict:
+    return {j["name"]: j["cells"] for j in board["jobs"]}
+
+
+def test_status_and_stop_over_a_run(lab):
+    assert lab.setup()["ok"]
+    lab.submit()
+    # wulver's g00 starts and ends: Slurm would run job.sh; here the test does
+    wulver = lab.sessions["wulver"]
+    q = lab.fake("wulver") / "squeue.txt"
+    q.write_text(q.read_text().replace(f"500|{NAME}g00|PENDING", ""))
+    job = subprocess.run(["sh", str(lab.base("wulver") / "job.sh"), "g00"], capture_output=True, text=True,
+                         env={**wulver.ssh.env, "SLURM_JOB_ID": "500"})
+    assert job.returncode == 0 and job.stdout == "gene 0\n", job.stderr
+    # expanse's watcher sees wulver has g00 and cancels its waiting copy
+    watch = subprocess.run(["sh", str(lab.base("expanse") / "sync" / ".hpchub" / "runs" / RUN / "bin" / "watch.sh"),
+                            RUN, "expanse"], capture_output=True, text=True, env=lab.sessions["expanse"].ssh.env)
+    assert watch.returncode == 0, watch.stderr
+    q = lab.fake("bouchet") / "squeue.txt"
+    q.write_text(q.read_text().replace(f"|{NAME}g02|PENDING", f"|{NAME}g02|RUNNING"))
+    folders = {c["id"]: c["folder"] for c in lab.run["clusters"]}
+    board = ops.status(lab.sessions, RUN, folders)
+    cells = board_cells(board)
+    assert cells["g00"] == {"wulver": "done", "expanse": "cancelled", "bouchet": "waiting"}
+    assert cells["g02"]["bouchet"] == "running" and cells["g01"]["expanse"] == "waiting"
+    assert board["jobs"][0]["claimed_by"] == "wulver"
+    assert board["watchers"]["expanse"]["last_look"] and board["watchers"]["expanse"]["agent"] == "codex"
+    assert board["watchers"]["wulver"]["last_look"] is None and board["watchers"]["wulver"]["kind"] == "scrontab"
+    assert any(" wulver finished g00 " in e for e in board["events"]) and board["notes"] == []
+    assert all(c["answered"] for c in board["clusters"].values())
+
+    del lab.sessions["bouchet"]  # not connected: its cells come from what it logged
+    board = ops.status(lab.sessions, RUN, folders)
+    assert board_cells(board)["g00"]["bouchet"] == "waiting" and not board["clusters"]["bouchet"]["answered"]
+
+    out = ops.stop(lab.sessions, lab.run, lab.said.append)
+    assert out["bouchet"]["error"] == "Bouchet isn't connected"
+    assert out["wulver"]["ok"] and out["wulver"]["cancelled"] == {"g01": "501", "g02": "502"}
+    assert out["expanse"]["cancelled"] == {"g01": "500", "g02": "501"}  # its g00 (502) the watcher cancelled
+    assert f"# hpc-hub-run-{RUN}" not in lab.log("wulver", "scrontab.txt")
+    assert (lab.base("wulver") / "stopped").exists()
+
+
+def test_stop_where_nothing_was_set_up_cancels_by_name(lab):
+    (lab.fake("bouchet") / "squeue.txt").write_text(f"7|{NAME}g00|PENDING\n8|{NAME}watch|PENDING\n9|bench|PENDING\n")
+    out = ops.stop({"bouchet": lab.sessions["bouchet"]}, {"id": RUN, "clusters": [lab.run["clusters"][2]]},
+                   lab.said.append)
+    assert out["bouchet"]["ok"] and out["bouchet"]["cancelled"] == {"g00": "7"}
+    assert "9" not in lab.log("bouchet", "scancel.log").split()
+
+
+def test_runs_lists_the_runs_of_a_project_folder(lab):
+    assert lab.setup()["ok"]
+    found = ops.runs(lab.sessions["expanse"].ssh, "~/work/genes")
+    assert [r["id"] for r in found] == [RUN] and found[0]["clusters"][1]["folder"] == "~/work/genes"
+    assert ops.runs(lab.sessions["expanse"].ssh, "~/nowhere") == []
+
+
+# canned answers
+
+def test_status_answer_is_read_in_parts():
+    text = ("@@LOOK\n1790000300\n\n@@WATCHER\njob:77\n\n@@QUEUE\n501|hpc-hub-run-r3fa91c-g01|PENDING\n"
+            '@@RUN\n{"id": "r3fa91c", "clusters": [], "jobs": []}\n@@FILE claims/g00\nwulver 1000 1\n'
+            "@@FILE order/wulver\ng00 0\ng01 1\n@@EVENTS\n1000 wulver claimed g00 first\n@@NOTES\n# Notes\n@@END\n")
+    st = ops.parse_status(text)
+    assert st["look"] == 1790000300 and st["watcher"] == "job:77"
+    assert st["queue"] == {"hpc-hub-run-r3fa91c-g01": "PENDING"} and st["run"]["id"] == "r3fa91c"
+    assert st["claims"] == {"g00": ["wulver", "1000", "1"]} and st["order"] == {"wulver": ["g00", "g01"]}
+    assert st["events"] == ["1000 wulver claimed g00 first"]
+    assert ops.parse_status("@@LOOK\n\n@@END\n")["queue"] is None  # squeue didn't answer: not "nothing waits"
+
+
+def test_notes_are_read_by_their_headings():
+    text = ("# Shared notes of run r3fa91c\n\n## 2026-12-08T10:00:00Z Claude on expanse\n\ng01 ran out of memory.\n"
+            "Now 600G.\n\n## 2026-12-08T11:00:00Z ChatGPT on wulver\n\n### details\nok\n")
+    assert ops.parse_notes(text) == [
+        {"time": "2026-12-08T10:00:00Z", "who": "Claude on expanse", "text": "g01 ran out of memory.\nNow 600G."},
+        {"time": "2026-12-08T11:00:00Z", "who": "ChatGPT on wulver", "text": "### details\nok"}]
+
+
+@pytest.mark.parametrize("rc,says,usable", [
+    ("0", "#SCRON -t 1\n0 3 * * * x", True), ("1", "no crontab for jdoe", True),
+    ("1", "scrontab: error: scrontab is disabled on this cluster", False), ("127", "", False),
+    ("1", "slurm_load_ctl_conf error", False)])
+def test_scrontab_is_used_only_where_it_works(rc, says, usable):
+    assert ops.scrontab_usable(rc, says) is usable
+
+
+@pytest.mark.parametrize("a,b,same", [
+    ("https://github.com/jdoe/genes.git", "git@github.com:jdoe/genes", True),
+    ("https://github.com/jdoe/genes", "ssh://git@github.com/jdoe/genes.git/", True),
+    ("https://github.com/jdoe/genes", "https://github.com/jdoe/thesis", False), ("", "", False)])
+def test_same_repo_whatever_the_url(a, b, same):
+    assert ops.same_repo(a, b) is same
+
+
+def test_repo_name_from_the_project_or_folder():
+    assert ops.repo_name({"project": "my genes!"}, "~/x") == "my-genes"
+    assert ops.repo_name({}, "/scratch/jdoe/thesis/") == "thesis"
+
+
+def test_a_cell_left_the_queue_with_nothing_logged():
+    ev = [(1, "wulver", "submitted", "g00", "", ""), (2, "expanse", "started", "g01", "", "")]
+    assert ops._cell("g00", "wulver", None, True, ev, "") == "cancelled"  # cancelled by hand
+    assert ops._cell("g00", "wulver", None, False, ev, "") == "waiting"  # its queue unknown
+    assert ops._cell("g01", "expanse", None, True, ev, "expanse") == "failed"  # killed (time, memory)
+    assert ops._cell("g01", "expanse", "RUNNING", True, ev, "expanse") == "running"
+    assert ops._cell("g02", "wulver", None, True, ev, "") == "waiting"  # not sent yet (a full queue)

@@ -1,0 +1,624 @@
+"""Set up, send, watch and stop a run on several clusters, over each cluster's SSH connection.
+
+sessions: cluster id -> an object with .ssh (SshMaster: ssh.run(command, timeout) -> CompletedProcess) and .cfg
+(ClusterConfig). A run is run.json's content (run_files.normalized); each cluster's "folder" is where the project
+is (or goes) there. Nothing here asks you anything: the caller asks before setup, submit and stop."""
+
+import json
+import posixpath
+import re
+import shlex
+import subprocess
+from collections.abc import Callable
+from typing import Any
+
+from ..agents.ask_all import shell_path
+from ..compute import limits as slurm_limits
+from ..core import applog
+from ..core.config import AgentSettings
+from ..core.text import message, t
+from . import run_files
+from .plan import label, make_plan
+
+GH_PATH = 'export PATH="$HOME/.local/bin:$PATH"'  # where HPC Hub's Tools put gh (agents/research.py)
+IGNORE = ("results/", "*.out", "slurm-*.out")  # results stay out of git
+BIG_MB = 50  # files this big stay out of a new repo (GitHub turns down 100 MB): the data copy carries them
+TIMEOUT = 300
+Say = Callable[[str], None]
+# git needs a name for a commit; a cluster where you never told git yours gets HPC Hub's on these commits
+IDENTITY = ("who=''; git config user.email >/dev/null 2>&1 || "
+            "who='-c user.name=HPC-Hub -c user.email=hpc-hub@localhost'")
+
+
+def _kv(text: str) -> dict[str, list[str]]:
+    """key=value lines (a key may come more than once)."""
+    out: dict[str, list[str]] = {}
+    for line in text.splitlines():
+        k, sep, v = line.partition("=")
+        if sep and re.match(r"^[a-z_]+$", k):
+            out.setdefault(k, []).append(v)
+    return out
+
+
+def _one(kv: dict, key: str) -> str:
+    return (kv.get(key) or [""])[-1]
+
+
+def _run(s: Any, cmd: str, timeout: float = TIMEOUT) -> subprocess.CompletedProcess:
+    return s.ssh.run(cmd, timeout=timeout)
+
+
+def _cluster(run: dict, cid: str) -> dict:
+    return next(c for c in run["clusters"] if c["id"] == cid)
+
+
+def _name(s: Any, c: dict) -> str:
+    cfg = getattr(s, "cfg", None)
+    return getattr(cfg, "name", "") or label(c)
+
+
+def _tail(text: str, n: int = 300) -> str:
+    return " ".join(text.split())[-n:]
+
+
+def repo_name(run: dict, folder: str) -> str:
+    """The GitHub repo's name: the project's, else the folder's, in the characters GitHub takes."""
+    raw = str(run.get("project") or posixpath.basename(folder.rstrip("/")) or "project")
+    return re.sub(r"[^A-Za-z0-9._-]+", "-", raw).strip("-.")[:90] or "project"
+
+
+def same_repo(a: str, b: str) -> bool:
+    """Whether two remote URLs name one GitHub repo (https, ssh or scp-like; with or without .git)."""
+    def key(u: str) -> str:
+        u = re.sub(r"^(https?://|ssh://|git://)", "", u.strip().lower())
+        u = re.sub(r"^[^@/]+@", "", u).replace(":", "/")
+        return re.sub(r"(\.git)?/*$", "", u)
+    return bool(a.strip()) and key(a) == key(b)
+
+
+# ---------------------------------------------------------------- setup
+
+def source_script(run: dict, folder: str, files: dict[str, str]) -> str:
+    """On the cluster the project is on: a git repo with a .gitignore for results, on GitHub (private, made with gh
+    when it has no remote yet), and the run's files pushed to their own branch (run_files.BRANCH)."""
+    rid = run["id"]
+    f = shell_path(folder)
+    ignore = " ".join(shlex.quote(x) for x in IGNORE)
+    sync = f"{run_files.base(rid)}/sync"
+    return "\n".join([
+        GH_PATH,
+        "fail() { echo \"error=$1\"; [ -n \"${2:-}\" ] && echo \"detail=$(printf '%s' \"$2\" | tr '\\n' ' ')\"; "
+        "exit 0; }",
+        f"cd {f} 2>/dev/null || fail no-folder",
+        IDENTITY,
+        # a folder inside another repo (a home kept in git) gets a repo of its own
+        '[ "$(git rev-parse --show-toplevel 2>/dev/null)" = "$(pwd -P)" ] || git init -q || fail git-init',
+        "new=no; git rev-parse -q --verify HEAD >/dev/null || new=yes",
+        f"for l in {ignore}; do grep -qxF \"$l\" .gitignore 2>/dev/null || {{ echo \"$l\" >> .gitignore; "
+        "echo \"ignored=$l\"; }; done",
+        'if [ "$new" = yes ]; then',
+        # big files stay out of git (kept out in .git/info/exclude, not in your .gitignore): the data copy has them
+        "  mkdir -p .git/info",
+        f"  find . -path ./.git -prune -o -type f -size +{BIG_MB}M -print | sed 's|^\\./||' | while IFS= read -r b; do",
+        '    echo "/$b" >> .git/info/exclude; echo "big=$b"; done',
+        '  git add -A && git $who commit -q -m "Project files" || fail commit "$(git status --short | head -n 5)"',
+        "elif ! git diff --quiet -- .gitignore 2>/dev/null || ! git ls-files --error-unmatch .gitignore "
+        ">/dev/null 2>&1; then",
+        '  git add .gitignore && git $who commit -q -m "Ignore results and job output" -- .gitignore || fail commit',
+        "fi",
+        'echo "dirty=$(git status --porcelain | wc -l)"',
+        'echo "branch=$(git rev-parse --abbrev-ref HEAD)"',
+        "if url=$(git remote get-url origin 2>/dev/null); then",
+        '  out=$(git push -q -u origin HEAD 2>&1) || fail push "$out"',
+        "else",
+        "  command -v gh >/dev/null 2>&1 || fail gh-missing",
+        '  user=$(gh api user --jq .login 2>/dev/null) && [ -n "$user" ] || fail gh-signed-out',
+        f'  out=$(gh repo create "$user"/{shlex.quote(repo_name(run, folder))} --private --source . '
+        '--remote origin --push 2>&1) || fail repo "$out"',
+        "  url=$(git remote get-url origin) || fail repo",
+        "fi",
+        'echo "url=$url"',
+        "command -v gh >/dev/null 2>&1 && gh auth setup-git >/dev/null 2>&1",  # jobs push with gh's sign-in
+        # the run's own branch, in this cluster's sync clone
+        f"S={sync}",
+        'if [ ! -d "$S/.git" ]; then',
+        f"  if git ls-remote -q --exit-code --heads origin {run_files.BRANCH} >/dev/null 2>&1; then",
+        f'    out=$(git clone -q --single-branch -b {run_files.BRANCH} "$url" "$S" 2>&1) || fail sync "$out"',
+        "  else",
+        f'    mkdir -p "$S" && git -C "$S" init -q && git -C "$S" remote add origin "$url" && '
+        f'git -C "$S" checkout -q -b {run_files.BRANCH} || fail sync',
+        "  fi",
+        "else",
+        '  out=$(git -C "$S" pull -q --rebase 2>&1) || fail sync "$out"',
+        "fi",
+        run_files.write_command('"$S"', files) + " || fail sync",
+        f'git -C "$S" add -A -- {run_files.folder(rid)} && {{ git -C "$S" diff --cached --quiet || '
+        f'git -C "$S" $who commit -q -m "Run {rid}"; }} || fail sync',
+        f'out=$(git -C "$S" push -q -u origin {run_files.BRANCH} 2>&1) || fail push "$out"',
+        "echo ok=yes",
+    ]) + "\n"
+
+
+def clone_script(folder: str, url: str) -> str:
+    """On another cluster: the project cloned into folder, or brought up to date when it is already there."""
+    f = shell_path(folder)
+    return "\n".join([
+        GH_PATH,
+        "fail() { echo \"error=$1\"; [ -n \"${2:-}\" ] && echo \"detail=$(printf '%s' \"$2\" | tr '\\n' ' ')\"; "
+        "exit 0; }",
+        "command -v gh >/dev/null 2>&1 && gh auth setup-git >/dev/null 2>&1",  # gh's sign-in for https clones
+        f"F={f}",
+        f"URL={shlex.quote(url)}",
+        'if [ -d "$F/.git" ]; then',
+        '  have=$(git -C "$F" remote get-url origin 2>/dev/null)',
+        '  echo "have=$have"',
+        '  out=$(git -C "$F" pull -q --ff-only 2>&1) || echo "pull=$(printf \'%s\' "$out" | tr \'\\n\' \' \')"',
+        'elif [ -e "$F" ] && [ -n "$(ls -A "$F" 2>/dev/null)" ]; then',
+        "  fail not-empty",
+        "else",
+        '  mkdir -p "$(dirname "$F")" && out=$(git clone -q "$URL" "$F" 2>&1) || fail clone "$out"',
+        "fi",
+        'echo "folder=$(cd "$F" && pwd -P)"',
+        "echo ok=yes",
+    ]) + "\n"
+
+
+ERRORS = {"no-folder": "noFolder", "git-init": "gitFailed", "commit": "gitFailed", "push": "pushFailed",
+          "gh-missing": "ghMissing", "gh-signed-out": "ghSignedOut", "repo": "repoFailed", "sync": "syncFailed",
+          "not-empty": "notEmpty", "clone": "cloneFailed", "no-project": "noProject", "no-run": "noRun",
+          "other-repo": "otherRepo"}
+
+
+def _error(kv: dict, cluster: str, folder: str, **extra) -> str:
+    code = _one(kv, "error")
+    return t(f"backend.multirun.error.{ERRORS.get(code, 'gitFailed')}", cluster=cluster, folder=folder,
+             error=_one(kv, "detail") or code, **extra)
+
+
+def data_step(run: dict, source: str, data: str, copy_chats: bool) -> dict | None:
+    """What still has to be copied that git doesn't carry (big files, data, results kept out of git), for the
+    caller to start with the projects' copy (api/methods/projects_copy.py projects.copy: to, into, how, skip,
+    chats). It copies the folder into <into>/<the source folder's name>: "same_name" says whether that is the
+    cluster's folder. None when data is "none"."""
+    if data not in ("globus", "laptop"):
+        return None
+    src = _cluster(run, source)["folder"].rstrip("/")
+    name = posixpath.basename(src)
+    others = [c for c in run["clusters"] if c["id"] != source]
+    return {"how": data, "from": source, "to": [c["id"] for c in others], "name": name,
+            "into": {c["id"]: posixpath.dirname(c["folder"].rstrip("/")) or "~" for c in others},
+            "same_name": {c["id"]: posixpath.basename(c["folder"].rstrip("/")) == name for c in others},
+            "skip": [".git"], "chats": bool(copy_chats)}
+
+
+def setup(sessions: dict[str, Any], run: dict, source: str, data: str, copy_chats: bool, say: Say) -> dict:
+    """The project on GitHub (private) with the run's files, and cloned into its folder on every other cluster.
+    Returns {"ok", "repo": url, "branch", "big_files", "uncommitted", "ignored", "clusters": {id: {"ok", "text",
+    "folder"}}, "data": data_step(...)}. Stops at the first problem on the source; another cluster's problem
+    is only that cluster's."""
+    run = run_files.normalized(run)
+    plan = make_plan(run["jobs"], run["clusters"], {})
+    out: dict = {"ok": False, "repo": "", "branch": "", "big_files": [], "uncommitted": 0, "ignored": [],
+                 "clusters": {}, "data": None}
+    src_c = _cluster(run, source)
+    s = sessions.get(source)
+    name = _name(s, src_c)
+    if s is None:
+        out["clusters"][source] = {"ok": False, "text": t("backend.multirun.notConnected", cluster=name)}
+        return out
+    say(t("backend.multirun.setup.repo", cluster=name))
+    try:
+        res = _run(s, source_script(run, src_c["folder"], run_files.repo_files(run, plan)))
+    except (OSError, subprocess.SubprocessError) as e:
+        out["clusters"][source] = {"ok": False, "text": t("backend.multirun.unreachable", cluster=name,
+                                                          error=message(e))}
+        return out
+    kv = _kv(res.stdout)
+    out.update(big_files=kv.get("big", []), ignored=kv.get("ignored", []), branch=_one(kv, "branch"),
+               repo=_one(kv, "url"))
+    out["uncommitted"] = int(_one(kv, "dirty").strip() or 0) if _one(kv, "dirty").strip().isdigit() else 0
+    if _one(kv, "ok") != "yes":
+        if not _one(kv, "error"):
+            kv = {"error": ["sync"], "detail": [_tail(res.stderr or res.stdout) or f"exit {res.returncode}"]}
+        out["clusters"][source] = {"ok": False, "text": _error(kv, name, src_c["folder"])}
+        return out
+    out["clusters"][source] = {"ok": True, "folder": src_c["folder"],
+                               "text": t("backend.multirun.setup.ready", cluster=name, folder=src_c["folder"])}
+    for c in run["clusters"]:
+        if c["id"] == source:
+            continue
+        out["clusters"][c["id"]] = _clone_one(sessions.get(c["id"]), c, out["repo"], say)
+    out["data"] = data_step(run, source, data, copy_chats)
+    out["ok"] = all(r["ok"] for r in out["clusters"].values())
+    return out
+
+
+def _clone_one(s: Any, c: dict, url: str, say: Say) -> dict:
+    name = _name(s, c)
+    if s is None:
+        return {"ok": False, "text": t("backend.multirun.notConnected", cluster=name)}
+    say(t("backend.multirun.setup.clone", cluster=name))
+    try:
+        res = _run(s, clone_script(c["folder"], url))
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"ok": False, "text": t("backend.multirun.unreachable", cluster=name, error=message(e))}
+    kv = _kv(res.stdout)
+    if _one(kv, "ok") != "yes":
+        if not _one(kv, "error"):
+            kv = {"error": ["clone"], "detail": [_tail(res.stderr or res.stdout) or f"exit {res.returncode}"]}
+        return {"ok": False, "text": _error(kv, name, c["folder"])}
+    have = _one(kv, "have")
+    if have and not same_repo(have, url):
+        return {"ok": False, "text": t("backend.multirun.error.otherRepo", cluster=name, folder=c["folder"],
+                                       url=have)}
+    if pulled := _one(kv, "pull"):  # its own commits or changes: it stays as it is, the jobs run what is there
+        return {"ok": True, "folder": c["folder"],
+                "text": t("backend.multirun.setup.notUpdated", cluster=name, error=pulled.strip())}
+    return {"ok": True, "folder": c["folder"],
+            "text": t("backend.multirun.setup.ready", cluster=name, folder=c["folder"])}
+
+
+# ---------------------------------------------------------------- submit
+
+SCRONTAB_OFF = ("disabled", "not enabled", "not supported", "command not found", "invalid")
+
+
+def prepare_script(run: dict, cid: str) -> str:
+    """The project up to date, the run's sync clone, and whether scrontab may be used here."""
+    rid = run["id"]
+    f = shell_path(_cluster(run, cid)["folder"])
+    return "\n".join([
+        GH_PATH,
+        "fail() { echo \"error=$1\"; [ -n \"${2:-}\" ] && echo \"detail=$(printf '%s' \"$2\" | tr '\\n' ' ')\"; "
+        "exit 0; }",
+        f"F={f}", f"B={run_files.base(rid)}", 'S="$B/sync"',
+        'echo "home=$HOME"',
+        '[ -d "$F/.git" ] || fail no-project',
+        'url=$(git -C "$F" remote get-url origin 2>/dev/null) || fail no-project',
+        'out=$(git -C "$F" pull -q --ff-only 2>&1) || echo "pull=$(printf \'%s\' "$out" | tr \'\\n\' \' \')"',
+        'mkdir -p "$B/logs"',
+        'if [ -d "$S/.git" ]; then out=$(git -C "$S" pull -q --rebase 2>&1) || fail sync "$out"',
+        f'else out=$(git clone -q --single-branch -b {run_files.BRANCH} "$url" "$S" 2>&1) || fail sync "$out"; fi',
+        f'[ -f "$S/{run_files.folder(rid)}/run.json" ] || fail no-run',
+        # scrontab -l: 0 with entries, an error naming no crontab when there are none, or it is off here
+        'if command -v scrontab >/dev/null 2>&1; then s=$(scrontab -l 2>&1 </dev/null); rc=$?; '
+        'echo "scrontab_rc=$rc"; echo "scrontab_says=$(printf \'%s\' "$s" | head -n 3 | tr \'\\n\' \' \')"; '
+        "else echo scrontab_rc=127; fi",
+        "echo ok=yes",
+    ]) + "\n"
+
+
+def scrontab_usable(rc: str, says: str) -> bool:
+    """scrontab -l answered with your entries, or with "no crontab for you": usable. Off, missing: not."""
+    text = says.lower()
+    if rc == "127" or any(w in text for w in SCRONTAB_OFF):
+        return False
+    return rc == "0" or "no crontab" in text
+
+
+def _settings(s: Any, agent: str) -> AgentSettings:
+    cfg = getattr(s, "cfg", None)
+    found = getattr(cfg, agent, None) if cfg is not None else None
+    return found if isinstance(found, AgentSettings) else AgentSettings(command=agent)
+
+
+def _longest_minutes(cid: str, profile) -> int | None:
+    """The longest a job may run there, from the limits HPC Hub read before (None: not known)."""
+    try:
+        lim = slurm_limits.cached(cid)
+    except (OSError, ValueError) as e:
+        applog.note(f"multirun: no limits for {cid}: {e}")
+        return None
+    return lim.longest(profile.partition, profile.qos)[0] if lim else None
+
+
+def install_scrontab_command(run_id: str, entry: str) -> str:
+    """Your scrontab with this run's lines put in (replacing older ones of the run); everything else stays."""
+    b = run_files.base(run_id)
+    marks = f"/^# {run_files.JOB_PREFIX}{run_id} begin$/,/^# {run_files.JOB_PREFIX}{run_id} end$/d"
+    return (f"{{ scrontab -l 2>/dev/null </dev/null | sed {shlex.quote(marks)}; printf %s {shlex.quote(entry)}; }} "
+            f"> {b}/scrontab.new && scrontab {b}/scrontab.new </dev/null && rm -f {b}/scrontab.new && "
+            f"echo scrontab > {b}/watcher && echo watcher=scrontab")
+
+
+def submit(sessions: dict[str, Any], run: dict, say: Say) -> dict:
+    """sbatch every job on every cluster of the run, in its order and with its nice, then start the cluster's
+    watcher. Returns {cluster id: {"jobs": {job: slurm id}, "later": [jobs the queue didn't take: the watcher
+    sends them], "watcher": "scrontab" | "job:<id>" | "", "error": ""}}."""
+    run = run_files.normalized(run)
+    plan = make_plan(run["jobs"], run["clusters"], {})
+    out = {}
+    for entry in plan["clusters"]:
+        if entry["eligible"]:
+            out[entry["id"]] = _submit_one(sessions.get(entry["id"]), run, plan, entry, say)
+    return out
+
+
+def _submit_one(s: Any, run: dict, plan: dict, entry: dict, say: Say) -> dict:
+    cid, rid = entry["id"], run["id"]
+    c = _cluster(run, cid)
+    name = _name(s, c)
+    res_out: dict = {"jobs": {}, "later": [], "watcher": "", "error": ""}
+    if s is None:
+        res_out["error"] = t("backend.multirun.notConnected", cluster=name)
+        return res_out
+    say(t("backend.multirun.submit.cluster", cluster=name))
+    try:
+        kv = _kv(_run(s, prepare_script(run, cid)).stdout)
+        if _one(kv, "ok") != "yes":
+            res_out["error"] = _error(kv, name, c["folder"], run=rid)
+            return res_out
+        home = _one(kv, "home")
+        scron = scrontab_usable(_one(kv, "scrontab_rc"), _one(kv, "scrontab_says"))
+        profile = s.cfg.profile
+        files = run_files.cluster_files(run, plan, cid, profile, _settings(s, c.get("agent") or "claude"),
+                                        "scrontab" if scron else "job")
+        if not scron:
+            files["watch-job.sh"] = run_files.watch_job_script(rid, cid, profile, _longest_minutes(cid, profile),
+                                                               home)
+        put = _run(s, run_files.write_command(run_files.base(rid), files))
+        if put.returncode != 0:
+            res_out["error"] = t("backend.multirun.error.writeFailed", cluster=name,
+                                 error=_tail(put.stderr) or f"exit {put.returncode}")
+            return res_out
+        jobs = " ".join(shlex.quote(j) for j in entry["order"])
+        sent = _run(s, f"sh {run_files.sync_bin(rid)}/send.sh {rid} {shlex.quote(cid)} {jobs}")
+        why = ""
+        for line in sent.stdout.splitlines():
+            parts = line.split(" ", 2)
+            if parts[0] == "ok" and len(parts) == 3:
+                res_out["jobs"][parts[1]] = parts[2].strip()
+            elif parts[0] == "fail" and len(parts) >= 2:
+                why = parts[2].strip() if len(parts) == 3 else ""
+        res_out["later"] = [j for j in entry["order"] if j not in res_out["jobs"]]
+        if not res_out["jobs"]:
+            res_out["error"] = t("backend.multirun.submit.noneSent", cluster=name,
+                                 error=why or _tail(sent.stderr) or f"exit {sent.returncode}")
+            # the watcher still starts: it sends them when the queue takes them
+        elif res_out["later"]:
+            say(t("backend.multirun.submit.queueFull", cluster=name, n=len(res_out["jobs"]),
+                  rest=len(res_out["later"])))
+        if scron:
+            w = _kv(_run(s, install_scrontab_command(rid, run_files.scrontab_entry(rid, cid, profile, home))).stdout)
+            res_out["watcher"] = _one(w, "watcher")
+        else:
+            b = run_files.base(rid)
+            w = _run(s, f'cd {b} && id=$(sbatch --parsable watch-job.sh </dev/null) && id=${{id%%;*}} && '
+                        f'echo "job:$id" > watcher && echo "watcher=job:$id"')
+            res_out["watcher"] = _one(_kv(w.stdout), "watcher")
+            if not res_out["watcher"]:
+                res_out["error"] = res_out["error"] or t("backend.multirun.error.watcherFailed", cluster=name,
+                                                         error=_tail(w.stderr) or f"exit {w.returncode}")
+        if not res_out["watcher"] and not res_out["error"]:
+            res_out["error"] = t("backend.multirun.error.watcherFailed", cluster=name, error="scrontab")
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
+        res_out["error"] = t("backend.multirun.unreachable", cluster=name, error=message(e))
+    return res_out
+
+
+# ---------------------------------------------------------------- status
+
+# the last thing a cluster logged about a job, as a board cell
+CELL = {"submitted": "waiting", "resubmitted": "waiting", "claimed": "running", "started": "running",
+        "finished": "done", "failed": "failed", "fixed": "fixed", "cancelled": "cancelled", "tie-yield": "tie",
+        "lost": "lost"}
+EVENTS_SHOWN = 200
+
+
+def status_script(run_id: str, folder: str) -> str:
+    """This cluster's queue and watcher, and the run's shared files: from the sync clone (after a fetch, so they
+    are as GitHub has them, plus this cluster's events not pushed yet), else from the project folder."""
+    d = run_files.folder(run_id)
+    f = shell_path(folder) if folder else '""'
+    return "\n".join([
+        f"B={run_files.base(run_id)}", 'S="$B/sync"', f"F={f}",
+        'echo "@@LOOK"; cat "$B/last-look" 2>/dev/null; echo',
+        'echo "@@WATCHER"; cat "$B/watcher" 2>/dev/null; echo',
+        "if q=$(squeue -h -u \"${USER:-$(id -un)}\" -o '%i|%j|%T' 2>/dev/null </dev/null); then",
+        f"  echo \"@@QUEUE\"; printf '%s\\n' \"$q\" | grep '|{run_files.JOB_PREFIX}{run_id}-'",
+        "fi",
+        'if [ -d "$S/.git" ]; then G="$S"; git -C "$G" fetch -q 2>/dev/null </dev/null && ref="@{u}" || ref=HEAD',
+        f'elif [ -d "$F/.git" ]; then G="$F"; git -C "$G" fetch -q origin {run_files.BRANCH} 2>/dev/null </dev/null '
+        "&& ref=FETCH_HEAD || ref=''",
+        "else G=''; fi",
+        'if [ -n "$G" ] && [ -n "$ref" ]; then',
+        f'  echo "@@RUN"; git -C "$G" show "$ref:{d}/run.json" 2>/dev/null',
+        f'  for p in $(git -C "$G" ls-tree --name-only "$ref" {d}/claims/ {d}/order/ 2>/dev/null); do',
+        '    echo "@@FILE ${p#*/runs/*/}"; git -C "$G" show "$ref:$p" 2>/dev/null; done',
+        f'  echo "@@EVENTS"; git -C "$G" show "$ref:{d}/events.log" 2>/dev/null',
+        f'  [ "$G" = "$S" ] && cat "$S/{d}/events.log" 2>/dev/null',
+        f'  echo "@@NOTES"; git -C "$G" show "$ref:{d}/notes.md" 2>/dev/null',
+        "fi",
+        "echo @@END",
+    ]) + "\n"
+
+
+def parse_status(text: str) -> dict:
+    """status_script's answer: {"look", "watcher", "queue": {name: state} | None, "run", "claims", "order",
+    "events": [line], "notes"}."""
+    out: dict = {"look": None, "watcher": "", "queue": None, "run": None, "claims": {}, "order": {}, "events": [],
+                 "notes": ""}
+    part, buf, name = "", [], ""
+
+    def close():
+        body = "\n".join(buf).strip()
+        if part == "LOOK":
+            out["look"] = int(body) if body.isdigit() else None
+        elif part == "WATCHER":
+            out["watcher"] = body
+        elif part == "QUEUE":
+            out["queue"] = {}
+            for line in buf:
+                bits = line.strip().split("|")
+                if len(bits) == 3:
+                    out["queue"][bits[1]] = bits[2]
+        elif part == "RUN":
+            try:
+                out["run"] = json.loads(body) if body else None
+            except ValueError as e:
+                applog.note(f"multirun: run.json on the cluster isn't JSON ({e})")
+        elif part == "FILE" and name.startswith("claims/"):
+            out["claims"][name[7:]] = body.split()
+        elif part == "FILE" and name.startswith("order/"):
+            out["order"][name[6:]] = [line.split()[0] for line in buf if line.strip()]
+        elif part == "EVENTS":
+            out["events"] = [line for line in buf if line.strip()]
+        elif part == "NOTES":
+            out["notes"] = "\n".join(buf)
+
+    for line in text.splitlines():
+        if line.startswith("@@"):
+            close()
+            word, _, rest = line[2:].partition(" ")
+            part, buf, name = word, [], rest.strip()
+        else:
+            buf.append(line)
+    close()
+    return out
+
+
+def parse_notes(text: str) -> list[dict]:
+    """notes.md: each "## <time> <who>" and the text under it."""
+    notes: list[dict] = []
+    for line in text.splitlines():
+        if line.startswith("## "):
+            time_, _, who = line[3:].strip().partition(" ")
+            notes.append({"time": time_, "who": who.strip(), "text": ""})
+        elif notes:
+            notes[-1]["text"] += line + "\n"
+    for n in notes:
+        n["text"] = n["text"].strip()
+    return notes
+
+
+def _events(lines: list[str]) -> list[tuple[int, str, str, str, str, str]]:
+    """(epoch, cluster, kind, job, text, line), oldest first, each line once."""
+    out = []
+    for line in dict.fromkeys(x.strip() for x in lines if x.strip()):
+        bits = line.split(" ", 4)
+        if len(bits) >= 4 and bits[0].isdigit():
+            out.append((int(bits[0]), bits[1], bits[2], bits[3], bits[4] if len(bits) == 5 else "", line))
+    return sorted(out, key=lambda e: e[0])
+
+
+def _cell(job: str, cid: str, live: str | None, known: bool, events: list, owner: str) -> str:
+    if live:
+        return "running" if live in ("RUNNING", "COMPLETING") else "waiting"
+    mine = [e for e in events if e[1] == cid and e[3] == job and e[2] in CELL]
+    cell = CELL[mine[-1][2]] if mine else "waiting"
+    if known and cell in ("waiting", "running") and mine:
+        # it left this cluster's queue with nothing logged since: stopped there (killed, or cancelled by hand)
+        return "failed" if cell == "running" and owner == cid else "cancelled"
+    return cell
+
+
+def status(sessions: dict[str, Any], run_id: str, folder_by_cluster: dict[str, str]) -> dict:
+    """The run's board: {"jobs": [{"name", "cells": {cluster id: waiting|running|cancelled|tie|failed|fixed|done|
+    lost}}], "watchers": {cluster id: {"agent", "last_look", "kind"}}, "notes": [{"time", "who", "text"}],
+    "events": [line], "clusters": {cluster id: {"answered": bool, "error": str}}}. The shared files come from the
+    first cluster that has them; each connected cluster adds its own queue and watcher."""
+    looks: dict[str, dict] = {}
+    answered: dict[str, dict] = {}
+    for cid, folder in folder_by_cluster.items():
+        s = sessions.get(cid)
+        if s is None:
+            answered[cid] = {"answered": False, "error": t("backend.multirun.notConnected", cluster=cid)}
+            continue
+        try:
+            looks[cid] = parse_status(_run(s, status_script(run_id, folder), timeout=60).stdout)
+            answered[cid] = {"answered": True, "error": ""}
+        except (OSError, subprocess.SubprocessError) as e:
+            why = t("backend.multirun.unreachable", cluster=_name(s, {"id": cid}), error=message(e))
+            answered[cid] = {"answered": False, "error": why}
+    shared = next((x for x in looks.values() if x["run"]), None) or {"run": None, "claims": {}, "order": {},
+                                                                      "notes": ""}
+    run = shared["run"] or {"clusters": [{"id": c} for c in folder_by_cluster], "jobs": []}
+    events = _events([line for x in looks.values() for line in x["events"]])
+    clusters = [c["id"] for c in run["clusters"]]
+    jobs = []
+    for j in run.get("jobs", []):
+        owner = (shared["claims"].get(j["name"]) or [""])[0]
+        cells = {}
+        for cid in clusters:
+            if shared["order"] and j["name"] not in shared["order"].get(cid, []):
+                continue  # not one of this cluster's jobs (too big for it)
+            look = looks.get(cid)
+            queue = look["queue"] if look else None
+            live = (queue or {}).get(run_files.job_name(run_id, j["name"]))
+            cells[cid] = _cell(j["name"], cid, live, queue is not None, events, owner)
+        jobs.append({"name": j["name"], "cells": cells, "claimed_by": owner})
+    watchers = {c["id"]: {"agent": c.get("agent", ""), "last_look": looks[c["id"]]["look"] if c["id"] in looks
+                          else None, "kind": looks[c["id"]]["watcher"] if c["id"] in looks else ""}
+                for c in run["clusters"]}
+    return {"jobs": jobs, "watchers": watchers, "notes": parse_notes(shared["notes"]),
+            "events": [e[5] for e in events][-EVENTS_SHOWN:], "clusters": answered}
+
+
+# ---------------------------------------------------------------- stop
+
+def stop_command(run_id: str, cid: str) -> str:
+    """stop.sh in the sync clone; without one (never sent there), its waiting copies and watcher by name."""
+    prefix = run_files.JOB_PREFIX + run_id + "-"
+    return (f"if [ -f {run_files.sync_bin(run_id)}/stop.sh ]; then sh {run_files.sync_bin(run_id)}/stop.sh {run_id} "
+            f"{shlex.quote(cid)}; else squeue -h -u \"${{USER:-$(id -un)}}\" -t PENDING -o '%i|%j|%T' </dev/null | "
+            f"while IFS='|' read -r i n st; do case \"$n\" in {prefix}watch) scancel \"$i\" ;; "
+            f"{prefix}*) scancel \"$i\" && echo \"cancelled ${{n#{prefix}}} $i\" ;; esac; done; "
+            f"scancel --name={prefix}watch 2>/dev/null; true; fi")
+
+
+def stop(sessions: dict[str, Any], run: dict, say: Say) -> dict:
+    """Cancel the run's waiting copies and its watchers on every cluster (copies already running go on).
+    Returns {cluster id: {"ok", "cancelled": {job: slurm id}, "error"}}."""
+    out = {}
+    for c in run["clusters"]:
+        cid = c["id"]
+        s = sessions.get(cid)
+        name = _name(s, c)
+        if s is None:
+            out[cid] = {"ok": False, "cancelled": {}, "error": t("backend.multirun.notConnected", cluster=name)}
+            continue
+        say(t("backend.multirun.stop.cluster", cluster=name))
+        try:
+            res = _run(s, stop_command(run["id"], cid), timeout=120)
+        except (OSError, subprocess.SubprocessError) as e:
+            out[cid] = {"ok": False, "cancelled": {},
+                        "error": t("backend.multirun.unreachable", cluster=name, error=message(e))}
+            continue
+        cancelled = {p[1]: p[2] for line in res.stdout.splitlines()
+                     if len(p := line.split()) == 3 and p[0] == "cancelled"}
+        ok = res.returncode == 0
+        out[cid] = {"ok": ok, "cancelled": cancelled,
+                    "error": "" if ok else t("backend.multirun.stop.failed", cluster=name,
+                                             error=_tail(res.stderr) or f"exit {res.returncode}")}
+    return out
+
+
+# ---------------------------------------------------------------- runs
+
+def runs_script(folder: str) -> str:
+    f = shell_path(folder)
+    return "\n".join([
+        f"F={f}",
+        '[ -d "$F/.git" ] || exit 0',
+        f'if git -C "$F" fetch -q origin {run_files.BRANCH} 2>/dev/null </dev/null; then ref=FETCH_HEAD; '
+        f'else ref=origin/{run_files.BRANCH}; fi',
+        f'for p in $(git -C "$F" ls-tree -r --name-only "$ref" {run_files.RUNS}/ 2>/dev/null | '
+        "grep '/run.json$'); do",
+        '  echo "@@RUN"; git -C "$F" show "$ref:$p"; echo',
+        "done",
+    ]) + "\n"
+
+
+def runs(ssh: Any, folder: str) -> list[dict]:
+    """The run.json of each run of the project in folder (as GitHub has them), newest first."""
+    res = ssh.run(runs_script(folder), timeout=60)
+    found = []
+    for chunk in res.stdout.split("@@RUN")[1:]:
+        try:
+            data = json.loads(chunk)
+        except ValueError as e:
+            applog.note(f"multirun: a run.json in {folder} isn't JSON ({e}): it isn't listed")
+            continue
+        if isinstance(data, dict) and isinstance(data.get("id"), str):
+            found.append(data)
+    return sorted(found, key=lambda r: -int(r.get("created") or 0))

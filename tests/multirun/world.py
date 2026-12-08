@@ -9,6 +9,7 @@ from pathlib import Path
 from hpc_hub.core.config import AgentSettings, ComputeProfile
 from hpc_hub.multirun import run_files
 from hpc_hub.multirun.plan import make_plan
+from tests.helpers import GNU_PATH
 
 RUN = "r3fa91c"
 GIT = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.edu", "-c", "init.defaultBranch=main"]
@@ -18,6 +19,10 @@ FAKES = {
 cat "$FAKE/squeue.txt" 2>/dev/null; exit 0""",
     "sbatch": """echo "$*" >> "$FAKE/sbatch.log"
 if [ -f "$FAKE/sbatch-fails" ]; then cat "$FAKE/sbatch-fails" >&2; exit 1; fi
+n=$(cat "$FAKE/squeue.txt" 2>/dev/null | wc -l)
+if [ -f "$FAKE/sbatch-max" ] && [ "$n" -ge "$(cat "$FAKE/sbatch-max")" ]; then
+  echo "sbatch: error: QOSMaxSubmitJobPerUserLimit" >&2; exit 1
+fi
 n=$(cat "$FAKE/next-id" 2>/dev/null || echo 500); echo $((n + 1)) > "$FAKE/next-id"
 name=""; for a in "$@"; do case "$a" in --job-name=*) name=${a#--job-name=} ;; esac; done
 echo "$n|$name|PENDING" >> "$FAKE/squeue.txt"
@@ -36,6 +41,16 @@ case "${1:-}" in
   -|"") cat > "$FAKE/scrontab.txt" ;;
   *) cp "$1" "$FAKE/scrontab.txt" ;;
 esac""",
+    # GitHub's gh, signed in as jdoe; its repos are bare repos under $GITHUB
+    "gh": """echo "$*" >> "$FAKE/gh.log"
+case "${1:-} ${2:-}" in
+  "api user") if [ -f "$FAKE/gh-signed-out" ]; then echo "To get started with GitHub CLI, run gh auth login" >&2; exit 4
+              fi; echo jdoe ;;
+  "auth setup-git") ;;
+  "repo create") d="$GITHUB/$3.git"; mkdir -p "$(dirname "$d")" && git init -q --bare "$d" &&
+                 git remote add origin "$d" && git push -q -u origin HEAD && echo "https://github.com/$3" ;;
+  *) echo "gh: unknown command $*" >&2; exit 1 ;;
+esac""",
     # keeps each prompt, its arguments and folder; writes the note and a fix the test asked for
     "claude": """mkdir -p "$FAKE/prompts"; n=$(ls "$FAKE/prompts" | grep -c '\\.md$'); n=$((n + 1))
 for a in "$@"; do last=$a; done
@@ -48,6 +63,33 @@ if [ -f "$FAKE/agent-fixes" ]; then echo "fixed $n" >> fix.txt && git add fix.tx
 git -c user.name=Agent -c user.email=agent@example.edu commit -qm "fix $n"; fi
 exit "$(cat "$FAKE/agent-exit" 2>/dev/null || echo 0)" """,
 }
+
+
+# the real ones of this machine never run in a test: only the fakes above
+HIDDEN = {"gh", "claude", "codex", "agy", "cursor-agent", "sbatch", "squeue", "scancel", "sacct", "scrontab",
+          "scontrol", "salloc", "srun", "sinfo"}
+
+
+def system_path(tmp: Path) -> str:
+    """PATH of the stand-in cluster's own tools: the system's, without any real gh, agent or Slurm command."""
+    d = tmp / "sysbin"
+    if not d.exists():
+        d.mkdir(parents=True)
+        for src in ("/usr/bin", "/bin"):
+            if Path(src).is_dir():
+                for f in Path(src).iterdir():
+                    if f.name not in HIDDEN and not (d / f.name).exists():
+                        (d / f.name).symlink_to(f)
+    return ":".join([*GNU_PATH, str(d)])
+
+
+def make_fakes(fake: Path) -> None:
+    fb = fake / "bin"
+    fb.mkdir(parents=True)
+    (fake / "sacct").mkdir()
+    for name, body in FAKES.items():
+        (fb / name).write_text("#!/bin/sh\n" + body + "\n")
+        (fb / name).chmod(0o755)
 
 
 def git(*args, cwd=None, check=True) -> str:
@@ -110,19 +152,14 @@ class World:
     def add_cluster(self, c: str, watcher: str = "scrontab") -> None:
         git("clone", "-q", str(self.hub), str(self.home(c) / "genes"))
         git("clone", "-q", "--single-branch", "-b", run_files.BRANCH, str(self.hub), str(self.sync(c)))
-        fb = self.fake(c) / "bin"
-        fb.mkdir(parents=True)
-        (self.fake(c) / "sacct").mkdir()
-        for name, body in FAKES.items():
-            (fb / name).write_text("#!/bin/sh\n" + body + "\n")
-            (fb / name).chmod(0o755)
+        make_fakes(self.fake(c))
         files = run_files.cluster_files(self.run, self.plan, c, ComputeProfile(account="ab12", partition="general"),
                                         AgentSettings(command="claude"), watcher)
         for name, content in files.items():
             (self.base(c) / name).write_text(content)
 
     def env(self, c: str, **extra) -> dict:
-        return {"PATH": f"{self.fake(c) / 'bin'}:{os.environ['PATH']}", "HOME": str(self.home(c)), "USER": "jdoe",
+        return {"PATH": f"{self.fake(c) / 'bin'}:{system_path(self.tmp)}", "HOME": str(self.home(c)), "USER": "jdoe",
                 "FAKE": str(self.fake(c)), "GIT_CONFIG_NOSYSTEM": "1", "HPCHUB_PAUSE": "0.2", "LANG": "C",
                 **{k: str(v) for k, v in extra.items()}}
 

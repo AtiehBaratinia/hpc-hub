@@ -47,7 +47,7 @@ POSIX = {
     "connect/test_session_asyncssh.py", "core/test_paths.py", "core/test_remote.py",
     "files/test_remote_fs.py", "files/test_transfer.py", "latex/test_latex_git.py",
     "projects/test_projects.py", "terminals/test_tmux.py", "terminals/test_history.py",
-    "multirun/test_claim.py", "multirun/test_watch.py", "multirun/test_run_files.py",
+    "multirun/test_claim.py", "multirun/test_watch.py", "multirun/test_run_files.py", "multirun/test_ops.py",
 }
 # single posix tests in files that otherwise run on Windows
 POSIX_TESTS = {

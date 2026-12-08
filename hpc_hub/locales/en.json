@@ -7312,7 +7312,40 @@
         "oneCluster": "Only {cluster} can take these jobs",
         "sizesUnknown": "Node sizes aren't known yet for {clusters}, so the jobs aren't checked against them there"
       },
-      "notesTitle": "Shared notes of run {run}"
+      "notesTitle": "Shared notes of run {run}",
+      "notConnected": "{cluster} isn't connected",
+      "unreachable": "{cluster} didn't answer: {error}",
+      "setup": {
+        "repo": "Putting the project on GitHub from {cluster}",
+        "clone": "Getting the project on {cluster}",
+        "ready": "{cluster}: the project is in {folder}",
+        "notUpdated": "{cluster}: the project there couldn't be brought up to date, so its jobs run what is there: {error}"
+      },
+      "submit": {
+        "cluster": "Sending the jobs on {cluster}",
+        "queueFull": "{cluster} took {n} jobs now. Its watcher sends the other {rest} when there is room",
+        "noneSent": "{cluster} took no jobs yet: {error}. Its watcher tries again every few minutes"
+      },
+      "stop": {
+        "cluster": "Stopping the run on {cluster}",
+        "failed": "{cluster}: not everything stopped: {error}"
+      },
+      "error": {
+        "noFolder": "{cluster}: there is no folder {folder}",
+        "gitFailed": "{cluster}: git failed in {folder}: {error}",
+        "pushFailed": "{cluster}: could not push to GitHub: {error}",
+        "ghMissing": "{cluster}: GitHub's gh isn't installed there. Install it in Tools first",
+        "ghSignedOut": "{cluster}: gh isn't signed in to GitHub there. Sign in in Tools first",
+        "repoFailed": "{cluster}: could not make the private GitHub repo: {error}",
+        "syncFailed": "{cluster}: could not get the run's files from GitHub: {error}",
+        "notEmpty": "{cluster}: {folder} already has other files and isn't a copy of the project. Pick another folder",
+        "cloneFailed": "{cluster}: could not get the project from GitHub: {error}",
+        "noProject": "{cluster}: {folder} isn't a copy of the project from GitHub. Set the run up first",
+        "noRun": "{cluster}: run {run} isn't on GitHub yet. Set it up first",
+        "otherRepo": "{cluster}: {folder} holds another git project ({url}). Pick another folder",
+        "writeFailed": "{cluster}: could not write the run's files: {error}",
+        "watcherFailed": "{cluster}: the watcher didn't start: {error}"
+      }
     }
   }
 }
