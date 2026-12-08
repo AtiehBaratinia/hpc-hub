@@ -7,6 +7,7 @@ import type { Transfer } from '../../types/files'
 import type { JobList } from '../../types/jobs'
 import { useClusters } from '../clusters/store'
 import { noted } from '../report/recent'
+import { leftText } from './leftText'
 import { notify } from './notify'
 
 const EVERY_MS = 60_000
@@ -29,12 +30,7 @@ export function useTimeLeft(cluster: string, job: string): number | null {
   return Math.max(0, l.seconds - Math.floor((Date.now() - l.at) / 1000))
 }
 
-export function leftText(seconds: number): string {
-  const m = Math.floor(seconds / 60)
-  if (m < 60) return tr('app.watch.minLeft', { m })
-  const h = Math.floor(m / 60)
-  return h < 48 ? tr('app.watch.hoursLeft', { h, m: m % 60 }) : tr('app.watch.daysLeft', { d: Math.floor(h / 24) })
-}
+export { leftText }  // its own file (leftText.ts); kept here for the pages that import it from watch
 
 /** How often to look while the page is hidden: the phone app makes it 5 minutes, for the battery (each look wakes
  *  the radio). The desktop keeps looking every minute. */

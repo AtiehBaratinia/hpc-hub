@@ -1,12 +1,26 @@
-// The chat's name at the top of a Claude or ChatGPT tab, with its node and folder. Switching chats is the tab bar's job.
+// The chat's name at the top of a Claude or ChatGPT tab, with its node, the time the node has left, and the folder.
+// Switching chats is the tab bar's job.
+import { Clock } from 'lucide-react'
+
+import { useTimeLeft } from '../app/watch'
+import { useClusters } from '../clusters/store'
 import type { Tab } from '../terminals/tabs'
+import { nodeLeft } from './nodeLeft'
+
+const TONE = { '': 'text-dim', warn: 'text-warn-dot', bad: 'text-bad' }
 
 export function ChatTitle({ tab, cwd, name = 'Claude' }: { tab: Tab; cwd: string; name?: string }) {
+  const session = useClusters().sessions[tab.cluster]
+  const seconds = useTimeLeft(tab.cluster, session?.job ?? '')
+  const left = nodeLeft(tab.node, session, seconds)
   return (
     <div className="flex h-8 min-w-0 items-center gap-2 px-2">
       <span className="size-2.5 shrink-0 rounded-full" style={{ background: tab.color || 'var(--color-orange)' }} />
       <b className="truncate font-semibold">{tab.title.startsWith(`${name} · `) ? tab.title.slice(name.length + 3) : tab.title}</b>
-      <span className="truncate text-sm text-dim">{[tab.node, cwd].filter(Boolean).join(' · ')}</span>
+      {tab.node && <span className="shrink-0 text-sm text-dim">{tab.node}</span>}
+      {left && <span title={left.tip} className={`flex shrink-0 items-center gap-1 text-sm tabular-nums ${TONE[left.tone]}`}>
+        <Clock size={13} aria-hidden />{left.text}</span>}
+      {cwd && <span className="truncate text-sm text-dim">{cwd}</span>}
     </div>
   )
 }
