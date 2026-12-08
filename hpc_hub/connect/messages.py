@@ -23,6 +23,27 @@ def duo_account_off(line: str) -> bool:
     return any(words in low for words in DUO_OFF)
 
 
+# 2026-12-08: Wulver's sign-in banner said "Wulver is out service for scheduled maintenance from 8:00 to 21:00 today",
+# then it refused every password, and the card said the password was wrong. A line about maintenance alone (a link to
+# the maintenance page, a date ahead) isn't one: it must also say the cluster is out.
+OUT = ("out of service", "out service", "unavailable", "not available", "offline", "is down", "be down", "down for",
+       "closed for")
+
+
+def maintenance_notice(line: str) -> str:
+    """The banner's sentence when a line of the sign-in says the cluster is down for maintenance, else ""."""
+    low = line.lower()
+    if "maintenance" not in low or not any(w in low for w in OUT):
+        return ""
+    text = line.strip()
+    text = text[4:] if text.startswith("ssh:") else text
+    return text.strip().strip("|").strip()
+
+
+def maintenance_message(cfg: ClusterConfig, said: str) -> str:
+    return t("backend.connect.maintenance", name=cfg.name, said=said)
+
+
 def duo_account_off_message(cfg: ClusterConfig) -> str:
     return t("backend.connect.duoAccountOff", name=cfg.name)
 

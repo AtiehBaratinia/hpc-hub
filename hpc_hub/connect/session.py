@@ -18,7 +18,15 @@ from ..core.ssh import SshError, SshMaster, new_master
 from ..core.text import message, t
 from . import chrome_window, duo_pushes, prompts, vpn_helper, vpn_local, vpn_sso
 from .askpass_server import AskpassServer
-from .messages import CANCELLED, duo_account_off, duo_account_off_message, plain, wrong_password
+from .messages import (
+    CANCELLED,
+    duo_account_off,
+    duo_account_off_message,
+    maintenance_message,
+    maintenance_notice,
+    plain,
+    wrong_password,
+)
 from .network import last_failure, link_works, network_name, reachable, route_device, ssh_greets
 from .nodes import NodesMixin
 from .state import State
@@ -302,10 +310,13 @@ class ClusterSession(NodesMixin):
         stopped = []  # you closed a question (Stop signing in): ssh asks again, and gets no answer, not a new window
         # Duo said it turned the account off (2026-12-08): the password asked again after it was right, not wrong
         duo_off: list[str] = []
+        down: list[str] = []  # the banner said the cluster is down for maintenance: it refuses every password
 
         def ssh_log(line: str) -> None:
             if not duo_off and duo_account_off(line):
                 duo_off.append(line)
+            if not down and (said := maintenance_notice(line)):
+                down.append(said)
             self._log(line)
 
         def asking(answer: str | None) -> str | None:
@@ -335,7 +346,7 @@ class ClusterSession(NodesMixin):
                 handler_state[kind] += 1
                 if handler_state[kind] > 1:
                     self._log(f"{kind} asked again; stopping to avoid lockout")
-                    if kind == prompts.PASSWORD and ssh_login.password and not duo_off:
+                    if kind == prompts.PASSWORD and ssh_login.password and not duo_off and not down:
                         self.wrong_password = True
                     return None
                 password = self._password(ssh_login, "ssh")
@@ -401,6 +412,12 @@ class ClusterSession(NodesMixin):
                 if not self._cancel.is_set():
                     self._log("Duo says the account is disabled; the password was taken, so it is kept")
                     self._fail(duo_account_off_message(self.cfg))
+                    return
+            if down and not self.needs_password:
+                self.wrong_password = False
+                if not self._cancel.is_set():
+                    self._log("The cluster says it is down for maintenance; the password was kept")
+                    self._fail(maintenance_message(self.cfg, down[0]))
                     return
             if self.wrong_password:
                 self._refused("ssh")

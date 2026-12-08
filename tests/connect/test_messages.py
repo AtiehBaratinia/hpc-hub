@@ -68,3 +68,35 @@ def test_the_duo_account_off_message_names_the_cluster_and_no_dashes():
     said = duo_account_off_message(ClusterConfig(id="t", name="Test", host="login.example.edu"))
     assert "Test" in said and "Duo" in said and "password" in said
     assert "—" not in said and "–" not in said
+
+
+# 2026-12-08: Wulver's banner during its maintenance
+@pytest.mark.parametrize("line,said", [
+    ("ssh: | Wulver is out service for scheduled maintenance from 8:00 to 21:00 today.   |",
+     "Wulver is out service for scheduled maintenance from 8:00 to 21:00 today."),
+    ("The cluster is unavailable due to maintenance.", "The cluster is unavailable due to maintenance."),
+    ("ssh: Login nodes are down for maintenance until noon", "Login nodes are down for maintenance until noon"),
+])
+def test_a_maintenance_notice_is_recognized(line, said):
+    from hpc_hub.connect.messages import maintenance_notice
+    assert maintenance_notice(line) == said
+
+
+@pytest.mark.parametrize("line", [
+    "ssh: | Please see https://hpc.example.edu/Policies/maintenance for details.           |",
+    "ssh: | Next maintenance window: first Tuesday of the month |",
+    "ssh: Permission denied (gssapi-keyex,gssapi-with-mic,keyboard-interactive).",
+    "ssh: | For assistance, please wait until 21:00 today.                  |",
+])
+def test_other_lines_are_not_a_maintenance_notice(line):
+    from hpc_hub.connect.messages import maintenance_notice
+    assert maintenance_notice(line) == ""
+
+
+def test_the_maintenance_message_quotes_the_cluster_and_has_no_dashes():
+    from types import SimpleNamespace
+
+    from hpc_hub.connect.messages import maintenance_message
+    said = maintenance_message(SimpleNamespace(name="Example HPC"), "It is out of service today.")
+    assert said.startswith("Example HPC showed this notice") and '"It is out of service today."' in said
+    assert "\u2014" not in said and "\u2013" not in said

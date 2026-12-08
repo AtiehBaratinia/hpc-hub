@@ -176,3 +176,31 @@ def test_a_push_with_no_sign_in_after_it_counts(cluster, sshd):
     s.disconnect()
     duo_pushes.sent("t")  # one that went out and nothing followed
     assert duo_pushes.unanswered("t") == 1
+
+
+# 2026-12-08: Wulver's banner said it was out of service for maintenance, then refused the right password, and HPC
+# Hub said the password was wrong and asked for it again
+def test_maintenance_is_not_a_wrong_password(cluster, sshd):
+    cfg, askpass, _ = cluster
+    sshd.maintenance = True
+    refused = []
+    rec = Recorder()
+    rec.password_refused = lambda s, kind: refused.append(kind)
+    s = ClusterSession(cfg, askpass, rec)
+    s.connect(Login("u", "pw"), None)
+    assert rec.done.wait(30)
+    assert s.state == State.ERROR
+    assert "didn't accept the password" not in s.detail
+    assert "out of service for scheduled maintenance from 8:00 to 21:00 today" in s.detail  # its own words
+    assert "connect again after the maintenance" in s.detail
+    assert not s.wrong_password and refused == []  # no window to type it again, and the password is kept
+    assert any("down for maintenance" in line for line in rec.lines)
+
+
+def test_without_maintenance_a_wrong_password_is_still_one(cluster, sshd):
+    cfg, askpass, _ = cluster
+    rec = Recorder()
+    s = ClusterSession(cfg, askpass, rec)
+    s.connect(Login("u", "not it"), None)
+    assert rec.done.wait(30)
+    assert s.wrong_password and "didn't accept the password" in s.detail
