@@ -141,6 +141,12 @@ def running_jobs(ssh: SshMaster) -> list[Job]:
     return jobs
 
 
+def is_ours(name: str) -> bool:
+    """A job HPC Hub started (hpc-hub, hpc-hub-claude…): the only ones it may use. One you started yourself, a
+    benchmark say, is never touched."""
+    return name == MAIN_JOB or name.startswith(MAIN_JOB + "-")
+
+
 def pick_reusable(jobs: list[Job], partition: str = "") -> Job | None:
     """Prefer a Claude job, then one on our partition, then one we started, then newest."""
     def score(j: Job):

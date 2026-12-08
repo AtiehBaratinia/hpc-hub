@@ -136,7 +136,7 @@ class ClusterConfig:
     billing_per_su: int = 1  # Slurm's billing number for 1 SU an hour; Expanse counts SU-seconds, so 3600
     request_node_on_connect: bool = True
     ask_node: bool = False  # with request_node_on_connect: show the node's settings first instead of asking Slurm
-    reuse_running_job: bool = True  # a node you already have is used before asking for one
+    reuse_running_job: bool = True  # HPC Hub's other node (an agent's) is used before asking for one; never yours
     vpn: VpnSettings = field(default_factory=VpnSettings)
     profile: ComputeProfile = field(default_factory=ComputeProfile)
     vscode: VsCodeSettings = field(default_factory=VsCodeSettings)

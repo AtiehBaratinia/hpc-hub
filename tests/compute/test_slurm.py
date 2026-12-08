@@ -82,3 +82,10 @@ def test_submit_a_script_from_its_folder(tmp_path, monkeypatch):
         sbatch.submit_file(LocalShell(), "~/proj/run2.sbatch")
     with pytest.raises(slurm.SlurmError, match="Open a job script"):
         sbatch.submit_file(LocalShell(), " ")
+
+
+def test_only_hpc_hubs_own_jobs_are_ours():
+    for name in ("hpc-hub", "hpc-hub-claude", "hpc-hub-codex", "hpc-hub-vscode"):
+        assert slurm.is_ours(name), name
+    for name in ("bash", "claude", "bench_b", "hpc-hubby", "my-hpc-hub", "HPC-HUB", ""):
+        assert not slurm.is_ours(name), name

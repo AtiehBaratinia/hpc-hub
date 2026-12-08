@@ -149,9 +149,9 @@ def test_phone_without_the_vpn_programs_says_so(env, monkeypatch, tmp_path):
     assert s.state == State.ERROR and s.detail == NO_VPN
 
 
-def test_borrows_running_job(env, monkeypatch):
+def test_borrows_hpc_hubs_running_agent_job(env, monkeypatch):
     server, tmp = env
-    monkeypatch.setenv("FAKE_JOBS", "77|claude|r05|devel;78|bash|r06|devel")
+    monkeypatch.setenv("FAKE_JOBS", "77|hpc-hub-claude|r05|devel;78|bash|r06|devel")
     cfg = ClusterConfig(id="t", name="Test", host="fake", reuse_running_job=True)
     rec = Recorder()
     s = ClusterSession(cfg, server, rec)
@@ -351,6 +351,12 @@ def test_reuses_agent_node_but_not_strangers(env, monkeypatch):
     s.disconnect()
     assert rec.done.wait(20)
     assert "scancel" not in (tmp / "cmds.log").read_text()  # not ours to cancel
+
+    s, rec = _connect_with_jobs(server, monkeypatch, "70|hpc-hub-claude|n0070|general", reuse_running_job=False)
+    assert s.allocation.job_id == "42"  # reuse off: only the app's own main node is picked up
+    rec.done.clear()
+    s.disconnect()
+    assert rec.done.wait(20)
 
     s, rec = _connect_with_jobs(server, monkeypatch, "71|bash|n0071|general;72|hpc-hub-vscode|n0072|general",
                                 reuse_running_job=False)
@@ -1049,3 +1055,35 @@ def test_the_login_node_gets_two_tries_before_the_vpn_is_started_again(env, nm_v
     calls.append("up")
     s, rec = connect_vpn(env[0])
     assert s.state == State.CONNECTED and calls == ["up"] and len(tries) == 2, rec.lines
+
+
+# 2026-12-08: with "Reuse a node you already have" on (the default), the app moved onto the owner's own benchmark
+# jobs on SDSC (two runs of a benchmark) and ran its reads there. A job you started is never HPC Hub's.
+@pytest.mark.parametrize("jobs", [
+    "71|bash|n0071|general",
+    "73|bench_b|n0073|general;74|bench_a|n0074|general",
+    "75|claude|n0075|general",  # a job you named claude yourself is still yours
+    "76|hpc-hubby|n0076|general",  # only hpc-hub and hpc-hub-…
+    "77|my-hpc-hub-run|n0077|general",
+])
+def test_never_moves_onto_a_job_you_started(env, monkeypatch, jobs):
+    server, tmp = env
+    s, rec = _connect_with_jobs(server, monkeypatch, jobs)
+    assert (s.allocation.job_id, s.allocation.owned) == ("42", True), "\n".join(rec.lines)  # its own fresh node
+    assert not any("Reusing running job" in line for line in rec.lines)
+    rec.done.clear()
+    s.disconnect()
+    assert rec.done.wait(20)
+    assert "scancel 7" not in (tmp / "cmds.log").read_text()  # and yours are never cancelled
+
+
+def test_when_its_node_ends_it_does_not_move_onto_yours(env, monkeypatch):
+    server, tmp = env
+    s, rec = _connect_with_jobs(server, monkeypatch, "73|bench_b|n0073|general")
+    assert s.allocation.job_id == "42"
+    s.allocation = None  # its node ended
+    assert s._reuse_running_job() is False
+    assert s.allocation is None
+    rec.done.clear()
+    s.disconnect()
+    assert rec.done.wait(20)

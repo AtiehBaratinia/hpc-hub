@@ -200,8 +200,9 @@ class NodesMixin:
         self._set(State.CONNECTED)
 
     def _reuse_running_job(self, quiet: bool = False) -> bool:
-        """The app's own node ("hpc-hub") first, then its other nodes (Claude, ChatGPT…).
-        With "Use my running job" on, any job of yours counts too."""
+        """The app's own node ("hpc-hub") first, then, with "Reuse a node you already have" on, its other nodes
+        (Claude, ChatGPT…). Never a job you started yourself: 2026-12-08 it moved onto the owner's benchmark jobs
+        (two runs of a benchmark) on SDSC when its own node ended, and ran its reads there."""
         try:
             jobs = slurm.running_jobs(self.ssh)
         except (OSError, subprocess.SubprocessError) as e:
@@ -212,9 +213,8 @@ class NodesMixin:
             job = max(own, key=lambda j: int(j.job_id))
             self.allocation = Allocation(job.job_id, job.node, owned=True)
         else:
-            mine = [j for j in jobs if j.name != "hpc-hub-vscode"]  # VS Code's node is VS Code's
-            ours = [j for j in mine if j.name.startswith("hpc-hub")]
-            job = slurm.pick_reusable(mine if self.cfg.reuse_running_job else ours, self.cfg.profile.partition)
+            ours = [j for j in jobs if slurm.is_ours(j.name) and j.name != "hpc-hub-vscode"]  # VS Code's is VS Code's
+            job = slurm.pick_reusable(ours if self.cfg.reuse_running_job else [], self.cfg.profile.partition)
             if not job:
                 return False
             self.allocation = Allocation(job.job_id, job.node, owned=False)
