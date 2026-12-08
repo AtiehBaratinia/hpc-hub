@@ -2,8 +2,11 @@
 folder with its own clone of the project, its sync clone, and fake Slurm commands (squeue, sbatch, scancel, sacct,
 scrontab) and a fake `claude` on its PATH that keep what they were asked in the cluster's fake/ folder."""
 
+import atexit
 import os
+import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 from hpc_hub.core.config import AgentSettings, ComputeProfile
@@ -70,17 +73,22 @@ HIDDEN = {"gh", "claude", "codex", "agy", "cursor-agent", "sbatch", "squeue", "s
           "scontrol", "salloc", "srun", "sinfo"}
 
 
-def system_path(tmp: Path) -> str:
-    """PATH of the stand-in cluster's own tools: the system's, without any real gh, agent or Slurm command."""
-    d = tmp / "sysbin"
-    if not d.exists():
-        d.mkdir(parents=True)
+_SYSBIN: list[Path] = []
+
+
+def system_path(tmp: Path | None = None) -> str:
+    """PATH of the stand-in cluster's own tools: the system's, without any real gh, agent or Slurm command. One
+    folder of links for the whole test run (thousands of them: one a test ran /tmp out of inodes)."""
+    if not _SYSBIN:
+        d = Path(tempfile.mkdtemp(prefix="hpchub-sysbin-"))
+        atexit.register(shutil.rmtree, d, True)
         for src in ("/usr/bin", "/bin"):
             if Path(src).is_dir():
                 for f in Path(src).iterdir():
                     if f.name not in HIDDEN and not (d / f.name).exists():
                         (d / f.name).symlink_to(f)
-    return ":".join([*GNU_PATH, str(d)])
+        _SYSBIN.append(d)
+    return ":".join([*GNU_PATH, str(_SYSBIN[0])])
 
 
 def make_fakes(fake: Path) -> None:
