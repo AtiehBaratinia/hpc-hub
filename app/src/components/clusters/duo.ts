@@ -22,11 +22,29 @@ export function duoWaiting(method: DuoMethod): { title: string; text: string } {
     : { title: t('clusters.duo.pushTitle'), text: t('clusters.duo.pushText') }
 }
 
-/** Which sign-in the waiting Duo is for (2026-12-08: the owner couldn't tell a VPN push from an SSH one): "" when
- * the backend didn't say (an older one), then the window says nothing more. */
-export function duoFor(method: DuoMethod, step: string | undefined): string {
-  if (step !== 'vpn' && step !== 'ssh') return ''
-  const call = method === 'phone'
-  if (step === 'vpn') return t(call ? 'clusters.duo.forVpnCall' : 'clusters.duo.forVpnPush')
-  return t(call ? 'clusters.duo.forSshCall' : 'clusters.duo.forSshPush')
+export type DuoStep = { key: 'vpn' | 'ssh' | 'node'; title: string; sub: string; status: 'done' | 'now' | 'next'
+  side: string }
+
+/** The sign-in as a checklist while Duo waits (2026-12-08, the owner picked design D of
+ * hpc-hub-review/mockups/duo-dialog-designs.html): the VPN (when the cluster uses one), SSH, then the compute node
+ * (when one is asked for on connect), with the step Duo waits for marked. step is the session's duo_for; [] when
+ * the backend didn't say (an older one): then the window looks as it did. */
+export function duoSteps(cluster: { name: string; org?: string; short?: string; vpn?: { enabled: boolean }
+  request_node_on_connect?: boolean }, method: DuoMethod, step: string | undefined): DuoStep[] {
+  if (step !== 'vpn' && step !== 'ssh') return []
+  const act = t(method === 'phone' ? 'clusters.duo.answerIt' : 'clusters.duo.approveIt')
+  const rows: DuoStep[] = []
+  if (cluster.vpn?.enabled || step === 'vpn') {
+    rows.push({ key: 'vpn', title: t('clusters.duo.stepVpn'),
+      sub: cluster.org ? t('clusters.duo.stepVpnSub', { org: cluster.org }) : t('clusters.duo.stepVpnSubPlain'),
+      status: step === 'vpn' ? 'now' : 'done', side: step === 'vpn' ? act : t('clusters.duo.stepDone') })
+  }
+  rows.push({ key: 'ssh', title: t('clusters.duo.stepSsh'),
+    sub: t('clusters.duo.stepSshSub', { name: cluster.short || cluster.name }),
+    status: step === 'ssh' ? 'now' : 'next', side: step === 'ssh' ? act : t('clusters.duo.stepNext') })
+  if (cluster.request_node_on_connect) {
+    rows.push({ key: 'node', title: t('clusters.duo.stepNode'), sub: t('clusters.duo.stepNodeSub'), status: 'next',
+      side: '' })
+  }
+  return rows
 }

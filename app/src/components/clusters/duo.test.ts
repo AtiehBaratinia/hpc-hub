@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { DUO_OPTIONS, duoFor, duoMethod, duoWaiting } from './duo'
+import { DUO_OPTIONS, duoMethod, duoSteps, duoWaiting } from './duo'
 
 // 2026-11-19: users without Duo Push (text messages, phone calls, passcodes) could not sign in
 describe('the Duo method', () => {
@@ -23,25 +23,46 @@ describe('the Duo method', () => {
   })
 })
 
-// 2026-12-08: the waiting window didn't say whether the Duo was for the VPN or for SSH
-describe('which sign-in the Duo is for', () => {
-  it('says the VPN or SSH, for a push and for a call', () => {
-    expect(duoFor('push', 'vpn')).toContain('VPN')
-    expect(duoFor('push', 'ssh')).toContain('SSH')
-    expect(duoFor('phone', 'vpn')).toMatch(/call.*VPN/)
-    expect(duoFor('phone', 'ssh')).toMatch(/call.*SSH/)
-    expect(duoFor('push', 'vpn')).toMatch(/push/)
+// 2026-12-08: the waiting window didn't say whether the Duo was for the VPN or for SSH; the owner picked the
+// checklist (design D): the VPN, SSH, then the compute node, with the step Duo waits for marked
+const wulver = { name: 'Wulver (NJIT)', short: 'Wulver', org: 'NJIT', vpn: { enabled: true },
+  request_node_on_connect: true }
+const shape = (rows: ReturnType<typeof duoSteps>) => rows.map((r) => `${r.key}:${r.status}`)
+
+describe('the sign-in checklist while Duo waits', () => {
+  it('the VPN push: VPN now, then SSH and the node next', () => {
+    const rows = duoSteps(wulver, 'push', 'vpn')
+    expect(shape(rows)).toEqual(['vpn:now', 'ssh:next', 'node:next'])
+    expect(rows[0].sub).toBe('NJIT network')
+    expect(rows[0].side).toBe('Approve the push')
+    expect(rows[1].side).toBe('Next')
   })
-  it('the VPN and SSH lines never read the same', () => {
-    expect(duoFor('push', 'vpn')).not.toBe(duoFor('push', 'ssh'))
-    expect(duoFor('phone', 'vpn')).not.toBe(duoFor('phone', 'ssh'))
+  it('the SSH push: the VPN is done, SSH now', () => {
+    const rows = duoSteps(wulver, 'push', 'ssh')
+    expect(shape(rows)).toEqual(['vpn:done', 'ssh:now', 'node:next'])
+    expect(rows[0].side).toBe('Connected')
+    expect(rows[1].sub).toBe('Wulver login')
+    expect(rows[1].side).toBe('Approve the push')
   })
-  it('says nothing more when the backend did not say (an older one)', () => {
-    expect(duoFor('push', undefined)).toBe('')
-    expect(duoFor('push', '')).toBe('')
-    expect(duoFor('push', 'other')).toBe('')
+  it('a phone call says call', () => {
+    expect(duoSteps(wulver, 'phone', 'ssh')[1].side).toBe('Answer the call')
+  })
+  it('no VPN on the cluster: no VPN row; no node asked for: no node row', () => {
+    const delta = { name: 'NCSA Delta', short: 'Delta', vpn: { enabled: false } }
+    expect(shape(duoSteps(delta, 'push', 'ssh'))).toEqual(['ssh:now'])
+    expect(shape(duoSteps({ ...wulver, request_node_on_connect: false }, 'push', 'ssh'))).toEqual(['vpn:done', 'ssh:now'])
+  })
+  it('without the organization the VPN row still says what it is', () => {
+    expect(duoSteps({ name: 'Test', vpn: { enabled: true } }, 'push', 'vpn')[0].sub).toBe('University network')
+  })
+  it('an older backend that does not say: no checklist, the window as it was', () => {
+    expect(duoSteps(wulver, 'push', undefined)).toEqual([])
+    expect(duoSteps(wulver, 'push', '')).toEqual([])
+    expect(duoSteps(wulver, 'push', 'other')).toEqual([])
   })
   it('has no dashes', () => {
-    for (const m of ['push', 'phone'] as const) for (const s of ['vpn', 'ssh']) expect(duoFor(m, s)).not.toMatch(/[—–]/)
+    for (const step of ['vpn', 'ssh']) {
+      for (const r of duoSteps(wulver, 'phone', step)) expect(`${r.title} ${r.sub} ${r.side}`).not.toMatch(/[—–]/)
+    }
   })
 })

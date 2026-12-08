@@ -82,7 +82,8 @@ export function Questions() {
   const q = questions[0]
   return (
     <>
-      {duo && <DuoDialog key={duo.id} name={clusters?.find((c) => c.id === duo.id)?.name ?? duo.id}
+      {duo && <DuoDialog key={duo.id} cluster={clusters?.find((c) => c.id === duo.id)}
+        name={clusters?.find((c) => c.id === duo.id)?.name ?? duo.id}
         method={duoMethod(clusters?.find((c) => c.id === duo.id)?.duo_answer)} step={duo.duo_for}
         onCancel={() => call('clusters.cancel', { cluster: duo.id }).catch((e: Error) => toast(e.message))}
         onRetry={() => retry(duo.id)} />}
