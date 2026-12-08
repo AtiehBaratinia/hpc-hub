@@ -218,9 +218,10 @@ class Hub:
         return self.question("code", {"cluster": s.cfg.id, "name": s.cfg.name, "prompt": prompt,
                                       **({"note": note} if note else {}), "auto": auto})
 
-    def confirm(self, s: ClusterSession, title: str, text: str) -> bool:
+    def confirm(self, s: ClusterSession, title: str, text: str, yes: str = "") -> bool:
+        """yes: the main button's words (else Set up)."""
         return self.question("confirm", {"cluster": s.cfg.id, "name": s.cfg.name, "title": title,
-                                         "prompt": text}) == "yes"
+                                         "prompt": text, **({"yes": yes} if yes else {})}) == "yes"
 
     def pick_browser(self, s: ClusterSession) -> str:
         """Where to sign in to the VPN: the choice saved in the cluster's settings (vpn.browser), never a question

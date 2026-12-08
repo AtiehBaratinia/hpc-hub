@@ -124,3 +124,55 @@ def test_duo_account_disabled_stays_in_the_log(cluster, sshd):
     assert rec.done.wait(30)
     assert any("account is disabled" in line for line in rec.lines)  # the cluster's own words, for support
     assert sshd.duo == []  # no Duo push was tried
+
+
+# 2026-12-08: after 2 unanswered Duo pushes in an hour, HPC Hub asks before sending another (the owner's pick)
+def _two_unanswered():
+    import time
+
+    from hpc_hub.connect import duo_pushes
+    duo_pushes.sent("t", now=time.time() - 600)
+    duo_pushes.sent("t", now=time.time() - 300)
+
+
+def test_after_two_unanswered_pushes_it_asks_and_no_sends_none(cluster, sshd):
+    cfg, askpass, _ = cluster
+    _two_unanswered()
+    asked = []
+    rec = Recorder()
+    rec.confirm = lambda s, title, text, yes="": asked.append((title, text)) or False
+    s = ClusterSession(cfg, askpass, rec)
+    s.connect(Login("u", "pw"), None)
+    assert rec.done.wait(30)
+    assert len(asked) == 1 and "2" in asked[0][1]  # says how many went unanswered
+    assert sshd.duo == []  # no push sent
+    assert s.state == State.DISCONNECTED and not s.wrong_password  # as Stop signing in: no error, no password window
+
+
+def test_after_two_unanswered_pushes_yes_sends_it_and_signing_in_clears_them(cluster, sshd):
+    from hpc_hub.connect import duo_pushes
+    cfg, askpass, _ = cluster
+    _two_unanswered()
+    rec = Recorder()
+    rec.confirm = lambda s, title, text, yes="": True
+    s = ClusterSession(cfg, askpass, rec)
+    s.connect(Login("u", "pw"), None)
+    assert rec.done.wait(30)
+    assert sshd.duo == [["1"]]  # the push went out
+    assert s.state == State.CONNECTED
+    assert duo_pushes.unanswered("t") == 0
+    s.disconnect()
+
+
+def test_a_push_with_no_sign_in_after_it_counts(cluster, sshd):
+    from hpc_hub.connect import duo_pushes
+    cfg, askpass, _ = cluster
+    sshd.duo_off = False
+    rec = Recorder()
+    s = ClusterSession(cfg, askpass, rec)
+    s.connect(Login("u", "pw"), None)
+    assert rec.done.wait(30)
+    assert duo_pushes.unanswered("t") == 0  # approved: nothing counts
+    s.disconnect()
+    duo_pushes.sent("t")  # one that went out and nothing followed
+    assert duo_pushes.unanswered("t") == 1

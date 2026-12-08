@@ -6298,6 +6298,9 @@
       "texting": "Duo is texting you passcodes",
       "answerCall": "Answer the call from Duo",
       "approvePush": "Approve the Duo push on your phone",
+      "manyTitle": "Send another Duo push?",
+      "many": "{count} Duo requests from HPC Hub went unanswered in the last hour. Too many can make Duo lock your account. Send another only when your phone is ready to approve it.",
+      "sendAnother": "Send it",
       "askPasscode": "Type a Duo passcode: from Duo Mobile (tap the key icon), a text from Duo, or your hardware token.",
       "askSms": "Duo texted you passcodes. Type one of them."
     },

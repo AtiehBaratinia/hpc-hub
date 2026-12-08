@@ -159,6 +159,7 @@ export type Question = {
   kind: 'ask' | 'code' | 'chrome-window' | 'web-login' | 'confirm'
   cluster: string
   name: string
+  yes?: string  // confirm: the main button's words (else Set up)
   title?: string  // confirm: answered "yes", or null for no; a sign-in that isn't the VPN's (a portal)
   prompt?: string
   default?: string

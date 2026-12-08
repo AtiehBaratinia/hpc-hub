@@ -16,7 +16,7 @@ from ..core.credentials import Login
 from ..core.paths import log_dir
 from ..core.ssh import SshError, SshMaster, new_master
 from ..core.text import message, t
-from . import chrome_window, prompts, vpn_helper, vpn_local, vpn_sso
+from . import chrome_window, duo_pushes, prompts, vpn_helper, vpn_local, vpn_sso
 from .askpass_server import AskpassServer
 from .messages import CANCELLED, duo_account_off, duo_account_off_message, plain, wrong_password
 from .network import last_failure, link_works, network_name, reachable, route_device, ssh_greets
@@ -392,6 +392,7 @@ class ClusterSession(NodesMixin):
             self.ssh = new_master(self.cfg, ssh_login.username, self.askpass.env(token), ssh_log, ask=on_prompt)
             self.ssh.start(cancelled=self._cancel.is_set)
             self._log("SSH session ready")
+            duo_pushes.answered(self.cfg.id)
         except (VpnError, SshError, OSError) as e:
             # OpenSSH's messages come on their own thread, so Duo's words may land after the password was asked again
             errors = list(getattr(self.ssh, "_errors", None) or [])
@@ -518,6 +519,17 @@ class ClusterSession(NodesMixin):
             self._set(State.SIGNING_IN, t("backend.duo.typePasscode"))
             return asking(self.listener.code(self, prompt, note=text, auto=False))
         method = prompts.duo_method(duo or self.cfg.duo_answer)
+        if method != "sms" and duo_pushes.ask_first(self.cfg.id):  # 2026-12-08: unanswered pushes can lock Duo
+            count = duo_pushes.unanswered(self.cfg.id)
+            confirm = getattr(self.listener, "confirm", None)
+            if confirm and not confirm(self, t("backend.duo.manyTitle"), t("backend.duo.many", count=count),
+                                       yes=t("backend.duo.sendAnother")):
+                self._log(f"{count} Duo requests went unanswered in the last hour; you chose not to send another")
+                self._cancel.set()
+                return asking(None)
+        if method != "sms":
+            duo_pushes.sent(self.cfg.id)
+            self._log(f"Duo {'call' if method == 'phone' else 'push'} sent ({step})")
         if method == "sms":
             self._set(State.SIGNING_IN, t("backend.duo.texting"))
         else:
@@ -569,6 +581,7 @@ class ClusterSession(NodesMixin):
         self._set(State.VPN, t("backend.vpn.startingTunnel"))
         vpn.up(auth)
         self._log("VPN connected")
+        duo_pushes.answered(self.cfg.id)
         if not self.vpn_only:
             self._wait_for_tunnel()
 

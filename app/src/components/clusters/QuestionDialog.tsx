@@ -32,7 +32,7 @@ export function QuestionDialog({ q, cluster, onAnswer }:
       <EDialog title={q.title ?? q.name} width={440} onClose={cancel} actions={<>
         <EButton onClick={cancel}>{t('clusters.question.notNow')}</EButton>
         <MainButton className="flex-1" autoFocus onClick={() => onAnswer('yes')}>
-          {t('clusters.question.setUp')}</MainButton>
+          {q.yes || t('clusters.question.setUp')}</MainButton>
       </>}>
         <p className="px-5 pb-2 text-dim">{q.prompt}</p>
       </EDialog>
