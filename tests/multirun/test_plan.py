@@ -116,6 +116,9 @@ def test_unknown_limits_dont_leave_a_cluster_out_but_say_so():
     ({"name": "g 1"}, "letters"),
     ({"name": "x;rm -rf ~"}, "letters"),
     ({"name": ""}, "letters"),
+    ({"name": ".hidden"}, "letters"),
+    ({"name": "watch"}, "letters"),  # the watcher's job name
+    ({"name": "a:b"}, "letters"),
     ({"mem": "lots"}, "500G"),
     ({"cores": 0}, "cores"),
     ({"cores": "8"}, "cores"),

@@ -11,7 +11,8 @@ from ..compute.job_text import joined
 from ..core.text import t, tn
 
 NICE_STEP = 1  # nice between a cluster's job and its next: jobs sent together otherwise tie, and go by job id
-NAME = re.compile(r"^[A-Za-z0-9_.-]{1,40}$")  # goes into Slurm job names, file names and git paths
+NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,39}$")  # goes into Slurm job names, file names and git paths
+RESERVED = {"watch"}  # hpc-hub-run-<run>-watch is the run's watcher job
 MEMORY = re.compile(r"^(\d+(?:\.\d+)?)\s*([KMGT]?)B?$", re.I)
 MB_IN = {"K": 1 / 1024, "": 1, "M": 1, "G": 1024, "T": 1024 * 1024}  # Slurm's --mem: no unit is MB
 
@@ -43,7 +44,7 @@ def _valid_jobs(jobs: list[dict], checks: list[dict]) -> list[dict]:
     out, seen = [], set()
     for job in jobs:
         name = str(job.get("name", ""))
-        if not NAME.match(name):
+        if not NAME.match(name) or name in RESERVED:
             checks.append({"ok": False, "text": t("backend.multirun.plan.badName", job=name)})
         elif name in seen:
             checks.append({"ok": False, "text": t("backend.multirun.plan.sameName", job=name)})

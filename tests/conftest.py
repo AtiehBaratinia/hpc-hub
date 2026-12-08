@@ -47,6 +47,7 @@ POSIX = {
     "connect/test_session_asyncssh.py", "core/test_paths.py", "core/test_remote.py",
     "files/test_remote_fs.py", "files/test_transfer.py", "latex/test_latex_git.py",
     "projects/test_projects.py", "terminals/test_tmux.py", "terminals/test_history.py",
+    "multirun/test_claim.py", "multirun/test_watch.py", "multirun/test_run_files.py",
 }
 # single posix tests in files that otherwise run on Windows
 POSIX_TESTS = {
@@ -142,6 +143,11 @@ GNU_TOOLS = {
         "test_a_relative_page_not_in_the_session_folder_is_found_below_it")),
     *(f"api/test_terminals.py::{t}" for t in (  # realpath -e
         "test_code_opens_a_page_by_its_full_path_with_its_files", "test_code_page_that_is_gone_says_so")),
+    "multirun/test_claim.py::test_a_lock_left_by_a_dead_job_is_taken_over",  # touch -d, stat -c
+    *(f"multirun/test_watch.py::{t}" for t in (  # the watcher runs its agent with timeout
+        "test_a_failed_job_gets_the_agent_a_note_and_goes_again_at_most_twice",
+        "test_an_agent_that_fails_is_not_asked_again_every_look", "test_new_notes_from_another_cluster_go_to_the_"
+        "waiting_jobs_once")),
 }
 
 

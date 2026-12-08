@@ -23,6 +23,7 @@ datas = [
     *files(PKG / "agents" / "guard_files"),  # copied to the clusters
     *files(PKG / "compute" / "sizing"),  # hpchub-size, copied to the clusters
     *files(PKG / "agents" / "skill_catalog"),
+    *files(PKG / "multirun" / "bin"),  # a run on several clusters: its scripts, put in the project's repo
     one(PKG / "locales" / "en.json"),  # the words the backend says to people (core/text.py)
     # pasted into the scripts a backup runs on the cluster (backup/scan.py)
     *[one(PKG / "backup" / f"{name}.py") for name in ("context", "classify", "summarize", "listfilter")],

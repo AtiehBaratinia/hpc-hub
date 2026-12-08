@@ -7296,7 +7296,7 @@
     "multirun": {
       "joinComma": "{first}, {rest}",
       "plan": {
-        "badName": "Job name {job} may have only letters, digits, dots, dashes and underscores (40 at most)",
+        "badName": "Job name {job} may have only letters, digits, dots, dashes and underscores, 40 at most, and can't be watch",
         "sameName": "Two jobs are named {job}",
         "badMemory": "Job {job}: memory {mem} isn't a size like 500G",
         "badCores": "Job {job}: cores must be a whole number of 1 or more",
@@ -7311,7 +7311,8 @@
         "noCluster": "None of the clusters can take these jobs",
         "oneCluster": "Only {cluster} can take these jobs",
         "sizesUnknown": "Node sizes aren't known yet for {clusters}, so the jobs aren't checked against them there"
-      }
+      },
+      "notesTitle": "Shared notes of run {run}"
     }
   }
 }
