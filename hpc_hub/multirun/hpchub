@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""hpchub: ask HPC Hub on your laptop to work with your other clusters.
+
+Each request is a file in ~/.hpc-hub/mailbox: HPC Hub reads it over its own SSH login, asks you first when the
+request spends compute time or copies data, and writes the answer next to it. No network ports, nothing else.
+HPC Hub puts this command in ~/.local/bin. Python 3.6 and its standard library only.
+"""
+import json
+import os
+import sys
+import time
+import uuid
+
+OPS = [
+    ("clusters", "the clusters HPC Hub is connected to, with their biggest node and job limits", ""),
+    ("plan", "which cluster starts which job first, and checks; nothing runs",
+     '{"jobs": [{"name": "g07", "script": "run.slurm", "args": "", "mem": "64G", "cores": 8, "time": "12:00:00"}],'
+     ' "clusters": [{"id": "wulver", "rank": 1, "agent": "claude"}]}'),
+    ("setup", "a private GitHub repository for the run, the project on each cluster, data copy (HPC Hub asks first)",
+     '{"jobs": [...], "clusters": [...], "data": "none|globus|laptop", "copy_chats": false}'),
+    ("submit", "submits the run's jobs on every cluster, and a watcher on each (HPC Hub asks first)",
+     '{"run": "r3fa91c"}'),
+    ("status", "each job on each cluster, the watchers, notes and events; no run: the runs here", '{"run": "r3fa91c"}'),
+    ("stop", "cancels the run's waiting jobs and its watchers (HPC Hub asks first)", '{"run": "r3fa91c"}'),
+    ("notes", "the run's shared notes", '{"run": "r3fa91c"}'),
+]
+NAMES = [name for name, _, _ in OPS]
+MAILBOX = os.path.join(os.path.expanduser("~"), ".hpc-hub", "mailbox")
+WAIT = 600.0  # seconds: you may take a while to answer HPC Hub's question
+HINT = 15.0  # no answer by then: HPC Hub may be closed, or the laptop asleep
+EVERY = 0.5
+OLD = 3600.0  # answers nobody read (their hpchub was stopped) are cleaned up after this
+
+HELP = """hpchub: work with your other clusters through HPC Hub on your laptop.
+
+  hpchub <op> ['<json>']     the JSON may also come on stdin: hpchub plan - < plan.json
+
+Ops:
+{ops}
+
+HPC Hub asks the person before setup, submit and stop. The answer is printed as JSON; the exit code is 1 when it
+failed (the reason goes to stderr). HPC Hub must be open on the laptop and connected to the clusters."""
+
+
+def usage():
+    lines = []
+    for name, what, example in OPS:
+        lines.append("  %-9s %s" % (name, what))
+        if example:
+            lines.append("            hpchub %s '%s'" % (name, example))
+    return HELP.format(ops="\n".join(lines))
+
+
+def put(path, data):
+    """Write the whole file under another name first: HPC Hub never reads half a request."""
+    tmp = os.path.join(os.path.dirname(path), "." + os.path.basename(path) + ".tmp")
+    with open(tmp, "w") as f:
+        json.dump(data, f)
+    os.chmod(tmp, 0o600)
+    os.rename(tmp, path)
+
+
+def tidy(folder, now):
+    for name in os.listdir(folder):
+        path = os.path.join(folder, name)
+        try:
+            if name.startswith("res-") and now - os.path.getmtime(path) > OLD:
+                os.remove(path)
+        except OSError:  # quiet: another hpchub took it first
+            pass
+
+
+def request(op, args, folder=None):
+    folder = folder or MAILBOX
+    if not os.path.isdir(folder):
+        os.makedirs(folder, 0o700)
+    tidy(folder, time.time())
+    rid = uuid.uuid4().hex
+    put(os.path.join(folder, "req-%s.json" % rid),
+        {"id": rid, "op": op, "args": args, "cwd": os.getcwd(), "created": time.time()})
+    return rid
+
+
+def wait(rid, folder=None, limit=None, hint=None, every=None, err=None):
+    """The answer, or None after limit seconds (the request is then taken back, so it never runs later)."""
+    folder = folder or MAILBOX
+    limit = WAIT if limit is None else limit
+    hint = HINT if hint is None else hint
+    every = EVERY if every is None else every
+    err = err or sys.stderr
+    req, res = (os.path.join(folder, "%s-%s.json" % (kind, rid)) for kind in ("req", "res"))
+    start, hinted = time.time(), False
+    try:
+        while True:
+            if os.path.exists(res):
+                try:
+                    with open(res) as f:
+                        got = json.load(f)
+                except ValueError:  # quiet: renamed into place, so a broken one is broken for good
+                    got = {"ok": False, "error": "HPC Hub's answer could not be read"}
+                os.remove(res)
+                return got
+            waited = time.time() - start
+            if waited >= limit:
+                return None
+            if waited >= hint and not hinted:
+                hinted = True
+                err.write("Waiting for HPC Hub on your laptop (it may be asking you something, or be closed)...\n")
+                err.flush()
+            time.sleep(every)
+    finally:
+        try:
+            os.remove(req)
+        except OSError:  # quiet: HPC Hub answered and took it already
+            pass
+
+
+def read_args(text):
+    if text == "-":
+        text = sys.stdin.read()
+    args = json.loads(text) if text.strip() else {}
+    if not isinstance(args, dict):
+        raise ValueError("the arguments must be a JSON object, like '{\"run\": \"r3fa91c\"}'")
+    return args
+
+
+def main(argv, out=None, err=None):
+    out, err = out or sys.stdout, err or sys.stderr
+    if not argv or argv[0] in ("help", "-h", "--help"):
+        out.write(usage() + "\n")
+        return 0
+    op = argv[0]
+    if op not in NAMES:
+        err.write("hpchub: no op %r. The ops: %s. See hpchub help.\n" % (op, ", ".join(NAMES)))
+        return 2
+    try:
+        args = read_args(argv[1] if len(argv) > 1 else "")
+    except ValueError as e:
+        err.write("hpchub: %s\n" % e)
+        return 2
+    got = wait(request(op, args), err=err)
+    if got is None:
+        err.write("hpchub: HPC Hub did not answer in %d minutes. Is it open on your laptop, and connected to this "
+                  "cluster?\n" % (WAIT // 60))
+        return 1
+    if not got.get("ok"):
+        err.write("hpchub: %s\n" % got.get("error", "it failed"))
+        return 1
+    out.write(json.dumps(got.get("result"), indent=2) + "\n")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(130)
