@@ -1065,6 +1065,8 @@ def test_the_login_node_gets_two_tries_before_the_vpn_is_started_again(env, nm_v
     "75|claude|n0075|general",  # a job you named claude yourself is still yours
     "76|hpc-hubby|n0076|general",  # only hpc-hub and hpc-hub-…
     "77|my-hpc-hub-run|n0077|general",
+    "78|hpc-hub-run-r3fa91c-g07|n0078|general",  # a job of a run on several clusters runs your script
+    "79|hpc-hub-run-r3fa91c-watch|n0079|general",  # and its watcher is that run's
 ])
 def test_never_moves_onto_a_job_you_started(env, monkeypatch, jobs):
     server, tmp = env

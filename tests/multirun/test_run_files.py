@@ -1,0 +1,169 @@
+"""The files of a run on several clusters (multirun/run_files.py): what goes in the repo and on each cluster."""
+
+import json
+import os
+import shutil
+import subprocess
+
+import pytest
+
+from hpc_hub.core.config import AgentSettings, ComputeProfile
+from hpc_hub.multirun import run_files
+from hpc_hub.multirun.plan import make_plan
+from tests.multirun.world import RUN, jobs
+
+PROFILE = ComputeProfile(cpus=4, mem_gb=16, account="ab12", partition="general", qos="standard",
+                         gpus=1, gpu_type="a100")
+
+
+def a_run(**extra) -> dict:
+    return {"id": RUN, "project": "genes", "created": 1790000000,
+            "clusters": [{"id": "wulver", "name": "Wulver", "rank": 1, "agent": "claude", "folder": "~/genes"},
+                         {"id": "expanse", "name": "Expanse", "rank": 2, "agent": "codex",
+                          "folder": "/expanse/lustre/jdoe/genes"}],
+            "jobs": jobs(3), **extra}
+
+
+def plan_of(run: dict, limits=None) -> dict:
+    return make_plan(run["jobs"], run["clusters"], limits or {})
+
+
+def checked(text: str) -> None:
+    assert subprocess.run(["sh", "-n"], input=text, text=True).returncode == 0
+    if checker := shutil.which("shellcheck"):
+        res = subprocess.run([checker, "-s", "sh", "-S", "warning", "-"], input=text, capture_output=True, text=True)
+        assert res.returncode == 0, res.stdout
+
+
+def test_run_json_has_one_setting_a_line_for_the_scripts():
+    text = run_files.run_json(a_run(tie_seconds=90))
+    assert '\n  "tie_seconds": 90,\n' in text and '\n  "fix_tries": 2,\n' in text
+    assert '\n  "apply_fixes_to_waiting": true\n' in text
+    data = json.loads(text)
+    assert data["clusters"][1] == {"id": "expanse", "name": "Expanse", "rank": 2, "agent": "codex",
+                                   "folder": "/expanse/lustre/jdoe/genes"}
+    assert data["jobs"][0] == {"name": "g00", "script": "run.slurm", "args": "--gene 0", "mem": "64G", "cores": 8,
+                               "time": "12:00:00"}
+
+
+def test_repo_files_hold_the_run_its_order_and_scripts():
+    run = a_run()
+    files = run_files.repo_files(run, plan_of(run, {"expanse": {"max_node_mem_gb": 32}}))
+    d = f".hpchub/runs/{RUN}"
+    assert set(files) == {f"{d}/{n}" for n in ("run.json", ".gitattributes", "notes.md", "events.log",
+                                               "order/wulver")} | {f"{d}/bin/{s}" for s in run_files.SCRIPTS}
+    assert files[f"{d}/order/wulver"] == "g00 0\ng01 1\ng02 2\n"  # expanse can't take them: no order
+    assert "events.log merge=union" in files[f"{d}/.gitattributes"]
+    assert files[f"{d}/notes.md"] == f"# Shared notes of run {RUN}\n"
+
+
+def test_names_of_jobs_and_places():
+    assert run_files.job_name(RUN, "g07") == "hpc-hub-run-r3fa91c-g07"
+    assert run_files.watcher_name(RUN) == "hpc-hub-run-r3fa91c-watch"
+    rid = run_files.new_run_id()
+    assert len(rid) == 7 and rid[0] == "r" and int(rid[1:], 16) >= 0 and rid != run_files.new_run_id()
+
+
+def test_job_script_runs_your_script_with_its_arguments_as_words(tmp_path):
+    run = a_run()
+    run["jobs"][1]["args"] = """--name 'a b' "$(touch pwned)" ;x"""
+    text = run_files.job_script(run, "wulver")
+    checked(text)
+    bin_dir = tmp_path / ".hpc-hub" / "runs" / RUN / "sync" / ".hpchub" / "runs" / RUN / "bin"
+    bin_dir.mkdir(parents=True)
+    (bin_dir / "job-wrap.sh").write_text('printf "[%s]" "$@"; pwd\n')
+    (tmp_path / "genes").mkdir()
+    res = subprocess.run(["sh", "-c", text, "job.sh", "g01"], capture_output=True, text=True,
+                         env={**os.environ, "HOME": str(tmp_path)})
+    assert res.stdout == (f"[{RUN}][g01][wulver][1][bash][run.slurm][--name][a b][$(touch pwned)][;x]"
+                          f"{tmp_path / 'genes'}\n"), res.stderr
+    assert not (tmp_path / "genes" / "pwned").exists()
+    bad = subprocess.run(["sh", "-c", text, "job.sh", "nope"], capture_output=True, text=True,
+                         env={**os.environ, "HOME": str(tmp_path)})
+    assert bad.returncode == 2
+
+
+def test_submit_script_asks_for_the_jobs_size_in_the_clusters_queue_and_group():
+    run = a_run()
+    text = run_files.submit_script(run, plan_of(run), "expanse", PROFILE)
+    checked(text)
+    [g02] = [line for line in text.splitlines() if line.startswith("  g02)")]
+    assert g02 == ("  g02) set -- --nice=1 --nodes=1 --ntasks=1 --cpus-per-task=8 --mem=64G --time=12:00:00 "
+                   "--partition=general --account=ab12 --qos=standard ;;")  # expanse starts at g01; no GPU asked
+    assert f"--job-name=hpc-hub-run-{RUN}-" in text
+
+
+def test_submit_script_refuses_what_slurm_would():
+    run = a_run()
+    run["jobs"][0]["time"] = "forever"
+    with pytest.raises(ValueError):
+        run_files.submit_script(run, plan_of(run), "wulver", PROFILE)
+
+
+def test_claudes_agent_edits_and_runs_only_listed_commands_with_no_one_there():
+    text = run_files.agent_script("claude", AgentSettings(command="claude", mode="manual", model="opus"))
+    checked(text)
+    assert "claude --allowedTools" in text and "--permission-mode acceptEdits" in text and "--model opus" in text
+    assert " -p " in text and '"$(cat "$1")"' in text and '--add-dir "$OUT"' in text
+    assert "dangerously" not in text and "Bash(sbatch" not in text and "Bash(scancel" not in text
+    assert 'export PATH="$HOME/.local/bin:$PATH"' in text
+
+
+def test_codex_agent_runs_exec_in_the_folder_sandbox():
+    text = run_files.agent_script("codex", AgentSettings(command="codex"))
+    checked(text)
+    assert "codex --no-daemon exec" in text and "-s workspace-write" in text and '"$(cat "$1")"' in text
+
+
+def test_conf_says_where_the_project_is_and_who_watches(tmp_path):
+    run = a_run()
+    text = run_files.conf(run, "expanse", "job")
+    res = subprocess.run(["sh", "-c", text + '\nprintf "%s|%s|%s" "$PROJECT" "$AGENT" "$WATCHER"'],
+                         capture_output=True, text=True, env={**os.environ, "HOME": str(tmp_path)})
+    assert res.stdout == "/expanse/lustre/jdoe/genes|ChatGPT|job"
+    home = subprocess.run(["sh", "-c", run_files.conf(run, "wulver", "scrontab") + '\nprintf %s "$PROJECT"'],
+                          capture_output=True, text=True, env={**os.environ, "HOME": str(tmp_path)})
+    assert home.stdout == f"{tmp_path}/genes"
+
+
+def test_scrontab_entry_between_markers_every_five_minutes():
+    text = run_files.scrontab_entry(RUN, "wulver", PROFILE, "/home/jdoe")
+    lines = text.splitlines()
+    assert lines[0] == f"# hpc-hub-run-{RUN} begin" and lines[-1] == f"# hpc-hub-run-{RUN} end"
+    assert f"#SCRON --job-name=hpc-hub-run-{RUN}-watch" in lines and "#SCRON --cpus-per-task=1" in lines
+    assert "#SCRON --account=ab12" in lines and "#SCRON --partition=general" in lines
+    assert not any("gres" in line or "gpus" in line for line in lines)
+    assert lines[-2].startswith("*/5 * * * * sh /home/jdoe/.hpc-hub/runs/r3fa91c/sync/.hpchub/runs/r3fa91c/bin/"
+                                "watch.sh r3fa91c wulver >> ")
+
+
+def test_the_watcher_job_looks_until_the_run_stopped(tmp_path):
+    text = run_files.watch_job_script(RUN, "wulver", PROFILE, 2880, str(tmp_path))
+    checked(text)
+    assert "#SBATCH --time=2-00:00:00" in text and "#SBATCH --cpus-per-task=1" in text
+    assert f"#SBATCH --job-name=hpc-hub-run-{RUN}-watch" in text
+    assert "#SBATCH --time=1-00:00:00" in run_files.watch_job_script(RUN, "wulver", PROFILE, None, str(tmp_path))
+    bin_dir = tmp_path / ".hpc-hub" / "runs" / RUN / "sync" / ".hpchub" / "runs" / RUN / "bin"
+    bin_dir.mkdir(parents=True)
+    base = tmp_path / ".hpc-hub" / "runs" / RUN
+    # a look that counts itself and says the run is done the third time
+    (bin_dir / "watch.sh").write_text('echo look >> "$HOME/looks"; [ "$(wc -l < "$HOME/looks")" -lt 3 ] || '
+                                      f'touch {base}/stopped\n')
+    res = subprocess.run(["sh", "-c", text], capture_output=True, text=True, timeout=30,
+                         env={**os.environ, "HOME": str(tmp_path), "HPCHUB_EVERY": "0"})
+    assert res.returncode == 0 and (tmp_path / "looks").read_text() == "look\n" * 3
+
+
+def test_write_command_puts_any_text_in_place(tmp_path):
+    files = {"conf": "A='x y'\n", "job.sh": "#!/bin/sh\necho \"$1\" 'quote' `x`\n", "sub/dir/f": "über\n"}
+    cmd = run_files.write_command('"$HOME"/run', files)
+    subprocess.run(["sh", "-c", cmd], check=True, env={**os.environ, "HOME": str(tmp_path)})
+    for name, content in files.items():
+        assert (tmp_path / "run" / name).read_text() == content
+    assert os.access(tmp_path / "run" / "job.sh", os.X_OK) and not os.access(tmp_path / "run" / "conf", os.X_OK)
+
+
+def test_the_built_backend_ships_the_scripts():
+    spec = (run_files.BIN.parents[2] / "packaging" / "backend.spec").read_text()
+    assert '*files(PKG / "multirun" / "bin")' in spec
+    assert all((run_files.BIN / name).is_file() for name in run_files.SCRIPTS)

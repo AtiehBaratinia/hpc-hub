@@ -14,6 +14,9 @@ from ..core.ssh import SshError
 from ..core.text import message, t
 from .state import State
 
+# HPC Hub's jobs that are never a node to work on: VS Code's is VS Code's, and a run on several clusters
+# (multirun) runs your script in its jobs and has its own watcher job
+NOT_REUSED = ("hpc-hub-vscode", "hpc-hub-run-")
 STOP_WAIT = 90.0  # longest wait for Stop waiting's answer (stopped_waiting): scancel itself gives up after 60 s
 
 
@@ -213,7 +216,7 @@ class NodesMixin:
             job = max(own, key=lambda j: int(j.job_id))
             self.allocation = Allocation(job.job_id, job.node, owned=True)
         else:
-            ours = [j for j in jobs if slurm.is_ours(j.name) and j.name != "hpc-hub-vscode"]  # VS Code's is VS Code's
+            ours = [j for j in jobs if slurm.is_ours(j.name) and not j.name.startswith(NOT_REUSED)]
             job = slurm.pick_reusable(ours if self.cfg.reuse_running_job else [], self.cfg.profile.partition)
             if not job:
                 return False
