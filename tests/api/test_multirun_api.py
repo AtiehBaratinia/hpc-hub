@@ -161,3 +161,70 @@ def test_chats_open_make_their_clusters_fast(world):
     p = api._poller
     assert p.every("yale", 0) == api.mailbox.FAST and p.every("wulver", 0) == api.mailbox.SLOW
     p.stop.set()
+
+
+STEP = {"how": "globus", "from": "wulver", "to": ["yale"], "name": "proj", "into": {"yale": "~"},
+        "same_name": {"yale": True}, "skip": [".git"], "chats": True}
+
+
+@pytest.fixture
+def copies(world, monkeypatch):
+    """The Projects page's copy, recorded: the data a run's setup leaves to HPC Hub goes through it."""
+    done = []
+
+    def copy(id, to, into="~", how="laptop", skip=None, chats=None, size=0):
+        if to == "sdsc":
+            raise RuntimeError("Globus needs a collection for Expanse")
+        done.append((id, to, into, how, skip, chats))
+        return {"id": f"project-{len(done)}", "chats": "project-c" if chats else ""}
+    monkeypatch.setattr(api.projects_copy, "copy", copy)
+    monkeypatch.setattr(api.projects_copy, "copy_plan", lambda id: {"chats": [{"id": "c1"}, {"id": "c2"}]})
+    monkeypatch.setattr(api.projects_copy, "_running", {})
+    monkeypatch.setattr(api, "_copies", {})
+    return done
+
+
+def test_setups_data_goes_with_the_projects_copy_and_submit_waits_for_it(world, copies):
+    got = api._copy("wulver", RUN, STEP)
+    assert copies == [("wulver:/home/jdoe/proj", "yale", "~", "globus", [".git"], ["c1", "c2"])]
+    assert got == {"started": {"yale": {"id": "project-1", "chats": "project-c"}}, "skipped": []}
+    api.projects_copy._running.update({"project-1": object(), "project-c": object(), "project-9": object()})
+    assert api._copying("r3fa91c") == 2 and api._copying("r000001") == 0
+    del api.projects_copy._running["project-c"]
+    assert api.context().copying("r3fa91c") == 1
+
+
+def test_a_copy_that_cant_go_says_why_and_the_others_still_go(world, copies):
+    step = {**STEP, "chats": False, "to": ["sdsc", "yale"], "into": {"sdsc": "~", "yale": "~/work"},
+            "same_name": {"sdsc": True, "yale": False}}
+    got = api._copy("wulver", RUN, step)
+    assert copies == [] and got["started"] == {}
+    assert got["skipped"] == [{"id": "sdsc", "why": "Globus needs a collection for Expanse"},
+                              {"id": "yale", "why": "The folder there is not named proj, so the copy would land in "
+                                                    "another folder. Copy the data yourself."}]
+
+
+def test_a_folder_not_on_the_projects_page_is_not_copied(world, copies):
+    run = {**RUN, "clusters": [{**RUN["clusters"][0], "folder": "/home/jdoe/elsewhere"}, RUN["clusters"][1]]}
+    got = api._copy("wulver", run, STEP)
+    assert copies == [] and "/home/jdoe/elsewhere is not on the Projects page" in got["skipped"][0]["why"]
+
+
+def test_the_project_is_found_by_where_its_folder_really_is(world, copies, tmp_path):
+    real = tmp_path / "mmfs1" / "proj"
+    real.mkdir(parents=True)
+    (tmp_path / "scratch").symlink_to(tmp_path / "mmfs1")
+    store.save([Project("proj", "wulver", str(tmp_path / "scratch" / "proj"))], store.PROJECTS_FILE)
+    run = {**RUN, "clusters": [{**RUN["clusters"][0], "folder": str(real)}, RUN["clusters"][1]]}
+    api._copy("wulver", run, {**STEP, "chats": False})
+    assert copies == [(f"wulver:{tmp_path / 'scratch' / 'proj'}", "yale", "~", "globus", [".git"], [])]
+
+
+def test_status_says_why_a_connected_cluster_was_not_read(world, monkeypatch):
+    ops = handlers._a("ops")
+    board = {"jobs": [], "watchers": {}, "notes": [], "events": [],
+             "clusters": {"wulver": {"answered": True, "error": ""},
+                          "yale": {"answered": False, "error": "Yale didn't answer: connection reset"}}}
+    monkeypatch.setattr(ops, "status", lambda sessions, run_id, folders: board)
+    got = api.status("wulver", "/home/jdoe/proj", "r3fa91c")
+    assert got["unread"] == ["Yale didn't answer: connection reset"] and got["missing"] == []

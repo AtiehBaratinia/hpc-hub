@@ -46,6 +46,17 @@ def test_run_json_has_one_setting_a_line_for_the_scripts():
                                "time": "12:00:00"}
 
 
+def test_run_json_keeps_each_clusters_node_size_so_its_plan_stays_the_same():
+    run = a_run()
+    run["clusters"][1].update(max_node_mem_gb=32, max_node_cores=None, limits="not kept")
+    kept = json.loads(run_files.run_json(run))["clusters"]
+    assert kept[1]["max_node_mem_gb"] == 32 and "max_node_cores" not in kept[1] and "limits" not in kept[1]
+    assert "max_node_mem_gb" not in kept[0]
+    # what setup writes and submit sends: expanse's node is too small for 64G jobs, so it gets no order
+    entries = {c["id"]: c for c in run_files.plan_of(json.loads(run_files.run_json(run)))["clusters"]}
+    assert entries["wulver"]["order"] == ["g00", "g01", "g02"] and not entries["expanse"]["eligible"]
+
+
 def test_repo_files_hold_the_run_its_order_and_scripts():
     run = a_run()
     files = run_files.repo_files(run, plan_of(run, {"expanse": {"max_node_mem_gb": 32}}))

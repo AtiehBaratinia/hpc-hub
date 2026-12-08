@@ -1,19 +1,20 @@
 """What HPC Hub answers each hpchub op: the read-only ops answer at once, setup, submit and stop only after your yes
-in the app (and while hpchub still waits), and every failure becomes an error answer. Part A's plan and ops are
-stand-ins here."""
+in the app (and while hpchub still waits), and every failure becomes an error answer. Part A's ops are stand-ins
+here (tests/multirun/test_end_to_end.py runs the real ones); its plan and run files are real."""
 
 from types import SimpleNamespace
 
 import pytest
 
 from hpc_hub.compute.limits import Limits
-from hpc_hub.multirun import handlers
+from hpc_hub.multirun import handlers, plan, run_files
 from hpc_hub.multirun.mailbox import Request
 
 RUN = {"id": "r3fa91c", "project": "proj", "created": 1700000000,
        "clusters": [{"id": "wulver", "name": "Wulver", "rank": 1, "agent": "claude", "folder": "/home/jdoe/proj"},
                     {"id": "yale", "name": "Yale", "rank": 2, "agent": "codex", "folder": "/home/jdoe/proj"}],
-       "jobs": [{"name": "g07", "cores": 32, "time": "12:00:00"}, {"name": "g08", "cores": 8, "time": "1-00:00:00"}]}
+       "jobs": [{"name": "g07", "mem": "500G", "cores": 32, "time": "12:00:00"},
+                {"name": "g08", "mem": "64G", "cores": 8, "time": "1-00:00:00"}]}
 
 
 def _session(cid, name, lim=None):
@@ -38,7 +39,7 @@ class World:
             @staticmethod
             def make_plan(jobs, clusters, limits):
                 world.calls.append(("plan", jobs, clusters, limits))
-                return {"clusters": [], "checks": [{"ok": True, "text": "fits"}], "jobs": jobs}
+                return plan.make_plan(jobs, clusters, limits)
 
         class Ops:
             @staticmethod
@@ -50,7 +51,7 @@ class World:
             def setup(sessions, run, source, data, copy_chats, say):
                 say("cloned")
                 world.calls.append(("setup", sorted(sessions), run, source, data, copy_chats))
-                return {"repo": "github.com/jdoe/proj-run"}
+                return world.set_up(run, data, copy_chats)
 
             @staticmethod
             def submit(sessions, run, say):
@@ -67,8 +68,26 @@ class World:
             def stop(sessions, run, say):
                 world.calls.append(("stop", sorted(sessions), run["id"]))
                 return {"stopped": 3}
-        self.modules = {"plan": Plan, "ops": Ops}
-        self.ctx = handlers.Context(lambda: dict(self.up), self.ask, lambda cid, line: self.said.append((cid, line)))
+        self.modules = {"plan": Plan, "ops": Ops, "run_files": run_files}
+        self.copies, self.going = [], 0
+        self.ctx = handlers.Context(lambda: dict(self.up), self.ask, lambda cid, line: self.said.append((cid, line)),
+                                    self.copy, lambda run_id: self.going)
+        self.broken = set()  # clusters ops.setup couldn't set up
+
+    def set_up(self, run, data, chats):
+        """What ops.setup answers: each cluster set up (or not), and the data copies it leaves to HPC Hub."""
+        others = [c for c in run["clusters"] if c["id"] != "wulver"]
+        return {"ok": not self.broken, "repo": "https://github.com/jdoe/proj",
+                "clusters": {c["id"]: {"ok": c["id"] not in self.broken, "text": "set up", "folder": c["folder"]}
+                             for c in run["clusters"]},
+                "data": None if data == "none" else {
+                    "how": data, "from": "wulver", "to": [c["id"] for c in others], "name": "proj",
+                    "into": {c["id"]: "~" for c in others}, "same_name": {c["id"]: True for c in others},
+                    "skip": [".git"], "chats": chats}}
+
+    def copy(self, cid, run, step):
+        self.copies.append((cid, run["id"], step))
+        return {"started": {x: {"id": "project-1", "chats": ""} for x in step["to"]}, "skipped": []}
 
     def ask(self, cid, title, text, yes):
         self.asked.append((cid, title, text, yes))
@@ -87,7 +106,7 @@ def world(monkeypatch):
 
 
 def _ask(world, op, args=None, cwd="/home/jdoe/proj"):
-    return handlers.handle(Request("a1", op, args or {}, cwd, 1700000000.0), "wulver", world.ctx)
+    return handlers.handle(Request("a1", op, args or {}, cwd, 1700000000.0, home="/home/jdoe"), "wulver", world.ctx)
 
 
 def test_an_op_not_in_the_list_is_refused(world):
@@ -112,7 +131,7 @@ def test_plan_ranks_names_and_sizes_the_clusters_without_asking(world):
     args = {"jobs": [{"name": "g07", "mem": "500G"}], "clusters": [{"id": "yale", "rank": 2, "agent": "codex"},
                                                                   {"id": "wulver", "rank": 1}]}
     got = _ask(world, "plan", args)
-    assert got["ok"] and got["result"]["checks"] == [{"ok": True, "text": "fits"}]
+    assert got["ok"] and [c["eligible"] for c in got["result"]["clusters"]] == [True, True]
     (_, jobs, clusters, limits), = world.did("plan")
     assert [(c["id"], c["name"], c["rank"], c["agent"]) for c in clusters] == [
         ("wulver", "Wulver", 1, "claude"), ("yale", "Yale", 2, "codex")]
@@ -131,7 +150,7 @@ def test_a_plan_with_missing_parts_says_what_to_give(world, args, said):
     assert not got["ok"] and said in got["error"] and world.did("plan") == []
 
 
-SETUP = {"jobs": [{"name": "g07"}], "clusters": [{"id": "wulver", "rank": 1}, {"id": "yale", "rank": 2}],
+SETUP = {"jobs": [{"name": "g07", "mem": "500G"}], "clusters": [{"id": "wulver", "rank": 1}, {"id": "yale", "rank": 2}],
          "data": "globus", "copy_chats": True}
 
 
@@ -140,13 +159,80 @@ def test_setup_asks_first_and_says_what_will_happen(world):
     (cid, title, text, yes), = world.asked
     assert cid == "wulver" and yes == "Set up"
     assert "proj" in text and "Wulver, Yale" in text and "private GitHub repository" in text
-    assert "copied with Globus" in text
+    assert "copied with Globus" in text and "Left out" not in text
     (_, sessions, run, source, data, chats), = world.did("setup")
     assert sessions == ["wulver", "yale"] and source == "wulver" and data == "globus" and chats is True
-    assert run["id"].startswith("r") and len(run["id"]) == 7 and int(run["id"][1:], 16) >= 0
-    assert run["clusters"][0]["folder"] == "/home/jdoe/proj" and run["tie_seconds"] == 120 and run["fix_tries"] == 2
-    assert got == {"ok": True, "result": {"run": run["id"], "setup": {"repo": "github.com/jdoe/proj-run"}}}
+    assert run["id"].startswith("r") and len(run["id"]) == 7 and int(run["id"][1:], 16) >= 0  # run_files.new_run_id
+    # the defaults (tie_seconds, fix_tries...) are part A's: run_files.normalized fills them
+    assert "tie_seconds" not in run and run_files.normalized(run)["tie_seconds"] == 120
+    assert [c["folder"] for c in run["clusters"]] == ["/home/jdoe/proj", "~/proj"]  # the same place under home
+    assert run["clusters"][0]["max_node_mem_gb"] == 2000 and "max_node_mem_gb" not in run["clusters"][1]
+    result = got["result"]
+    assert got["ok"] and result["run"] == run["id"] and result["clusters"] == ["wulver", "yale"]
+    assert result["left_out"] == [] and result["setup"]["ok"]
+    [(src, rid, step)] = world.copies  # the data goes with the Projects page's copy
+    assert src == "wulver" and rid == run["id"] and step["to"] == ["yale"] and step["how"] == "globus"
+    assert result["copies"] == {"started": {"yale": {"id": "project-1", "chats": ""}}, "skipped": []}
     assert world.said == [("wulver", "cloned")]
+
+
+def test_setup_with_no_data_copies_nothing(world):
+    got = _ask(world, "setup", {**SETUP, "data": "none"})
+    assert got["ok"] and got["result"]["copies"] is None and world.copies == []
+
+
+def test_a_cluster_can_name_its_own_folder_and_one_outside_home_keeps_its_name(world):
+    args = {**SETUP, "clusters": [{"id": "wulver"}, {"id": "yale", "folder": "/scratch/jdoe/p"}]}
+    _ask(world, "setup", args, cwd="/scratch/jdoe/genes")
+    (_, _, run, *_), = world.did("setup")
+    assert [c["folder"] for c in run["clusters"]] == ["/scratch/jdoe/genes", "/scratch/jdoe/p"]
+    world.calls.clear()
+    _ask(world, "setup", SETUP, cwd="/scratch/jdoe/genes")
+    (_, _, run, *_), = world.did("setup")
+    assert [c["folder"] for c in run["clusters"]] == ["/scratch/jdoe/genes", "~/genes"]
+
+
+def test_setup_leaves_out_a_cluster_whose_nodes_are_too_small_and_says_so(world):
+    world.up["yale"].limits = Limits(partitions={"day": 1440}, default_partition="day", cores={"day": 36},
+                                     memory_gb={"day": 180})
+    got = _ask(world, "setup", SETUP)  # g07 needs 500G
+    (_, _, text, _), = world.asked
+    assert "Left out, as no job fits their nodes: Yale." in text and "of proj on Wulver:" in text
+    (_, sessions, run, *_), = world.did("setup")
+    assert sessions == ["wulver"] and [c["id"] for c in run["clusters"]] == ["wulver"]
+    assert got["result"]["left_out"] == [{"id": "yale", "why": got["result"]["left_out"][0]["why"]}]
+    assert "180" in got["result"]["left_out"][0]["why"]
+
+
+def test_setup_needs_the_cluster_it_runs_on_and_jobs_it_can_plan(world):
+    got = _ask(world, "setup", {**SETUP, "clusters": [{"id": "yale"}]})
+    assert not got["ok"] and "Put Wulver in the clusters" in got["error"]
+    got = _ask(world, "setup", {**SETUP, "jobs": [{"name": "g07", "mem": "lots"}]})
+    assert not got["ok"] and "can't be planned" in got["error"] and "lots" in got["error"]
+    got = _ask(world, "setup", {**SETUP, "jobs": [{"name": "g07", "mem": "4T"}]})
+    assert not got["ok"] and "so the run can't start from there" in got["error"]
+    assert world.asked == [] and world.did("setup") == []
+
+
+def test_setup_that_failed_where_the_project_is_is_an_error(world):
+    world.broken = {"wulver"}
+    got = _ask(world, "setup", SETUP)
+    assert got == {"ok": False, "error": "set up"} and world.copies == []
+
+
+def test_data_goes_only_to_the_clusters_that_were_set_up(world):
+    world.broken = {"yale"}
+    got = _ask(world, "setup", SETUP)
+    assert got["ok"] and not got["result"]["setup"]["ok"]  # the agent reads which cluster and why
+    [(_, _, step)] = world.copies
+    assert step["to"] == []
+
+
+def test_without_a_copier_the_data_step_says_so(world):
+    world.ctx.copy = None
+    got = _ask(world, "setup", SETUP)
+    assert got["result"]["copies"]["skipped"][0]["id"] == "yale"
+    assert "Projects page" in got["result"]["copies"]["skipped"][0]["why"]
 
 
 @pytest.mark.parametrize("op, args", [("setup", SETUP), ("submit", {"run": "r3fa91c"}), ("stop", {"run": "r3fa91c"})])
@@ -168,9 +254,24 @@ def test_submit_finds_the_run_in_the_project_and_says_its_size(world):
     got = _ask(world, "submit", {"run": "r3fa91c"})
     assert got["ok"] and world.did("runs") == [("runs", "wulver", "/home/jdoe/proj")]
     (_, title, text, yes), = world.asked
-    assert yes == "Submit" and "2 jobs on each of Wulver, Yale (4 in all)" in text
+    assert yes == "Submit" and "2 jobs on Wulver, Yale (4 copies in all)" in text
     assert "At most 576 core hours" in text  # 32 x 12 h + 8 x 24 h: each job runs to its end on one cluster only
     assert world.did("submit") == [("submit", ["wulver", "yale"], "r3fa91c")]
+
+
+def test_submit_counts_only_the_copies_that_fit(world):
+    world.runs[0] = {**RUN, "clusters": [{**RUN["clusters"][0], "max_node_mem_gb": 2000},
+                                         {**RUN["clusters"][1], "max_node_mem_gb": 180}]}
+    _ask(world, "submit", {"run": "r3fa91c"})
+    (_, _, text, _), = world.asked
+    assert "(3 copies in all)" in text  # g07 (500G) never goes to Yale
+
+
+def test_submit_waits_for_the_data_copies(world):
+    world.going = 2
+    got = _ask(world, "submit", {"run": "r3fa91c"})
+    assert not got["ok"] and "still copies its data (2 copies going)" in got["error"]
+    assert world.asked == [] and world.did("submit") == []
 
 
 def test_a_run_that_isnt_there_or_a_cluster_not_connected_is_an_error(world):

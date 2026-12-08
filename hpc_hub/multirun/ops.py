@@ -18,7 +18,7 @@ from ..core import applog
 from ..core.config import AgentSettings
 from ..core.text import message, t
 from . import run_files
-from .plan import label, make_plan
+from .plan import label
 
 GH_PATH = 'export PATH="$HOME/.local/bin:$PATH"'  # where HPC Hub's Tools put gh (agents/research.py)
 IGNORE = ("results/", "*.out", "slurm-*.out")  # results stay out of git
@@ -197,7 +197,7 @@ def setup(sessions: dict[str, Any], run: dict, source: str, data: str, copy_chat
     "folder"}}, "data": data_step(...)}. Stops at the first problem on the source; another cluster's problem
     is only that cluster's."""
     run = run_files.normalized(run)
-    plan = make_plan(run["jobs"], run["clusters"], {})
+    plan = run_files.plan_of(run)
     out: dict = {"ok": False, "repo": "", "branch": "", "big_files": [], "uncommitted": 0, "ignored": [],
                  "clusters": {}, "data": None}
     src_c = _cluster(run, source)
@@ -326,7 +326,7 @@ def submit(sessions: dict[str, Any], run: dict, say: Say) -> dict:
     watcher. Returns {cluster id: {"jobs": {job: slurm id}, "later": [jobs the queue didn't take: the watcher
     sends them], "watcher": "scrontab" | "job:<id>" | "", "error": ""}}."""
     run = run_files.normalized(run)
-    plan = make_plan(run["jobs"], run["clusters"], {})
+    plan = run_files.plan_of(run)
     out = {}
     for entry in plan["clusters"]:
         if entry["eligible"]:

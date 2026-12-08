@@ -6242,7 +6242,8 @@
       "fixed": "Fixed, again",
       "done": "Done",
       "lost": "Runs elsewhere",
-      "unknown": "Unknown"
+      "unknown": "Unknown",
+      "notHere": "Not sent here"
     },
     "summary": {
       "running": {
@@ -7446,14 +7447,26 @@
           "one": "{n} job",
           "other": "{n} jobs"
         },
-        "submitText": "An agent asks to submit run {run}: {jobs} on each of {clusters} ({copies} in all), and a watcher on each cluster. Each job keeps running on one cluster only: its copies on the others are cancelled when it starts.",
+        "submitText": "An agent asks to submit run {run}: {jobs} on {clusters} ({copies} copies in all), and a watcher on each cluster. Each job keeps running on one cluster only: its copies on the others are cancelled when it starts.",
         "withHours": "{text} At most {hours} core hours in all.",
         "submit": "Submit",
         "stopTitle": "Stop the run?",
         "stopText": "Stop run {run} on {clusters}: its waiting jobs and its watchers are cancelled.",
         "stop": "Stop",
         "task": "Use the hpchub skill to run this project's jobs on several of my clusters.",
-        "chatLabel": "Several clusters"
+        "chatLabel": "Several clusters",
+        "hereMissing": "Put {cluster} in the clusters: the project is there, so the run starts from it.",
+        "badJobs": "Some jobs can't be planned: {why}",
+        "hereTooSmall": "{why} The project is on {cluster}, so the run can't start from there.",
+        "leftOut": "{text} Left out, as no job fits their nodes: {clusters}.",
+        "setupFailed": "The run could not be set up.",
+        "noCopy": "HPC Hub could not copy the data here. Copy it from the Projects page.",
+        "notAProject": "{folder} is not on the Projects page, so HPC Hub could not copy its data. Add it there and copy it, or copy the data yourself.",
+        "otherName": "The folder there is not named {name}, so the copy would land in another folder. Copy the data yourself.",
+        "stillCopying": {
+          "one": "Run {run} still copies its data ({n} copy going). Submit when it is done.",
+          "other": "Run {run} still copies its data ({n} copies going). Submit when they are done."
+        }
       },
       "couldNotRead": "Could not read the runs in {project}: {error}",
       "agentNotHere": "A run on several clusters starts with Claude or ChatGPT, not {agent}.",

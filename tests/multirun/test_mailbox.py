@@ -28,6 +28,7 @@ def home(tmp_path, monkeypatch):
 
 def _req(box, rid, op="clusters", args=None, created=None, cwd="/home/jdoe/proj"):
     (box / f"req-{rid}.json").write_text(json.dumps({"id": rid, "op": op, "args": args or {}, "cwd": cwd,
+                                                     "home": "/home/jdoe",
                                                      "created": time.time() if created is None else created}))
 
 
@@ -55,7 +56,7 @@ def test_the_listing_gives_the_clusters_clock_and_each_request(home):
     by_id = {r.id: r for r in found}
     assert set(by_id) == {"a1", "b2"}
     assert by_id["a1"].op == "plan" and by_id["a1"].args == {"jobs": [{"name": "g07"}]}
-    assert by_id["a1"].cwd == "/home/jdoe/proj" and not by_id["a1"].error
+    assert by_id["a1"].cwd == "/home/jdoe/proj" and by_id["a1"].home == "/home/jdoe" and not by_id["a1"].error
     assert by_id["b2"].error  # answered with why, so hpchub doesn't wait 10 minutes
 
 

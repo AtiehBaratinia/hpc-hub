@@ -32,8 +32,9 @@ class Request:
     id: str
     op: str = ""
     args: dict | None = None
-    cwd: str = ""
+    cwd: str = ""  # where hpchub ran: the project's folder
     created: float = 0.0
+    home: str = ""  # the cluster's home folder
     error: str = ""  # the file couldn't be read as a request: answered with this
 
 
@@ -69,7 +70,8 @@ def parse(text: str) -> tuple[float, list[Request]]:
         args = got.get("args")
         created = got.get("created")
         out.append(Request(rid, str(got.get("op", "")), args if isinstance(args, dict) else {},
-                           str(got.get("cwd", "")), float(created) if isinstance(created, (int, float)) else 0.0))
+                           str(got.get("cwd", "")), float(created) if isinstance(created, (int, float)) else 0.0,
+                           str(got.get("home", ""))))
     return now, out
 
 

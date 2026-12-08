@@ -31,7 +31,7 @@ from ..agents.catalog import BY_ID, CLAUDE, CODEX
 from ..compute import slurm_args
 from ..core.config import AgentSettings, ComputeProfile
 from ..core.text import t
-from .plan import memory_gb
+from .plan import make_plan, memory_gb
 
 BIN = Path(__file__).parent / "bin"
 SCRIPTS = ("common.sh", "claim.sh", "job-wrap.sh", "watch.sh", "send.sh", "stop.sh")
@@ -44,6 +44,7 @@ HOME_RUNS = ".hpc-hub/runs"  # under $HOME on each cluster
 JOB_PREFIX = "hpc-hub-run-"  # never a node to reuse (connect/nodes.py NOT_REUSED)
 TIE_SECONDS = 120
 FIX_TRIES = 2
+SIZES = ("max_node_mem_gb", "max_node_cores")  # a cluster's biggest node, kept in run.json for its plan
 WATCH_EVERY = 5  # minutes between looks
 WATCH_MEM_GB = 4  # the agent's command line tool needs a little room
 WATCH_TIME = "1-00:00:00"  # the watcher job's time when the cluster's longest isn't known; it sends itself again
@@ -84,12 +85,18 @@ def sync_bin(run_id: str) -> str:
 def normalized(run: dict) -> dict:
     """run.json's content: the fields the scripts read, with their defaults."""
     return {"id": run["id"], "project": run.get("project", ""), "created": run.get("created") or int(time.time()),
-            "clusters": [{k: c.get(k, "") for k in ("id", "name", "rank", "agent", "folder")}
-                         for c in run["clusters"]],
+            "clusters": [{**{k: c.get(k, "") for k in ("id", "name", "rank", "agent", "folder")},
+                          **{k: c[k] for k in SIZES if c.get(k)}} for c in run["clusters"]],
             "jobs": [{k: j.get(k, "") for k in ("name", "script", "args", "mem", "cores", "time")}
                      for j in run["jobs"]],
             "tie_seconds": int(run.get("tie_seconds", TIE_SECONDS)), "fix_tries": int(run.get("fix_tries", FIX_TRIES)),
             "apply_fixes_to_waiting": bool(run.get("apply_fixes_to_waiting", True))}
+
+
+def plan_of(run: dict) -> dict:
+    """The run's plan, the same at setup, at submit and on every look: each cluster's biggest node, as HPC Hub read
+    it when the run was set up, is kept in run.json (SIZES), so a job too big for a cluster never goes there."""
+    return make_plan(run["jobs"], run["clusters"], {c["id"]: {k: c.get(k) for k in SIZES} for c in run["clusters"]})
 
 
 def run_json(run: dict) -> str:

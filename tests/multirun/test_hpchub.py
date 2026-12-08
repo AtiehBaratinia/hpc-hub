@@ -75,6 +75,7 @@ def test_a_request_is_written_whole_and_the_answer_printed(hpchub, tmp_path, mon
     th.join()
     req = seen[0]
     assert req["op"] == "clusters" and req["args"] == {} and req["cwd"] == str(tmp_path)
+    assert req["home"] == os.path.expanduser("~")  # where a cluster's project goes is said from home
     assert abs(req["created"] - time.time()) < 10 and len(req["id"]) == 32
     assert json.loads(out.getvalue()) == {"clusters": [{"id": "wulver"}]}
     assert list(folder.iterdir()) == []  # the answer read is gone, and so is the request

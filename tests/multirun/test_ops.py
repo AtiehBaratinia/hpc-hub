@@ -318,3 +318,15 @@ def test_a_cell_left_the_queue_with_nothing_logged():
     assert ops._cell("g01", "expanse", None, True, ev, "expanse") == "failed"  # killed (time, memory)
     assert ops._cell("g01", "expanse", "RUNNING", True, ev, "expanse") == "running"
     assert ops._cell("g02", "wulver", None, True, ev, "") == "waiting"  # not sent yet (a full queue)
+
+
+def test_the_app_names_every_state_a_cell_can_have():
+    """The Jobs page's board (app/src/components/multirun/board.ts) has words for each cell status() returns."""
+    import json
+    import re
+    root = Path(__file__).resolve().parents[2]
+    app = re.search(r"const CELLS = \[([^\]]*)\]", (root / "app/src/components/multirun/board.ts").read_text())
+    known = set(re.findall(r"'(\w+)'", app.group(1)))
+    words = json.loads((root / "hpc_hub/locales/en.json").read_text())["multirun"]["cell"]
+    cells = set(ops.CELL.values()) | {"waiting", "running", "failed", "cancelled"}  # also from the live queue
+    assert cells <= known and known <= set(words)

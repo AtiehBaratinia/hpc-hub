@@ -7,11 +7,13 @@ from concurrent.futures import ThreadPoolExecutor
 
 from ...core import applog
 from ...core.text import message, t
+from ...files import remote_fs
 from ...multirun import handlers, install, mailbox
 from ...projects import store
 from ..hub import CONNECTED, hub
 from ..server import method
-from . import tools
+from . import projects as project_list
+from . import projects_copy, tools
 
 _poller: mailbox.Poller | None = None
 _lock = threading.Lock()
@@ -39,8 +41,65 @@ def _say(cid: str, line: str) -> None:
         applog.note(f"{cid}: {line}")
 
 
+_copies: dict[str, list[str]] = {}  # run id -> its data copies' transfer ids
+
+
+def _project(cid: str, folder: str) -> str:
+    """The id of the project in your Projects list that is this folder on the cluster ("" when it isn't listed): a
+    copy goes through the Projects page's copy, which knows a project only by its place in that list."""
+    mine = [p for p in project_list._load() if p.cluster == cid]
+    for p in mine:
+        if p.path.rstrip("/") == folder.rstrip("/"):
+            return project_list._id(p)
+    if not mine:
+        return ""
+    # the same folder by another name (/scratch a link to /mmfs1/scratch): ask the cluster where each one really is
+    paths = [folder, *[p.path for p in mine]]
+    line = "; ".join(f"(cd -- {remote_fs.q(x)} 2>/dev/null && pwd -P) || echo" for x in paths)
+    real = hub().connected(cid).ssh.run(line, timeout=30).stdout.split("\n")
+    if len(real) < len(mine) + 1 or not real[0].strip():
+        return ""
+    return next((project_list._id(p) for p, r in zip(mine, real[1:]) if r.strip() == real[0].strip()), "")
+
+
+def _copy(cid: str, run: dict, step: dict) -> dict:
+    """The data ops.setup left to copy (step: its result["data"]), with the Projects page's copy: into the same
+    folder name on each cluster, leaving out .git (git carried the code). Started in the background; the app shows
+    each copy, and hpchub submit waits until they are done."""
+    started: dict[str, dict] = {}
+    skipped: list[dict] = []
+    folder = next(c["folder"] for c in run["clusters"] if c["id"] == cid)
+    pid = _project(cid, folder)
+    chats: list[str] = []
+    if pid and step.get("chats"):
+        chats = [c["id"] for c in projects_copy.copy_plan(pid)["chats"]]
+    for to in step["to"]:
+        if not pid:
+            why = t("backend.multirun.mailbox.notAProject", folder=folder)
+        elif not step["same_name"].get(to):
+            why = t("backend.multirun.mailbox.otherName", name=step["name"])
+        else:
+            try:
+                got = projects_copy.copy(id=pid, to=to, into=step["into"][to], how=step["how"], skip=step["skip"],
+                                         chats=chats)
+            except (ValueError, RuntimeError, OSError) as e:
+                why = message(e)
+            else:
+                started[to] = got
+                _copies.setdefault(run["id"], []).extend(x for x in got.values() if x)
+                continue
+        skipped.append({"id": to, "why": str(why)})
+    return {"started": started, "skipped": skipped}
+
+
+def _copying(run_id: str) -> int:
+    going = [x for x in _copies.get(run_id, []) if x in projects_copy._running]
+    _copies[run_id] = going
+    return len(going)
+
+
 def context() -> handlers.Context:
-    return handlers.Context(_up, _ask, _say)
+    return handlers.Context(_up, _ask, _say, _copy, _copying)
 
 
 def poller() -> mailbox.Poller:
@@ -104,11 +163,14 @@ def _run(cluster: str, folder: str, run: str) -> dict:
 @method("multirun.status")
 def status(cluster: str, folder: str, run: str) -> dict:
     """The run's board (jobs x clusters, watchers, notes, events), read now. missing: its clusters not connected,
-    which the board can't read."""
+    which the board can't read; unread: why a connected one didn't answer."""
     found = _run(cluster, folder, run)
     up = _up()
-    return {"board": handlers.board(found, up), "checked": int(time.time()),
-            "missing": [c.get("name") or c["id"] for c in found.get("clusters", []) if c["id"] not in up]}
+    board = handlers.board(found, up)
+    return {"board": board, "checked": int(time.time()),
+            "missing": [c.get("name") or c["id"] for c in found.get("clusters", []) if c["id"] not in up],
+            "unread": [x.get("error", "") for i, x in (board.get("clusters") or {}).items()
+                       if i in up and not x.get("answered")]}
 
 
 @method("multirun.stop", slow=True)

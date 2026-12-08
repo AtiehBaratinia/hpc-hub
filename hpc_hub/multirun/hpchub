@@ -77,7 +77,8 @@ def request(op, args, folder=None):
     tidy(folder, time.time())
     rid = uuid.uuid4().hex
     put(os.path.join(folder, "req-%s.json" % rid),
-        {"id": rid, "op": op, "args": args, "cwd": os.getcwd(), "created": time.time()})
+        {"id": rid, "op": op, "args": args, "cwd": os.getcwd(), "home": os.path.expanduser("~"),
+         "created": time.time()})
     return rid
 
 
