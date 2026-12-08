@@ -6196,6 +6196,77 @@
       "listAnd": "{some} and {last}"
     }
   },
+  "multirun": {
+    "start": {
+      "menu": "Run on several clusters",
+      "starting": "Starting a chat to run {project} on several clusters…",
+      "install": "Install Claude"
+    },
+    "pick": {
+      "title": "Run which project on several clusters?",
+      "none": "Add a project on the Projects page first.",
+      "couldNotList": "Could not list the projects: {error}"
+    },
+    "section": {
+      "title": "Runs on several clusters",
+      "refresh": "Look for runs again",
+      "couldNotList": "Could not list the runs: {error}"
+    },
+    "board": {
+      "label": "Run {run}",
+      "title": "{project} · run {run}",
+      "started": "Started {when}",
+      "read": "Read {when}",
+      "stopAll": "Stop all",
+      "stopped": "Run {run} is stopping: its waiting jobs and watchers are cancelled.",
+      "couldNotRead": "Could not read the run: {error}",
+      "missing": "Not connected: {clusters}. Their part of the board is not read.",
+      "job": "Job",
+      "ranked": "{name} ({rank})",
+      "watchers": "Watchers",
+      "watcher": "{cluster}: {agent}, {look}",
+      "lookedAgo": "looked {ago} ago",
+      "notYet": "not looked yet",
+      "notes": "Shared notes",
+      "noteBy": "{who}, {time}:",
+      "noNotes": "No notes yet.",
+      "events": "Events",
+      "event": "{when} · {cluster} · {kind} {job} {text}"
+    },
+    "cell": {
+      "waiting": "Waiting",
+      "running": "Running",
+      "cancelled": "Cancelled",
+      "tie": "Gave way",
+      "failed": "Failed",
+      "fixed": "Fixed, again",
+      "done": "Done",
+      "lost": "Runs elsewhere",
+      "unknown": "Unknown"
+    },
+    "summary": {
+      "running": {
+        "one": "{n} running",
+        "other": "{n} running"
+      },
+      "waiting": {
+        "one": "{n} waiting",
+        "other": "{n} waiting"
+      },
+      "done": {
+        "one": "{n} done",
+        "other": "{n} done"
+      },
+      "failed": {
+        "one": "{n} failed",
+        "other": "{n} failed"
+      },
+      "stopped": {
+        "one": "{n} stopped",
+        "other": "{n} stopped"
+      }
+    }
+  },
   "backend": {
     "vpn": {
       "rejectedPassword": "VPN rejected the password",
@@ -7346,7 +7417,48 @@
         "otherRepo": "{cluster}: {folder} holds another git project ({url}). Pick another folder",
         "writeFailed": "{cluster}: could not write the run's files: {error}",
         "watcherFailed": "{cluster}: the watcher didn't start: {error}"
-      }
+      },
+      "mailbox": {
+        "unreadable": "HPC Hub could not read this request. Run the hpchub command again.",
+        "stale": "This request waited over 15 minutes, so HPC Hub did not run it. Run the hpchub command again.",
+        "noOp": "HPC Hub has no op {op}. The ops: {ops}.",
+        "notConnected": "HPC Hub is not connected to {clusters}. Connect in HPC Hub on the laptop, then try again.",
+        "needJobs": "Give the jobs, each with a name: {example}",
+        "needClusters": "Give the clusters in their order: {example}",
+        "badAgent": "The agent that watches a cluster is claude or codex, not {agent}.",
+        "badData": "\"data\" is none, globus or laptop, not {data}.",
+        "needRun": "Name the run: {example}. hpchub status lists the runs here.",
+        "noRun": "No run {run} in {folder}. hpchub status lists the runs here.",
+        "declined": "The person said no in HPC Hub, so nothing was done. Ask them what to change.",
+        "gaveUp": "hpchub stopped waiting before the person said yes, so nothing was done. Run it again.",
+        "setupTitle": "Set up a run on several clusters?",
+        "setupText": "An agent asks to set up a run of {project} on {clusters}: a private GitHub repository for the run, and the project on each cluster. Data: {data}. Chats: {chats}.",
+        "setUp": "Set up",
+        "data": {
+          "none": "not copied",
+          "globus": "copied with Globus",
+          "laptop": "copied from this laptop"
+        },
+        "chatsYes": "copied",
+        "chatsNo": "not copied",
+        "submitTitle": "Submit the run's jobs?",
+        "jobs": {
+          "one": "{n} job",
+          "other": "{n} jobs"
+        },
+        "submitText": "An agent asks to submit run {run}: {jobs} on each of {clusters} ({copies} in all), and a watcher on each cluster. Each job keeps running on one cluster only: its copies on the others are cancelled when it starts.",
+        "withHours": "{text} At most {hours} core hours in all.",
+        "submit": "Submit",
+        "stopTitle": "Stop the run?",
+        "stopText": "Stop run {run} on {clusters}: its waiting jobs and its watchers are cancelled.",
+        "stop": "Stop",
+        "task": "Use the hpchub skill to run this project's jobs on several of my clusters.",
+        "chatLabel": "Several clusters"
+      },
+      "couldNotRead": "Could not read the runs in {project}: {error}",
+      "agentNotHere": "A run on several clusters starts with Claude or ChatGPT, not {agent}.",
+      "installing": "Putting the hpchub command and its skill on {cluster}…",
+      "couldNotInstall": "Could not put the hpchub command on {cluster}: {error}"
     }
   }
 }

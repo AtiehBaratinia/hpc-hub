@@ -19,7 +19,8 @@ import { lookedAt, nextStep } from './reattach'
 import { scanLinks } from './scanLinks'
 import { screenText } from './screenText'
 import { nextCurrent, tabKey } from './tabKey'
-import { changed, getState, getTab, select } from './tabStore'
+import { changed, getState, getTab, select, subscribe } from './tabStore'
+import { chatTeller } from '../multirun/chatTabs'
 
 export type Banner = { id: string; text: string; button?: string; action?: () => void; cluster?: string }
 
@@ -47,6 +48,13 @@ export type Tab = {
 }
 
 let logs = 0
+
+// a chat's hpchub requests are read every 3 s while its tab is open (multirun/chatTabs.ts)
+const tellChats = chatTeller((clusters) => {
+  call('multirun.chats', { clusters }).catch(noted('Could not tell the backend which clusters have chats open'))
+})
+const stopTelling = subscribe(() => tellChats(getState().tabs))
+import.meta.hot?.dispose(stopTelling)
 
 const add = (tab: Tab) => changed({ tabs: [...getState().tabs, tab], current: tab.key })
 

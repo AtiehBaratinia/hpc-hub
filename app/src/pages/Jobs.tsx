@@ -13,6 +13,7 @@ import { JobTable } from '../components/jobs/JobTable'
 import { PickedBar } from '../components/jobs/PickedBar'
 import { Select } from '../components/jobs/Select'
 import { useJobList } from '../components/jobs/useJobList'
+import { RunsSection } from '../components/multirun/RunsSection'
 import { EmptyState } from '../components/ui/EmptyState'
 import { IconButton } from '../components/ui/IconButton'
 import { SkeletonRows } from '../components/ui/SkeletonRows'
@@ -98,7 +99,7 @@ export function Jobs() {
       </div>}
       {!off && chosen.length > 0 && <PickedBar chosen={chosen} onClear={() => setPicked(new Set())}
         onCancel={() => (chosen.length === 1 ? setCancel(chosen[0]) : setCancelMany(true))} />}
-      <div className="@container min-h-0 flex-1 overflow-auto scheme-light-dark">{body}</div>
+      <div className="@container min-h-0 flex-1 overflow-auto scheme-light-dark"><RunsSection />{body}</div>
       {!off && !error && <JobsFooter list={list} updated={updated} />}
       {open && <DetailsDialog cluster={cluster.id} job={open} onClose={() => setOpen(null)}
         onCancel={() => { setOpen(null); setCancel(open) }} />}

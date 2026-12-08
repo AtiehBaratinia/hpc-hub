@@ -13,6 +13,7 @@ export type RowActions = {
   edit: (p: Project) => void
   copyPath: (p: Project) => void
   remove: (p: Project) => void
+  several: (p: Project) => void  // Run on several clusters: a chat that plans it with you
 }
 
 

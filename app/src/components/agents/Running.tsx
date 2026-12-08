@@ -1,14 +1,17 @@
-import { Bot, RefreshCw } from 'lucide-react'
+import { Bot, Network, RefreshCw } from 'lucide-react'
+import { useState } from 'react'
 
 import { t } from '../../i18n'
 import { useGo } from '../../nav'
 import { AGENT_NAMES, type TmuxSession } from '../../types/terminals'
 import { shortName } from '../clusters/loginCopy'
+import { EButton } from '../e/EButton'
 import { EmptyState } from '../e/EmptyState'
 import { EPage } from '../e/EPage'
 import { IconBtn } from '../e/IconBtn'
 import { ItemRow } from '../e/ItemRow'
 import { List } from '../e/List'
+import { RunPickDialog } from '../multirun/RunPickDialog'
 import { useListings, useLive } from '../terminals/data'
 import { SessionMenu } from '../terminals/SessionMenu'
 import { openSession } from '../terminals/tabs'
@@ -29,6 +32,7 @@ export function Running() {
   const { listings, refresh } = useListings(live)
   const tools = useTools()
   const go = useGo()
+  const [several, setSeveral] = useState(false)
   const rows: { cluster: string; name: string; s: TmuxSession }[] = []
   for (const c of live) {
     for (const s of listings[c.id]?.listing?.sessions ?? []) {
@@ -41,6 +45,7 @@ export function Running() {
     <EPage note={live.length ? '' : t('terminals.agents.running.connect')} actions={<>
       {loading && <Spinner />}
       <IconBtn icon={RefreshCw} label={t('common.refresh')} onClick={refresh} />
+      <EButton icon={Network} onClick={() => setSeveral(true)}>{t('multirun.start.menu')}</EButton>
       <StartMenu onStart={(cluster, name, key) => tools.open(cluster, name, key)} />
     </>}>
       {!rows.length && !loading && <EmptyState icon={Bot} title={t('terminals.agents.running.none')}
@@ -58,6 +63,7 @@ export function Running() {
         </List>
       )}
       {tools.dialog}
+      {several && <RunPickDialog onClose={() => setSeveral(false)} />}
     </EPage>
   )
 }
