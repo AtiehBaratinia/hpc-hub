@@ -26,6 +26,7 @@
     "chosen": "Chosen"
   },
   "app": {
+    "resize": "Drag to change the width. Double-click for the usual width.",
     "sidebar": {
       "pages": {
         "clusters": "Clusters",
@@ -2200,7 +2201,6 @@
     "treePane": {
       "label": "File tree",
       "goTo": "Go to file ({key})",
-      "resize": "Drag to change the width. Double-click for the usual width.",
         "hideFiles": "Hide files"
     },
     "treeBar": {
