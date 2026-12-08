@@ -427,7 +427,7 @@ class ClusterSession(NodesMixin):
                 self.wrong_password = False
                 if not self._cancel.is_set():
                     self._log("The cluster says it is down for maintenance; the password was kept")
-                    self._fail(maintenance_message(self.cfg, down[0]))
+                    self._fail(maintenance_message(self.cfg))
                     return
             if self.wrong_password:
                 self._refused("ssh")

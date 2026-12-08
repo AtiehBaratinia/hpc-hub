@@ -191,8 +191,8 @@ def test_maintenance_is_not_a_wrong_password(cluster, sshd):
     assert rec.done.wait(30)
     assert s.state == State.ERROR
     assert "didn't accept the password" not in s.detail
-    assert "out of service for scheduled maintenance from 8:00 to 21:00 today" in s.detail  # its own words
-    assert "connect again after the maintenance" in s.detail
+    assert s.detail == "Test is down for maintenance. Your password is fine."
+    assert any("out of service for scheduled maintenance from 8:00 to 21:00 today" in x for x in rec.lines)  # Log
     assert not s.wrong_password and refused == []  # no window to type it again, and the password is kept
     assert any("down for maintenance" in line for line in rec.lines)
 

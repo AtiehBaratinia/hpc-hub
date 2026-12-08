@@ -40,8 +40,10 @@ def maintenance_notice(line: str) -> str:
     return text.strip().strip("|").strip()
 
 
-def maintenance_message(cfg: ClusterConfig, said: str) -> str:
-    return t("backend.connect.maintenance", name=cfg.name, said=said)
+def maintenance_message(cfg: ClusterConfig) -> str:
+    """Short, as Codex wrote it (2026-12-08 owner: the long one quoting the notice wasn't friendly). The notice,
+    with its times, is in the card's Log."""
+    return t("backend.connect.maintenance", name=cfg.name)
 
 
 def duo_account_off_message(cfg: ClusterConfig) -> str:

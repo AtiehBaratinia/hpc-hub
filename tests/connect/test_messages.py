@@ -93,10 +93,10 @@ def test_other_lines_are_not_a_maintenance_notice(line):
     assert maintenance_notice(line) == ""
 
 
-def test_the_maintenance_message_quotes_the_cluster_and_has_no_dashes():
+def test_the_maintenance_message_is_short_and_has_no_dashes():
     from types import SimpleNamespace
 
     from hpc_hub.connect.messages import maintenance_message
-    said = maintenance_message(SimpleNamespace(name="Example HPC"), "It is out of service today.")
-    assert said.startswith("Example HPC showed this notice") and '"It is out of service today."' in said
+    said = maintenance_message(SimpleNamespace(name="Example HPC"))
+    assert said == "Example HPC is down for maintenance. Your password is fine."
     assert "\u2014" not in said and "\u2013" not in said
