@@ -923,6 +923,7 @@
       "reconnect": "Reconnect",
       "connect": "Connect",
       "connectingTitle": "Connecting to {name}",
+      "waitingFor": "Waiting for a node on {name}",
       "droppedTitle": "Lost connection to {name}",
       "lostReconnecting": "When the network returns, HPC Hub picks the connection up again if your sign-in is still open. It never sends a Duo push by itself.",
       "lost": "Your sign-in ended. HPC Hub doesn't sign in again by itself: Reconnect {step}.",

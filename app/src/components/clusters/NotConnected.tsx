@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { t } from '../../i18n'
 import { useGo } from '../../nav'
 import { call } from '../../rpc'
-import { BUSY, stateLabel, type Cluster, type Session } from '../../types/clusters'
+import { BUSY, stateLabel, WAITING, type Cluster, type Session } from '../../types/clusters'
+import { sayStopFailed } from '../stopFailed'
 import { AlertDialog } from '../ui/AlertDialog'
 import { Button } from '../ui/Button'
 import { EmptyState } from '../ui/EmptyState'
@@ -21,6 +22,8 @@ export function NotConnected({ cluster, session, what, compact }:
   const go = useGo()
   const [swap, setSwap] = useState<Switch | null>(null)
   const busy = !!session && BUSY.includes(session.state)
+  // signed in, its job in the queue: say so, not "Connecting" (2026-12-08 report), and stop it as the card does
+  const waiting = session?.state === WAITING
   const dropped = isDropped(session)
 
   const connect = async (force = false) => {
@@ -34,13 +37,20 @@ export function NotConnected({ cluster, session, what, compact }:
     }
   }
 
+  const stopWaiting = (params: Record<string, unknown> = {}): Promise<unknown> =>
+    call('clusters.stop_waiting', { cluster: cluster.id, ...params })
+      .catch((e) => sayStopFailed(toast, e, (job) => stopWaiting({ job })))
+  const stop = () => waiting ? stopWaiting()
+    : call('clusters.cancel', { cluster: cluster.id }).catch((e: Error) => toast(e.message))
+
   let body
   if (compact) {
     const name = shortName(cluster)
     body = (
       <div className="flex min-h-[52px] flex-wrap items-center gap-3 rounded-xl border border-line px-[18px] py-2.5">
         <span className="min-w-0 flex-1 text-dim">
-          {busy ? t('clusters.notConnected.connectingTo', { name }) : dropped ? (session?.reconnecting
+          {waiting ? t('clusters.notConnected.waitingFor', { name })
+            : busy ? t('clusters.notConnected.connectingTo', { name }) : dropped ? (session?.reconnecting
             ? t('clusters.notConnected.droppedReconnecting', { name }) : t('clusters.notConnected.droppedReconnect', { name, step: reconnectStep(cluster) }))
             : t('clusters.notConnected.connectToSee', { name })}
         </span>
@@ -49,10 +59,11 @@ export function NotConnected({ cluster, session, what, compact }:
       </div>
     )
   } else if (busy) {
-    body = <EmptyState icon={Unplug} title={t('clusters.notConnected.connectingTitle', { name: shortName(cluster) })} text={session?.detail || (session && stateLabel(session.state))}
-      action={<Button onClick={() => call('clusters.cancel', { cluster: cluster.id })
-        .catch((e: Error) => toast(e.message))}>
-        <Spinner size={14} />{t('clusters.signIn.stop')}</Button>} />
+    const name = shortName(cluster)
+    body = <EmptyState icon={Unplug} text={session?.detail || (session && stateLabel(session.state))}
+      title={waiting ? t('clusters.notConnected.waitingFor', { name }) : t('clusters.notConnected.connectingTitle', { name })}
+      action={<Button onClick={stop}>
+        <Spinner size={14} />{waiting ? t('clusters.card.stopWaiting') : t('clusters.signIn.stop')}</Button>} />
   } else if (dropped) {
     body = <EmptyState icon={Unplug} title={t('clusters.notConnected.droppedTitle', { name: cluster.name })}
       text={session?.reconnecting
