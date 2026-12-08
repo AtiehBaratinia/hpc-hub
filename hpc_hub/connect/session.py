@@ -355,7 +355,10 @@ class ClusterSession(NodesMixin):
                 return password or None
             return asking(self.listener.ask(self, prompt))
 
+        # each step says what it does under the card's status: 2026-12-08 the card said Connecting VPN for 21 s while
+        # it checked the VPN from before, then went straight to SSH on the campus network ("very slow")
         if not self.vpn_only and self.cfg.host and ssh_login.username:
+            self._set(self.state, t("backend.connect.stepLogin"))
             live = self.ssh or new_master(self.cfg, ssh_login.username, {}, self._log)
             if self._login_still_open(live):  # still logged in (after an app restart or a sleep): no VPN, no Duo
                 self.ssh = live
@@ -372,32 +375,39 @@ class ClusterSession(NodesMixin):
             self.vpn_used = False
             if self.cfg.vpn.enabled:
                 up = self.vpn.is_active()
-                if up and not self.vpn_only and self.cfg.host and not self._through_vpn():
-                    up = self._resume_vpn()
+                if up and not self.vpn_only and self.cfg.host:
+                    self._set(State.VPN, t("backend.connect.stepVpnStill", host=self.cfg.host))
+                    if not self._through_vpn():
+                        up = self._resume_vpn()
                 if up:
                     self._log("VPN already up")
                     self.vpn_used = True
-                elif not self.vpn_only and self.cfg.host and self._answers_directly():
-                    dev = route_device(self.cfg.host)
-                    if dev.startswith(("vpn", "tun", "cscotun", "wg", "ppp")):
-                        self._log(f"Already on a VPN that reaches {self.cfg.host} ({dev}), skipping VPN")
-                    elif not dev:  # Windows and macOS: no `ip route`, so which network it is can't be told
-                        self._log(f"{self.cfg.host} is reachable directly (the campus network, or a VPN of the "
-                                  "computer's own), skipping VPN")
-                    else:
-                        net = network_name(dev)
-                        self._log(f"On {net or 'the campus network'}, {self.cfg.host} is reachable directly, "
-                                  "skipping VPN")
                 else:
-                    why = last_failure()
-                    if why and not self.vpn_only and self.cfg.host:  # what the campus check found
-                        self._log(f"{self.cfg.host} can't be reached directly ({why}), so the VPN connects")
-                    self._bring_up_vpn(vpn_login or ssh_login, token, vpn_kind if vpn_login else "ssh")
-                    self.vpn_used = True
+                    direct = False
+                    if not self.vpn_only and self.cfg.host:
+                        self._set(State.VPN, t("backend.connect.stepDirect", host=self.cfg.host))
+                        direct = self._answers_directly()
+                    if direct:
+                        dev = route_device(self.cfg.host)
+                        if dev.startswith(("vpn", "tun", "cscotun", "wg", "ppp")):
+                            self._log(f"Already on a VPN that reaches {self.cfg.host} ({dev}), skipping VPN")
+                        elif not dev:  # Windows and macOS: no `ip route`, so which network it is can't be told
+                            self._log(f"{self.cfg.host} is reachable directly (the campus network, or a VPN of the "
+                                      "computer's own), skipping VPN")
+                        else:
+                            net = network_name(dev)
+                            self._log(f"On {net or 'the campus network'}, {self.cfg.host} is reachable directly, "
+                                      "skipping VPN")
+                    else:
+                        why = last_failure()
+                        if why and not self.vpn_only and self.cfg.host:  # what the campus check found
+                            self._log(f"{self.cfg.host} can't be reached directly ({why}), so the VPN connects")
+                        self._bring_up_vpn(vpn_login or ssh_login, token, vpn_kind if vpn_login else "ssh")
+                        self.vpn_used = True
             if self.vpn_only:
                 self._set(State.CONNECTED, t("backend.connect.vpnOnly"))
                 return
-            self._set(State.SIGNING_IN, f"{ssh_login.username}@{self.cfg.host}")
+            self._set(State.SIGNING_IN, t("backend.connect.stepSsh", host=self.cfg.host, user=ssh_login.username))
             if not self.cfg.host:
                 raise SshError(t("backend.connect.loginAddressEmpty"))
             self.ssh = new_master(self.cfg, ssh_login.username, self.askpass.env(token), ssh_log, ask=on_prompt)
@@ -559,7 +569,7 @@ class ClusterSession(NodesMixin):
         if vpn.is_active():
             self._log("VPN already up")
             return
-        self._set(State.VPN, self.cfg.vpn.gateway)
+        self._set(State.VPN, t("backend.connect.stepVpn", gateway=self.cfg.vpn.gateway))
         gw = urlsplit(self.cfg.vpn.gateway if "//" in self.cfg.vpn.gateway else "//" + self.cfg.vpn.gateway)
         if gw.hostname and not reachable(gw.hostname, gw.port or 443, timeout=8):
             self._log(f"The VPN server can't be reached: {last_failure() or 'no reason given'}")

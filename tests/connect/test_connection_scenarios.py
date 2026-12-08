@@ -986,3 +986,49 @@ def test_waking_with_the_vpn_kept_asks_only_an_ssh_duo_and_says_so(world):
     again(s, rec, auto=True)
     assert s.state == State.CONNECTED and rec.duo_for == ["ssh"], rec.duo_for
     disconnect(s, rec)
+
+
+# -- 12. Each step says what it does -----------------------------------------------------------------------------
+# 2026-12-08 owner: connecting is "very slow, you can for example say connecting to vpn ... and ssh". The card said
+# Connecting VPN for 21 s while it checked the VPN from before, then went to SSH without it on the campus network.
+
+def _steps(rec: Listener) -> list[str]:
+    return [d for _, d in rec.states if d]
+
+
+def test_12_the_first_connect_says_each_step_in_order(world):
+    s, rec = new_session()
+    s.connect(Login("jdoe", "pw"), Login("jdoe", "pw"))
+    wait(s, rec)
+    steps = _steps(rec)
+    order = ["Checking if your SSH sign-in from before still works…",
+             f"Checking if {HOST} answers without the VPN…",
+             f"Connecting to the VPN at {GATEWAY}…",
+             f"Signing in to {HOST} over SSH as jdoe…"]
+    at = [steps.index(x) for x in order]
+    assert at == sorted(at), steps
+    disconnect(s, rec)
+
+
+def test_12_a_vpn_from_before_says_it_is_checked_and_on_campus_no_vpn_is_said(world):
+    s, rec = connected(world)
+    world.exit(tunnel(world)["fwd"])
+    vpn_android._signed.clear()
+    world.campus = True
+    rec.states.clear()
+    again(s, rec, auto=False)
+    steps = _steps(rec)
+    assert f"Checking if the VPN still reaches {HOST}…" in steps
+    assert f"Checking if {HOST} answers without the VPN…" in steps
+    assert f"Connecting to the VPN at {GATEWAY}…" not in steps  # it never connected one
+    assert f"Signing in to {HOST} over SSH as jdoe…" in steps
+    disconnect(s, rec)
+
+
+def test_12_while_a_step_runs_the_card_isnt_left_with_an_empty_line(world):
+    s, rec = new_session()
+    s.connect(Login("jdoe", "pw"), Login("jdoe", "pw"))
+    wait(s, rec)
+    busy = [(st, d) for st, d in rec.states if st in (State.VPN, State.SIGNING_IN)]
+    assert busy and all(d for _, d in busy[1:]), busy  # the first is Connect pressed, before any step began
+    disconnect(s, rec)
