@@ -14,7 +14,7 @@ import urllib.request
 from dataclasses import asdict
 from pathlib import Path
 
-from ...core import applog, config, credentials, quickfix, scrub
+from ...core import applog, community, config, credentials, quickfix, scrub
 from ...core.text import Text, t
 from ...projects import store
 from .. import recent
@@ -257,9 +257,11 @@ def _refused(e: urllib.error.HTTPError) -> Text:
 
 
 @method("report.send")
-def send(report: dict, screenshot: str = "") -> dict:
+def send(report: dict, screenshot: str = "", count: bool = True) -> dict:
     """Post the report as the review window showed it, plus the screenshot if the person ticked it. Scrubbed again
-    on the way out, which changes nothing that was already scrubbed. {"id": the server's id for it}."""
+    on the way out, which changes nothing that was already scrubbed. count: when signed in to the community site,
+    the site token goes with it (a header the inbox keeps only a hash of), so it counts for you there; the window's
+    box can turn that off. {"id": the server's id for it}."""
     if report.get("kind") not in KINDS:
         raise ValueError("No report kind")
     k = known()
@@ -273,8 +275,10 @@ def send(report: dict, screenshot: str = "") -> dict:
         body["contact"] = contact.strip()[:LIMITS["contact"]]
     if shot := _shot(screenshot):
         body["screenshot"] = shot
-    req = urllib.request.Request(URL, data=json.dumps(body).encode(), method="POST", headers={
-        "Content-Type": "application/json", "User-Agent": f"HPC Hub/{quickfix.app_version()}"})
+    headers = {"Content-Type": "application/json", "User-Agent": f"HPC Hub/{quickfix.app_version()}"}
+    if count and (account := community.token()):
+        headers[community.HEADER] = account
+    req = urllib.request.Request(URL, data=json.dumps(body).encode(), method="POST", headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             answer = json.loads(r.read() or b"{}")

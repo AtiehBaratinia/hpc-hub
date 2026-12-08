@@ -21,6 +21,7 @@ import { setMonitorBar } from '../terminals/monitorBarSetting'
 import { setRightClickPaste, setSelectToCopy } from '../terminals/xterm'
 import { setSelectEverywhere } from './selectCopy'
 import { canShowMenuBar, setMenuBar } from './menu/store'
+import { SettingsCommunityRow } from '../community/CommunityRows'
 import { openReport } from '../report/open'
 import { Spinner } from '../ui/Spinner'
 import { useToast } from '../useToast'
@@ -144,6 +145,8 @@ export function PreferencesDialog({ onClose, onExperimental, onDisconnectAndQuit
       }),
       report: () => opens('report', t('app.about.report'), () => { onClose(); openReport({ kind: 'user' }) }),
       about: () => opens('about', t('app.settings.about'), () => setInner('about')),
+      community: () => [{ key: 'community', words: words(t('app.community.section'), t('app.community.signIn'),
+        t('app.community.signOut')), node: <SettingsCommunityRow key="community" /> }],
       // Windows and Linux only: a Mac always has its own menu bar at the top of the screen
       menuBar: () => !canShowMenuBar ? [] : toggle('menuBar', t('app.settings.menuBar'), t('app.settings.menuBarNote'),
         !!prefs.menu_bar, (on) => save({ menu_bar: on })),

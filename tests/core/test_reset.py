@@ -54,11 +54,12 @@ def test_folders_go_after_the_app_quits(home):
     assert (home / ".ssh" / "id_ed25519").exists() and (home / ".config" / "other-app").exists()
 
 
-def test_logins_are_forgotten_for_every_cluster_and_globus(monkeypatch):
+def test_logins_are_forgotten_for_every_cluster_globus_and_the_community_site(monkeypatch):
     cleared = []
     monkeypatch.setattr(credentials, "clear", lambda *key: cleared.append(key))
-    assert reset.forget_logins(["wulver", "yale"]) == 5
+    assert reset.forget_logins(["wulver", "yale"]) == 6
     assert ("wulver", "ssh") in cleared and ("yale", "vpn") in cleared and ("globus", "tokens") in cleared
+    assert ("community", "site") in cleared  # the community site's sign-in too
 
 
 def test_uninstall_on_linux_needs_the_appimage(home, monkeypatch):

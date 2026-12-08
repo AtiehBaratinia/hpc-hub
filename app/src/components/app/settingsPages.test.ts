@@ -19,7 +19,7 @@ describe('the pages', () => {
       selectToCopy: 'terminals', selectEverywhere: 'terminals', rightClickPaste: 'terminals', monitorBar: 'terminals',
       lookUp: 'terminals',
       pairPhone: 'phone',
-      checkUpdates: 'updates', beta: 'updates', about: 'help', report: 'help',
+      checkUpdates: 'updates', beta: 'updates', about: 'help', report: 'help', community: 'help',
       menuBar: 'advanced', papers: 'advanced', skills: 'advanced', schedules: 'advanced', paperAgent: 'advanced',
       export: 'advanced', import: 'advanced', reset: 'advanced', uninstall: 'advanced',
     }

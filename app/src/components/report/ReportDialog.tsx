@@ -1,6 +1,7 @@
 // The report window: what will be sent, in full, as the backend scrubbed it (report.preview), an optional note and
-// email, and a screenshot only when ticked, taken now, pasted (Ctrl+V), or taken after Minimize (the report waits
-// in a small bar while you go to the screen that shows it). Send posts exactly what the window shows (report.send).
+// email, a screenshot only when ticked, taken now, pasted (Ctrl+V), or taken after Minimize (the report waits
+// in a small bar while you go to the screen that shows it), and your community site sign-in when you have one and
+// leave its box ticked. Send posts exactly what the window shows (report.send).
 import { Camera, CircleCheck } from 'lucide-react'
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
 
@@ -9,6 +10,7 @@ import { call } from '../../rpc'
 import { readImage } from '../app/clipboard'
 import { imageIn } from '../terminals/imageData'
 import { OnTop } from '../ui/OnTop'
+import { ReportCommunityRow } from '../community/CommunityRows'
 import { CheckRow } from '../e/CheckRow'
 import { DialogNote } from '../e/DialogNote'
 import { EButton } from '../e/EButton'
@@ -38,6 +40,7 @@ export function ReportDialog({ start, onClose }: { start: ReportStart; onClose: 
   const [sent, setSent] = useState('')
   const [small, setSmall] = useState(false)  // minimized to a bar, to take the screenshot of another screen
   const [pasted, setPasted] = useState(false)
+  const [count, setCount] = useState(true)  // with your community sign-in, when you have one
   const bar = useRef<HTMLDivElement>(null)
   const marker = useRef<HTMLSpanElement>(null)
   const problem = useRef<HTMLDivElement>(null)
@@ -119,7 +122,7 @@ export function ReportDialog({ start, onClose }: { start: ReportStart; onClose: 
     setSendError('')
     try {
       const r = await call<{ id: string }>('report.send', { report: { ...preview, text: scrubbed.text, contact },
-        screenshot: withShot ? shot : '' })
+        screenshot: withShot ? shot : '', count })
       setSent(r.id)
     } catch (e) {
       setSendError((e as Error).message)
@@ -181,6 +184,7 @@ export function ReportDialog({ start, onClose }: { start: ReportStart; onClose: 
           value={withShot && !shot ? <Spinner /> : undefined} checked={withShot} onChange={tick} />
         <p className="px-5 pb-2 text-sm text-dim">{t('app.report.paste')}</p>
       </div>
+      <ReportCommunityRow count={count} onCount={setCount} />
       {shotError && <p className="px-5 pt-2 text-sm text-dim">{shotError}</p>}
 
       <h3 className="px-5 pt-5 pb-1.5 text-xs font-semibold tracking-wide text-dim uppercase">

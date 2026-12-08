@@ -634,6 +634,37 @@
         "pictureTooBig": "The picture is too big to send"
       }
     },
+    "community": {
+      "section": "Community site",
+      "notSignedIn": "Not signed in",
+      "notSignedInNote": "Reports from HPC Hub are sent without your name.",
+      "signedInAs": "Signed in as {who}",
+      "signIn": "Sign in",
+      "signOut": "Sign out",
+      "openPage": "Open your page",
+      "counting": "Your bugs and ideas earn points on the leaderboard as {name}.",
+      "noName": "Your account is approved. To show on the leaderboard, pick a username on your page, or turn the leaderboard on there.",
+      "waiting": "You are on the waitlist. Your reports are saved to your account. They earn points only after an admin approves your account and you pick a username on your page.",
+      "declined": "Your account was not approved, so your reports earn no points.",
+      "unknown": "Could not reach the community site to check your account.",
+      "reportBox": "Add this report to your account ({who})",
+      "reportNotSignedIn": "You are not signed in to the community site, so this report is sent without your name.",
+      "dialogTitle": "Sign in to the community site",
+      "emailIntro": "Use your university email, ending in .edu. We send a 6-digit code to it.",
+      "waitlistNote": "A new account waits for an admin to approve it. Until then, your reports are saved but earn no points.",
+      "emailLabel": "University email",
+      "sendCode": "Send code",
+      "codeIntro": "Enter the 6-digit code we sent to {email}. It works for 15 minutes.",
+      "codeLabel": "6-digit code",
+      "resend": "Send a new code",
+      "otherEmail": "Use another email",
+      "resent": "We sent a new code.",
+      "working": "One moment…",
+      "signedIn": "Signed in as {who}.",
+      "signedOut": "Signed out of the community site.",
+      "couldNotSignOut": "Could not sign out: {error}",
+      "couldNotOpen": "Could not open your page: {error}"
+    },
     "backupPage": {
       "couldNotLoad": "Could not load clusters",
       "what": "scratch"
@@ -6269,6 +6300,15 @@
       "noAnswer": "The report server did not answer in {seconds} seconds. Please try again.",
       "unreachable": "Could not reach the report server. Check that you are online and try again.",
       "unreadable": "The report server sent an answer HPC Hub could not read."
+    },
+    "community": {
+      "noEmail": "Type your university email.",
+      "noCode": "Ask for a code first.",
+      "tooMany": "That's a lot of tries from here. Please wait a bit and try again.",
+      "serverProblem": "The community site has a problem right now (HTTP {code}). Please try again later.",
+      "noAnswer": "The community site did not answer in {seconds} seconds. Please try again.",
+      "unreachable": "Could not reach the community site. Check that you are online and try again.",
+      "unreadable": "The community site sent an answer HPC Hub could not read."
     },
     "updates": {
       "noNewerFix": "There is no newer quick fix for this version",
