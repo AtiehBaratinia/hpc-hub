@@ -22,14 +22,23 @@
   <img src="docs/screenshots/clusters.png" alt="HPC Hub cluster list" width="760">
 </p>
 
-## Why HPC Hub
+## Why you need HPC Hub
 
-Researchers should spend their time on research, not on figuring out Slurm, Open OnDemand, and a different workflow
-for every cluster.
+### You want to give an agent a task and check back tomorrow
 
-HPC Hub brings that work into one desktop interface. Manage multiple clusters, work on projects, move files, and keep
-terminals and AI tools side by side. Coding agents can work directly on compute nodes with your code and data, in
-persistent sessions you can leave and return to. Less setup and switching between tools, more time for research.
+A customer let [Claude Opus 5.5](https://www.anthropic.com/claude-opus-5-5) run overnight, and it stayed on task for over 18 hours across six repositories. [Claude Fable 5.2 agents](https://www.anthropic.com/claude-fable-and-mythos-5-2) worked around the clock for eight days on a prototype operating system, and [GPT-5.1-Codex-Max](https://openai.com/index/gpt-5-1-codex-max/) worked on tasks for more than 24 hours. In HPC Hub, Claude, Codex, Cursor, and Antigravity run on a compute node next to your code and data. You can close your laptop, and the session keeps running until your job's time runs out.
+
+### You want your agent to work with GitHub
+
+Agents can clone repositories, commit changes, push them, and open pull requests. In HPC Hub, Tools installs `gh`, GitHub's own tool, in your home folder without root access. It also starts GitHub sign-in and sets your Git name and email.
+
+### You'd rather use chat than a terminal
+
+Claude, Codex, Cursor, and Antigravity open in a chat view where you can type, read answers, and paste pictures. The terminal is one click away.
+
+### Your cluster is down before a deadline
+
+Request service units on another cluster through [ACCESS](https://allocations.access-ci.org), then add that cluster in HPC Hub. Open Projects and copy your project to the new cluster. Its Claude chats come along, so the agent can pick up where it stopped. You can move large datasets through Globus.
 
 ## Features
 
