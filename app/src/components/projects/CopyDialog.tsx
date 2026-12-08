@@ -32,6 +32,8 @@ export function CopyDialog({ p, onClose, onStarted }:
   const spots = useStoragePlaces(dst)
   const intoPath = (into ?? (info ? startFolder(p, info, dst, spots) : '~')).trim() || '~'
   const missing = how === 'globus' && !dst?.same ? dst?.globus_missing ?? '' : ''
+  // Globus is set up, but can't reach this folder (a home folder on Expanse): said, and the laptop is picked
+  const cant = how === 'globus' && !dst?.same ? dst?.globus_cant ?? '' : ''
   const files = (plan?.parts ?? []).filter((x) => keep[x.name]).reduce((n, x) => n + x.size, 0)
   const picked = (plan?.chats ?? []).filter((c) => chats[c.id])
   const same = !!dst?.same
@@ -60,13 +62,14 @@ export function CopyDialog({ p, onClose, onStarted }:
     setTo(id)
     setInto(null)
     setError('')
-    if (info?.targets.find((t) => t.id === id)?.globus_missing) setHow('laptop')
+    const target = info?.targets.find((t) => t.id === id)
+    if (target?.globus_missing || target?.globus_cant) setHow('laptop')
   }
 
   return (
     <>
       <EDialog title={t('app.projects.copy.title', { name: p.name })} width={580} onClose={picking ? () => {} : onClose}
-        actions={info && info.targets.length > 0 && <MainButton disabled={!dst || !!missing || busy} onClick={go}>
+        actions={info && info.targets.length > 0 && <MainButton disabled={!dst || !!missing || !!cant || busy} onClick={go}>
           {busy && <Spinner size={16} />}{plan
             ? t(sync ? 'app.projects.copy.syncSize' : 'app.projects.copy.copySize', { size: size(files) })
             : t(sync ? 'app.projects.copy.sync' : 'app.projects.copy.copy')}</MainButton>}>
@@ -77,7 +80,7 @@ export function CopyDialog({ p, onClose, onStarted }:
             <CopyWhere info={info} to={to} onTo={pickTarget} dst={dst} spots={spots} spot={spotFor(intoPath, spots)}
               into={into} intoPath={intoPath} onInto={setInto}
               onBrowse={() => dst?.connected ? setPicking(true) : setError(t('app.projects.copy.connectFirst', { name: dstName }))} />
-            <CopyHow dstName={dstName} same={same} how={how} onHow={setHow} files={files} missing={missing} />
+            <CopyHow dstName={dstName} same={same} how={how} onHow={setHow} files={files} missing={missing} cant={cant} />
             <CopyParts plan={plan} keep={keep} onKeep={setKeep} note={measureNote(planError, plan)} />
             {plan && (plan.chats.length > 0 || plan.chats_error) && (
               <CopyChats plan={plan} chats={chats} onChats={setChats} />

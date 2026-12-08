@@ -93,3 +93,14 @@ def test_collection_path():
     assert globus.collection_path("/home/me/x/", {"home", "nfs"}) == "/home/me/x/"
     with pytest.raises(globus.GlobusError):
         globus.collection_path("/home/me", expanse)
+
+
+def test_a_path_outside_the_collection_says_which_and_what_it_has():
+    # 2026-12-08: the copy needs to tell this apart from Globus being away, to say it before starting
+    try:
+        globus.collection_path("/home/jdoe/proj", {"projects", "scratch"})
+    except globus.NotInCollection as e:
+        assert e.path == "/home/jdoe/proj" and e.top == "projects, scratch"
+        assert isinstance(e, globus.GlobusError)
+    else:
+        raise AssertionError("no error")

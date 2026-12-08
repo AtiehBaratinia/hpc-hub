@@ -20,6 +20,14 @@ class GlobusError(Exception):
     pass
 
 
+class NotInCollection(GlobusError):
+    """The path is outside the collection (Expanse's starts at /expanse/lustre: no home folders)."""
+
+    def __init__(self, message: str, path: str, top: str):
+        super().__init__(message)
+        self.path, self.top = path, top
+
+
 class NeedsSignIn(GlobusError):
     """A collection wants more than the plain sign-in."""
 
@@ -133,7 +141,8 @@ def collection_path(real: str, top: set[str]) -> str:
     for k in range(len(parts)):
         if parts[k] in top:
             return "/" + "/".join(parts[k:]) + ("/" if real.endswith("/") and len(parts) > k else "")
-    raise GlobusError(text.t("backend.globus.notInCollection", path=real, top=", ".join(sorted(top))))
+    tops = ", ".join(sorted(top))
+    raise NotInCollection(text.t("backend.globus.notInCollection", path=real, top=tops), real, tops)
 
 
 def parse_ls(resp: dict) -> tuple[str, list[Item]]:

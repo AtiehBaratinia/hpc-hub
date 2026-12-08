@@ -50,6 +50,21 @@ def _globus_missing(src: config.ClusterConfig, dst: config.ClusterConfig) -> str
     return listed(missing)
 
 
+def _globus_cant(client: globus.Globus | None, src: config.ClusterConfig, path: str) -> str:
+    """Why Globus can't take this folder from src, before anything starts (2026-12-08: a project in the home folder
+    on Expanse, whose collection has only projects and scratch, failed after Globus was chosen). "" when it can,
+    or when it can't be told now (Globus will say so itself)."""
+    if not (client and client.logged_in and src.globus.collection_id):
+        return ""
+    try:
+        client.path_for(src.globus.collection_id, path)
+    except globus.NotInCollection as e:
+        return text.t("backend.projects.globusCantReach", cluster=src.name, path=e.path, top=e.top)
+    except Exception as e:  # noqa: BLE001 - a sign-in it wants, or Globus away: the transfer itself says it
+        applog.note(f"projects: couldn't ask Globus about {src.name}'s folder first: {text.message(e)}")
+    return ""
+
+
 @method("projects.copy_targets")
 def copy_targets(id: str) -> dict:
     """Clusters it can go to and what Globus still needs for each. Its own cluster comes first (same: true), for a
@@ -57,9 +72,12 @@ def copy_targets(id: str) -> dict:
     p = _find(_load(), id)
     src = hub().session(p.cluster)
     others = [s for s in hub().sessions.values() if s is not src]
+    missing = {s.cfg.id: _globus_missing(src.cfg, s.cfg) for s in others}
+    cant = _globus_cant(_globus_client(), src.cfg, p.path) if any(not m for m in missing.values()) else ""
     return {"name": posixpath.basename(p.path.rstrip("/")), "copy_to": p.copy_to, "copy_into": p.copy_into,
             "targets": [{"id": s.cfg.id, "name": s.cfg.name, "connected": s.connected, "same": s is src,
-                         "globus_missing": "" if s is src else _globus_missing(src.cfg, s.cfg)}
+                         "globus_missing": "" if s is src else missing[s.cfg.id],
+                         "globus_cant": "" if s is src or missing[s.cfg.id] else cant}
                         for s in [src, *others]]}
 
 
@@ -239,6 +257,10 @@ def copy(id: str, to: str, into: str = "~", how: str = "laptop", skip: list[str]
         _save(items)
     parent = remote_fs.expand(dst.ssh, into).rstrip("/") or "/"
     dest = posixpath.join(parent, posixpath.basename(p.path.rstrip("/")))
+    if client:  # both ends inside their collections, or say so now instead of after it started
+        for cfg, path in ((src.cfg, p.path), (dst.cfg, dest)):
+            if cant := _globus_cant(client, cfg, path):
+                raise RuntimeError(cant)
     title = f"{p.name}: {src.cfg.short_name} → {dst.cfg.short_name}:{dest}"
     if how == "here":
         files = _start(f"{p.name} → {dest}", _same_cluster_work(src, p.path, parent, skip, size))

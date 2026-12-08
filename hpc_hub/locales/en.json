@@ -6557,6 +6557,7 @@
       "globusAppId": "your Globus app id",
       "signingIn": "signing in",
       "globusCollectionFor": "a Globus collection for {cluster}",
+      "globusCantReach": "Globus can't reach {path} on {cluster}: its collection only has {top}. Copy it through this laptop instead.",
       "globusNeeds": "Globus needs {missing}. Set it up on the Globus page",
       "starting": "Starting",
       "copying": "Copying",

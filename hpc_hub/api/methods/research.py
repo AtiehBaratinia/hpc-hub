@@ -45,7 +45,10 @@ def check(cluster: str) -> dict:
     """One quick read-only look, on your compute node when you have one. Asked when you open the sheet."""
     s = hub().connected(cluster)
     commands = _commands(s)
+    started, node = time.monotonic(), getattr(s.ssh, "work_node", "")  # asyncssh (Windows) has none
     found = research.summary(research.parse(_read(s, research.check_script(commands), timeout=90)), commands)
+    # 2026-12-08: Tools felt slow, but the check itself took 0.3 to 2 s on a node: how long, and where, is logged
+    s._log(f"Tools check took {time.monotonic() - started:.1f} s ({f'on {node}' if node else 'on the login node'})")
     return {**found, "cluster": cluster, "name": s.cfg.name, "checked": int(time.time())}
 
 

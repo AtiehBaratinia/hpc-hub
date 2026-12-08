@@ -4,9 +4,10 @@ import { BIG, type How } from './copyPlan'
 import { CopyStep } from './CopyStep'
 import { NOTE } from './noteClass'
 
-type Props = { dstName: string; same: boolean; how: How; onHow: (how: How) => void; files: number; missing: string }
+type Props = { dstName: string; same: boolean; how: How; onHow: (how: How) => void; files: number; missing: string
+  cant?: string }
 
-export function CopyHow({ dstName, same, how, onHow, files, missing }: Props) {
+export function CopyHow({ dstName, same, how, onHow, files, missing, cant }: Props) {
   if (same) {
     return <p className={NOTE}>{t('app.projects.copy.sameCluster', { name: dstName })}</p>
   }
@@ -21,6 +22,7 @@ export function CopyHow({ dstName, same, how, onHow, files, missing }: Props) {
         {sync ? t('app.projects.copy.globusNote') : t('app.projects.copy.laptopNote')}
         {!sync && files > BIG && ` ${t('app.projects.copy.big')}`}</p>
       {missing && <p className={`${NOTE} text-bad`}>{t('app.projects.copy.globusMissing', { missing })}</p>}
+      {cant && <p className={`${NOTE} text-bad`}>{cant}</p>}
     </CopyStep>
   )
 }

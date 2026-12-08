@@ -64,7 +64,9 @@ class FakeSsh:
 @pytest.fixture
 def ssh(monkeypatch):
     ssh = FakeSsh()
-    s = SimpleNamespace(ssh=ssh, cfg=ClusterConfig(id="wulver", name="Wulver"), connected=True)
+    s = SimpleNamespace(ssh=ssh, cfg=ClusterConfig(id="wulver", name="Wulver"), connected=True, said=[])
+    s._log = s.said.append
+    ssh.session = s
     monkeypatch.setattr(research, "hub", lambda: SimpleNamespace(connected=lambda c: s))
     return ssh
 
@@ -187,3 +189,15 @@ def test_gh_token_refused_by_github_is_said_plainly(ssh, monkeypatch):
         argv, 4, "error=GitHub did not take the token: HTTP 401: Bad credentials\n", ""))
     with pytest.raises(RuntimeError, match="did not accept this token"):
         research.gh_token("wulver", "github_pat_11AAAAAAA0madeUp0000000000000000")
+
+
+def test_the_check_says_how_long_it_took_and_where(ssh):
+    # 2026-12-08: Tools felt slow while the check took 0.3 to 2 s on a node; the log now says which it was
+    ssh.answer = WULVER
+    ssh.work_node = ""
+    research.check("wulver")
+    ssh.work_node = "n0042"
+    research.check("wulver")
+    said = [x for x in ssh.session.said if x.startswith("Tools check took")]
+    assert len(said) == 2
+    assert said[0].endswith("(on the login node)") and said[1].endswith("(on n0042)")

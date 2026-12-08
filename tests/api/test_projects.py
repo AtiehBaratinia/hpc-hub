@@ -340,3 +340,63 @@ def test_a_bad_list_that_cant_be_copied_is_left_as_it_is(hub, tmp_path, monkeypa
     with pytest.raises(RuntimeError, match="or keep a copy of it, so it is left as it is: No space left"):
         api.sync("wulver")
     assert shared.read_text() == "{oops"
+
+
+# 2026-12-08: a project in the home folder on Expanse, whose Globus collection has only projects and scratch, was
+# sent with Globus and failed after it started. Now Globus is checked first: the dialog says so and picks the laptop.
+class OutsideGlobus(FakeGlobus):
+    def __init__(self, outside=("/",)):
+        super().__init__()
+        self.outside = outside
+
+    def path_for(self, collection, real):
+        from hpc_hub.globus.api import collection_path
+        if any(real.startswith(o) for o in self.outside):
+            return collection_path(real, {"projects", "scratch"})  # raises NotInCollection
+        return real
+
+
+def _globus_ready(hub, monkeypatch, client):
+    for c in ("wulver", "yale", "sdsc"):
+        hub.sessions[c].cfg.globus.collection_id = f"c-{c}"
+    monkeypatch.setattr(copies, "_globus_client", lambda: client)
+
+
+def test_a_folder_globus_cannot_reach_is_said_before_choosing(hub, tmp_path, monkeypatch):
+    src = _project(tmp_path)
+    _globus_ready(hub, monkeypatch, OutsideGlobus())
+    targets = copies.copy_targets("proj")["targets"]
+    other = targets[1]
+    assert other["globus_missing"] == ""
+    assert "Globus can't reach" in other["globus_cant"] and str(src) in other["globus_cant"]
+    assert "projects, scratch" in other["globus_cant"]
+    assert targets[0]["globus_cant"] == ""  # its own cluster never copies with Globus
+
+
+def test_globus_is_not_started_for_a_folder_it_cannot_reach(hub, tmp_path, monkeypatch):
+    _project(tmp_path)
+    client = OutsideGlobus()
+    _globus_ready(hub, monkeypatch, client)
+    with pytest.raises(RuntimeError, match="Globus can't reach"):
+        copies.copy("proj", "yale", "/dest", how="globus")
+    assert client.submitted is None  # nothing sent, nothing to fail half way
+
+
+def test_a_destination_outside_the_collection_is_said_too(hub, tmp_path, monkeypatch):
+    _project(tmp_path)
+    client = OutsideGlobus(outside=("/dest",))
+    _globus_ready(hub, monkeypatch, client)
+    with pytest.raises(RuntimeError, match="/dest/proj"):
+        copies.copy("proj", "yale", "/dest", how="globus")
+    assert client.submitted is None
+
+
+def test_globus_that_cannot_answer_now_does_not_block_the_copy(hub, tmp_path, monkeypatch):
+    from hpc_hub.globus.api import GlobusError
+
+    class Away(FakeGlobus):
+        def path_for(self, collection, real):
+            raise GlobusError("Globus is busy")
+    _project(tmp_path)
+    _globus_ready(hub, monkeypatch, Away())
+    assert copies.copy_targets("proj")["targets"][1]["globus_cant"] == ""
