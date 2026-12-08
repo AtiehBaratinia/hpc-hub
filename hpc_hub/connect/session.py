@@ -73,6 +73,7 @@ class ClusterSession(NodesMixin):
         self.listener = listener
         self.state = State.DISCONNECTED
         self.detail = ""
+        self.duo_for = ""  # while Duo waits: "vpn" or "ssh", so the window can say which sign-in it is for
         self.vpn_used = False
         self.vpn_only = False
         self._cancel = threading.Event()
@@ -113,8 +114,9 @@ class ClusterSession(NodesMixin):
             self._ssh.work_node = self._allocation.node if self._allocation else ""
 
     # -- state -------------------------------------------------------------
-    def _set(self, state: State, detail: str = "") -> None:
+    def _set(self, state: State, detail: str = "", duo_for: str = "") -> None:
         self.state, self.detail = state, detail
+        self.duo_for = duo_for if state == State.DUO else ""
         self.listener.state_changed(self)
 
     def _log(self, line: str) -> None:
@@ -312,7 +314,7 @@ class ClusterSession(NodesMixin):
             if prompt == SSO_USER:
                 return vpn_login.username if vpn_login else None
             if prompt == SSO_PASS:
-                self._set(State.DUO, t("backend.connect.signInVpnThenDuo"))
+                self._set(State.DUO, t("backend.connect.signInVpnThenDuo"), "vpn")
                 return vpn_login.password if vpn_login else None
             kind = prompts.classify(prompt)
             code_login = self.cfg.second_factor == "code"  # then any other question is the code
@@ -321,7 +323,7 @@ class ClusterSession(NodesMixin):
                 return asking(self.listener.code(self, prompt))
             if kind == prompts.DUO:
                 handler_state[kind] += 1
-                return self._duo(prompt, handler_state[kind], asking)
+                return self._duo(prompt, handler_state[kind], asking, step="ssh")
             if kind in handler_state:
                 handler_state[kind] += 1
                 if handler_state[kind] > 1:
@@ -490,8 +492,9 @@ class ClusterSession(NodesMixin):
             self.allocation = None
             self._set(State.CONNECTED)
 
-    def _duo(self, prompt: str, times: int, asking, duo: str = "") -> str | None:
-        """Duo asked (the n-th time): answer it the way Settings says (push, phone call, text message, passcode)."""
+    def _duo(self, prompt: str, times: int, asking, duo: str = "", step: str = "ssh") -> str | None:
+        """Duo asked (the n-th time): answer it the way Settings says (push, phone call, text message, passcode).
+        step: whose Duo it is, "vpn" or "ssh" (the waiting window says which, 2026-12-08)."""
         action, text = prompts.duo_action(prompt, duo or self.cfg.duo_answer, times)
         if action == prompts.STOP:
             self._log(f"{text}; stopping to avoid locking the account")
@@ -504,7 +507,7 @@ class ClusterSession(NodesMixin):
             self._set(State.SIGNING_IN, t("backend.duo.texting"))
         else:
             wait = t("backend.duo.answerCall") if method == "phone" else t("backend.duo.approvePush")
-            self._set(State.DUO, wait)
+            self._set(State.DUO, wait, step)
         return text
 
     def _bring_up_vpn(self, login: Login, token: str, kind: str = "ssh") -> None:
@@ -532,7 +535,7 @@ class ClusterSession(NodesMixin):
                 on_duo=lambda: None,
                 cancelled=self._cancel.is_set,
                 env=env,
-                duo=lambda prompt, times: self._duo(prompt, times, lambda a: a, duo),
+                duo=lambda prompt, times: self._duo(prompt, times, lambda a: a, duo, step="vpn"),
             )
 
         try:
@@ -612,9 +615,9 @@ class ClusterSession(NodesMixin):
             self._log("vpn: web sign-in")
             profile = self.listener.pick_browser(self)
             if profile == chrome_window.CHOICE:
-                self._set(State.DUO, t("backend.vpn.signInChrome"))
+                self._set(State.DUO, t("backend.vpn.signInChrome"), "vpn")
             else:
-                self._set(State.DUO, t("backend.vpn.signInPage"))
+                self._set(State.DUO, t("backend.vpn.signInPage"), "vpn")
             began = time.monotonic()
             token, err = self.listener.web_login(self, start, login, profile)
             if not token:

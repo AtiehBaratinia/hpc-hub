@@ -109,6 +109,7 @@ export type Session = {
   pick_node?: boolean  // connected, waiting for you to pick a node (ask_node)
   reconnecting?: boolean  // dropped; connects again by itself once the network is back (api/reconnect.py)
   wrong_password?: boolean  // the last sign-in failed because the cluster refused the password
+  duo_for?: 'vpn' | 'ssh' | ''  // while Duo waits: which sign-in it is for (connect/session.py duo_for)
   needs_password?: boolean  // reconnecting by itself stopped: no password kept (Remember password off), Reconnect asks
 }
 

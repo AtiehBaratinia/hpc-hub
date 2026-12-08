@@ -198,11 +198,16 @@ def make_master(world: World):
 class Listener:
     def __init__(self, lost=None):
         self.states, self.lines, self.asked = [], [], []
+        self.duo_for = []  # while Duo waited: which sign-in the window was told it is for
         self.done = threading.Event()
         self._lost = lost
 
     def state_changed(self, s):
         self.states.append((s.state, s.detail))
+        if s.state == State.DUO:
+            self.duo_for.append(s.duo_for)
+        else:
+            assert s.duo_for == "", (s.state, s.duo_for)  # only while Duo waits
         if s.state in (State.CONNECTED, State.ERROR, State.DISCONNECTED) and not s.waiting:
             self.done.set()
 
@@ -961,3 +966,23 @@ def test_a_process_start_time_is_known_and_stays_the_same():
     first = vpn_local.started(os.getpid())
     assert first and vpn_local.started(os.getpid()) == first
     assert vpn_local.started(FIRST_PID) == ""  # no such process
+
+
+# -- the Duo window says which sign-in it is for (2026-12-08, the owner couldn't tell) ----------------------------
+
+def test_duo_says_it_is_for_the_vpn_then_for_ssh(world):
+    s, rec = new_session()
+    s.connect(Login("jdoe", "pw"), Login("jdoe", "pw"))
+    wait(s, rec)
+    assert s.state == State.CONNECTED and world.events == ["vpn sign-in", "ssh duo"], world.events
+    assert rec.duo_for == ["vpn", "ssh"] and s.duo_for == "", rec.duo_for  # the VPN's Duo, then SSH's
+    disconnect(s, rec)
+
+
+def test_waking_with_the_vpn_kept_asks_only_an_ssh_duo_and_says_so(world):
+    s, rec = connected(world, job="4242")
+    rec.duo_for.clear()
+    world.ssh = None
+    again(s, rec, auto=True)
+    assert s.state == State.CONNECTED and rec.duo_for == ["ssh"], rec.duo_for
+    disconnect(s, rec)

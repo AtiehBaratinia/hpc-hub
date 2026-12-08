@@ -167,7 +167,7 @@ function connect({ cluster, vpn_only }: { cluster: string; vpn_only?: boolean })
     plan.push([c.vpn.enabled ? 1200 : 0, { state: 'Signing in', detail: 'Signing in as jdoe' }, 'Signing in as jdoe'])
     plan.push(c.second_factor === 'code'
       ? [1500, { state: 'Signing in', detail: 'Code accepted' }, 'Code accepted']
-      : [1200, { state: 'Approve Duo on your phone', detail: 'Duo push sent to your phone' }, 'Duo push sent'])
+      : [1200, { state: 'Approve Duo on your phone', detail: 'Duo push sent to your phone', duo_for: 'ssh' }, 'Duo push sent'])
     plan.push([3500, node ? { state: 'Requesting compute node', detail: summaryOf(c) }
       : { state: 'Connected', connected: true }, 'Signed in'])
     if (node) plan.push([2000, { state: 'Connected', connected: true, node: 'n0107', job, owned: true },

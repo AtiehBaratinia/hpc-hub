@@ -25,7 +25,7 @@ def session_json(s: ClusterSession) -> dict:
     a = s.allocation
     return {"id": s.cfg.id, "state": s.state.value, "detail": s.detail, "connected": s.connected,
             "node": a.node if a else "", "job": a.job_id if a else "", "owned": a.owned if a else False,
-            "pick_node": s.pick_node, "reconnecting": s.waiting,
+            "pick_node": s.pick_node, "reconnecting": s.waiting, "duo_for": s.duo_for,
             "wrong_password": s.wrong_password and s.state == State.ERROR,
             "needs_password": s.needs_password and s.state == State.ERROR}
 

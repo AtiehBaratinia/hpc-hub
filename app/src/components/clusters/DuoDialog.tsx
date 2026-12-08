@@ -4,16 +4,17 @@ import { useEffect, useState } from 'react'
 import { t, tx } from '../../i18n'
 import { EButton } from '../e/EButton'
 import { Spinner } from '../ui/Spinner'
-import { duoWaiting, type DuoMethod } from './duo'
+import { duoFor, duoWaiting, type DuoMethod } from './duo'
 import { copy } from './loginCopy'
 import { OnTop } from '../ui/OnTop'
 
 const demoLate = new URLSearchParams(location.search).get('duoafter')  // design work: ?duoafter=0 shows it at once
 const LATE = demoLate === null ? 60 : Number(demoLate)
 
-export function DuoDialog({ name, method = 'push', onCancel, onRetry }: { name: string; method?: DuoMethod
-  onCancel: () => void; onRetry: () => void }) {
+export function DuoDialog({ name, method = 'push', step, onCancel, onRetry }: { name: string; method?: DuoMethod
+  step?: string; onCancel: () => void; onRetry: () => void }) {
   const say = duoWaiting(method)
+  const forWhat = duoFor(method, step)
   const [start] = useState(() => Date.now())
   const [now, setNow] = useState(start)
   useEffect(() => {
@@ -29,6 +30,7 @@ export function DuoDialog({ name, method = 'push', onCancel, onRetry }: { name: 
           rounded-xl bg-window px-6 pt-8 pb-5 text-center shadow-[var(--shadow-dialog)]">
           <Smartphone size={40} strokeWidth={1.25} className="text-dim" />
           <h2 className="mt-1 text-xl font-semibold">{say.title}</h2>
+          {forWhat && <p className="rounded-full bg-accent-soft px-3 py-0.5 text-sm font-medium">{forWhat}</p>}
           {late
             ? <p className="text-dim">{copy.duoLate}</p>
             : <p className="text-dim">{tx('clusters.duo.isWaiting', { name: <b className="font-semibold text-text">{name}</b> })}<br />

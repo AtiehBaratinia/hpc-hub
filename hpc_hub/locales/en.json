@@ -983,6 +983,10 @@
       "pushTitle": "Approve Duo on your phone",
       "pushText": "Open Duo Mobile and tap Approve.",
       "isWaiting": "{name} is waiting.",
+      "forVpnPush": "This push is for the VPN.",
+      "forSshPush": "This push is for SSH.",
+      "forVpnCall": "This call is for the VPN.",
+      "forSshCall": "This call is for SSH.",
       "waitingFor": "Waiting {time}"
     },
     "keySetup": {
