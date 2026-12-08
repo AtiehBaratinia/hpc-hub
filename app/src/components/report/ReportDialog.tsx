@@ -184,7 +184,7 @@ export function ReportDialog({ start, onClose }: { start: ReportStart; onClose: 
           value={withShot && !shot ? <Spinner /> : undefined} checked={withShot} onChange={tick} />
         <p className="px-5 pb-2 text-sm text-dim">{t('app.report.paste')}</p>
       </div>
-      <ReportCommunityRow count={count} onCount={setCount} />
+      <ReportCommunityRow count={count} onCount={setCount} noted={!!note.trim()} />
       {shotError && <p className="px-5 pt-2 text-sm text-dim">{shotError}</p>}
 
       <h3 className="px-5 pt-5 pb-1.5 text-xs font-semibold tracking-wide text-dim uppercase">

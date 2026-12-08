@@ -27,14 +27,17 @@ function useCommunity(): [CommunityStatus | null, (s: CommunityStatus) => void] 
   return [status, setStatus]
 }
 
-/** In the Report window. count: whether this report goes with your sign-in (on by default when signed in). */
-export function ReportCommunityRow({ count, onCount }: { count: boolean; onCount: (on: boolean) => void }) {
+/** In the Report window. count: whether this report goes with your sign-in (on by default when signed in). noted:
+ *  the person wrote a note; without one the report earns no points (the site decides that from what is sent). */
+export function ReportCommunityRow({ count, onCount, noted }:
+  { count: boolean; onCount: (on: boolean) => void; noted: boolean }) {
   const [status, setStatus] = useCommunity()
   const [signing, setSigning] = useState(false)
   const toast = useToast()
   if (!status) return null
   return <>
-    <ReportCommunityLine status={status} count={count} onCount={onCount} onSignIn={() => setSigning(true)} />
+    <ReportCommunityLine status={status} count={count} onCount={onCount} noted={noted}
+      onSignIn={() => setSigning(true)} />
     {signing && <CommunitySignIn onClose={() => setSigning(false)} onSignedIn={(s) => {
       setSigning(false)
       setStatus(s)
@@ -45,8 +48,8 @@ export function ReportCommunityRow({ count, onCount }: { count: boolean; onCount
 }
 
 /** What the Report window shows for a status: the box when signed in, else a line and Sign in. */
-export function ReportCommunityLine({ status, count, onCount, onSignIn }:
-  { status: CommunityStatus; count: boolean; onCount: (on: boolean) => void; onSignIn: () => void }) {
+export function ReportCommunityLine({ status, count, onCount, noted, onSignIn }: { status: CommunityStatus
+  count: boolean; onCount: (on: boolean) => void; noted: boolean; onSignIn: () => void }) {
   if (!status.signed_in) {
     return <div className="flex items-center gap-3 border-b border-line px-5 py-2">
       <p className="min-w-0 flex-1 text-sm text-dim">{t('app.community.reportNotSignedIn')}</p>
@@ -55,7 +58,8 @@ export function ReportCommunityLine({ status, count, onCount, onSignIn }:
   }
   return <CheckRow checked={count} onChange={onCount} label={<span className="block break-normal">
     {t('app.community.reportBox', { who: whoOf(status) })}
-    <span className="block text-sm text-dim">{standing(status)}</span></span>} />
+    <span className="block text-sm text-dim">{standing(status)}</span>
+    {!noted && <span className="block text-sm text-dim">{t('app.community.noNote')}</span>}</span>} />
 }
 
 /** In Settings > Help. */

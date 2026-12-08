@@ -648,6 +648,7 @@
       "declined": "Your account was not approved, so your reports earn no points.",
       "unknown": "Could not reach the community site to check your account.",
       "reportBox": "Add this report to your account ({who})",
+      "noNote": "A report without a note is sent automatically and earns no points.",
       "reportNotSignedIn": "You are not signed in to the community site, so this report is sent without your name.",
       "dialogTitle": "Sign in to the community site",
       "emailIntro": "Use your university email, ending in .edu. We send a 6-digit code to it.",

@@ -22,23 +22,32 @@ const html = (node: ReactElement) => renderToStaticMarkup(node).replaceAll('&#x2
 
 describe('the Report window', () => {
   it('offers Sign in and says the report goes without a name when signed out', () => {
-    const got = html(<ReportCommunityLine status={out} count={true} onCount={noop} onSignIn={noop} />)
+    const got = html(<ReportCommunityLine status={out} count={true} onCount={noop} noted onSignIn={noop} />)
     expect(got).toContain(c.reportNotSignedIn)
     expect(got).toContain(c.signIn)
     expect(got).not.toContain('role="checkbox"')
   })
   it('has a ticked box with who you are and, on the waitlist, that points come only after approval', () => {
-    const got = html(<ReportCommunityLine status={waiting} count={true} onCount={noop} onSignIn={noop} />)
+    const got = html(<ReportCommunityLine status={waiting} count={true} onCount={noop} noted onSignIn={noop} />)
     expect(got).toContain(c.reportBox.replace('{who}', 'j***@example.edu'))
     expect(got).toContain('aria-checked="true"')
     expect(got).toContain(c.waiting)
   })
   it('can be unticked, and the window sends that answer with the report', () => {
-    const got = html(<ReportCommunityLine status={counting} count={false} onCount={noop} onSignIn={noop} />)
+    const got = html(<ReportCommunityLine status={counting} count={false} onCount={noop} noted onSignIn={noop} />)
     expect(got).toContain('aria-checked="false"')
     expect(got).toContain(c.counting.replace('{name}', 'jdoe'))
     expect(dialog).toContain("screenshot: withShot ? shot : '', count })")
-    expect(dialog).toContain('<ReportCommunityRow count={count} onCount={setCount} />')
+    expect(dialog).toContain('<ReportCommunityRow count={count} onCount={setCount} noted={!!note.trim()} />')
+  })
+})
+
+describe('a report without a note', () => {
+  it('says plainly it earns no points, and only then', () => {
+    const bare = html(<ReportCommunityLine status={counting} count onCount={noop} noted={false} onSignIn={noop} />)
+    expect(bare).toContain(c.noNote)
+    const noted = html(<ReportCommunityLine status={counting} count onCount={noop} noted onSignIn={noop} />)
+    expect(noted).not.toContain(c.noNote)
   })
 })
 
