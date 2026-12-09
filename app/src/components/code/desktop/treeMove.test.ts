@@ -36,3 +36,16 @@ describe('dragging rows of the Code tree onto a folder', () => {
     expect(menu).toMatch(/return \{[^}]*moveInto/)
   })
 })
+
+// 2026-12-08 owner: "it is working but super laggy and slow", and the moved PDF's tab said it was gone
+describe('a drag that keeps up, and tabs that follow', () => {
+  it('moves the label through its ref, once a frame, and lights a folder only when it changes', () => {
+    expect(tree).toContain('requestAnimationFrame(show)')
+    expect(tree).toContain('ghost.current.style.transform')
+    expect(tree).toContain('if (lit !== last)')
+    expect(tree).not.toContain('setMoving({ x:')  // no redraw of the tree on each move
+  })
+  it('open tabs follow the move', () => {
+    expect(menu).toContain('movedFiles(cluster, p,')
+  })
+})

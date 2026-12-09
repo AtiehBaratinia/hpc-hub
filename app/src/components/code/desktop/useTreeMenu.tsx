@@ -16,6 +16,7 @@ import { usePaste } from '../../files/usePaste'
 import { noted } from '../../report/recent'
 import { copyText } from '../../terminals/xterm'
 import { useToast } from '../../useToast'
+import { movedFiles } from '../store'
 import { manyMenu, treeMenu } from './treeNav'
 
 type Item = { path: string; entry: Entry }
@@ -59,6 +60,9 @@ export function useTreeMenu({ cluster, root, load, expand, forget, upload, lande
       .then((why) => {
         toast(why.length ? t('code.files.ops.notMoved', { why: why.join('; ') })
           : t('code.files.ops.moved', { what: paths.map(basename).join(', '), dir: basename(folder) }))
+        // open tabs follow what moved; a name the cluster says stayed put keeps its tab where it was
+        paths.filter((p) => !why.some((w) => w.includes(basename(p))))
+          .forEach((p) => movedFiles(cluster, p, `${folder.replace(/\/+$/, '')}/${basename(p)}`))
         paths.forEach(forget)
         new Set([folder, ...paths.map(parent)]).forEach(load)
         expand(folder)

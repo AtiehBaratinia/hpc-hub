@@ -189,34 +189,50 @@ export function Tree({ cluster, root, home, head, current, onOpen, onOther, onBr
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
-  // a press on a row that goes past a few pixels drags it (and the picked rows with it) onto a folder: treeMove.ts
+  // a press on a row that goes past a few pixels drags it (and the picked rows with it) onto a folder: treeMove.ts.
+  // The label follows the pointer through its ref and the folder under it is looked up once a frame, so the tree
+  // isn't drawn again on every move (2026-12-08 owner: "it is working but super laggy and slow")
   const press0 = useRef<{ x: number; y: number; paths: string[]; on: boolean } | null>(null)
   const dragEnded = useRef(0)  // the click that follows a drag's release isn't a click on the row
-  const [moving, setMoving] = useState<{ x: number; y: number; paths: string[] } | null>(null)
+  const ghost = useRef<HTMLDivElement>(null)
+  const [moving, setMoving] = useState<string[] | null>(null)
   const press = (ev: React.PointerEvent, path: string) => {
     if (ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || !box.current) return
     press0.current = { x: ev.clientX, y: ev.clientY, paths: dragged(path, picked?.paths), on: false }
-    const under = (m: PointerEvent) => dropDir(document.elementFromPoint(m.clientX, m.clientY), box.current)
+    let frame = 0, last: string | null = null, at = { x: ev.clientX, y: ev.clientY }
+    const under = (x: number, y: number) => dropDir(document.elementFromPoint(x, y), box.current)
+    const show = () => {
+      frame = 0
+      const p = press0.current
+      if (!p) return
+      if (ghost.current) ghost.current.style.transform = `translate(${at.x + 12}px, ${at.y + 8}px)`
+      const dir = under(at.x, at.y)
+      const lit = canMove(p.paths, dir, parent) ? dir : null
+      if (lit !== last) { last = lit; setTarget(lit) }
+    }
     const move = (m: PointerEvent) => {
       const p = press0.current
       if (!p) return
-      if (!p.on && !farEnough(p, { x: m.clientX, y: m.clientY })) return
-      p.on = true
-      setMoving({ x: m.clientX, y: m.clientY, paths: p.paths })
-      const dir = under(m)
-      setTarget(canMove(p.paths, dir, parent) ? dir : null)
+      at = { x: m.clientX, y: m.clientY }
+      if (!p.on) {
+        if (!farEnough(p, at)) return
+        p.on = true
+        setMoving(p.paths)
+      }
+      if (!frame) frame = requestAnimationFrame(show)
     }
     const stop = (m: PointerEvent | null) => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('keydown', esc)
+      if (frame) cancelAnimationFrame(frame)
       const p = press0.current
       press0.current = null
+      if (!p?.on) return
       setMoving(null)
       setTarget(null)
-      if (!p?.on) return
       dragEnded.current = Date.now()
-      const dir = m ? under(m) : null
+      const dir = m ? under(m.clientX, m.clientY) : null
       if (canMove(p.paths, dir, parent)) { setPicked(null); menu.moveInto(p.paths.filter((x) => parent(x) !== dir), dir) }
     }
     const up = (m: PointerEvent) => stop(m)
@@ -326,10 +342,10 @@ export function Tree({ cluster, root, home, head, current, onOpen, onOther, onBr
         {target && <p className="px-2 pt-2 text-xs text-dim">
           {t(moving ? 'code.tree.moveInto' : 'code.tree.dropInto', { dir: target.split('/').pop() || target })}</p>}
       </div>
-      {moving && <div aria-hidden className="pointer-events-none fixed z-50 rounded-md bg-raised px-2 py-1 text-sm
-        shadow-[var(--shadow-menu)]" style={{ left: moving.x + 12, top: moving.y + 8 }}>
-        {t('code.tree.moving', { what: moving.paths.length === 1 ? basename(moving.paths[0]) : tn('code.files.items',
-          moving.paths.length) })}</div>}
+      {moving && <div ref={ghost} aria-hidden className="pointer-events-none fixed top-0 left-0 z-50 rounded-md bg-raised
+        px-2 py-1 text-sm shadow-[var(--shadow-menu)] will-change-transform">
+        {t('code.tree.moving', { what: moving.length === 1 ? basename(moving[0]) : tn('code.files.items',
+          moving.length) })}</div>}
       {picked && picked.paths.length > 1 && (
         <div role="status" className="flex shrink-0 items-center gap-1 border-t border-line px-2 py-1 text-xs text-dim">
           <span className="min-w-0 flex-1 truncate">{tx('code.tree.picked', {

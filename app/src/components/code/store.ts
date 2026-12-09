@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react'
 import { t } from '../../i18n'
 import { call } from '../../rpc'
 import type { OpenedFile, SaveResult } from '../../types/code'
+import { movedPath } from './movedPath'
 
 const MAX_OPEN = 10
 
@@ -57,6 +58,22 @@ export const openFiles = () => state.files
 
 export function useCode(): State {
   return useSyncExternalStore((fn) => { subscribers.add(fn); return () => subscribers.delete(fn) }, () => state)
+}
+
+/** Open files that moved on the cluster follow, so their tabs keep working (2026-12-08 owner: a PDF moved by
+ * dragging it in the tree showed "is gone" in its tab). */
+export function movedFiles(cluster: string, from: string, to: string) {
+  const key = (f: OpenFile) => fileKey(f.cluster, f.path)
+  let current = state.current
+  const files = state.files.map((f) => {
+    const now = f.cluster === cluster ? movedPath(f.path, from, to) : null
+    if (now === null) return f
+    const next = { ...f, path: now, name: now.slice(now.lastIndexOf('/') + 1) }
+    const k = key(next)
+    if (state.current === f.key) current = k
+    return { ...next, key: k }
+  })
+  changed({ files, current })
 }
 
 /** Calls fn whenever the open files change; for drafts.ts and watch.ts. */
