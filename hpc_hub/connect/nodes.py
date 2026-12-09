@@ -286,9 +286,15 @@ class NodesMixin:
 
     def _wait_for_earlier_request(self) -> bool:
         """Blocking. A node request of the app still in the queue (asked before the app restarted or the
-        connection dropped): wait for it on the card, Stop waiting cancels it. False when there is none."""
+        connection dropped): wait for it on the card, Stop waiting cancels it. False when there is none.
+        It runs on a thread of its own, after the card picked up a running login: a sign-in cancelled or a drop at that
+        moment ends the login first, and the look crashed with "'NoneType' object has no attribute 'run'"
+        (2026-12-08 owner, Wulver). No login: nothing to look for."""
+        ssh = self.ssh
+        if ssh is None:
+            return False
         try:
-            waiting = slurm.waiting_job(self.ssh)
+            waiting = slurm.waiting_job(ssh)
         except (OSError, subprocess.SubprocessError) as e:
             self._log(f"Couldn't look for a node request already in the queue: {message(e)}")
             return False
