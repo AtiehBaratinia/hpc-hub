@@ -350,7 +350,7 @@ def _submit_one(s: Any, run: dict, plan: dict, entry: dict, say: Say) -> dict:
             return res_out
         home = _one(kv, "home")
         scron = scrontab_usable(_one(kv, "scrontab_rc"), _one(kv, "scrontab_says"))
-        profile = s.cfg.profile
+        profile = run_files.cluster_profile(run, cid, s.cfg.profile)
         files = run_files.cluster_files(run, plan, cid, profile, _settings(s, c.get("agent") or "claude"),
                                         "scrontab" if scron else "job")
         if not scron:

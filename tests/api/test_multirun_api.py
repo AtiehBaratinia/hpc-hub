@@ -228,3 +228,66 @@ def test_status_says_why_a_connected_cluster_was_not_read(world, monkeypatch):
     monkeypatch.setattr(ops, "status", lambda sessions, run_id, folders: board)
     got = api.status("wulver", "/home/jdoe/proj", "r3fa91c")
     assert got["unread"] == ["Yale didn't answer: connection reset"] and got["missing"] == []
+
+
+# -- the chat's Turbo window -----------------------------------------------------------------------------------
+
+@pytest.fixture
+def turbo(world, tmp_path, monkeypatch):
+    from hpc_hub.compute.limits import Limits
+    from hpc_hub.core import config
+    from hpc_hub.multirun import picks
+    monkeypatch.setattr(picks, "PICKS_FILE", tmp_path / "cluster-picks.json")
+    monkeypatch.setattr(config, "APP_FILE", tmp_path / "app.toml")
+    (tmp_path / "home").mkdir(exist_ok=True)
+    world.hub.sessions["yale"].limits = Limits(
+        partitions={"day": 1440}, default_partition="day", allowed_qos=["low", "normal", "high"],
+        default_qos="normal", account_qos={"abc123": ["low", "normal", "high"]}, default_account="abc123",
+        cores={"day": 64}, memory_gb={"day": 248}, usage_factor={"low": 0.0})
+    return picks
+
+
+def test_the_window_lists_every_cluster_for_the_chats_project(world, turbo):
+    got = api.picker("wulver", "%s/thesis/" % world.home)
+    assert got["project"] == "thesis"
+    rows = {r["id"]: r for r in got["rows"]}
+    assert [r["id"] for r in got["rows"]] == ["wulver", "yale", "sdsc"]
+    assert rows["wulver"]["here"] and rows["wulver"]["folder"] == f"{world.home}/thesis"
+    assert rows["yale"]["folder"] == "~/thesis"  # the same place under its home folder
+    assert not rows["sdsc"]["connected"] and not rows["sdsc"]["use"] and not rows["sdsc"]["known"]
+    y = rows["yale"]
+    assert (y["account"], y["qos"], y["cores"], y["memory_gb"], y["free_qos"]) == ("abc123", "normal", 64, 248,
+                                                                                   ["low"])
+    assert y["accounts"] == [{"name": "abc123", "qos": ["low", "normal", "high"], "default_qos": "normal",
+                              "ended": ""}]
+
+
+def test_use_these_keeps_the_picks_and_gives_the_chat_its_line(world, turbo):
+    got = api.save_picks("wulver", "/home/jdoe/proj", [
+        {"id": "yale", "rank": 1, "folder": "~/proj", "account": "abc123", "qos": "high", "agent": "codex"},
+        {"id": "wulver", "rank": 2, "folder": "/elsewhere", "account": "", "qos": "", "agent": "claude"}])
+    assert got["message"] == (
+        "Use these clusters, in this order: "
+        "1. Yale [yale] (account abc123; priority high; folder ~/proj; watcher Codex). "
+        "2. Wulver [wulver] (account default; priority default; folder /home/jdoe/proj; watcher Claude). "
+        'HPC Hub keeps them: hpchub clusters lists them under "picked".')
+    assert turbo.load("wulver", "/home/jdoe/proj") == got["picked"]
+    rows = api.picker("wulver", "/home/jdoe/proj")["rows"]
+    assert [(r["id"], r["use"]) for r in rows] == [("yale", True), ("wulver", True), ("sdsc", False)]
+    assert rows[0]["qos"] == "high" and rows[0]["agent"] == "codex"
+    with pytest.raises(ValueError):
+        api.save_picks("wulver", "/home/jdoe/proj", [{"id": "yale", "agent": "cursor"}])
+
+
+def test_sus_left_come_from_the_usage_totals_and_only_where_there_is_a_limit(world, turbo, monkeypatch):
+    from hpc_hub.api.methods import jobs
+    from hpc_hub.compute.usage.accounts import AccountUsage
+    asked = []
+    monkeypatch.setattr(jobs, "_usage", {})
+    monkeypatch.setattr(jobs, "account_usage", lambda ssh: asked.append(ssh) or [
+        AccountUsage("abc123", 300000, 117600, 10), AccountUsage("pi_jdoe", 0, 900, 1)])
+    assert api.su("yale") == {"accounts": {"abc123": {"left": 182400, "cap": 300000}}}
+    api.su("yale")
+    assert len(asked) == 1  # kept a while, as on the Jobs page
+    with pytest.raises(RuntimeError):
+        api.su("sdsc")  # not connected

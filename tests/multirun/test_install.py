@@ -25,7 +25,7 @@ def test_the_command_and_both_skills_go_into_the_home_folder(tmp_path):
     tool = tmp_path / ".local/bin/hpchub"
     assert os.access(tool, os.X_OK) and tool.read_text() == install.COMMAND.read_text()
     for folder in (".claude/skills/hpchub", ".codex/skills/hpchub"):
-        assert (tmp_path / folder / "SKILL.md").read_text() == install.SKILL.read_text()
+        assert (tmp_path / folder / "SKILL.md").read_text() == install.skill_text()
     assert not list(tmp_path.rglob("*.new"))
 
 
@@ -47,7 +47,7 @@ def test_the_skills_page_reads_the_skill(tmp_path):
 
 
 def test_the_skill_says_ask_before_spending():
-    text = install.SKILL.read_text()
+    text = install.skill_text()
     for op in ("hpchub clusters", "hpchub plan", "hpchub setup", "hpchub submit", "hpchub status", "hpchub notes",
                "hpchub stop"):
         assert op in text
@@ -69,3 +69,15 @@ def test_every_agent_start_puts_the_command_there():
 def test_the_spec_ships_them():
     spec = (Path(install.__file__).parents[2] / "packaging" / "backend.spec").read_text()
     assert 'one(PKG / "multirun" / "hpchub")' in spec and '*files(PKG / "multirun" / "skill")' in spec
+
+
+def test_the_skill_names_the_turbo_button_as_the_app_does_and_uses_the_picks():
+    from hpc_hub.core.text import t
+    label = str(t("terminals.chat.runClusters.button"))
+    text = install.skill_text()
+    assert install.BUTTON in install.SKILL.read_text() and install.BUTTON not in text
+    assert f"press the **{label}** button" in text
+    assert '"picked"' in text and "Never ask the user to type ranks" in text
+    assert "Use these clusters, in this order:" in text  # the line the button sends (picks.message)
+    assert str(t("backend.multirun.picks.message", clusters="")).startswith("Use these clusters, in this order:")
+    assert "<rank>. <name> [<id>] (account <account>; priority <qos>; folder <folder>; watcher <Claude|Codex>)." in text

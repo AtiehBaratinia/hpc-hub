@@ -325,3 +325,52 @@ def test_stop_from_the_app_asks_too(world):
     assert handlers.stop_from_app(RUN, world.ctx, "wulver") is None and world.did("stop") == []
     world.yes = True
     assert handlers.stop_from_app(RUN, world.ctx, "wulver") == {"stopped": 3}
+
+
+# -- the clusters picked in the chat's Turbo window ------------------------------------------------------------
+
+@pytest.fixture
+def picked(tmp_path, monkeypatch):
+    from hpc_hub.multirun import picks
+    monkeypatch.setattr(picks, "PICKS_FILE", tmp_path / "cluster-picks.json")  # never the real settings
+    picks.save("wulver", "/home/jdoe/proj", [
+        {"id": "yale", "rank": 1, "folder": "~/work/proj", "account": "pi_jdoe", "qos": "", "agent": "codex"},
+        {"id": "wulver", "rank": 2, "folder": "", "account": "abc123", "qos": "high", "agent": "claude"}])
+    return picks
+
+
+def test_clusters_hands_the_agent_the_projects_picks(world, picked):
+    got = _ask(world, "clusters")["result"]
+    assert got["picked"] == [
+        {"id": "yale", "rank": 1, "folder": "~/work/proj", "account": "pi_jdoe", "qos": "", "agent": "codex"},
+        {"id": "wulver", "rank": 2, "folder": "/home/jdoe/proj", "account": "abc123", "qos": "high",
+         "agent": "claude"}]
+    assert _ask(world, "clusters", cwd="/home/jdoe/proj/src")["result"]["picked"] == got["picked"]
+    assert _ask(world, "clusters", cwd="/home/jdoe/other")["result"]["picked"] == []
+
+
+def test_a_picked_clusters_account_and_qos_go_into_the_run(world, picked):
+    _ask(world, "setup", SETUP)  # the agent named the clusters but not their account or QoS
+    (_, _, run, *_), = world.did("setup")
+    c = {x["id"]: x for x in run["clusters"]}
+    assert (c["wulver"]["account"], c["wulver"]["qos"]) == ("abc123", "high")
+    assert c["yale"]["account"] == "pi_jdoe" and "qos" not in c["yale"]
+    assert c["yale"]["folder"] == "~/work/proj" and c["wulver"]["folder"] == "/home/jdoe/proj"
+    normal = {x["id"]: x for x in run_files.normalized(run)["clusters"]}
+    assert normal["wulver"]["account"] == "abc123" and normal["wulver"]["qos"] == "high"
+    world.calls.clear()
+    args = {**SETUP, "clusters": [{"id": "wulver", "account": "ab12", "qos": "low"}, {"id": "yale"}]}
+    _ask(world, "setup", args)  # what the request names wins
+    (_, _, run, *_), = world.did("setup")
+    assert (run["clusters"][0]["account"], run["clusters"][0]["qos"]) == ("ab12", "low")
+
+
+def test_plan_passes_the_account_and_qos_through(world, picked):
+    got = _ask(world, "plan", {"jobs": [{"name": "g07", "mem": "64G"}], "clusters": [{"id": "wulver"}]})
+    assert got["ok"] and got["result"]["clusters"][0]["account"] == "abc123"
+    assert got["result"]["clusters"][0]["qos"] == "high"
+
+
+def test_an_account_that_is_not_text_is_refused(world, picked):
+    got = _ask(world, "plan", {"jobs": [{"name": "g07"}], "clusters": [{"id": "wulver", "account": 7}]})
+    assert not got["ok"] and "account must be text" in got["error"]

@@ -46,7 +46,8 @@ def job_json(j: JobInfo, me: str) -> dict:
             "cancellable": bool(me) and j.user == me and j.state in CANCELLABLE}
 
 
-def _accounts(s: ClusterSession) -> list[dict]:
+def su_totals(s: ClusterSession) -> list[dict]:
+    """Your groups' SU totals on the cluster (account_usage), read again after USAGE_SECONDS."""
     when, got = _usage.get(s.cfg.id, (0.0, []))
     if when and time.monotonic() - when < USAGE_SECONDS:
         return got
@@ -82,7 +83,7 @@ def list_jobs(cluster: str, scope: str = jobs.MINE, account: str = "") -> dict:
     me = s.ssh.username
     lim = getattr(s, "limits", None)
     groups = sorted(lim.account_qos) if lim else []
-    return {"jobs": [job_json(j, me) for j in found], "user": me, "accounts": _accounts(s), "groups": groups,
+    return {"jobs": [job_json(j, me) for j in found], "user": me, "accounts": su_totals(s), "groups": groups,
             "app_job": s.allocation.job_id if s.allocation else ""}
 
 

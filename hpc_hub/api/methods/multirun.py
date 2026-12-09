@@ -5,13 +5,14 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from ...core import applog
+from ...core import applog, config
 from ...core.text import message, t
 from ...files import remote_fs
-from ...multirun import handlers, install, mailbox
+from ...multirun import handlers, install, mailbox, picks
 from ...projects import store
 from ..hub import CONNECTED, hub
 from ..server import method
+from . import jobs as job_list
 from . import projects as project_list
 from . import projects_copy, tools
 
@@ -196,3 +197,40 @@ def start(cluster: str, folder: str, agent: str = "claude") -> dict:
     poller().lively(cluster)  # its first request comes soon: read fast at once
     return tools.agent_start(cluster, agent, folder, label=t("backend.multirun.mailbox.chatLabel"),
                              task=t("backend.multirun.mailbox.task"))
+
+
+# -- the chat's Clusters window: the clusters a project's runs use ---------------------------------------------
+
+@method("multirun.picker")
+def picker(cluster: str, folder: str) -> dict:
+    """Every cluster HPC Hub knows, for the chat's project (folder on cluster): its order, whether it is used, where
+    the project goes there, the group billed and its priorities, the biggest node, and the agent that watches it,
+    as picked before or as HPC Hub would pick. What Slurm allows is what HPC Hub read at the last sign-in; nothing
+    where it never read it."""
+    folder = folder.rstrip("/") or "/"
+    h = hub()
+    here = h.sessions.get(cluster)
+    home = ""
+    if here is not None and here.connected:
+        try:
+            home = remote_fs.home(here.ssh)
+        except Exception as e:  # noqa: BLE001 - the folders elsewhere become ~/<name>; the log says why
+            applog.note(f"Clusters window: no home folder on {cluster}: {type(e).__name__}: {e}")
+    hidden = config.load_app(config.APP_FILE).hidden_groups
+    return {"project": folder.rsplit("/", 1)[-1] or folder,
+            "rows": picks.rows(dict(h.sessions), cluster, folder, home, hidden)}
+
+
+@method("multirun.su")
+def su(cluster: str) -> dict:
+    """SUs left and the limit of each group on a connected cluster that has a limit, as the Jobs page reads them
+    (kept 5 minutes). A group without one isn't listed."""
+    return {"accounts": picks.su_left(job_list.su_totals(hub().connected(cluster)))}
+
+
+@method("multirun.save_picks")
+def save_picks(cluster: str, folder: str, picked: list) -> dict:
+    """Keep the clusters picked for the chat's project, and the line to send into the chat that names them."""
+    got = picks.save(cluster, folder.rstrip("/") or "/", picked)
+    names = {i: s.cfg.name for i, s in hub().sessions.items()}
+    return {"picked": got, "message": picks.message(got, names)}

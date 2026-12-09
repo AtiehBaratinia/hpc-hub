@@ -45,6 +45,7 @@ JOB_PREFIX = "hpc-hub-run-"  # never a node to reuse (connect/nodes.py NOT_REUSE
 TIE_SECONDS = 120
 FIX_TRIES = 2
 SIZES = ("max_node_mem_gb", "max_node_cores")  # a cluster's biggest node, kept in run.json for its plan
+BILLING = ("account", "qos")  # the group and priority picked for a cluster (Clusters window); none: its settings'
 WATCH_EVERY = 5  # minutes between looks
 WATCH_MEM_GB = 4  # the agent's command line tool needs a little room
 WATCH_TIME = "1-00:00:00"  # the watcher job's time when the cluster's longest isn't known; it sends itself again
@@ -86,6 +87,7 @@ def normalized(run: dict) -> dict:
     """run.json's content: the fields the scripts read, with their defaults."""
     return {"id": run["id"], "project": run.get("project", ""), "created": run.get("created") or int(time.time()),
             "clusters": [{**{k: c.get(k, "") for k in ("id", "name", "rank", "agent", "folder")},
+                          **{k: str(c[k]) for k in BILLING if c.get(k)},
                           **{k: c[k] for k in SIZES if c.get(k)}} for c in run["clusters"]],
             "jobs": [{k: j.get(k, "") for k in ("name", "script", "args", "mem", "cores", "time")}
                      for j in run["jobs"]],
@@ -140,6 +142,13 @@ def job_script(run: dict, cluster_id: str) -> str:
     lines += ['  *) echo "no job $JOB in this run" >&2; exit 2 ;;', "esac",
               f'exec sh {sync_bin(rid)}/job-wrap.sh {rid} "$JOB" {shlex.quote(cluster_id)} {_rank(c)} "$@"', ""]
     return "\n".join(lines)
+
+
+def cluster_profile(run: dict, cluster_id: str, profile: ComputeProfile) -> ComputeProfile:
+    """The cluster's compute settings with the group and priority picked for it in the run, where one was: every
+    job, resubmit (submit.sh) and the watcher of that cluster bills them."""
+    c = _cluster(run, cluster_id)
+    return replace(profile, **{k: str(c[k]) for k in BILLING if c.get(k)})
 
 
 def job_profile(job: dict, profile: ComputeProfile) -> ComputeProfile:

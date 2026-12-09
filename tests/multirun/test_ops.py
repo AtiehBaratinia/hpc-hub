@@ -204,6 +204,19 @@ def test_submit_sends_each_clusters_order_and_starts_its_watcher(lab):
     assert events.count(" submitted ") == 8
 
 
+def test_submit_bills_the_account_and_qos_picked_for_a_cluster(lab):
+    lab.run["clusters"][0].update(account="abc123", qos="high")
+    assert lab.setup()["ok"]
+    out = lab.submit()
+    assert out["wulver"]["jobs"] and out["wulver"]["error"] == ""
+    sent = lab.log("wulver", "sbatch.log").splitlines()
+    assert sent and all("--account=abc123" in x and "--qos=high" in x for x in sent)
+    assert "#SCRON --account=abc123" in lab.log("wulver", "scrontab.txt")  # the watcher too
+    assert "--account=abc123" in (lab.base("wulver") / "submit.sh").read_text()  # and every resubmit
+    other = lab.log("bouchet", "sbatch.log")
+    assert "--account=ab12" in other and "abc123" not in other and "--qos" not in other  # its own settings
+
+
 def test_submit_before_setup_says_so(lab):
     out = lab.submit()
     assert "isn't a copy of the project from GitHub" in out["wulver"]["error"]

@@ -11,11 +11,14 @@ from dataclasses import dataclass
 
 from ..compute import limits as slurm_limits
 from ..core.text import message, t, tn
+from . import picks
 from .mailbox import Request, still_waiting
+from .picks import folder_on
 
 ASKS = ("setup", "submit", "stop")
 OPS = ("clusters", "plan", *ASKS, "status", "notes")
 DATA = ("none", "globus", "laptop")
+PICKED = ("account", "qos")  # what a picked cluster carries into run.json (an empty one: the cluster's own)
 
 
 @dataclass
@@ -83,8 +86,11 @@ def _queues(s) -> list[dict]:
 
 
 def clusters(req: Request, cid: str, ctx: Context) -> dict:
+    """The connected clusters, and the ones you picked for this project in the chat's Clusters window ("picked", in
+    their order: each {"id", "rank", "folder", "account", "qos", "agent"}; [] when none were picked)."""
     return {"clusters": [{"id": i, "name": s.cfg.name, "here": i == cid, "limits": limits_of(s), "queues": _queues(s)}
-                         for i, s in ctx.sessions().items()]}
+                         for i, s in ctx.sessions().items()],
+            "picked": _picked(req, cid)}
 
 
 # -- the run ---------------------------------------------------------------------------------------------------
@@ -105,15 +111,22 @@ def _jobs(args: dict) -> list[dict]:
     return jobs
 
 
-def _ranked(args: dict, ctx: Context) -> list[dict]:
-    """The clusters as you ranked them (1 = best), each with its name and the agent that watches it."""
+def _ranked(args: dict, ctx: Context, picked: list[dict] | None = None) -> list[dict]:
+    """The clusters as you ranked them (1 = best), each with its name and the agent that watches it. A cluster you
+    picked in the chat's Clusters window (picked) keeps the group and priority you picked there unless the request
+    names its own (and the folder picked there): the group billed never changes because the agent left it out."""
     given = args.get("clusters")
     if not isinstance(given, list) or not given or not all(isinstance(c, dict) and c.get("id") for c in given):
         raise ValueError(t("backend.multirun.mailbox.needClusters",
                            example='"clusters": [{"id": "wulver", "rank": 1, "agent": "claude"}]'))
     up = connected(ctx, [str(c["id"]) for c in given])
+    mine = {p["id"]: p for p in picked or []}
     out = []
     for n, c in enumerate(given, 1):
+        c = {**{k: mine[str(c["id"])][k] for k in (*PICKED, "folder") if mine.get(str(c["id"]), {}).get(k)}, **c}
+        for k in PICKED:
+            if k in c and not isinstance(c[k], str):
+                raise ValueError(t("backend.multirun.picks.notText", field=k))
         rank = c.get("rank", n)
         agent = c.get("agent", "claude")
         if agent not in ("claude", "codex"):
@@ -123,21 +136,14 @@ def _ranked(args: dict, ctx: Context) -> list[dict]:
     return sorted(out, key=lambda c: c["rank"])
 
 
+def _picked(req: Request, cid: str) -> list[dict]:
+    return picks.load(cid, str((req.args or {}).get("folder") or req.cwd))
+
+
 def plan(req: Request, cid: str, ctx: Context) -> dict:
-    ranked = _ranked(req.args or {}, ctx)
+    ranked = _ranked(req.args or {}, ctx, _picked(req, cid))
     up = ctx.sessions()
     return _a("plan").make_plan(_jobs(req.args or {}), ranked, {c["id"]: limits_of(up[c["id"]]) for c in ranked})
-
-
-def folder_on(cid: str, here: str, folder: str, home: str) -> str:
-    """Where the project goes on cluster cid: the folder hpchub ran in on its own cluster (here); elsewhere the same
-    place under the home folder ("~/thesis" for /home/jdoe/thesis), or ~/<its name> when it isn't under home."""
-    if cid == here:
-        return folder
-    home = home.rstrip("/")
-    if home and folder.startswith(home + "/"):
-        return "~" + folder[len(home):]
-    return "~/" + (posixpath.basename(folder.rstrip("/")) or "project")
 
 
 def new_run(args: dict, cid: str, req: Request, clusters: list[dict]) -> dict:
@@ -163,11 +169,11 @@ def _asked(req: Request, cid: str, ctx: Context, title: str, text: str, yes: str
         raise Declined(t("backend.multirun.mailbox.gaveUp"))
 
 
-def _eligible(args: dict, cid: str, ctx: Context) -> tuple[list[dict], list[dict]]:
+def _eligible(args: dict, cid: str, ctx: Context, picked: list[dict] | None = None) -> tuple[list[dict], list[dict]]:
     """(the ranked clusters whose biggest node takes some of the jobs, [{"id", "why"} of the others]), planned with
     each cluster's real limits: ops.setup and ops.submit take every cluster in the run as able. The cluster hpchub
     runs on holds the project, so it must be one of them; every job must be one the plan can take."""
-    ranked = _ranked(args, ctx)
+    ranked = _ranked(args, ctx, picked)
     if cid not in [c["id"] for c in ranked]:
         raise ValueError(t("backend.multirun.mailbox.hereMissing", cluster=ctx.sessions()[cid].cfg.name))
     up = ctx.sessions()
@@ -194,7 +200,7 @@ def setup(req: Request, cid: str, ctx: Context) -> dict:
     data = args.get("data", "none")
     if data not in DATA:
         raise ValueError(t("backend.multirun.mailbox.badData", data=data))
-    clusters, left_out = _eligible(args, cid, ctx)
+    clusters, left_out = _eligible(args, cid, ctx, _picked(req, cid))
     run = new_run(args, cid, req, clusters)
     sessions = connected(ctx, [c["id"] for c in run["clusters"]])
     chats = bool(args.get("copy_chats", False))

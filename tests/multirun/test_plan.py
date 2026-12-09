@@ -153,3 +153,15 @@ def test_memory_sizes_as_slurm_reads_them(text, gb):
 def test_jobs_come_back_with_their_size_in_gb():
     p = make_plan(jobs(1, mem="512000M"), clusters("wulver"), {})
     assert p["jobs"][0]["mem_gb"] == 500 and p["jobs"][0]["script"] == "run.slurm"
+
+
+def test_a_clusters_account_and_qos_pass_through_and_change_nothing_else():
+    given = clusters("wulver", "expanse")
+    given[0].update(account="abc123", qos="high")
+    with_picks = make_plan(jobs(4), given, {"wulver": BIG, "expanse": BIG})
+    plain = make_plan(jobs(4), clusters("wulver", "expanse"), {"wulver": BIG, "expanse": BIG})
+    c = by_id(with_picks)
+    assert (c["wulver"]["account"], c["wulver"]["qos"]) == ("abc123", "high")
+    assert "account" not in c["expanse"] and "qos" not in c["expanse"]
+    strip = [{k: v for k, v in x.items() if k not in ("account", "qos")} for x in with_picks["clusters"]]
+    assert strip == plain["clusters"] and with_picks["checks"] == plain["checks"]

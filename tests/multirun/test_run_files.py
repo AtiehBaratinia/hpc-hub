@@ -104,6 +104,29 @@ def test_submit_script_asks_for_the_jobs_size_in_the_clusters_queue_and_group():
     assert f"--job-name=hpc-hub-run-{RUN}-" in text
 
 
+def test_a_clusters_picked_account_and_qos_are_billed_by_every_job_there():
+    run = a_run()
+    run["clusters"][1].update(account="abc123", qos="high")
+    kept = {c["id"]: c for c in run_files.normalized(run)["clusters"]}
+    assert (kept["expanse"]["account"], kept["expanse"]["qos"]) == ("abc123", "high")
+    assert "account" not in kept["wulver"] and "qos" not in kept["wulver"]  # none picked: the cluster's settings
+    profile = run_files.cluster_profile(run, "expanse", PROFILE)
+    assert (profile.account, profile.qos, profile.partition) == ("abc123", "high", "general")
+    assert run_files.cluster_profile(run, "wulver", PROFILE) == PROFILE
+    text = run_files.submit_script(run, plan_of(run), "expanse", profile)
+    [g02] = [line for line in text.splitlines() if line.startswith("  g02)")]
+    assert "--account=abc123 --qos=high" in g02 and "ab12" not in text
+    watcher = run_files.watch_job_script(RUN, "expanse", profile, 60, "/home/jdoe")
+    assert "#SBATCH --account=abc123" in watcher and "#SBATCH --qos=high" in watcher
+
+
+def test_a_picked_account_slurm_would_refuse_is_refused():
+    run = a_run()
+    run["clusters"][1]["account"] = "abc123; rm -rf ~"
+    with pytest.raises(ValueError):
+        run_files.submit_script(run, plan_of(run), "expanse", run_files.cluster_profile(run, "expanse", PROFILE))
+
+
 def test_submit_script_refuses_what_slurm_would():
     run = a_run()
     run["jobs"][0]["time"] = "forever"

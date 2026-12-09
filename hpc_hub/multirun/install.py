@@ -5,12 +5,14 @@ import base64
 from pathlib import Path
 
 from ..agents.skills import TARGETS
+from ..core.text import t
 
 HERE = Path(__file__).parent
 COMMAND = HERE / "hpchub"
 SKILL = HERE / "skill" / "SKILL.md"
 BIN = ".local/bin/hpchub"
 SKILL_FOR = ("claude", "codex")  # the agents a run's chat and its watchers use
+BUTTON = "{clusters_button}"  # in SKILL.md: the chat's Clusters button, by the words the app shows on it
 
 
 def _put(path: str, text: str, mode: str = "") -> str:
@@ -27,9 +29,14 @@ def command_line() -> str:
     return " && ".join(['mkdir -p "$HOME/.local/bin"', _put(BIN, COMMAND.read_text(encoding="utf-8"), "+x")])
 
 
+def skill_text() -> str:
+    """SKILL.md as the agents get it: the button named as the app names it (en.json), so the two never differ."""
+    return SKILL.read_text(encoding="utf-8").replace(BUTTON, str(t("terminals.chat.runClusters.button")))
+
+
 def skill_line() -> str:
     """Puts the hpchub skill in Claude's and Codex's skills folders (agents/skills.py TARGETS)."""
-    text = SKILL.read_text(encoding="utf-8")
+    text = skill_text()
     steps = []
     for agent in SKILL_FOR:
         folder = f"{TARGETS[agent][1]}/hpchub"

@@ -81,7 +81,8 @@ def make_plan(jobs: list[dict], clusters: list[dict], limits: dict[str, dict]) -
     """jobs: [{"name", "script", "args", "mem": "500G", "cores": 32, "time"}]; clusters: [{"id", "name", "rank",
     "agent"}], rank 1 the best; limits: {cluster id: {"max_node_mem_gb", "max_node_cores", "max_waiting_jobs",
     "scrontab"}}, any of them None or missing when not known (then it isn't checked).
-    Returns {"clusters": [{"id", "rank", "eligible", "why", "order", "nice", "now"}], "checks": [{"ok", "text"}],
+    Returns {"clusters": [{"id", "rank", "eligible", "why", "order", "nice", "now"}, plus the cluster's "account"
+    and "qos" when it has them], "checks": [{"ok", "text"}],
     "jobs": the jobs that can run, each with mem_gb}. "now": how many of its jobs go in its queue at once (the
     watcher sends the rest when there is room)."""
     checks: list[dict] = []
@@ -96,7 +97,7 @@ def make_plan(jobs: list[dict], clusters: list[dict], limits: dict[str, dict]) -
     for c in ranked:
         fit, why = fits[c["id"]]
         entry = {"id": c["id"], "rank": c.get("rank"), "eligible": bool(fit), "why": why, "order": [], "nice": {},
-                 "now": 0}
+                 "now": 0, **{k: c[k] for k in ("account", "qos") if c.get(k)}}
         if fit:
             order = [n for n in rotation(names, eligible.index(c), len(eligible)) if n in fit]
             cap = (limits.get(c["id"]) or {}).get("max_waiting_jobs")

@@ -1,0 +1,188 @@
+"""The clusters you picked for a project's runs, in the chat's Clusters window: which ones, their order (1 = best;
+the order breaks ties), where the project goes on each, the group billed, the priority (QoS) and the agent that
+watches it. Kept in HPC Hub's own settings per project (the chat's cluster and folder), in cluster-picks.json;
+`hpchub clusters` hands them to the agent as "picked", so it never has to ask for them again.
+
+Course priorities and groups are never picked on their own here (compute/groups.py): you may pick one yourself."""
+
+import json
+import posixpath
+from pathlib import Path
+
+from ..compute import groups
+from ..compute.limits import NEVER_PICKED
+from ..core import applog
+from ..core.config import CONFIG_DIR
+from ..core.text import t
+from ..core.toml_file import write_atomic
+
+PICKS_FILE = CONFIG_DIR / "cluster-picks.json"
+AGENTS = ("claude", "codex")
+AGENT_NAMES = {"claude": "Claude", "codex": "Codex"}
+
+
+def key(cluster: str, folder: str) -> str:
+    return f"{cluster}:{folder.rstrip('/') or '/'}"
+
+
+def _file(path: Path | None) -> Path:
+    return path or PICKS_FILE
+
+
+def load_all(path: Path | None = None) -> dict[str, list[dict]]:
+    p = _file(path)
+    try:
+        got = json.loads(p.read_text(encoding="utf-8"))
+    except FileNotFoundError:  # quiet: nothing picked yet
+        return {}
+    except (OSError, ValueError) as e:  # a broken file: no picks, said in the log, never an error in the chat
+        applog.note(f"Cluster picks: {p} couldn't be read: {e}")
+        return {}
+    return got if isinstance(got, dict) else {}
+
+
+def cleaned(picks: object) -> list[dict]:
+    """The picks in their order, ranks 1, 2, 3...: each {"id", "rank", "folder", "account", "qos", "agent"}.
+    Raises ValueError for anything else."""
+    if not isinstance(picks, list) or not all(isinstance(p, dict) and str(p.get("id") or "").strip() for p in picks):
+        raise ValueError(t("backend.multirun.picks.bad"))
+    ids = [str(p["id"]).strip() for p in picks]
+    if len(set(ids)) < len(ids):
+        raise ValueError(t("backend.multirun.picks.twice"))
+    for p in picks:
+        if (p.get("agent") or "claude") not in AGENTS:
+            raise ValueError(t("backend.multirun.mailbox.badAgent", agent=p.get("agent")))
+
+    def rank(p: dict) -> int:
+        r = p.get("rank")
+        return r if isinstance(r, int) and not isinstance(r, bool) else 1 << 30
+    ordered = sorted(picks, key=rank)  # stable: equal or missing ranks keep their order
+    return [{"id": str(p["id"]).strip(), "rank": n, "folder": str(p.get("folder") or "").strip(),
+             "account": str(p.get("account") or "").strip(), "qos": str(p.get("qos") or "").strip(),
+             "agent": p.get("agent") or "claude"} for n, p in enumerate(ordered, 1)]
+
+
+def load(cluster: str, folder: str, path: Path | None = None) -> list[dict]:
+    """The picks for the project at folder on cluster, or for the nearest folder above it that has some (the agent
+    may run hpchub in a subfolder). [] when there are none."""
+    saved = load_all(path)
+    at = folder.rstrip("/") or "/"
+    while True:
+        got = saved.get(key(cluster, at))
+        if got:
+            try:
+                return cleaned(got)
+            except ValueError:  # quiet: a hand-edited entry that isn't picks: as if none were kept
+                return []
+        if at in ("/", "", "."):
+            return []
+        at = posixpath.dirname(at) or "/"
+
+
+def save(cluster: str, folder: str, picks: object, path: Path | None = None) -> list[dict]:
+    """Keep the picks for this project (none: forget them). Answers them cleaned. The project's own cluster keeps
+    the project's folder: that is where it is."""
+    folder = folder.rstrip("/") or "/"
+    got = [{**p, "folder": folder} if p["id"] == cluster else p for p in cleaned(picks)]
+    all_ = load_all(path)
+    if got:
+        all_[key(cluster, folder)] = got
+    else:
+        all_.pop(key(cluster, folder), None)
+    write_atomic(_file(path), json.dumps(all_, indent=1) + "\n")
+    return got
+
+
+# -- the message the chat gets -------------------------------------------------------------------------------
+
+def message(picks: list[dict], names: dict[str, str]) -> str:
+    """One line for the chat, the same shape each time so the agent (skill/SKILL.md) reads it: "Use these clusters,
+    in this order: 1. Expanse [sdsc] (account abc123; priority normal; folder ~/proj; watcher Claude). 2. ..."."""
+    items = [str(t("backend.multirun.picks.item", n=p["rank"], name=names.get(p["id"], p["id"]), id=p["id"],
+                   account=p["account"] or t("backend.multirun.picks.default"),
+                   qos=p["qos"] or t("backend.multirun.picks.default"),
+                   folder=p["folder"] or t("backend.multirun.picks.default"),
+                   agent=AGENT_NAMES.get(p["agent"], p["agent"]))) for p in picks]
+    return str(t("backend.multirun.picks.message", clusters=" ".join(items)))
+
+
+# -- the window's rows ---------------------------------------------------------------------------------------
+
+def folder_on(cid: str, here: str, folder: str, home: str) -> str:
+    """Where the project goes on cluster cid: the chat's folder on its own cluster (here); elsewhere the same place
+    under the home folder ("~/thesis" for /home/jdoe/thesis), or ~/<its name> when it isn't under home."""
+    if cid == here:
+        return folder
+    home = home.rstrip("/")
+    if home and folder.startswith(home + "/"):
+        return "~" + folder[len(home):]
+    return "~/" + (posixpath.basename(folder.rstrip("/")) or "project")
+
+
+def default_qos(lim, partition: str, account: str, chosen: str = "") -> str:
+    """The priority a run uses unless you pick one: the one in the cluster's compute settings (you chose it), else
+    your group's default, else the one HPC Hub names when there is none (standard, then normal). Never a course
+    one on its own. "" when nothing is known."""
+    choices = lim.qos_choices(partition, account)
+    if chosen and (chosen in choices or not choices):
+        return chosen
+    if lim.default_qos in choices and lim.default_qos not in NEVER_PICKED:
+        return lim.default_qos
+    return lim.qos_to_name(partition, account)
+
+
+def _accounts(lim, partition: str, hidden: list[str], keep: str) -> list[dict]:
+    names = [a for a in lim.account_qos if a not in groups.NO_JOBS and (a not in hidden or a == keep)]
+    if keep and keep not in names:
+        names.append(keep)
+    return [{"name": a, "qos": lim.qos_choices(partition, a), "default_qos": default_qos(lim, partition, a),
+             "ended": groups.ended(a)} for a in names]
+
+
+def row(s, here: str, folder: str, home: str, pick: dict | None, hidden: str, use: bool) -> dict:
+    """One cluster in the window. s: its session (.cfg, .limits, .connected). What Slurm allows comes from the
+    limits read at its last sign-in; nothing is guessed where they aren't known."""
+    cid = s.cfg.id
+    pick = pick or {}
+    lim = getattr(s, "limits", None)
+    profile = s.cfg.profile
+    out = {"id": cid, "name": s.cfg.name, "connected": bool(getattr(s, "connected", False)), "here": cid == here,
+           "use": use or cid == here, "rank": pick.get("rank") or 0,
+           "folder": folder if cid == here else (pick.get("folder") or folder_on(cid, here, folder, home)),
+           "agent": pick.get("agent") or "claude", "known": bool(lim and lim.partitions), "account": "",
+           "accounts": [], "qos": "", "free_qos": [], "cores": None, "memory_gb": None}
+    if not out["known"]:
+        out.update(account=pick.get("account", ""), qos=pick.get("qos", ""))
+        return out
+    part = profile.partition or lim.default_partition
+    hid = groups.hidden(hidden, cid)
+    billed = groups.billed(lim.default_account, lim.account_qos, hid)
+    account = pick.get("account") or profile.account or billed
+    accounts = _accounts(lim, part, hid, account)
+    mine = next((a for a in accounts if a["name"] == account), None)
+    qos = pick.get("qos") or ""
+    if not qos or (mine and mine["qos"] and qos not in mine["qos"]):
+        qos = default_qos(lim, part, account, profile.qos)
+    cores, mem = lim.biggest(part, qos)
+    return {**out, "account": account, "accounts": accounts, "qos": qos, "cores": cores, "memory_gb": mem,
+            "free_qos": sorted(q for q, f in lim.usage_factor.items() if f == 0)}
+
+
+def rows(sessions: dict, here: str, folder: str, home: str, hidden: str, path: Path | None = None) -> list[dict]:
+    """Every cluster HPC Hub knows, the picked ones first in their order, then the others as listed. With nothing
+    picked yet, the connected ones are ticked (and always the chat's own: the project is there)."""
+    saved = {p["id"]: p for p in load(here, folder, path)}
+    out = [row(s, here, folder, home, saved.get(cid), hidden, cid in saved if saved else bool(s.connected))
+           for cid, s in sessions.items()]
+    order = {cid: n for n, cid in enumerate(sessions)}
+    out.sort(key=lambda r: (0, saved[r["id"]]["rank"]) if r["id"] in saved else (1, order[r["id"]]))
+    for n, r in enumerate(out, 1):
+        r["rank"] = n
+    return out
+
+
+def su_left(accounts: list[dict]) -> dict[str, dict]:
+    """The SUs of each group that has a limit (compute/usage/accounts.py): {"abc123": {"left", "cap"}}. A group
+    with no limit there (quota 0: Yale bills instead) isn't listed: nothing is shown for it."""
+    return {a["account"]: {"left": max(int(a["quota"]) - int(a["used"]), 0), "cap": int(a["quota"])}
+            for a in accounts if int(a.get("quota") or 0) > 0}

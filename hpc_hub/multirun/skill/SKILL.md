@@ -23,8 +23,9 @@ How a run works:
   clusters cancel their copies. When two clusters start the same job within 120 seconds, the cluster the user
   ranked higher keeps it.
 - Each job runs its script with bash in the project folder: `bash <script> <args>`. The script's own #SBATCH lines
-  are ignored. The job's memory, cores and time come from run.json; the queue and group come from the cluster's
-  compute settings in HPC Hub.
+  are ignored. The job's memory, cores and time come from run.json; the queue comes from the cluster's compute
+  settings in HPC Hub, and so do the account and QoS unless the cluster was given its own `account` and `qos`
+  (the user's picks). Every job, resubmit and watcher on that cluster uses them.
 - Job output and the watcher's logs are in `~/.hpc-hub/runs/<run>/logs` on each cluster. Results stay on the
   clusters; they never go into the repository.
 - A watcher on each cluster (Claude or Codex, the user's pick per cluster) looks every 5 minutes, from scrontab or
@@ -42,10 +43,22 @@ How a run works:
    script, arguments, memory, cores and time limit (`{"name": "g07", "script": "run.sh", "args": "--gene 7",
    "mem": "64G", "cores": 8, "time": "12:00:00"}`), and let the user correct it.
 2. Run `hpchub clusters`. Show the clusters with their biggest node and job limits.
-3. ASK the user to rank the clusters (1 = best; the rank breaks ties) and which agent watches each one
-   (claude or codex). Never pick the order yourself. The cluster you run on holds the project: it must be one of
-   them. A cluster may name its own `"folder"`.
-4. Run `hpchub plan` with the jobs and the ranked clusters. Show the plan: which clusters can run each job, the
+3. The clusters to use come from the user, never from you:
+   - When `hpchub clusters` has a non-empty `"picked"` list, use it: those clusters, in that order (`rank`, 1 =
+     best; the rank breaks ties), each with its `folder`, `account`, `qos` and watcher `agent`. Say which ones
+     you will use. Never ask the user to type ranks when `"picked"` has them.
+   - Otherwise ASK the user to press the **{clusters_button}** button at the top of this chat, tick the clusters,
+     put them in order and press **Use these**. Wait for their message.
+   - A message that starts with "Use these clusters, in this order:" comes from that button. Each cluster in it
+     reads `<rank>. <name> [<id>] (account <account>; priority <qos>; folder <folder>; watcher <Claude|Codex>).`, and
+     `default` means the cluster's own setting (leave that field out). Run `hpchub clusters` again: `"picked"`
+     has the same picks.
+   - Only if the button can't be used, ASK the user to rank the clusters and say which agent watches each one
+     (claude or codex). Never pick the order yourself.
+   The cluster you run on holds the project: it must be one of them. A cluster may name its own `"folder"`.
+4. Run `hpchub plan` with the jobs and the ranked clusters, each as
+   `{"id": "...", "rank": 1, "agent": "claude", "folder": "...", "account": "...", "qos": "..."}` (leave out an
+   empty `account` or `qos`). Show the plan: which clusters can run each job, the
    order on each cluster, and every check. Fix what the user wants, and plan again.
 5. Ask the user before `hpchub setup` with the same jobs and clusters, plus `"data"` (`"none"`, `"globus"` or
    `"laptop"`) and `"copy_chats"` from their answers. HPC Hub also asks them in the app: wait for it. Clusters

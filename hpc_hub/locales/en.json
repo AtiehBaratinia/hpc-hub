@@ -2233,7 +2233,7 @@
     "treePane": {
       "label": "File tree",
       "goTo": "Go to file ({key})",
-        "hideFiles": "Hide files"
+      "hideFiles": "Hide files"
     },
     "treeBar": {
       "upload": "Upload files here",
@@ -2954,7 +2954,34 @@
       "openSpot": {
         "nothingAt": "No file or folder at {path}"
       },
-      "newConversation": "A new conversation started"
+      "newConversation": "A new conversation started",
+      "runClusters": {
+        "button": "Turbo",
+        "tip": "Give each job more places to start: pick and rank your clusters.",
+        "title": "Turbo: run on several clusters",
+        "intro": "Tick the clusters to use and put the best first. When two clusters start the same job at the same time, the one higher in the list keeps it.",
+        "use": "Use {name}",
+        "here": "The project is on this cluster, so it is always used",
+        "up": "Move {name} up",
+        "down": "Move {name} down",
+        "folder": "Folder",
+        "account": "Account",
+        "suLeft": "{left} of {cap} SU left",
+        "qos": "Priority",
+        "free": "{qos} (free)",
+        "ended": "{name} (ended {term})",
+        "endedNote": "This course account ended ({term}). Its jobs may be refused.",
+        "biggest": "Biggest node: {size}",
+        "cores": "{n} cores",
+        "memory": "{n} GB",
+        "watcher": "Watcher",
+        "claude": "Claude",
+        "codex": "Codex",
+        "couldNotLoad": "Could not read the clusters: {error}",
+        "useThese": "Use these",
+        "pickOne": "Tick at least one cluster",
+        "project": "Project {project}"
+      }
     },
     "page": {
       "connectFirst": "Connect a cluster first",
@@ -7516,7 +7543,15 @@
       "couldNotRead": "Could not read the runs in {project}: {error}",
       "agentNotHere": "A run on several clusters starts with Claude or ChatGPT, not {agent}.",
       "installing": "Putting the hpchub command and its skill on {cluster}…",
-      "couldNotInstall": "Could not put the hpchub command on {cluster}: {error}"
+      "couldNotInstall": "Could not put the hpchub command on {cluster}: {error}",
+      "picks": {
+        "bad": "The picked clusters must be a list, each with its id",
+        "twice": "A cluster is picked twice",
+        "notText": "{field} must be text, like \"abc123\"",
+        "default": "default",
+        "item": "{n}. {name} [{id}] (account {account}; priority {qos}; folder {folder}; watcher {agent}).",
+        "message": "Use these clusters, in this order: {clusters} HPC Hub keeps them: hpchub clusters lists them under \"picked\"."
+      }
     }
   }
 }
