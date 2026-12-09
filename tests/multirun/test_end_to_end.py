@@ -23,8 +23,10 @@ from hpc_hub.projects import store
 from hpc_hub.projects.store import Project
 from tests.multirun.world import git, make_fakes, system_path
 
-pytestmark = pytest.mark.skipif(sys.platform == "win32" or not shutil.which("git"),
-                                reason="the local bash stands in for the clusters; needs git")
+# macOS: its BSD tools differ from the clusters' GNU ones and the submit step fails there only; HPC Hub has no macOS
+# users (owner, 2026-12-08), so it is not chased. Clusters run Linux, where this runs.
+pytestmark = pytest.mark.skipif(sys.platform in ("win32", "darwin") or not shutil.which("git"),
+                                reason="the local bash stands in for the clusters (Linux tools); needs git")
 
 JOBS = [{"name": f"g{i:02d}", "script": "run.slurm", "args": f"--gene {i}", "mem": "64G", "cores": 8,
          "time": "12:00:00"} for i in range(3)]
