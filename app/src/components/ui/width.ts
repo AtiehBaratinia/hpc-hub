@@ -21,8 +21,9 @@ export function saveWidth(p: Panel, w: number, store: Pick<Storage, 'setItem'> |
 }
 
 /** The edge wakes only after the pointer rests on it this long (2026-12-08 owner: "when I wait on that for more than
- * 3 seconds let me change it"); passing over it on the way to the sidebar or the files changes nothing. */
-export const ARM_MS = 3000
+ * 3 seconds let me change it"; then "make it 1.5 seconds"); passing over it on the way to the sidebar or the files
+ * changes nothing. */
+export const ARM_MS = 1500
 
 /** enter starts the wait, leave cancels it (and puts the edge back to sleep); onArm runs once the wait is over. */
 export function hoverArm(onArm: (on: boolean) => void, ms = ARM_MS) {

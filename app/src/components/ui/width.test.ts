@@ -39,19 +39,19 @@ describe('a side panel width', () => {
     expect(edge).toContain('onDoubleClick={() => { if (armed) set(panel.usual) }}')
     expect(edge).toContain('onKeyDown')
   })
-  // 2026-12-08 owner: only after resting on the edge for 3 s may it change and light up; no big hint on hover
-  it('wakes only after the pointer rests on it for 3 seconds', () => {
+  // 2026-12-08 owner: only after resting on the edge for 1.5 s (first 3 s) may it change and light up; no hint on hover
+  it('wakes only after the pointer rests on it for 1.5 seconds', () => {
     vi.useFakeTimers()
     const seen: boolean[] = []
     const arm = hoverArm((on) => seen.push(on))
-    expect(ARM_MS).toBe(3000)
-    arm.enter(); vi.advanceTimersByTime(2999)
+    expect(ARM_MS).toBe(1500)
+    arm.enter(); vi.advanceTimersByTime(1499)
     expect(seen).toEqual([])
     vi.advanceTimersByTime(1)
     expect(seen).toEqual([true])
     arm.leave()
     expect(seen).toEqual([true, false])
-    arm.enter(); vi.advanceTimersByTime(2000); arm.leave(); vi.advanceTimersByTime(5000)  // passing over it
+    arm.enter(); vi.advanceTimersByTime(1000); arm.leave(); vi.advanceTimersByTime(5000)  // passing over it
     expect(seen).toEqual([true, false, false])
     vi.useRealTimers()
   })
