@@ -27,6 +27,13 @@ export const uploading = (paths: string[], dir: string) =>
 export const isPasteKey = (ev: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean },
   mac: boolean) => ev.key.toLowerCase() === 'v' && (mac ? ev.metaKey : ev.ctrlKey) && !ev.shiftKey && !ev.altKey
 
+/** Where Ctrl+V is for text, not files: the editor, a box, a terminal, an open dialog. */
+export const TYPING = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], .cm-editor, [role="dialog"]'
+export function typing(target: EventTarget | null): boolean {
+  const el = target as { closest?: (s: string) => unknown } | null
+  return !!el?.closest?.(TYPING)
+}
+
 /** Where a paste goes: the chosen folder, the folder of the chosen file, or the open folder with no row chosen. */
 export function pasteDir(row: { path: string; folder: boolean } | null, root: string, parentOf: (p: string) => string) {
   if (!row || !row.path) return root

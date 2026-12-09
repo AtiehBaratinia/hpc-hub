@@ -8,7 +8,7 @@ import { inTauri, isMac } from '../../app/platform'
 import { useTransfers } from '../../files/useTransfers'
 import { noted } from '../../report/recent'
 import { useToast } from '../../useToast'
-import { dropDir, isPasteKey, logical, pasteDir, uploading } from './treeDrop'
+import { dropDir, isPasteKey, logical, pasteDir, typing, uploading } from './treeDrop'
 import type { Entry, Listing } from '../../../types/files'
 import { basename, isDir, join, kind, parent } from '../../files/format'
 import { Spinner } from '../../ui/Spinner'
@@ -169,17 +169,30 @@ export function Tree({ cluster, root, home, head, current, onOpen, onOther, onBr
       .catch((e: unknown) => toast(t('code.tree.pasteFailed', { error: String(e) })))
   }
 
+  // Ctrl+V anywhere on the Code page but where you type (the editor, a box, a terminal) pastes copied files into
+  // the chosen row's folder, or the open one; the first try had it on the tree's rows only, and with no row chosen
+  // nothing happened (2026-12-08 owner: "I ctrl v nothing happend")
+  const paste = useRef(() => {})
+  paste.current = () => {
+    const all = [...(box.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])]
+    const at = all.find((r) => r === document.activeElement)
+    pasteFiles(pasteDir(at ? { path: at.dataset.path ?? '', folder: at.dataset.dir !== undefined } : null, root, parent))
+  }
+  useEffect(() => {
+    const onKeyDown = (ev: globalThis.KeyboardEvent) => {
+      if (!isPasteKey(ev, isMac) || ev.defaultPrevented || typing(ev.target)) return
+      ev.preventDefault()
+      paste.current()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
   /** Up and down go along the rows, right unfolds a folder, left folds it or goes to the folder it is in. */
   const onKey = (ev: KeyboardEvent<HTMLDivElement>) => {
     if (ev.key === 'Escape' && picked) { setPicked(null); ev.preventDefault(); return }
     const all = [...(box.current?.querySelectorAll<HTMLElement>('[data-row]') ?? [])]
     const i = all.indexOf(document.activeElement as HTMLElement)
-    if (isPasteKey(ev, isMac) && !(ev.target instanceof HTMLInputElement)) {
-      ev.preventDefault()
-      const row = i < 0 ? null : { path: all[i].dataset.path ?? '', folder: all[i].dataset.dir !== undefined }
-      pasteFiles(pasteDir(row, root, parent))
-      return
-    }
     if (i < 0) return
     const path = all[i].dataset.path ?? ''
     const folder = all[i].dataset.dir !== undefined
