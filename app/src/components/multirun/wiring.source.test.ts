@@ -34,3 +34,19 @@ describe('Run on several clusters', () => {
     expect(tabs).toContain("call('multirun.chats', { clusters })")
   })
 })
+
+describe('Turbo in the chat', () => {
+  it("is a button in a Claude or ChatGPT chat's top bar, beside Limits", async () => {
+    const view = (await import('../chat/ChatView.tsx?raw')).default
+    expect(view).toContain("(agent.id === 'claude' || agent.id === 'codex')")
+    expect(view).toContain("{t('terminals.chat.runClusters.button')}")
+    expect(view).toContain('{runClusters}\n        {limits}')
+  })
+  it('sends the picks into the chat the way a typed message goes', async () => {
+    const view = (await import('../chat/ChatView.tsx?raw')).default
+    const dialog = (await import('./RunClustersDialog.tsx?raw')).default
+    expect(view).toContain('onSend={(message) => submit(message)}')
+    expect(dialog).toContain("call<{ message: string }>('multirun.save_picks', { cluster, folder, picked: chosen })")
+    expect(dialog).toContain('<NotConnected compact cluster={cluster} session={session} what="" />')
+  })
+})

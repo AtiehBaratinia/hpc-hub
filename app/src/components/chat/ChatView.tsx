@@ -5,7 +5,7 @@
 // shows only on hover, the Model and Effort lists as panels from the bottom, Stop beside Send. The phone has no
 // terminal (2026-12-01 owner: "the terminal is very hard to use"), so nothing there leads into one: a menu of the
 // agent's own is closed with Esc, and a / command that opens one is left for the computer.
-import { ArrowDown, Brain, Check, ChevronDown, Copy, FileText, Gauge, ListTodo, Pencil, Search, Square, SquareTerminal, Wrench } from 'lucide-react'
+import { ArrowDown, Brain, Check, ChevronDown, Copy, FileText, Gauge, ListTodo, Network, Pencil, Search, Square, SquareTerminal, Wrench } from 'lucide-react'
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent as PasteEvent, type ReactNode } from 'react'
 
 import { t, tx } from '../../i18n'
@@ -14,6 +14,7 @@ import { copyText, readImage } from '../app/clipboard'
 import { ContextMenu, type MenuItem } from '../files/ContextMenu'
 import { chatMenu } from './chatMenu'
 import { openLimits } from './limits'
+import { RunClustersDialog } from '../multirun/RunClustersDialog'
 import { chromeProfilesListed, getProfiles, openLink, pickProfile } from '../app/openLink'
 import { MarkdownView } from '../markdown/MarkdownView'
 import { splitHits } from '../reader/hits'
@@ -590,6 +591,15 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
       <Gauge size={14} aria-hidden />{t('terminals.chat.view.limits')}
     </button>
   )
+  // Turbo (owner, 2026-12-08): the clusters this project's runs use, picked in a window; the picks go into the chat
+  const [turbo, setTurbo] = useState(false)
+  const runClusters = !phone && tab.cluster && state.cwd && (agent.id === 'claude' || agent.id === 'codex') && (
+    <button type="button" onClick={() => setTurbo(true)} title={t('terminals.chat.runClusters.tip')}
+      className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line-strong px-2.5 text-sm text-dim
+        hover:bg-hover hover:text-text">
+      <Network size={14} aria-hidden />{t('terminals.chat.runClusters.button')}
+    </button>
+  )
   const small = phone ? 'h-10 px-3.5 text-sm active:bg-pressed' : 'h-8 px-3 text-sm'  // a button in a card
 
   return (
@@ -616,10 +626,13 @@ export function ChatView({ tab, shown, title, toggle, onTerminal, phone = false,
         {toggle}
         {title}
         <span className="flex-1" />
+        {runClusters}
         {limits}
         {controls}
       </div>
       )}
+      {turbo && <RunClustersDialog cluster={tab.cluster} folder={state.cwd} onClose={() => setTurbo(false)}
+        onSend={(message) => submit(message)} />}
 
       <div ref={area} className="relative min-h-0 flex-1">
       {menuAt && <ContextMenu x={menuAt.x} y={menuAt.y} sections={menuAt.items} onClose={() => setMenuAt(null)} />}

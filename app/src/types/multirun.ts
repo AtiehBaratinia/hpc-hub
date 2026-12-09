@@ -30,3 +30,31 @@ export type Board = {
 
 // missing: the run's clusters not connected; unread: why a connected one's part couldn't be read
 export type RunStatus = { board: Board; checked: number; missing: string[]; unread?: string[] }
+
+// The chat's Turbo window (multirun.picker): every cluster HPC Hub knows, for the chat's project.
+export type PickAccount = { name: string; qos: string[]; default_qos: string; ended: string }
+
+export type PickRow = {
+  id: string
+  name: string
+  connected: boolean
+  here: boolean  // the chat's own cluster: the project is there, so it is always used and its folder stays
+  use: boolean
+  rank: number  // 1 = best
+  folder: string
+  agent: 'claude' | 'codex'
+  known: boolean  // what Slurm allows was read at a sign-in
+  account: string
+  accounts: PickAccount[]
+  qos: string
+  free_qos: string[]
+  cores: number | null
+  memory_gb: number | null
+}
+
+export type Picker = { project: string; rows: PickRow[] }
+
+/** One group's SUs, where the cluster sets a limit. */
+export type SuLeft = { left: number; cap: number }
+
+export type Pick = { id: string; rank: number; folder: string; account: string; qos: string; agent: string }
