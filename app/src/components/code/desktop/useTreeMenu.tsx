@@ -209,5 +209,5 @@ export function useTreeMenu({ cluster, root, load, expand, forget, upload, lande
     {menu && <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)} sections={menu.many ? actMany(menu.many) : act(menu.path, menu.entry)} />}
     {dialog}
   </>
-  return { show, showMany, newFolder, newFile, uploadInto, heldLine, element, at: menu?.entry ? menu.path : null }
+  return { show, showMany, newFolder, newFile, uploadInto, heldLine, element, moveInto, at: menu?.entry ? menu.path : null }
 }
