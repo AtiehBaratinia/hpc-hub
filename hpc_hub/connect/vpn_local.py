@@ -28,7 +28,7 @@ from pathlib import Path
 
 from ..core import applog
 from ..core.config import ClusterConfig
-from ..core.paths import WINDOWS, resources_dir, runtime_dir
+from ..core.paths import SSO_BIN, WINDOWS, resources_dir, runtime_dir
 from ..core.text import t
 from . import vpn_android, vpn_helper
 from .vpn import VpnError
@@ -283,7 +283,11 @@ class LocalVpn(vpn_android.AndroidVpn):
         if found and _installed(found[1]):  # run from a copy of their own, so the VPN outlives the app (lasting)
             found = lasting(*found, log=log)
         self.openconnect, self.ocproxy = (str(found[0]), str(found[1])) if found else (OPENCONNECT, TUNNEL)
-        self.external_browser = ""
+        # Linux: the computer's openconnect (Fedora's 9.12) opens the default browser by itself for a web sign-in
+        # (Yale's Microsoft page) when it is given none, so the page went to a tab of your own browser and HPC Hub
+        # waited for nothing (2026-12-08 owner: "why I can't connect", stuck at Connecting VPN). It gets HPC Hub's
+        # sign-in window, as the NetworkManager way (vpn.py) always did. Windows and macOS: the app's sign-in page.
+        self.external_browser = str(SSO_BIN) if LINUX and SSO_BIN.is_file() else ""
         cafile = Path(self.openconnect).with_name("cert.pem")
         # macOS: the shipped openconnect knows no system certificates, so it gets a list (as with the helper)
         self.extra_args = ["--cafile", str(cafile)] if cafile.is_file() else []
