@@ -187,14 +187,7 @@ def start(cluster: str, folder: str, agent: str = "claude") -> dict:
     cluster first, then the agent starts as from the Agents page, with the run as its first task."""
     if agent not in install.SKILL_FOR:
         raise ValueError(t("backend.multirun.agentNotHere", agent=agent))
-    s = hub().connected(cluster)
-    tools.progress(cluster, t("backend.multirun.installing", cluster=s.cfg.name))
-    res = s.ssh.run(install.install_line(), timeout=60)
-    if res.returncode != 0:
-        said = res.stderr.strip().splitlines()
-        raise RuntimeError(t("backend.multirun.couldNotInstall", cluster=s.cfg.name,
-                             error=said[-1] if said else f"exit code {res.returncode}"))
-    poller().lively(cluster)  # its first request comes soon: read fast at once
+    _install(cluster)
     return tools.agent_start(cluster, agent, folder, label=t("backend.multirun.mailbox.chatLabel"),
                              task=t("backend.multirun.mailbox.task"))
 
@@ -228,9 +221,24 @@ def su(cluster: str) -> dict:
     return {"accounts": picks.su_left(job_list.su_totals(hub().connected(cluster)))}
 
 
+def _install(cluster: str) -> None:
+    """hpchub and its skill on the cluster, then the mailbox read fast: the agent's first request comes soon."""
+    s = hub().connected(cluster)
+    tools.progress(cluster, t("backend.multirun.installing", cluster=s.cfg.name))
+    res = s.ssh.run(install.install_line(), timeout=60)
+    if res.returncode != 0:
+        said = res.stderr.strip().splitlines()
+        raise RuntimeError(t("backend.multirun.couldNotInstall", cluster=s.cfg.name,
+                             error=said[-1] if said else f"exit code {res.returncode}"))
+    poller().lively(cluster)
+
+
 @method("multirun.save_picks")
 def save_picks(cluster: str, folder: str, picked: list) -> dict:
-    """Keep the clusters picked for the chat's project, and the line to send into the chat that names them."""
+    """Keep the clusters picked for the chat's project, and the line to send into the chat that names them. Turbo
+    shows in any Claude or Codex chat, not only one started by Run on several clusters, so hpchub and its skill go
+    on the chat's cluster here too: without them the agent got a line it had no command to act on."""
     got = picks.save(cluster, folder.rstrip("/") or "/", picked)
+    _install(cluster)
     names = {i: s.cfg.name for i, s in hub().sessions.items()}
     return {"picked": got, "message": picks.message(got, names)}

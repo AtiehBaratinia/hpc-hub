@@ -279,6 +279,22 @@ def test_use_these_keeps_the_picks_and_gives_the_chat_its_line(world, turbo):
         api.save_picks("wulver", "/home/jdoe/proj", [{"id": "yale", "agent": "cursor"}])
 
 
+def test_use_these_puts_hpchub_and_the_skill_on_the_chat_cluster(world, turbo):
+    """Turbo is in every Claude and Codex chat: a chat not started by Run on several clusters has no hpchub yet."""
+    assert not (world.home / ".local/bin/hpchub").exists()
+    api.save_picks("wulver", "/home/jdoe/proj", [{"id": "wulver", "rank": 1, "agent": "claude"}])
+    assert os.access(world.home / ".local/bin/hpchub", os.X_OK)
+    assert (world.home / ".claude/skills/hpchub/SKILL.md").exists()
+    assert (world.home / ".codex/skills/hpchub/SKILL.md").exists()
+    assert api._poller.every("wulver", __import__("time").monotonic()) == api.mailbox.FAST
+    api._poller.stop.set()
+
+
+def test_use_these_needs_the_chat_cluster_connected(world, turbo):
+    with pytest.raises(RuntimeError):
+        api.save_picks("sdsc", "/home/jdoe/old", [{"id": "sdsc", "rank": 1, "agent": "claude"}])
+
+
 def test_sus_left_come_from_the_usage_totals_and_only_where_there_is_a_limit(world, turbo, monkeypatch):
     from hpc_hub.api.methods import jobs
     from hpc_hub.compute.usage.accounts import AccountUsage
